@@ -1,6 +1,8 @@
-"""Smoke-test every SecondSeat API route in-process against the database in DATABASE_URL.
+"""Smoke-test every SecondSeat API route.
 
-Usage: DATABASE_URL=... DEMO_USER_PASSWORD=... python scripts/smoke_api.py
+In-process against a database:  DATABASE_URL=... DEMO_USER_PASSWORD=... python scripts/smoke_api.py
+Against a deployed site:        SMOKE_BASE_URL=https://secondseat-web.vercel.app DEMO_USER_PASSWORD=... python scripts/smoke_api.py
+(The deployed run goes through the Vercel /api rewrite, so it checks frontend→API→database end to end.)
 Writes a little app data (one decision review, one scenario, one conversation) — never ledger rows.
 """
 import logging
@@ -13,11 +15,14 @@ os.environ.setdefault("JWT_SECRET", "smoke-" + "s" * 40)
 os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("LLM_PROVIDER", "none")
 logging.disable(logging.CRITICAL)
-from fastapi.testclient import TestClient  # noqa: E402
-from secondseat.main import app  # noqa: E402
-
 pw = os.environ["DEMO_USER_PASSWORD"]
-c = TestClient(app)
+if os.environ.get("SMOKE_BASE_URL"):
+    import httpx
+    c = httpx.Client(base_url=os.environ["SMOKE_BASE_URL"].rstrip("/"), timeout=90, follow_redirects=False)
+else:
+    from fastapi.testclient import TestClient  # noqa: E402
+    from secondseat.main import app  # noqa: E402
+    c = TestClient(app)
 results = []
 
 
