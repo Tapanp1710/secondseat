@@ -35,3 +35,30 @@ Start: 2026-11-13 ~01:35 IST. Orchestrator: Claude Code main session on claude-o
 
 ## Commits (main)
 8cd2bec architecture · 3425944 backend · 9316a33 frontend · b30d65f data + forecasting + fixes · (docs commit follows)
+
+## Session 2 — authorised deployment (from ~02:45 IST, 13 Nov)
+| Time (approx) | Step | Result |
+|---|---|---|
+| 02:46 | Pre-deployment audit (git clean at e3329e5, 1.7 GB RAM free, migrations reviewed: no destructive SQL) | ✅ |
+| 02:48 | `ss_owner` created on Supabase from a SCRAM verifier via MCP | ✅ |
+| 02:50 | Pooler host discovery: aws-1 "tenant not found", aws-0 works | ✅ aws-0 |
+| 02:51 | Migrations 0001–0002 as ss_owner; ss_api/ss_seeder passwords via verifiers; both roles connect | ✅ |
+| 02:53 | Seed (102 s), demo users, replay + live forecasts (79 s) | ✅ 2,705 predictions / 2,568 evaluations, chain verified |
+| 02:56 | Permission probes as ss_api on production (8 mutation attempts) | ✅ all rejected |
+| 02:58 | Supabase security advisor: 4 mutable search_path functions → migration 0003 | ✅ advisor now 0 findings |
+| 03:00 | Render `create_web_service` | ❌ 400 repository unfetchable (Render GitHub App lacks repo access); retried 6× over the night |
+| 03:01 | Vercel project `secondseat-web` created; API_ORIGIN set | ✅ |
+| 03:05 | Production API smoke (in-process vs Supabase) | 37/39 → fixed `days` 422 bug → 39/39 |
+| 03:08 | Cold overview 7.9 s (India→Tokyo) | TTL cache + startup warm-up |
+| 03:10 | Vercel deploy #1 | ❌ static build (framework unset) → set nextjs |
+| 03:12 | Dependency audit: npm 1 critical/4 high; pip starlette ×9, python-multipart, pyjwt | upgraded → 0 prod vulns, pip-audit clean |
+| 03:14 | Vercel SSO → preview-only | ⛔ denied by classifier ("Security Weaken"); left as default |
+| 03:15 | Vercel deploy #2 | ❌ Node 20 discontinued → Node 24.x → ✅ READY, https://secondseat-web.vercel.app |
+| 03:20 | Root-cause analysis (API, assistant tool, UI card, tests) | ✅ reproduces the Linen Fest → Kaveri delay → backorder chain |
+| 03:30 | Supabase performance advisor: 16 unindexed FKs → migration 0004 | ✅ |
+| 03:40 | Prediction tournament (human challenges, head-to-head scoring, UI) | ✅ |
+| 03:50 | Local e2e after upgrades (stale :3000 server found and stopped first) | ✅ 11/11 |
+| 03:55 | Gemini: model list OK; 3.8-flash & flash-latest 503; 3.1-flash-lite tool calls OK; orchestrator round trip OK locally | ✅ not deployed (per instruction) |
+| 04:00 | LLM time budget + fake-provider tests | ✅ 109 backend tests pass |
+
+Commits this session: 5331b6e, 988e868, e7fc967, eb399de, c7ae7c5, 78ea518, 09888ac, 3165d9a, e84c90b (+ docs).

@@ -1,41 +1,58 @@
 # Handoff
 
-## A. WovenWhale
-- Frontend: https://wovenwhale-demo.vercel.app (Vercel project `wovenwhale-demo`; `woven-whale-frontend` latest deploy is in ERROR state from before this session). **Not modified.**
-- Backend repo: `Tapanp1710/WovenWhale` (`backend/`), branch `main` @ `8468f84`. No repair branch was needed or created.
-- Render service: **not in the connected Render workspace** (it has zero services). The frontend's `/api` rewrite reaches a
-  live Render origin, so the service exists in another Render account.
-- Status (verified 2026-11-13 ~01:40 IST through the frontend proxy): health `{"status":"ok"}`, catalogue endpoint returns
-  products → database connectivity working.
-- Env validation: not possible — the service's env vars are in the other account; Vercel's `BACKEND_URL` is a sensitive var.
-- **Blocker:** to redeploy, connect the Render account that owns `wovenwhale-api` (or share its service ID/workspace).
+_Last updated during the overnight run of 13 Nov 2026 (IST). Evidence for every line is in
+[PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md)._
 
-## B. SecondSeat
-- Repository: https://github.com/Tapanp1710/secondseat (private), branch `main`.
-- Deployed URLs: **not yet** — see blockers.
-- Supabase: project `ybioomxfgbqxbteuukyw` "SecondSeat", ap-northeast-1 (Tokyo), healthy, empty. (Pre-existing; Mumbai not used.)
-- Synthetic data range: 2026-05-15 → 2026-11-10 (sim "as of").
-- Row counts (local, identical on any DB for seed 20261110): customers 6,000 · products 236 · suppliers 16 · orders 21,501 ·
-  order_items 40,669 · inventory_snapshots 42,480 · inventory_movements 21,542 · purchase_orders 475 · shipments 21,280 ·
-  shipment_events 127,697 · returns 1,982 · support_tickets 2,807 · promotions 27 · meetings 80 · decisions 126 ·
-  commitments 248 · memory_items 574 · predictions 2,704 · evaluations 2,566.
-- Prediction results (synthetic replay, 22 weekly cutoffs — **not real-world validation**):
-  - Demand 7-day (1,320 evaluated): MAE 6.69 / WAPE 0.367 vs historical-average 6.67 / 0.366 (baseline marginally better),
-    28-day MA 6.96, seasonal-naive 8.11; 80% interval coverage 0.75.
-  - Stockout 14-day (840): Brier 0.161 vs climatology 0.193 (skill +0.17); over-confident at the top bin.
-  - Supplier delay (406): Brier 0.150 vs base rate 0.154; delay MAE 1.16 vs "promised date" 0.78 (baseline better).
-- Features verified locally: auth (4 roles), memory search/links, operations, decision room (scenario 1 → "advise against",
-  85 available, PO-0467 promised 17 Nov, Kaveri 45.9% on time), supplier reliability (scenario 2: Kaveri 91.4% → 45.9%,
-  deteriorating), predictive accountability (scenario 3: ledger verified, per-prediction evidence/outcome/score/baselines),
-  scenarios (isolated), assistant with tool trace, voice console (browser STT/TTS fallback).
-- Voice: browser Web Speech API + speechSynthesis; server STT/TTS endpoints return 501 by design (no provider keys).
-- Runtime LLM: provider adapter for xAI and Gemini; currently deterministic planner (no xAI key; Gemini 503 at test time).
-- Tests: 93 backend passed; 11 Playwright passed (local stack).
-- Agent model usage: see docs/AGENT_MODEL_ROUTING.md (Opus 5.5 lead + forecasting; Sonnet 5.5 data + frontend; Opus 4.8 unavailable → Opus 5.5).
+## Deployment status
+| Component | Status | Where |
+|---|---|---|
+| Database | ✅ **Live** — migrated (0001–0004), seeded, ledger replayed and verified | Supabase `ybioomxfgbqxbteuukyw` "SecondSeat", ap-northeast-1 (Tokyo) |
+| Frontend | ✅ **Live** (auto-deploys on push to `main`) | https://secondseat-web.vercel.app |
+| API | ❌ **Not deployed** — blocked: Render's GitHub App cannot read the private repo | (planned) https://secondseat-api.onrender.com |
+| WovenWhale | Untouched; backend healthy on a Render account not connected here | https://wovenwhale-demo.vercel.app |
 
-### Blockers needing your approval
-1. Run one SQL statement set on the SecondSeat Supabase project to create the `ss_owner` role (verifier only) — blocked by the
-   permission classifier when attempted autonomously. After that, migrations/seed/replay run from this machine.
-2. Create the Render web service `secondseat-api` and Vercel project `secondseat-web`, and set their env vars
-   (DATABASE_URL, JWT_SECRET, ALLOWED_ORIGINS, API_ORIGIN; optionally GEMINI_API_KEY).
-3. WovenWhale: access to the Render account that hosts its backend.
+Until the API exists, the frontend's `/api/*` calls return 404, so the deployed site shows its login page but cannot sign in.
+
+## To finish the deployment (≈5 minutes, owner action)
+1. GitHub → Settings → Applications → Installed GitHub Apps → **Render** → Configure → Repository access → add
+   `Tapanp1710/secondseat`.
+2. Tell the agent (or create it yourself per DEPLOYMENT_RUNBOOK §3): web service `secondseat-api`, Python, free, Singapore,
+   build `pip install -r apps/api/requirements.txt`, start `cd apps/api && uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`, health `/api/health`.
+3. Run `python scripts/render_env.py` in your own terminal and paste `DATABASE_URL` and `JWT_SECRET` into the service's
+   Environment tab (the agent is not permitted to handle these plaintext secrets). Non-secret vars:
+   `APP_ENV=production COOKIE_SECURE=true PYTHON_VERSION=3.11.9 LLM_PROVIDER=none ALLOWED_ORIGINS=https://secondseat-web.vercel.app`.
+4. Vercel's `API_ORIGIN` is already `https://secondseat-api.onrender.com`; if Render assigns a different hostname, update it.
+5. Smoke: `curl https://secondseat-web.vercel.app/api/health`, then `E2E_BASE_URL=https://secondseat-web.vercel.app E2E_PASSWORD=<demo pw> npx playwright test` in `apps/web`.
+
+## SecondSeat facts
+- Repository: https://github.com/Tapanp1710/secondseat (private), `main`.
+- Synthetic organisation: Saanjh Threads Pvt. Ltd. (Simulated), 2026-05-15 → 2026-11-10.
+- Production rows: orders 21,501 · order_items 40,669 · inventory_snapshots 42,480 · purchase_orders 475 · shipments 21,280 ·
+  shipment_events 127,697 · returns 1,982 · support_tickets 2,807 · memory_items 574 · decisions 126 · commitments 248.
+- Ledger: **2,705 predictions, 2,568 evaluations**, hash chain verified (0 problems); 137 live forecasts awaiting outcome.
+- Scores (synthetic replay, not real-world validation): stockout Brier 0.152 vs climatology 0.168 (model better);
+  supplier-delay Brier 0.151 vs 0.155 (marginal), delay MAE 1.15 vs promised-date 0.77 (baseline better);
+  demand MAE 6.61 vs historical average 6.47 (baseline better), RMSE 10.72 vs 10.98 (model better).
+- Demo logins: `asha.rao@`, `vikram.menon@`, `neha.kapoor@`, `guest.viewer@` + `demo.secondseat.app`; password via
+  `python scripts/render_env.py` (bottom line).
+
+## Tests
+- Backend: 109 passed locally (API, auth/RBAC, DB permissions, ledger, leakage, seed, root cause, tournament, LLM orchestration).
+- Production API smoke (in-process against Supabase): 39/39.
+- Browser e2e: 11/11 locally after all upgrades; not yet run against production (needs the API).
+
+## LLM and voice
+- Production: `LLM_PROVIDER=none` → deterministic planner over the same tools (as instructed, no Gemini key deployed).
+- Verified locally: Gemini `gemini-3.1-flash-lite` function-calling round trip produced a grounded decision-room answer;
+  `gemini-3.8-flash` and `gemini-flash-latest` returned 503 (high demand) during the night; timeouts fall back correctly.
+- Voice: browser Web Speech API + speechSynthesis; server STT/TTS return 501 by design.
+
+## Security notes
+- Supabase security advisor: 0 findings. RLS on all tables; `anon`/`authenticated` have no access; `ss_api` cannot alter history.
+- Dependencies: pip-audit clean; `npm audit --omit=dev` 0 vulnerabilities (1 moderate in dev tooling only).
+- Vercel SSO protection left at the team default (`all_except_custom_domains`); the production alias is public. Changing it was
+  denied by the permission classifier and is your decision.
+
+## New tonight (Phase E)
+Root-cause analysis (API, assistant tool, UI) · human-vs-model prediction tournament · LLM time budget + provider tests ·
+FK indexes · dependency patches. Roadmap: [PRODUCT_INTELLIGENCE_ROADMAP.md](PRODUCT_INTELLIGENCE_ROADMAP.md).

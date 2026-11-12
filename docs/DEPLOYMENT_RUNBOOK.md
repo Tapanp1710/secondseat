@@ -20,8 +20,10 @@ Migration 0002 (run as `ss_owner`) creates `ss_api` and `ss_seeder`; then
 `MIGRATE_DATABASE_URL=<owner url> python scripts/set_role_passwords.py .secrets/local.env` sets their passwords
 (verifiers only).
 
-Pooler connection strings (transaction pooler, port 6543, user `<role>.<project-ref>`):
-`postgresql://ss_api.ybioomxfgbqxbteuukyw:<pw>@aws-1-ap-northeast-1.pooler.supabase.com:6543/postgres?sslmode=require`
+Pooler connection strings (user `<role>.<project-ref>`; this project is on **aws-0** — aws-1 returns "tenant not found"):
+`postgresql://ss_api.ybioomxfgbqxbteuukyw:<pw>@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres?sslmode=require`
+`scripts/with_remote_env.py <cmd>` builds MIGRATE/SEED/API URLs from `.secrets/local.env` and runs `<cmd>` with them in
+its environment, so credentials never appear on a command line or in logs.
 
 ## 2. Migrate, seed, replay (from a developer machine)
 ```bash
@@ -33,18 +35,29 @@ python scripts/replay_predictions.py --database-url <ss_api url as postgresql+ps
 Verify: `select * from ss.verify_ledger();` returns no rows; row counts match docs/SYNTHETIC_DATA_PROVENANCE.md.
 
 ## 3. Render
+**Prerequisite (owner):** Render's GitHub App must be allowed to read the private repo
+(GitHub → Settings → Applications → Installed GitHub Apps → Render → Configure → Repository access → add
+`Tapanp1710/secondseat`). Without it `create_web_service` fails with "repository URL is invalid or unfetchable".
+The Render MCP tool has no root-directory field, so use build `pip install -r apps/api/requirements.txt` and start
+`cd apps/api && uvicorn …`. Secrets: run `python scripts/render_env.py` locally and paste `DATABASE_URL` and
+`JWT_SECRET` into the service's Environment tab.
+
 Create from `render.yaml` (Blueprint) or a web service: root `apps/api`, build `pip install -r requirements.txt`,
 start `uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`,
 health `/api/health`. Env: `DATABASE_URL` (ss_api, pooler 6543), `JWT_SECRET` (48+ random chars),
 `ALLOWED_ORIGINS` (Vercel URL), `APP_ENV=production`, `COOKIE_SECURE=true`, optionally `XAI_API_KEY` / `GEMINI_API_KEY`.
 Check: `curl https://<service>.onrender.com/api/health` → `{"status":"ok","database":"ok"}`.
 
-## 4. Vercel
-New project from the GitHub repo, root directory `apps/web`, framework Next.js.
+## 4. Vercel (done: project `secondseat-web`, https://secondseat-web.vercel.app)
+New project from the GitHub repo, root directory `apps/web`, **framework Next.js must be set explicitly** (otherwise a
+static build fails with "No Output Directory named public"), **Node 24.x** (20.x is discontinued), functions region `sin1`.
 Env: `API_ORIGIN=https://<service>.onrender.com` (server-side rewrite target), optional `NEXT_PUBLIC_DEMO_PASSWORD_HINT`.
 Then set Render `ALLOWED_ORIGINS` to the Vercel production URL.
 
 ## 5. Smoke test
+In-process against the production DB (no server needed):
+`python scripts/with_remote_env.py sh -c 'DATABASE_URL="$API_DATABASE_URL" python scripts/smoke_api.py'`
+Deployed:
 ```bash
 E2E_BASE_URL=https://<vercel-url> E2E_PASSWORD=<demo pw> npx playwright test   # in apps/web
 ```
