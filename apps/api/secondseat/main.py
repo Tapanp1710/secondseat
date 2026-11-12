@@ -60,3 +60,29 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 
 app.include_router(router)
+
+
+@app.on_event("startup")
+def warm_cache() -> None:
+    """Pre-compute the cached operational aggregates in the background so the first
+    dashboard load after a (cold) start is fast. Failures are logged, never fatal."""
+    import threading
+
+    def run():
+        try:
+            from datetime import timedelta
+            from .db import get_engine
+            from .services import ops
+            with get_engine().connect() as conn:
+                a = ops.sim(conn)["sim_as_of"]
+                ops.risks(conn)
+                ops.daily_series(conn, a - timedelta(days=89), a)
+                ops.sales_window(conn, a - timedelta(days=29), a)
+                ops.sales_window(conn, a - timedelta(days=59), a - timedelta(days=30))
+                for d in (30,):
+                    ops.sales(conn, d)
+            log.info('"cache warmed"')
+        except Exception:
+            log.exception('"cache warm-up failed"')
+
+    threading.Thread(target=run, daemon=True).start()

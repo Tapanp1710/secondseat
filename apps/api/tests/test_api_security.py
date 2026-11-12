@@ -141,3 +141,13 @@ def test_login_rate_limit():
         rl.check("k", 10)
     with pytest.raises(ApiError):
         rl.check("k", 10)
+
+
+@pytest.mark.parametrize("path", ["/api/ops/sales?days=30", "/api/ops/fulfilment?days=90", "/api/ops/sales?days=180"])
+def test_days_query_param_accepted(client_for, path):
+    assert client_for("viewer").get(path).status_code == 200
+
+
+def test_days_query_param_rejected(client_for):
+    r = client_for("viewer").get("/api/ops/sales?days=31")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"

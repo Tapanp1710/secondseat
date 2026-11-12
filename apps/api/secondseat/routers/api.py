@@ -17,7 +17,13 @@ from ..errors import ApiError, not_found
 from ..services import decision_room, memory, ops, scenarios
 
 router = APIRouter(prefix="/api")
-Days = Literal[7, 14, 30, 60, 90, 180]
+ALLOWED_DAYS = (7, 14, 30, 60, 90, 180)
+
+
+def days_param(days: int = Query(30, description="Look-back window: 7, 14, 30, 60, 90 or 180")) -> int:
+    if days not in ALLOWED_DAYS:
+        raise ApiError(422, "invalid_request", f"days must be one of {list(ALLOWED_DAYS)}.")
+    return days
 
 
 # ───────────────────────── system ─────────────────────────
@@ -151,7 +157,7 @@ def overview(conn: Connection = Depends(get_conn), user: dict = Depends(current_
 # ───────────────────────── operations ─────────────────────────
 
 @router.get("/ops/sales")
-def ops_sales(days: Days = 30, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+def ops_sales(days: int = Depends(days_param), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return ops.sales(conn, days)
 
 
@@ -184,7 +190,7 @@ def ops_supplier(supplier_id: int, conn: Connection = Depends(get_conn), user: d
 
 
 @router.get("/ops/fulfilment")
-def ops_fulfilment(days: Days = 30, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+def ops_fulfilment(days: int = Depends(days_param), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return ops.fulfilment(conn, days)
 
 

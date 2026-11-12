@@ -13,11 +13,34 @@ from ..db import one, rows, scalar
 
 IST_DAY = "(({col}) at time zone 'Asia/Kolkata')::date"
 
+# Operational tables change only when the synthetic organisation is re-seeded, so
+# aggregate results are cached briefly per process. Ledger, reviews, scenarios and
+# conversations are never cached.
+_CACHE: dict = {}
+CACHE_TTL_S = 300
+
+
+def cached(fn):
+    import functools
+    import time as _t
+
+    @functools.wraps(fn)
+    def wrapper(conn, *args, **kwargs):
+        key = (fn.__name__, args, tuple(sorted(kwargs.items())))
+        hit = _CACHE.get(key)
+        if hit and _t.monotonic() - hit[0] < CACHE_TTL_S:
+            return hit[1]
+        val = fn(conn, *args, **kwargs)
+        _CACHE[key] = (_t.monotonic(), val)
+        return val
+    return wrapper
+
 
 def ist(col: str) -> str:
     return IST_DAY.format(col=col)
 
 
+@cached
 def sim(conn: Connection) -> dict:
     s = {r["key"]: r["value"] for r in rows(conn, "select key, value from ss.org_settings")}
     return {
@@ -39,6 +62,7 @@ def pct(a: float, b: float) -> float | None:
 
 # ───────────────────────── Sales ─────────────────────────
 
+@cached
 def sales_window(conn: Connection, start: date, end: date) -> dict:
     r = one(conn, f"""
         with o as (select * from ss.orders where {ist('placed_at')} between :s and :e and status <> 'cancelled'),
@@ -65,6 +89,7 @@ def sales_window(conn: Connection, start: date, end: date) -> dict:
     }
 
 
+@cached
 def daily_series(conn: Connection, start: date, end: date) -> list[dict]:
     return [
         {"date": x["d"].isoformat(), "revenue": _f(x["revenue"]), "orders": int(x["orders"]), "units": int(x["units"])}
@@ -79,6 +104,7 @@ def daily_series(conn: Connection, start: date, end: date) -> list[dict]:
     ]
 
 
+@cached
 def product_performance(conn: Connection, start: date, end: date) -> list[dict]:
     return [
         {"product_id": x["id"], "sku": x["sku"], "name": x["name"], "category": x["category"],
@@ -99,6 +125,7 @@ def product_performance(conn: Connection, start: date, end: date) -> list[dict]:
     ]
 
 
+@cached
 def promotions_performance(conn: Connection) -> list[dict]:
     """Uplift = average daily in-scope units during the promotion vs the 14 days before it."""
     out = []
@@ -190,6 +217,7 @@ def _inventory_status(r: dict) -> tuple[str, float | None]:
     return "healthy", cover
 
 
+@cached
 def inventory_rows(conn: Connection, product_id: int | None = None) -> list[dict]:
     a = sim(conn)["sim_as_of"]
     sql = INVENTORY_SQL + (" where p.id = :pid" if product_id else "") + " order by p.sku"
@@ -211,7 +239,7 @@ def inventory_rows(conn: Connection, product_id: int | None = None) -> list[dict
 
 
 def inventory(conn: Connection, q: str | None, category: str | None, status: str | None) -> dict:
-    items = inventory_rows(conn)
+    items = list(inventory_rows(conn))  # copy: the cached list must not be re-sorted in place
     categories = sorted({i["category"] for i in items})
     summary = {
         "skus": len(items),
@@ -308,6 +336,7 @@ from ss.suppliers s
 """
 
 
+@cached
 def suppliers(conn: Connection, window_days: int = 90) -> list[dict]:
     a = sim(conn)["sim_as_of"]
     rev = {r["supplier_id"]: float(r["rev"]) for r in rows(conn, f"""
@@ -373,6 +402,7 @@ def supplier_detail(conn: Connection, supplier_id: int) -> dict | None:
 
 # ───────────────────────── Fulfilment ─────────────────────────
 
+@cached
 def fulfilment(conn: Connection, days: int) -> dict:
     a = sim(conn)["sim_as_of"]
     s = a - timedelta(days=days - 1)
@@ -420,6 +450,7 @@ def fulfilment(conn: Connection, days: int) -> dict:
 
 # ───────────────────────── Risks ─────────────────────────
 
+@cached
 def risks(conn: Connection) -> list[dict]:
     a = sim(conn)["sim_as_of"]
     out: list[dict] = []
