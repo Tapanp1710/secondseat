@@ -1,0 +1,49 @@
+name: CI
+on:
+  push: { branches: [main, "feature/**"] }
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: localdev }
+        ports: ["54330:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r apps/api/requirements-dev.txt
+      - name: Supabase shim, migrations, role passwords
+        env: { PGPASSWORD: localdev }
+        run: |
+          psql -h localhost -p 54330 -U postgres -f database/local/00_supabase_shim.sql
+          MIGRATE_DATABASE_URL=postgresql://postgres:localdev@localhost:54330/postgres python scripts/migrate.py
+          psql -h localhost -p 54330 -U postgres -c "alter role ss_api password 'localdev'; alter role ss_seeder password 'localdev';"
+      - name: Seed synthetic organisation, demo users and ledger replay
+        run: |
+          python database/seed/generate.py --database-url postgresql://ss_seeder:localdev@localhost:54330/postgres
+          SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/postgres DEMO_USER_PASSWORD=LocalDemo-2026! python scripts/create_demo_users.py
+          python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@localhost:54330/postgres
+      - run: python -m pytest apps/api/tests -q
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if credentials are committed
+        run: |
+          ! git grep -nE "(sb_secret_|service_role|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})" -- ':!*.md' ':!.github/workflows/ci.yml'

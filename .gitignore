@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.secrets/
+node_modules/
+.next/
+out/
+coverage/
+.pytest_cache/
+playwright-report/
+test-results/
+*.log
+.vercel
+.DS_Store

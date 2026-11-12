@@ -1,0 +1,115 @@
+# SecondSeat API contract (v1)
+
+Base path: `/api`. JSON everywhere. The browser calls the API **same-origin** through a
+Next.js rewrite (`/api/*` → `${API_ORIGIN}/api/*`), so the session cookie is first-party.
+
+Auth: `POST /api/auth/login` sets an httpOnly, Secure, SameSite=Lax cookie `ss_session`
+(a signed JWT, 12 h). Every other endpoint except `/api/health` requires it → `401`
+`{"error":{"code":"unauthenticated","message":"..."}}`. Role failures → `403` with
+`code: "forbidden"`. Validation failures → `422` with `code: "invalid_request"`.
+
+Roles: `executive` > `manager` > `analyst` > `viewer`.
+- viewer: read dashboards, memory, predictions.
+- analyst: + chat/voice, scenarios.
+- manager/executive: + decision room (create reviews, record final decisions).
+- executive: + `POST /api/predictions/run` (issue live forecasts) and `/api/admin/*`.
+
+Money is INR as a number (rupees, 2dp). Dates `YYYY-MM-DD`; timestamps ISO-8601 UTC.
+"Today" in the business simulation is `sim_as_of` (returned by `/api/meta`).
+
+Every analytic payload carries `evidence: Evidence[]`:
+```ts
+type Evidence = { table: string; id?: string|number; label: string; value?: string|number; query?: string }
+```
+
+## System
+- `GET /api/health` → `{status:"ok", database:"ok"|"error", version}` (no auth)
+- `GET /api/meta` → `{org:{name, tagline, synthetic:true, banner}, sim_start, sim_as_of, llm:{provider, model, configured:bool}, stt:{provider}, tts:{provider}}`
+
+## Auth
+- `POST /api/auth/login` `{email, password}` → `{user}`; sets cookie
+- `POST /api/auth/logout` → `{ok:true}`
+- `GET /api/auth/me` → `{user:{id,email,display_name,role}}`
+- `GET /api/auth/demo-accounts` (no auth) → `[{email, role, display_name}]` (passwords are never returned; the shared demo password is shown on the login page from `NEXT_PUBLIC_DEMO_PASSWORD_HINT` only if configured)
+
+## Overview
+- `GET /api/overview` →
+```ts
+{ as_of, kpis: { revenue_30d, revenue_prev_30d, orders_30d, aov_30d, gross_margin_pct_30d, return_rate_30d,
+                 late_delivery_rate_30d, stockout_skus, open_pos_delayed },
+  revenue_series: {date, revenue, orders}[]            // last 90 days, daily
+  risks: Risk[], supplier_risks: Risk[], recent_decisions: Decision[], forecast_alerts: ForecastAlert[],
+  observations: {text, evidence: Evidence[]}[] }
+type Risk = { id, severity:'high'|'medium'|'low', title, detail, entity:{type,id,name}, evidence: Evidence[] }
+type ForecastAlert = { prediction_id, domain, entity:{type,id,name}, summary, target_start, target_end, predicted_value?, predicted_prob? }
+```
+
+## Operational intelligence  (`?days=30|60|90|180`, default 30)
+- `GET /api/ops/sales` → `{series:{date,revenue,orders,units}[], by_category:{category,revenue,units,margin_pct}[], top_products:ProductPerf[], bottom_products:ProductPerf[], promotions:PromoPerf[], totals:{revenue, returns_adjusted_revenue, orders, aov, gross_margin_pct, growth_pct}}`
+  - `ProductPerf = {product_id, sku, name, category, units, revenue, margin_pct, return_rate}`
+  - `PromoPerf = {promotion_id, code, name, starts_on, ends_on, discount_pct, revenue, units, uplift_pct, margin_pct, outcome_summary}`
+- `GET /api/ops/inventory?q=&category=&status=` → `{items: InventoryRow[], summary:{skus, stockout_skus, below_reorder, excess_skus, capital_tied_inr}}`
+  - `InventoryRow = {product_id, sku, name, category, on_hand, reserved, available, inbound, avg_daily_demand_28d, days_of_cover, reorder_point, status:'stockout'|'at_risk'|'healthy'|'excess', next_receipt:{po_no, promised_on}|null}`
+- `GET /api/ops/inventory/{product_id}` → `{product, history:{date,on_hand,available,inbound}[], demand:{date,units}[], open_pos:PO[], evidence}`
+- `GET /api/ops/suppliers` → `{items: SupplierRow[]}`
+  - `SupplierRow = {supplier_id, code, name, city, speciality, base_lead_days, pos_total, pos_open, pos_late_open, on_time_rate_90d, avg_delay_days_90d, avg_lead_days_90d, trend:'improving'|'stable'|'deteriorating', skus_supplied, revenue_dependency_pct}`
+- `GET /api/ops/suppliers/{supplier_id}` → `{supplier, monthly:{month,on_time_rate,avg_delay_days,pos}[], purchase_orders:PO[], memory: MemoryItem[], evidence}`
+- `GET /api/ops/fulfilment` → `{series:{date,shipped,delivered,late,failed}[], awaiting_shipment, late_rate, delivery_success_rate, avg_fulfilment_days, by_carrier:{carrier,shipments,late_rate,failed_rate}[], returns:{reason,count,refund_inr}[], refunds_total_inr}`
+- `GET /api/ops/risks` → `{items: Risk[]}` (margin pressure, refund exposure, capital tied up, supplier dependency, bottlenecks)
+
+## Organisational memory
+- `GET /api/memory?q=&kind=&department=&from=&to=&limit=50&offset=0` → `{items: MemoryItem[], total}`
+  - `MemoryItem = {id, kind, occurred_at, department, title, description, entities, evidence, outcome, source_table, source_id}`
+- `GET /api/memory/{id}` → `{item: MemoryItem, linked: MemoryItem[]}`
+- `GET /api/memory/commitments?status=open|done|missed` → `{items:{id, made_at, owner:{id,name,title}, department, description, due_on, status, overdue_days, decision_id, meeting_id}[]}`
+- `GET /api/memory/decisions` → `{items: Decision[]}` where `Decision = {id, decided_at, title, department, owner:{id,name,title}, rationale, alternatives, expected_outcome, actual_outcome, outcome_status, meeting_id}`
+
+## Predictive accountability
+- `GET /api/predictions/summary` → per domain:
+```ts
+{ domains: { domain, label, metric_names:string[], predictions, evaluated, awaiting_outcome,
+             evaluation_period:{from,to}, model: Record<string,number>, baselines: Record<string, Record<string,number>>,
+             calibration?: {bin_low, bin_high, mean_predicted, observed_rate, n}[],
+             error_trend: {week, model, best_baseline}[] }[],
+  ledger: { predictions, evaluations, chain_verified: boolean, verified_at, problems: number },
+  disclaimer: string }
+```
+- `GET /api/predictions?domain=&status=evaluated|awaiting_outcome|awaiting_evaluation&entity_id=&limit=50&offset=0` → `{items: PredictionRow[], total}`
+  - `PredictionRow = {id, seq, domain, entity:{type,id,name}, origin, issued_as_of, data_cutoff, target_start, target_end, model_version, predicted_value, predicted_prob, interval_low, interval_high, interval_level, baselines, evaluation_status, actual_value, actual_outcome, metrics, hash, prev_hash, recorded_at}`
+- `GET /api/predictions/{id}` → `{prediction: PredictionRow, evidence: Evidence[], supersedes: PredictionRow|null, superseded_by: PredictionRow[]}`
+- `GET /api/predictions/verify` → `{verified:boolean, problems:{ledger,seq,problem}[], predictions, evaluations}`
+- `POST /api/predictions/run` (executive) `{domain}` → `{created: number}` issues live forecasts as of `sim_as_of`
+
+## Decision room (manager+)
+- `POST /api/decisions/review` `{proposal: string}` →
+```ts
+{ id, proposal, parsed:{intent, product?:{id,sku,name}, supplier?:{id,name}, quantity?, horizon_days?},
+  verdict:'proceed'|'proceed_with_conditions'|'advise_against'|'insufficient_information',
+  recommendation: string, risks:{severity,title,detail}[], alternatives:string[],
+  facts:{label,value,evidence:Evidence}[], memory: MemoryItem[], uncertainty: string[], missing_information: string[],
+  created_at }
+```
+- `GET /api/decisions/reviews` → `{items: Review[]}`  ·  `GET /api/decisions/reviews/{id}`
+- `POST /api/decisions/reviews/{id}/final` `{final_decision:'accepted'|'modified'|'rejected', note?}` → Review
+- `POST /api/decisions/reviews/{id}/outcome` `{outcome}` → Review
+
+## Scenario simulator (analyst+) — HYPOTHETICAL, never written to ledger/memory
+- `POST /api/scenarios/run` `{kind, inputs}` where
+  - `order_quantity`: `{product_id, quantity, ship_within_days}`
+  - `promotion`: `{category|null, discount_pct, days}`
+  - `supplier_change`: `{product_id, new_supplier_id}`
+  - `reorder_point`: `{product_id, reorder_point, reorder_qty}`
+  - `delivery_commitment`: `{days, orders_per_day}`
+  → `{id, kind, hypothetical:true, inputs, results:{summary, metrics:{label,baseline,scenario,unit}[], series?:{day,baseline,scenario}[], risks:string[], assumptions:string[]}}`
+- `GET /api/scenarios` → `{items}`
+
+## Assistant (analyst+) — text and voice share this pipeline
+- `POST /api/assistant/chat` `{message, conversation_id?, channel:'text'|'voice'}` →
+  `{conversation_id, reply, tool_calls:{tool, args, summary, duration_ms}[], evidence: Evidence[], provider}`
+- `GET /api/assistant/conversations/{id}` → `{messages:{role,content,created_at,tool_trace}[]}`
+- `POST /api/voice/transcribe` (multipart `audio`) → `{text}` or `501 {error:{code:'stt_unavailable'}}` (client then uses the browser Web Speech API)
+- `POST /api/voice/speak` `{text}` → `audio/mpeg` or `501 {error:{code:'tts_unavailable'}}` (client then uses `speechSynthesis`)
+
+## Admin (executive)
+- `GET /api/admin/audit?limit=100` → `{items}`
+- `GET /api/admin/tool-calls?limit=100` → `{items}`

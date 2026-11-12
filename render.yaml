@@ -1,0 +1,34 @@
+# SecondSeat API on Render (free plan). Secrets are marked sync:false and are set
+# in the Render dashboard / API, never committed.
+services:
+  - type: web
+    name: secondseat-api
+    runtime: python
+    rootDir: apps/api
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "4"
+      - key: LLM_PROVIDER
+        value: auto
+      - key: DATABASE_URL        # ss_api role via the Supabase pooler (port 6543)
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS     # the Vercel URL
+        sync: false
+      - key: XAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

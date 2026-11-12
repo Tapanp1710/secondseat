@@ -1,0 +1,10 @@
+# Local Postgres 17 that mimics the Supabase project closely enough for tests.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: postgres
+    ports: ["54330:5432"]
+    volumes:
+      - ./database/local/00_supabase_shim.sql:/docker-entrypoint-initdb.d/00_supabase_shim.sql:ro
