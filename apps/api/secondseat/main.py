@@ -1,5 +1,6 @@
 """SecondSeat API entrypoint."""
 import logging
+from contextlib import asynccontextmanager
 import time
 import uuid
 
@@ -17,7 +18,15 @@ logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(l
 log = logging.getLogger("secondseat")
 
 settings = get_settings()
-app = FastAPI(title="SecondSeat API", version=__version__,
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    warm_cache()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, title="SecondSeat API", version=__version__,
               docs_url=None if settings.is_production else "/api/docs", redoc_url=None, openapi_url=None if settings.is_production else "/api/openapi.json")
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True,
@@ -62,7 +71,6 @@ async def validation_error(request: Request, exc: RequestValidationError):
 app.include_router(router)
 
 
-@app.on_event("startup")
 def warm_cache() -> None:
     """Pre-compute the cached operational aggregates in the background so the first
     dashboard load after a (cold) start is fast. Failures are logged, never fatal."""
