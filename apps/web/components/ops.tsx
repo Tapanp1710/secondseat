@@ -112,6 +112,56 @@ export function SalesTab({ days }: { days: number }) {
 
 const statusTone = { stockout: 'red', at_risk: 'amber', healthy: 'emerald', excess: 'indigo' } as const;
 
+/** Evidence-backed explanation of past stockouts for one product (GET /api/insights/root-cause/:id). */
+function RootCauseCard({ productId }: { productId: number }) {
+  const state = useAsync(() => api.rootCause(productId), [productId]);
+  return (
+    <Card title="Why did it run out? (root-cause analysis)">
+      <Async state={state}>
+        {(rc) => rc.episodes.length === 0 ? (
+          <p className="text-sm text-slate-500">No stockout episodes in the recorded period.</p>
+        ) : (
+          <div className="space-y-4" data-testid="root-cause">
+            <p className="text-sm text-slate-600">
+              Out of stock on {formatNum(rc.stockout_days_total)} days across {rc.stockout_episodes_total} episode(s). Showing the longest.
+            </p>
+            {rc.episodes.map((e) => (
+              <div key={e.start} className="rounded-lg border border-slate-200 p-3">
+                <p className="text-sm font-semibold">{formatDate(e.start)} – {formatDate(e.end)} · {e.days} days</p>
+                <ol className="mt-2 space-y-2">
+                  {e.causes.map((c, i) => (
+                    <li key={i} className="text-sm">
+                      <span className="font-medium">{i + 1}. {c.title}.</span> <span className="text-slate-600">{c.detail}</span>
+                      <EvidenceChips evidence={c.evidence} />
+                    </li>
+                  ))}
+                </ol>
+                {e.consequences.length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Consequences</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                      {e.consequences.map((c, i) => <li key={i}>{c.detail}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {e.memory.length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recorded at the time</p>
+                    <ul className="mt-1 space-y-1 text-sm text-slate-600">
+                      {e.memory.slice(0, 4).map((m) => <li key={m.id}>{formatDate(m.occurred_at)} · {m.title}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ))}
+            <p className="text-xs text-slate-400">{rc.method}</p>
+          </div>
+        )}
+      </Async>
+    </Card>
+  );
+}
+
 function InventoryDrawer({ row, onClose }: { row: InventoryRow | null; onClose: () => void }) {
   const state = useAsync(() => api.inventoryDetail(row!.product_id), [row?.product_id], !!row);
   return (
@@ -127,6 +177,7 @@ function InventoryDrawer({ row, onClose }: { row: InventoryRow | null; onClose: 
               {d.demand.length ? <Bars label="Daily demand" data={d.demand} xKey="date" xFormat={shortDate} height={200} series={[{ key: 'units', name: 'Units' }]} /> : <Empty />}
             </Card>
             <Card title="Open purchase orders"><PoTable rows={d.open_pos} /></Card>
+            <RootCauseCard productId={Number(row!.product_id)} />
             <Card title="Product"><KeyValues data={d.product} /><EvidenceChips evidence={d.evidence} /></Card>
           </>
         )}

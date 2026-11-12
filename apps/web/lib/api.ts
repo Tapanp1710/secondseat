@@ -68,6 +68,16 @@ export type SupplierRow = {
   pos_total: number; pos_open: number; pos_late_open: number; on_time_rate_90d: number; avg_delay_days_90d: number;
   avg_lead_days_90d: number; trend: 'improving' | 'stable' | 'deteriorating'; skus_supplied: number; revenue_dependency_pct: number;
 };
+export type RootCauseFactor = { type: string; title: string; detail: string; evidence: Evidence[] };
+export type RootCause = {
+  product: { id: number; sku: string; name: string; category: string; supplier: { id: number; name: string } };
+  stockout_episodes_total: number;
+  stockout_days_total: number;
+  episodes: { start: string; end: string; days: number; primary_cause: string; causes: RootCauseFactor[];
+              consequences: { title: string; detail: string; evidence: Evidence[] }[]; memory: MemoryItem[] }[];
+  method: string;
+};
+
 export type MemoryItem = {
   id: number | string; kind: string; occurred_at: string; department: string | null; title: string; description: string;
   entities: unknown; evidence: unknown; outcome: string | null; source_table: string; source_id: string | number;
@@ -201,6 +211,7 @@ export const api = {
   sales: (days: number) => json<Sales>(`/api/ops/sales${qs({ days })}`),
   inventory: (p: { q?: string; category?: string; status?: string }) => json<Inventory>(`/api/ops/inventory${qs(p)}`),
   inventoryDetail: (id: string | number) => json<InventoryDetail>(`/api/ops/inventory/${id}`),
+  rootCause: (id: string | number) => json<RootCause>(`/api/insights/root-cause/${id}`),
   suppliers: () => json<{ items: SupplierRow[] }>('/api/ops/suppliers'),
   supplierDetail: (id: string | number) => json<SupplierDetail>(`/api/ops/suppliers/${id}`),
   fulfilment: (days: number) => json<Fulfilment>(`/api/ops/fulfilment${qs({ days })}`),
