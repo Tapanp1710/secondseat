@@ -59,6 +59,8 @@ def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
     if re.search(r"predict|forecast|track record|accura|brier|baseline|ledger", t):
         dom = "supplier_delay" if "supplier" in t or "delay" in t else "stockout" if "stockout" in t or "stock out" in t else "demand" if "demand" in t else None
         calls.append(("get_forecasts", {"domain": dom} if dom else {}))
+    if re.search(r"(why|cause|caused|root cause|explain).*(stock ?out|ran out|run out|inventory problem|shortage)|(stock ?out|shortage).*(why|cause)", t):
+        calls.append(("explain_stockout_root_cause", {"product": msg if re.search(r"shirt|kurta|dress|saree|trouser|top|dupatta|sku-", t) else "Indigo Slub Linen Shirt"}))
     if re.search(r"commit|promis|unresolved|outstanding|overdue", t):
         calls.append(("get_commitments", {"status": "open"}))
     if re.search(r"supplier|vendor|deliver(y|ies) from|delay|late po|purchase order|lead time|weaves|textiles|mills", t):
@@ -77,7 +79,8 @@ def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
         calls.append(("search_memory", {"query": " or ".join(q.split()[:6])}))
     if re.search(r"revenue|sales|orders|margin|aov|growth|how are we doing|business health|kpi", t):
         calls.append(("get_business_metrics", {"days": 30}))
-    if re.search(r"risk|worr|attention|problem|exposure", t) and ("get_risks", {}) not in calls:
+    explaining = any(n == "explain_stockout_root_cause" for n, _ in calls)
+    if re.search(r"risk|worr|attention|problem|exposure", t) and ("get_risks", {}) not in calls and not explaining:
         calls.append(("get_risks", {}))
     return calls[:4]
 
@@ -165,6 +168,19 @@ def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
                 val = f"probability {float(p['predicted_prob']):.0%}" if p.get("predicted_prob") is not None else f"value {p.get('predicted_value')}"
                 parts.append(f"Most recent: a {p['domain']} prediction issued {p['issued_as_of'][:10]} for {p['target_start']}–{p['target_end']} ({val}), status {p['evaluation_status'].replace('_', ' ')}.")
             parts.append("These are scores on synthetic historical replay, not real-world validation.")
+        elif name == "explain_stockout_root_cause":
+            if r.get("found") is False:
+                parts.append(r["message"])
+            elif not r["episodes"]:
+                parts.append(f"{r['product']['name']} has had no stockout episodes in the recorded period.")
+            else:
+                e = max(r["episodes"], key=lambda x: x["days"])
+                parts.append(f"{r['product']['name']} was out of stock on {r['stockout_days_total']} days across {r['stockout_episodes_total']} episodes. "
+                             f"The longest ran {e['start']} to {e['end']} ({e['days']} days). Causes, strongest first: "
+                             + " ".join(f"({i+1}) {c['title']}: {c['detail']}" for i, c in enumerate(e["causes"][:3]))
+                             + (" Consequences: " + " ".join(c["detail"] for c in e["consequences"]) if e["consequences"] else ""))
+                if e["memory"]:
+                    parts.append("Recorded at the time: " + " ".join(f"[{m['date']}] {m['title']}." for m in e["memory"][:3]))
         elif name == "run_hypothetical_scenario":
             parts.append("Hypothetical: " + r["summary"])
     return "\n\n".join(parts) if parts else "I don't have records that answer that."

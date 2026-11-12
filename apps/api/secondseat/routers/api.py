@@ -14,7 +14,7 @@ from ..auth import (audit, clear_session, client_key, current_user, issue_sessio
 from ..config import get_settings
 from ..db import get_conn, one, rows, scalar
 from ..errors import ApiError, not_found
-from ..services import decision_room, memory, ops, scenarios
+from ..services import decision_room, memory, ops, root_cause, scenarios
 
 router = APIRouter(prefix="/api")
 ALLOWED_DAYS = (7, 14, 30, 60, 90, 180)
@@ -197,6 +197,14 @@ def ops_fulfilment(days: int = Depends(days_param), conn: Connection = Depends(g
 @router.get("/ops/risks")
 def ops_risks(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return {"items": ops.risks(conn)}
+
+
+@router.get("/insights/root-cause/{product_id}")
+def insights_root_cause(product_id: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    d = root_cause.analyse_product(conn, product_id)
+    if not d:
+        raise not_found("Product")
+    return d
 
 
 # ───────────────────────── memory ─────────────────────────

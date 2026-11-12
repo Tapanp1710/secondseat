@@ -13,7 +13,7 @@ from sqlalchemy.engine import Connection
 
 from ..auth import ROLE_RANK
 from ..db import rows
-from ..services import decision_room, memory, ops, scenarios
+from ..services import decision_room, memory, ops, root_cause, scenarios
 from ..services.analysis import find_product, find_supplier
 
 
@@ -48,6 +48,10 @@ class CommitmentArgs(BaseModel):
 
 class RisksArgs(BaseModel):
     pass
+
+
+class RootCauseArgs(BaseModel):
+    product: str = Field(..., min_length=2, max_length=200, description="Product name or SKU whose stockouts to explain")
 
 
 class ReviewArgs(BaseModel):
@@ -150,6 +154,25 @@ def _risks(conn, user, a: RisksArgs):
             "evidence": [e for x in r[:10] for e in x["evidence"]][:20]}
 
 
+def _root_cause(conn, user, a: RootCauseArgs):
+    p = find_product(conn, a.product)
+    if not p:
+        hits = [i for i in ops.inventory_rows(conn) if a.product.lower() in i["name"].lower() or a.product.lower() in i["sku"].lower()]
+        if not hits:
+            return {"found": False, "message": f"No product matching '{a.product}'."}
+        p = {"id": hits[0]["product_id"]}
+    d = root_cause.analyse_product(conn, p["id"])
+    return {"found": True, "product": d["product"], "stockout_episodes_total": d["stockout_episodes_total"],
+            "stockout_days_total": d["stockout_days_total"],
+            "episodes": [{"start": e["start"], "end": e["end"], "days": e["days"],
+                          "causes": [{"title": c["title"], "detail": c["detail"]} for c in e["causes"]],
+                          "consequences": [{"title": c["title"], "detail": c["detail"]} for c in e["consequences"]],
+                          "memory": [{"date": m["occurred_at"][:10], "title": m["title"], "outcome": m["outcome"]} for m in e["memory"][:4]]}
+                         for e in d["episodes"]],
+            "method": d["method"],
+            "evidence": [ev for e in d["episodes"] for c in e["causes"] + e["consequences"] for ev in c["evidence"]][:20]}
+
+
 def _review(conn, user, a: ReviewArgs):
     res = decision_room.create_review(conn, user, a.proposal)
     return {"review_id": res["id"], "verdict": res["verdict"], "recommendation": res["recommendation"], "risks": res["risks"],
@@ -181,6 +204,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool(name="get_forecasts", description="Recorded predictions from the immutable ledger and their independently evaluated track record vs baselines.", args=ForecastArgs, fn=_forecasts),
     Tool(name="get_commitments", description="Commitments made by employees/suppliers and whether they are open, done or missed (with overdue days).", args=CommitmentArgs, fn=_commitments),
     Tool(name="get_risks", description="Current operational and financial risks: stockout exposure, supplier reliability, margin pressure, refunds, excess stock, backorders.", args=RisksArgs, fn=_risks),
+    Tool(name="explain_stockout_root_cause", description="Explain why a product ran out of stock: late purchase orders, demand surges and promotions before each stockout episode, plus the consequences (backorders, late deliveries, tickets) and what was recorded in memory.", args=RootCauseArgs, fn=_root_cause),
     Tool(name="create_decision_review", description="Assess a management proposal (e.g. accepting an order) against stock, demand, supply and memory, and record the review. Manager role required.", args=ReviewArgs, fn=_review, min_role="manager"),
     Tool(name="run_hypothetical_scenario", description="Run a HYPOTHETICAL what-if (order_quantity{product_id,quantity,ship_within_days}, promotion{category,discount_pct,days}, supplier_change{product_id,new_supplier_id}, reorder_point{product_id,reorder_point,reorder_qty}, delivery_commitment{days,orders_per_day}). Never recorded as fact.", args=ScenarioArgs, fn=_scenario),
 ]}
