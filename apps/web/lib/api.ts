@@ -1,0 +1,242 @@
+// Typed fetchers for the SecondSeat API (see docs/API_CONTRACT.md).
+// All calls are same-origin (/api/*) and rely on the httpOnly session cookie.
+
+export type Evidence = { table: string; id?: string | number; label: string; value?: string | number; query?: string };
+export type Severity = 'high' | 'medium' | 'low';
+export type Entity = { type: string; id: string | number; name: string };
+export type Role = 'executive' | 'manager' | 'analyst' | 'viewer';
+
+export type User = { id: string | number; email: string; display_name: string; role: Role };
+export type DemoAccount = { email: string; role: Role; display_name: string };
+export type Meta = {
+  org: { name: string; tagline?: string; synthetic: boolean; banner: string };
+  sim_start: string;
+  sim_as_of: string;
+  llm: { provider: string; model: string; configured: boolean };
+  stt: { provider: string };
+  tts: { provider: string };
+};
+
+export type Risk = { id: string | number; severity: Severity; title: string; detail: string; entity: Entity; evidence: Evidence[] };
+export type ForecastAlert = {
+  prediction_id: string | number; domain: string; entity: Entity; summary: string;
+  target_start: string; target_end: string; predicted_value?: number | null; predicted_prob?: number | null;
+};
+export type Decision = {
+  id: string | number; decided_at: string; title: string; department: string;
+  owner: { id: string | number; name: string; title: string }; rationale: string; alternatives: unknown;
+  expected_outcome: string | null; actual_outcome: string | null; outcome_status: string | null; meeting_id: string | number | null;
+};
+export type Overview = {
+  as_of: string;
+  kpis: {
+    revenue_30d: number; revenue_prev_30d: number; orders_30d: number; aov_30d: number; gross_margin_pct_30d: number;
+    return_rate_30d: number; late_delivery_rate_30d: number; stockout_skus: number; open_pos_delayed: number;
+    [k: string]: number | undefined;
+  };
+  revenue_series: { date: string; revenue: number; orders: number }[];
+  risks: Risk[]; supplier_risks: Risk[]; recent_decisions: Decision[]; forecast_alerts: ForecastAlert[];
+  observations: { text: string; evidence: Evidence[] }[];
+};
+
+export type ProductPerf = { product_id: number | string; sku: string; name: string; category: string; units: number; revenue: number; margin_pct: number; return_rate: number };
+export type PromoPerf = {
+  promotion_id: number | string; code: string; name: string; starts_on: string; ends_on: string; discount_pct: number;
+  revenue: number; units: number; uplift_pct: number; margin_pct: number; outcome_summary: string;
+};
+export type Sales = {
+  series: { date: string; revenue: number; orders: number; units: number }[];
+  by_category: { category: string; revenue: number; units: number; margin_pct: number }[];
+  top_products: ProductPerf[]; bottom_products: ProductPerf[]; promotions: PromoPerf[];
+  totals: { revenue: number; returns_adjusted_revenue: number; orders: number; aov: number; gross_margin_pct: number; growth_pct: number };
+};
+export type InventoryStatus = 'stockout' | 'at_risk' | 'healthy' | 'excess';
+export type InventoryRow = {
+  product_id: number | string; sku: string; name: string; category: string; on_hand: number; reserved: number; available: number;
+  inbound: number; avg_daily_demand_28d: number; days_of_cover: number | null; reorder_point: number; status: InventoryStatus;
+  next_receipt: { po_no: string; promised_on: string } | null;
+};
+export type Inventory = { items: InventoryRow[]; summary: { skus: number; stockout_skus: number; below_reorder: number; excess_skus: number; capital_tied_inr: number } };
+export type PO = Record<string, string | number | null | undefined>;
+export type InventoryDetail = {
+  product: Record<string, unknown> & { name?: string; sku?: string };
+  history: { date: string; on_hand: number; available: number; inbound: number }[];
+  demand: { date: string; units: number }[]; open_pos: PO[]; evidence: Evidence[];
+};
+export type SupplierRow = {
+  supplier_id: number | string; code: string; name: string; city: string; speciality: string; base_lead_days: number;
+  pos_total: number; pos_open: number; pos_late_open: number; on_time_rate_90d: number; avg_delay_days_90d: number;
+  avg_lead_days_90d: number; trend: 'improving' | 'stable' | 'deteriorating'; skus_supplied: number; revenue_dependency_pct: number;
+};
+export type MemoryItem = {
+  id: number | string; kind: string; occurred_at: string; department: string | null; title: string; description: string;
+  entities: unknown; evidence: unknown; outcome: string | null; source_table: string; source_id: string | number;
+};
+export type SupplierDetail = {
+  supplier: Record<string, unknown> & { name?: string };
+  monthly: { month: string; on_time_rate: number; avg_delay_days: number; pos: number }[];
+  purchase_orders: PO[]; memory: MemoryItem[]; evidence: Evidence[];
+};
+export type Fulfilment = {
+  series: { date: string; shipped: number; delivered: number; late: number; failed: number }[];
+  awaiting_shipment: number; late_rate: number; delivery_success_rate: number; avg_fulfilment_days: number;
+  by_carrier: { carrier: string; shipments: number; late_rate: number; failed_rate: number }[];
+  returns: { reason: string; count: number; refund_inr: number }[]; refunds_total_inr: number;
+};
+
+export type Commitment = {
+  id: number | string; made_at: string; owner: { id: number | string; name: string; title: string }; department: string;
+  description: string; due_on: string | null; status: 'open' | 'done' | 'missed'; overdue_days: number;
+  decision_id: number | string | null; meeting_id: number | string | null;
+};
+
+export type PredictionDomain = {
+  domain: string; label: string; metric_names: string[]; predictions: number; evaluated: number; awaiting_outcome: number;
+  evaluation_period: { from: string; to: string } | null; model: Record<string, number>; baselines: Record<string, Record<string, number>>;
+  calibration?: { bin_low: number; bin_high: number; mean_predicted: number; observed_rate: number; n: number }[];
+  error_trend: { week: string; model: number; best_baseline: number }[];
+};
+export type PredictionSummary = {
+  domains: PredictionDomain[];
+  ledger: { predictions: number; evaluations: number; chain_verified: boolean; verified_at: string | null; problems: number };
+  disclaimer: string;
+};
+export type PredictionRow = {
+  id: number | string; seq: number; domain: string; entity: Entity; origin: string; issued_as_of: string; data_cutoff: string;
+  target_start: string; target_end: string; model_version: string; predicted_value: number | null; predicted_prob: number | null;
+  interval_low: number | null; interval_high: number | null; interval_level: number | null; baselines: unknown;
+  evaluation_status: string; actual_value: number | null; actual_outcome: unknown; metrics: unknown; hash: string; prev_hash: string | null; recorded_at: string;
+};
+export type PredictionDetail = { prediction: PredictionRow; evidence: Evidence[]; supersedes: PredictionRow | null; superseded_by: PredictionRow[] };
+export type VerifyResult = { verified: boolean; problems: { ledger: string; seq: number; problem: string }[]; predictions: number; evaluations: number };
+
+export type Verdict = 'proceed' | 'proceed_with_conditions' | 'advise_against' | 'insufficient_information';
+export type Review = {
+  id: number | string; proposal: string;
+  parsed: { intent: string; product?: { id: number | string; sku: string; name: string }; supplier?: { id: number | string; name: string }; quantity?: number; horizon_days?: number };
+  verdict: Verdict; recommendation: string; risks: { severity: Severity; title: string; detail: string }[]; alternatives: string[];
+  facts: { label: string; value: string | number; evidence: Evidence }[]; memory: MemoryItem[]; uncertainty: string[]; missing_information: string[];
+  created_at: string;
+  final_decision?: string | null; final_note?: string | null; outcome?: string | null;
+};
+
+export type ScenarioKind = 'order_quantity' | 'promotion' | 'supplier_change' | 'reorder_point' | 'delivery_commitment';
+export type ScenarioRun = {
+  id: number | string; kind: ScenarioKind; hypothetical: true; inputs: Record<string, unknown>; created_at?: string;
+  results: {
+    summary: string; metrics: { label: string; baseline: number | string; scenario: number | string; unit: string }[];
+    series?: { day: number | string; baseline: number; scenario: number }[]; risks: string[]; assumptions: string[];
+  };
+};
+
+export type ToolCall = { tool: string; args: unknown; summary: string; duration_ms: number };
+export type ChatReply = { conversation_id: string | number; reply: string; tool_calls: ToolCall[]; evidence: Evidence[]; provider: string };
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) { unauthorizedHandler = fn; }
+
+async function parseError(res: Response): Promise<ApiError> {
+  let code = 'error';
+  let message = `Request failed (${res.status})`;
+  try {
+    const body = await res.json();
+    if (body?.error) { code = body.error.code ?? code; message = body.error.message ?? message; }
+    else if (body?.detail) { message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); }
+  } catch { /* non-JSON body */ }
+  return new ApiError(res.status, code, message);
+}
+
+async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'include', ...init });
+  } catch {
+    throw new ApiError(0, 'network', 'Cannot reach the SecondSeat API. Check that the backend is running.');
+  }
+  if (!res.ok) {
+    const err = await parseError(res);
+    if (res.status === 401 && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/me')) unauthorizedHandler?.();
+    throw err;
+  }
+  return res;
+}
+
+async function json<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await raw(path, init);
+  return (await res.json()) as T;
+}
+
+function post<T>(path: string, body?: unknown): Promise<T> {
+  return json<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+export function qs(params: Record<string, string | number | undefined | null>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+export const api = {
+  meta: () => json<Meta>('/api/meta'),
+  demoAccounts: () => json<DemoAccount[]>('/api/auth/demo-accounts'),
+  me: () => json<{ user: User }>('/api/auth/me'),
+  login: (email: string, password: string) => post<{ user: User }>('/api/auth/login', { email, password }),
+  logout: () => post<{ ok: boolean }>('/api/auth/logout'),
+  overview: () => json<Overview>('/api/overview'),
+  sales: (days: number) => json<Sales>(`/api/ops/sales${qs({ days })}`),
+  inventory: (p: { q?: string; category?: string; status?: string }) => json<Inventory>(`/api/ops/inventory${qs(p)}`),
+  inventoryDetail: (id: string | number) => json<InventoryDetail>(`/api/ops/inventory/${id}`),
+  suppliers: () => json<{ items: SupplierRow[] }>('/api/ops/suppliers'),
+  supplierDetail: (id: string | number) => json<SupplierDetail>(`/api/ops/suppliers/${id}`),
+  fulfilment: (days: number) => json<Fulfilment>(`/api/ops/fulfilment${qs({ days })}`),
+  risks: (days: number) => json<{ items: Risk[] }>(`/api/ops/risks${qs({ days })}`),
+  memory: (p: { q?: string; kind?: string; department?: string; from?: string; to?: string; limit?: number; offset?: number }) =>
+    json<{ items: MemoryItem[]; total: number }>(`/api/memory${qs(p)}`),
+  memoryItem: (id: string | number) => json<{ item: MemoryItem; linked: MemoryItem[] }>(`/api/memory/${id}`),
+  commitments: (status?: string) => json<{ items: Commitment[] }>(`/api/memory/commitments${qs({ status })}`),
+  decisions: () => json<{ items: Decision[] }>('/api/memory/decisions'),
+  predictionSummary: () => json<PredictionSummary>('/api/predictions/summary'),
+  predictions: (p: { domain?: string; status?: string; entity_id?: string; limit?: number; offset?: number }) =>
+    json<{ items: PredictionRow[]; total: number }>(`/api/predictions${qs(p)}`),
+  prediction: (id: string | number) => json<PredictionDetail>(`/api/predictions/${id}`),
+  runPredictions: (domain: string) => post<{ created: number }>('/api/predictions/run', { domain }),
+  verifyLedger: () => json<VerifyResult>('/api/predictions/verify'),
+  reviewDecision: (proposal: string) => post<Review>('/api/decisions/review', { proposal }),
+  reviews: () => json<{ items: Review[] }>('/api/decisions/reviews'),
+  review: (id: string | number) => json<Review>(`/api/decisions/reviews/${id}`),
+  finalDecision: (id: string | number, final_decision: string, note?: string) =>
+    post<Review>(`/api/decisions/reviews/${id}/final`, { final_decision, note }),
+  recordOutcome: (id: string | number, outcome: string) => post<Review>(`/api/decisions/reviews/${id}/outcome`, { outcome }),
+  runScenario: (kind: ScenarioKind, inputs: Record<string, unknown>) => post<ScenarioRun>('/api/scenarios/run', { kind, inputs }),
+  scenarios: () => json<{ items: ScenarioRun[] }>('/api/scenarios'),
+  chat: (message: string, channel: 'text' | 'voice', conversation_id?: string | number) =>
+    post<ChatReply>('/api/assistant/chat', { message, channel, conversation_id }),
+  transcribe: async (blob: Blob): Promise<{ text: string }> => {
+    const fd = new FormData();
+    fd.append('audio', blob, 'speech.webm');
+    return json<{ text: string }>('/api/voice/transcribe', { method: 'POST', body: fd });
+  },
+  speak: async (text: string): Promise<Blob> => {
+    const res = await raw('/api/voice/speak', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    return res.blob();
+  },
+  adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
+  adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
+};

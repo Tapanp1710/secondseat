@@ -15,3 +15,4 @@ test-results/
 *.log
 .vercel
 .DS_Store
+*.tsbuildinfo
