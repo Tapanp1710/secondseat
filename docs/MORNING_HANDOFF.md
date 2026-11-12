@@ -8,21 +8,34 @@ _Last updated during the overnight run of 13 Nov 2026 (IST). Evidence for every 
 |---|---|---|
 | Database | ✅ **Live** — migrated (0001–0004), seeded, ledger replayed and verified | Supabase `ybioomxfgbqxbteuukyw` "SecondSeat", ap-northeast-1 (Tokyo) |
 | Frontend | ✅ **Live** (auto-deploys on push to `main`) | https://secondseat-web.vercel.app |
-| API | ❌ **Not deployed** — blocked: Render's GitHub App cannot read the private repo | (planned) https://secondseat-api.onrender.com |
+| API | ❌ **Not deployed** — Render Account B has no GitHub access to the private repo (owner action below) | (planned) https://secondseat-api.onrender.com |
 | WovenWhale | Untouched; backend healthy on a Render account not connected here | https://wovenwhale-demo.vercel.app |
 
 Until the API exists, the frontend's `/api/*` calls return 404, so the deployed site shows its login page but cannot sign in.
 
-## To finish the deployment (≈5 minutes, owner action)
-1. GitHub → Settings → Applications → Installed GitHub Apps → **Render** → Configure → Repository access → add
-   `Tapanp1710/secondseat`.
-2. Tell the agent (or create it yourself per DEPLOYMENT_RUNBOOK §3): web service `secondseat-api`, Python, free, Singapore,
-   build `pip install -r apps/api/requirements.txt`, start `cd apps/api && uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`, health `/api/health`.
-3. Run `python scripts/render_env.py` in your own terminal and paste `DATABASE_URL` and `JWT_SECRET` into the service's
-   Environment tab (the agent is not permitted to handle these plaintext secrets). Non-secret vars:
-   `APP_ENV=production COOKIE_SECURE=true PYTHON_VERSION=3.11.9 LLM_PROVIDER=none ALLOWED_ORIGINS=https://secondseat-web.vercel.app`.
-4. Vercel's `API_ORIGIN` is already `https://secondseat-api.onrender.com`; if Render assigns a different hostname, update it.
-5. Smoke: `curl https://secondseat-web.vercel.app/api/health`, then `E2E_BASE_URL=https://secondseat-web.vercel.app E2E_PASSWORD=<demo pw> npx playwright test` in `apps/web`.
+## To finish the deployment
+### Render Account B — exact blocker and how to clear it
+Verified via MCP (`list_workspaces`): the only reachable workspace is **"Tapan's workspace" `tea-dbr13sm1egvs73cpfsjg`
+(owner tapan.pendyala1017@gmail.com), 0 services** — this is Account B. Account A is not visible to the MCP and was not touched.
+
+`create_web_service` (Python, free, singapore, repo `https://github.com/Tapanp1710/secondseat`, branch `main`) returns
+**400 "repository URL is invalid or unfetchable"**: Account B has no GitHub connection that can read this private repo.
+Connecting GitHub to a Render account is an interactive OAuth / GitHub-App approval that the Render MCP does not expose,
+so it needs you (≈2 minutes):
+
+1. Sign in to https://dashboard.render.com as **tapan.pendyala1017@gmail.com** (Account B). Check the workspace name in the
+   top-left is "Tapan's workspace" and that it has no services.
+2. New → Web Service → **Connect GitHub** (or Account settings → Git providers → GitHub).
+3. On GitHub's "Install & Authorize Render" page choose **Only select repositories → `Tapanp1710/secondseat`**. Do not choose
+   "All repositories".
+   - Note: GitHub has one Render-app installation per GitHub account. If Account A's Render connection already installed
+     the app, GitHub may show "Configure" for that existing installation instead; adding `secondseat` to its repository list
+     lets either Render account *see* the repo but changes none of Account A's services. If you want strict separation,
+     revoke nothing — just confirm the installation lists only the repos you intend.
+4. Stop there (no need to create the service) and tell the agent; it will create `secondseat-api` in Account B, set the
+   non-secret env vars, and verify.
+5. Secrets: run `python scripts/render_env.py` in your own terminal and paste `DATABASE_URL` and `JWT_SECRET` into
+   `secondseat-api` → Environment. (The agent is not permitted to handle these plaintext values.)
 
 ## SecondSeat facts
 - Repository: https://github.com/Tapanp1710/secondseat (private), `main`.

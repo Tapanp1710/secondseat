@@ -46,9 +46,14 @@ admin audit and tool-calls.
 Found and fixed by this run: `?days=` query parameter returned 422 (Literal int not coerced) → fixed with a validated int.
 Latency from India to Tokyo: cold overview 7.3 s → per-process TTL cache + startup warm-up added.
 
-## Render — `secondseat-api`
+## Render — `secondseat-api` (Account B only)
+Account check (MCP `list_workspaces`, 13 Nov ~03:35 IST): one workspace, "Tapan's workspace" `tea-dbr13sm1egvs73cpfsjg`,
+owner tapan.pendyala1017@gmail.com, `list_services` → none. Treated as Account B per the owner's clarification; Account A
+was never reachable or touched. No partial service exists, so there is nothing to clean up.
+
 ❌ **Not created.** `create_web_service` returns 400 "repository URL is invalid or unfetchable" for
-`https://github.com/Tapanp1710/secondseat` (retried 4×, also with `.git`). The Render workspace's GitHub App does not have
+`https://github.com/Tapanp1710/secondseat` (7 attempts between 03:00 and 03:35, also with `.git`; retrying stopped per
+the owner's instruction). The Render workspace's GitHub App does not have
 access to this private repository. Required action (account owner): GitHub → Settings → Applications → Render →
 Configure → grant access to `Tapanp1710/secondseat`; then the service can be created (see DEPLOYMENT_RUNBOOK §3).
 

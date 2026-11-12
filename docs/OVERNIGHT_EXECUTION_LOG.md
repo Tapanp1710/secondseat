@@ -62,3 +62,10 @@ Start: 2026-11-13 ~01:35 IST. Orchestrator: Claude Code main session on claude-o
 | 04:00 | LLM time budget + fake-provider tests | ✅ 109 backend tests pass |
 
 Commits this session: 5331b6e, 988e868, e7fc967, eb399de, c7ae7c5, 78ea518, 09888ac, 3165d9a, e84c90b (+ docs).
+
+## Session 3 — Render Account B clarification (~03:35 IST)
+- Owner clarified: two Render accounts; use only the MCP-connected Account B. Verified: MCP sees one workspace
+  (`tea-dbr13sm1egvs73cpfsjg`, tapan.pendyala1017@gmail.com, 0 services). Account A not visible, not touched.
+- `create_web_service` in Account B → 400 "repository URL is invalid or unfetchable" (Account B has no GitHub
+  connection with access to `Tapanp1710/secondseat`). Connecting GitHub requires an interactive approval in the Render
+  dashboard; documented exact steps in MORNING_HANDOFF. Automatic retries stopped (background retry timer cancelled).
