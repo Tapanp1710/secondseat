@@ -148,6 +148,30 @@ export default function PredictionsPage() {
             {s.domains.length === 0 ? <Card><p className="text-sm text-slate-500">No prediction domains reported yet.</p></Card> : (
               <div className="space-y-5">{s.domains.map((d) => <DomainCard key={d.domain} d={d} />)}</div>
             )}
+            <Card title="Prediction tournament: people vs the model" testId="tournament">
+              <p className="mb-3 text-sm text-slate-600">
+                Managers can challenge any open live forecast from its detail page. Both are scored on exactly the same target by the same
+                evaluator; nobody can pick an easier target.
+              </p>
+              {!s.tournament?.length ? (
+                <p className="text-sm text-slate-500">No human forecasts have been recorded yet.</p>
+              ) : (
+                <TableWrap>
+                  <thead><tr><th className="th">Forecaster</th><th className="th">Domain</th><th className="th">Forecasts</th><th className="th">Scored head-to-head</th><th className="th">Human</th><th className="th">Model (same targets)</th><th className="th">Awaiting outcome</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {s.tournament.map((t) => (
+                      <tr key={`${t.forecaster}-${t.domain}`}>
+                        <td className="td">{t.forecaster}</td><td className="td">{titleCase(t.domain)}</td><td className="td">{t.forecasts}</td>
+                        <td className="td">{t.evaluated_head_to_head}</td>
+                        <td className="td">{t.human == null ? '—' : `${t.metric} ${t.human}`}</td>
+                        <td className="td">{t.model == null ? '—' : `${t.metric} ${t.model}`}</td>
+                        <td className="td">{t.awaiting_outcome}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </TableWrap>
+              )}
+            </Card>
             <History domains={s.domains} />
           </div>
         )}

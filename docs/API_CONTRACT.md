@@ -113,3 +113,13 @@ type ForecastAlert = { prediction_id, domain, entity:{type,id,name}, summary, ta
 ## Admin (executive)
 - `GET /api/admin/audit?limit=100` → `{items}`
 - `GET /api/admin/tool-calls?limit=100` → `{items}`
+
+## Additions (v1.1)
+- `GET /api/insights/root-cause/{product_id}` (any role) → `{product, stockout_episodes_total, stockout_days_total,
+  episodes:[{start,end,days,primary_cause,causes:[{type,title,detail,evidence}],consequences:[{title,detail,evidence}],memory}], method}`
+- `POST /api/predictions/{id}/challenge` (manager+) `{predicted_value?|predicted_prob?, rationale}` → `{id, seq, hash, challenges}`.
+  Only open live model forecasts can be challenged; one per person per target (409 on repeat). Human rows use
+  `model_version = "human:<email>"`.
+- `GET /api/predictions/summary` adds `tournament: [{forecaster, domain, metric, forecasts, evaluated_head_to_head, human, model, awaiting_outcome}]`.
+  Human forecasts are excluded from each domain's model metrics.
+- `/api/ops/sales` and `/api/ops/fulfilment`: `days` must be one of 7, 14, 30, 60, 90, 180 (422 otherwise).

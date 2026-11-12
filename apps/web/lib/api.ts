@@ -106,8 +106,13 @@ export type PredictionDomain = {
   calibration?: { bin_low: number; bin_high: number; mean_predicted: number; observed_rate: number; n: number }[];
   error_trend: { week: string; model: number; best_baseline: number }[];
 };
+export type TournamentRow = {
+  forecaster: string; domain: string; metric: string; forecasts: number; evaluated_head_to_head: number;
+  human: number | null; model: number | null; awaiting_outcome: number;
+};
 export type PredictionSummary = {
   domains: PredictionDomain[];
+  tournament?: TournamentRow[];
   ledger: { predictions: number; evaluations: number; chain_verified: boolean; verified_at: string | null; problems: number };
   disclaimer: string;
 };
@@ -222,6 +227,8 @@ export const api = {
   commitments: (status?: string) => json<{ items: Commitment[] }>(`/api/memory/commitments${qs({ status })}`),
   decisions: () => json<{ items: Decision[] }>('/api/memory/decisions'),
   predictionSummary: () => json<PredictionSummary>('/api/predictions/summary'),
+  challengePrediction: (id: string | number, body: { predicted_value?: number; predicted_prob?: number; rationale: string }) =>
+    post<{ id: string; seq: number; hash: string; challenges: string }>(`/api/predictions/${id}/challenge`, body),
   predictions: (p: { domain?: string; status?: string; entity_id?: string; limit?: number; offset?: number }) =>
     json<{ items: PredictionRow[]; total: number }>(`/api/predictions${qs(p)}`),
   prediction: (id: string | number) => json<PredictionDetail>(`/api/predictions/${id}`),

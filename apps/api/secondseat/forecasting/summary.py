@@ -29,7 +29,7 @@ PRIMARY = {"demand": "mae", "stockout": "brier", "supplier_delay": "brier"}
 
 _ROWS = text("""
     select p.domain, p.origin, p.target_end, p.predicted_prob::float8 as prob, e.metrics, e.actual_outcome,
-           (e.id is not null) as evaluated
+           (e.id is not null) as evaluated, p.model_version, p.entity_id, p.target_start
     from ss.predictions p left join ss.prediction_evaluations e on e.prediction_id = p.id""")
 
 
@@ -82,9 +82,34 @@ def _week(d: date) -> str:
     return (d - timedelta(days=d.weekday())).isoformat()
 
 
+def _tournament(all_rows: list[dict]) -> list[dict]:
+    """Head-to-head: each human forecaster vs the model on exactly the same targets."""
+    model_by_target = {(r["domain"], r["entity_id"], r["target_start"], r["target_end"]): r
+                       for r in all_rows if not r["model_version"].startswith("human:") and r["origin"] == "live"}
+    people = defaultdict(list)
+    for r in all_rows:
+        if r["model_version"].startswith("human:"):
+            people[(r["model_version"][6:], r["domain"])].append(r)
+    out = []
+    for (who, dom), rs in sorted(people.items()):
+        prim = PRIMARY[dom]
+        fn = _metric_fn(dom)
+        pairs = [(r, model_by_target.get((dom, r["entity_id"], r["target_start"], r["target_end"]))) for r in rs]
+        scored = [(h, m) for h, m in pairs if h["evaluated"] and m and m["evaluated"]]
+        human_v = fn([h["metrics"] for h, _ in scored]).get(prim) if scored else None
+        model_v = fn([m["metrics"] for _, m in scored]).get(prim) if scored else None
+        out.append({"forecaster": who, "domain": dom, "metric": prim, "forecasts": len(rs),
+                    "evaluated_head_to_head": len(scored), "human": _clean(human_v), "model": _clean(model_v),
+                    "awaiting_outcome": sum(1 for r in rs if not r["evaluated"])})
+    return out
+
+
 def domain_summary(conn: Connection) -> dict:
     sim_as_of = conn.execute(text("select value::date from ss.org_settings where key = 'sim_as_of'")).scalar()
-    rows = [dict(r) for r in conn.execute(_ROWS).mappings()]
+    all_rows = [dict(r) for r in conn.execute(_ROWS).mappings()]
+    # Human challenges are scored by the same evaluator but reported separately (tournament),
+    # so they never change the model's own track record.
+    rows = [r for r in all_rows if not r["model_version"].startswith("human:")]
     by = defaultdict(list)
     for r in rows:
         by[r["domain"]].append(r)
@@ -133,7 +158,7 @@ def domain_summary(conn: Connection) -> dict:
             item["observed_rate"] = _clean(np.mean(y))
         domains.append(item)
     v = verify(conn)
-    return {"domains": domains,
+    return {"domains": domains, "tournament": _tournament(all_rows),
             "ledger": {"predictions": v["predictions"], "evaluations": v["evaluations"],
                        "chain_verified": v["verified"], "verified_at": v["verified_at"],
                        "problems": len(v["problems"])},

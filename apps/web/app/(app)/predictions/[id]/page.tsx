@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useAuth } from '@/components/AuthProvider';
 import { ArrowLeft } from 'lucide-react';
 import { api, type PredictionRow } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
@@ -24,6 +26,57 @@ function Json({ v }: { v: unknown }) {
 
 function Link2({ p, label }: { p: PredictionRow; label: string }) {
   return <Link href={`/predictions/${p.id}`} className="text-indigo-700 hover:underline">{label} #{p.seq} ({titleCase(p.domain)}, issued {formatDate(p.issued_as_of)})</Link>;
+}
+
+/** Manager+: record a human forecast for the same target (prediction tournament). */
+function ChallengeForm({ p }: { p: PredictionRow }) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [value, setValue] = useState('');
+  const [rationale, setRationale] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isHuman = p.model_version.startsWith('human:');
+  const canChallenge = user && ['manager', 'executive'].includes(user.role) && p.origin === 'live' && !isHuman
+    && p.evaluation_status === 'awaiting_outcome';
+  if (!canChallenge) return null;
+  const isProb = p.domain !== 'demand';
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      const n = Number(value);
+      const body = isProb ? { predicted_prob: n / 100, rationale } : { predicted_value: n, rationale };
+      const res = await api.challengePrediction(p.id, body);
+      router.push(`/predictions/${res.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not record the forecast.');
+    } finally { setBusy(false); }
+  }
+  return (
+    <Card title="Challenge this forecast" testId="pred-challenge">
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm text-slate-600">
+          Record your own forecast for the same target ({formatDate(p.target_start)} – {formatDate(p.target_end)}). It is written to the same
+          append-only ledger and scored by the same evaluator, head-to-head with the model. It cannot be edited afterwards.
+        </p>
+        <label className="block text-sm font-medium">
+          {isProb ? 'Your probability (%)' : 'Your forecast (units)'}
+          <input type="number" required min={0} max={isProb ? 100 : 1000000} step="any" value={value} onChange={(e) => setValue(e.target.value)}
+            className="mt-1 block w-48 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </label>
+        <label className="block text-sm font-medium">
+          Rationale
+          <textarea required minLength={5} maxLength={500} value={rationale} onChange={(e) => setRationale(e.target.value)} rows={2}
+            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <button type="submit" disabled={busy} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
+          {busy ? 'Recording…' : 'Record my forecast'}
+        </button>
+      </form>
+    </Card>
+  );
 }
 
 export default function PredictionDetailPage() {
@@ -67,6 +120,8 @@ export default function PredictionDetailPage() {
                 <Row k="Baseline comparison" v={<Json v={p.baselines} />} />
               </dl>
             </Card>
+
+            <ChallengeForm p={p} />
 
             <Card title="Evidence"><EvidenceChips evidence={evidence} />{!evidence.length && <p className="text-sm text-slate-500">No evidence attached.</p>}</Card>
 

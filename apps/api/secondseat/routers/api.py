@@ -114,6 +114,7 @@ def overview(conn: Connection = Depends(get_conn), user: dict = Depends(current_
         left join ss.products pr on p.entity_type='product' and pr.id::text = p.entity_id
         left join ss.purchase_orders po on p.entity_type='purchase_order' and po.id::text = p.entity_id
         where p.target_end > cast(:a as date) and p.domain in ('stockout','supplier_delay') and p.predicted_prob >= 0.5
+          and p.model_version not like 'human:%'
           and not exists (select 1 from ss.predictions n where n.supersedes = p.id)
         order by p.predicted_prob desc limit 8""", a=a)]
     observations = []
@@ -307,6 +308,33 @@ def prediction_detail(prediction_id: str, conn: Connection = Depends(get_conn), 
     sup = one(conn, f"select {PRED_COLS} from {PRED_FROM} where p.id = cast(:i as uuid)", i=p["supersedes"]) if p["supersedes"] else None
     by = rows(conn, f"select {PRED_COLS} from {PRED_FROM} where p.supersedes = cast(:i as uuid) order by p.seq", i=prediction_id)
     return {"prediction": p, "evidence": r["evidence"], "supersedes": _pred(sup) if sup else None, "superseded_by": [_pred(x) for x in by]}
+
+
+class ChallengeIn(BaseModel):
+    predicted_value: float | None = Field(None, ge=0, le=1_000_000)
+    predicted_prob: float | None = Field(None, ge=0, le=1)
+    rationale: str = Field(..., min_length=5, max_length=500)
+
+
+@router.post("/predictions/{prediction_id}/challenge")
+def prediction_challenge(prediction_id: str, body: ChallengeIn, conn: Connection = Depends(get_conn),
+                         user: dict = Depends(require_role("manager"))):
+    """Record a human forecast against an open live model forecast (prediction tournament)."""
+    from ..forecasting import human
+    try:
+        import uuid; uuid.UUID(prediction_id)
+    except ValueError:
+        raise not_found("Prediction")
+    limiter.check(f"challenge:{user['id']}", 20)
+    try:
+        res = human.challenge(conn, user, prediction_id, predicted_value=body.predicted_value,
+                              predicted_prob=body.predicted_prob, rationale=body.rationale.strip())
+    except human.ChallengeError as e:
+        conn.rollback()
+        raise ApiError(409 if "already" in str(e) else 422, "invalid_request" if "already" not in str(e) else "conflict", str(e))
+    audit(conn, user["email"], "prediction.human_challenge", res["id"], {"challenges": prediction_id})
+    conn.commit()
+    return {"id": res["id"], "seq": res["seq"], "hash": res["hash"], "challenges": prediction_id}
 
 
 class RunIn(BaseModel):
