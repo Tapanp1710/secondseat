@@ -1,0 +1,236 @@
+"""Conversation orchestration: user message → approved tools → grounded reply.
+
+Two planners share the same tools and evidence trail:
+  * LLM planner (xAI / Gemini) with function calling, bounded rounds and a strict
+    grounding prompt;
+  * deterministic planner used when no LLM is configured or the LLM call fails.
+Text and voice requests go through exactly the same path.
+"""
+import json
+import re
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from ..config import get_settings
+from ..db import one, rows
+from ..errors import ApiError
+from . import tools as T
+from .providers import get_llm
+
+SYSTEM = """You are SecondSeat, an AI colleague at {org} (a SIMULATED demo company; all data is synthetic).
+Today in the business simulation is {as_of}.
+Rules:
+- Use the provided tools for every business fact. Never invent numbers, events, people or outcomes.
+- Every figure you state must appear in a tool result. Name its source briefly (e.g. "PO-0412", "inventory snapshot {as_of}").
+- If the tools do not contain the answer, say what is missing.
+- Be direct and concise (≤ 170 words unless asked). Lead with the answer or recommendation, then evidence, then uncertainty.
+- Management has final authority. Never claim to have executed an action; you can only analyse, record reviews and run hypothetical scenarios.
+- Forecast accuracy figures are from synthetic historical replay, not real-world validation. Never invent a trust score.
+- Hypothetical scenario results are not facts; label them as hypothetical.
+- If the channel is voice, answer in plain spoken sentences without markdown or tables."""
+
+
+def _conversation(conn: Connection, user: dict, conversation_id: str | None, channel: str) -> str:
+    if conversation_id:
+        c = one(conn, "select id, user_id from ss.conversations where id = cast(:i as uuid)", i=conversation_id)
+        if not c or str(c["user_id"]) != user["id"]:
+            raise ApiError(404, "not_found", "Conversation not found.")
+        return str(c["id"])
+    return str(one(conn, "insert into ss.conversations(user_id, channel) values (cast(:u as uuid), :c) returning id", u=user["id"], c=channel)["id"])
+
+
+def _history(conn: Connection, cid: str, limit: int = 10) -> list[dict]:
+    h = rows(conn, "select role, content from ss.messages where conversation_id = cast(:c as uuid) order by id desc limit :l", c=cid, l=limit)
+    return [{"role": m["role"], "content": m["content"]} for m in reversed(h)]
+
+
+# ───────────────────────── deterministic planner ─────────────────────────
+
+def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
+    t = msg.lower()
+    calls: list[tuple[str, dict]] = []
+    if re.search(r"\b(can we|should we|shall we|accept|take on|commit)\b", t) and re.search(r"\d", t):
+        if T.ROLE_RANK[role] >= T.ROLE_RANK["manager"]:
+            return [("create_decision_review", {"proposal": msg})]
+        calls.append(("get_inventory", {"product": msg}))
+    if re.search(r"what if|hypothetical|simulate|scenario", t):
+        calls.append(("get_risks", {}))
+    if re.search(r"predict|forecast|track record|accura|brier|baseline|ledger", t):
+        dom = "supplier_delay" if "supplier" in t or "delay" in t else "stockout" if "stockout" in t or "stock out" in t else "demand" if "demand" in t else None
+        calls.append(("get_forecasts", {"domain": dom} if dom else {}))
+    if re.search(r"commit|promis|unresolved|outstanding|overdue", t):
+        calls.append(("get_commitments", {"status": "open"}))
+    if re.search(r"supplier|vendor|deliver(y|ies) from|delay|late po|purchase order|lead time|weaves|textiles|mills", t):
+        name = None
+        m = re.search(r"\b([A-Z][a-z]+)\s+(Weaves|Textiles|Mills|Exports|Fabrics|Handlooms|Crafts|Looms|Industries|Garments)\b", msg)
+        if m:
+            name = m.group(0)
+        calls.append(("get_supplier_status", {"supplier": name} if name else {}))
+    if re.search(r"stock|inventory|available|units left|reorder|sku", t):
+        m = re.search(r"(?:of|for|about)\s+(?:the\s+)?([A-Za-z][A-Za-z\s-]{3,60}?)(?:\?|$|\s+(?:shirt|kurta|dress|saree)s?\b)", msg)
+        calls.append(("get_inventory", {"product": msg} if re.search(r"shirt|kurta|dress|saree|trouser|top|dupatta|sku-", t) else {}))
+    if re.search(r"why did|what happened|decid|decision|meeting|rationale|previous|last time|history|post-?mortem|promotion|campaign", t) or not calls:
+        q = re.sub(r"\b(why|did|what|happened|after|the|we|management|our|is|was|a|an|of|to|in|on|for|and|previous|last|tell|me|about)\b", " ", t)
+        q = re.sub(r"[^a-z0-9\s]", " ", q)
+        q = " ".join(w for w in q.split() if len(w) > 2)[:120] or msg[:120]
+        calls.append(("search_memory", {"query": " or ".join(q.split()[:6])}))
+    if re.search(r"revenue|sales|orders|margin|aov|growth|how are we doing|business health|kpi", t):
+        calls.append(("get_business_metrics", {"days": 30}))
+    if re.search(r"risk|worr|attention|problem|exposure", t) and ("get_risks", {}) not in calls:
+        calls.append(("get_risks", {}))
+    return calls[:4]
+
+
+def _fmt_inr(v) -> str:
+    try:
+        return "₹" + f"{float(v):,.0f}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
+    parts: list[str] = []
+    for name, r in results:
+        if r.get("error"):
+            parts.append(f"I couldn't complete {name.replace('_', ' ')}: {r['error']}")
+            continue
+        if name == "create_decision_review":
+            parts.append(r["recommendation"])
+            if r.get("risks"):
+                parts.append("Key risks: " + "; ".join(f"{x['title']} — {x['detail']}" for x in r["risks"][:3]))
+            if r.get("alternatives"):
+                parts.append("Alternatives: " + " ".join(f"({i+1}) {a}" for i, a in enumerate(r["alternatives"][:3])))
+            if r.get("missing_information"):
+                parts.append("Missing information: " + " ".join(r["missing_information"]))
+            parts.append("This review has been recorded in the Decision Room; the final decision is yours.")
+        elif name == "get_inventory":
+            if r.get("found") is False:
+                parts.append(r["message"])
+            elif r.get("product"):
+                p = r["product"]
+                nr = p.get("next_receipt")
+                parts.append(f"{p['name']} ({p['sku']}): {p['available']} units available ({p['on_hand']} on hand, {p['reserved']} reserved), "
+                             f"demand ~{p['avg_daily_demand_28d']}/day over 28 days, so about {p['days_of_cover'] or 0} days of cover — status {p['status'].replace('_', ' ')}."
+                             + (f" Next receipt {nr['po_no']} ({nr['qty']} units) is promised {nr['promised_on']}." if nr else " There is no open purchase order."))
+            else:
+                s = r["summary"]
+                top = "; ".join(f"{i['name']} ({i['available']} left, {i['days_of_cover'] or 0} days cover)" for i in r["items"][:5])
+                parts.append(f"{s['stockout_skus']} SKUs are out of stock and {s['at_risk_skus']} are at risk. Most urgent: {top}.")
+        elif name == "get_supplier_status":
+            if r.get("found") is False:
+                parts.append(r["message"])
+            elif r.get("supplier"):
+                s = r["supplier"]
+                late = r.get("late_purchase_orders", [])
+                parts.append(f"{s['name']} ({s.get('city','')}): on time {s.get('on_time_rate_90d')}% over 90 days (prior 45 days {s.get('on_time_prior_45d')}%, "
+                             f"recent 45 days {s.get('on_time_recent_45d')}%, trend {s.get('trend')}), average delay {s.get('avg_delay_days_90d')} days, "
+                             f"{s.get('pos_late_open')} open POs overdue."
+                             + (" Recent late POs: " + ", ".join(f"{p['po_no']} ({p['delay_days']}d)" for p in late[:4]) + "." if late else ""))
+                if r.get("related_memory"):
+                    parts.append("From memory: " + " ".join(f"[{m['date']}] {m['title']}{' — ' + m['outcome'] if m.get('outcome') else ''}." for m in r["related_memory"][:3]))
+            else:
+                worst = [s for s in r["suppliers"] if s["on_time_rate_90d"] is not None][:3]
+                parts.append("Least reliable suppliers over 90 days: " + "; ".join(
+                    f"{s['name']} {s['on_time_rate_90d']}% on time ({s['trend']}), {s['pos_late_open']} open POs overdue" for s in worst) + ".")
+        elif name == "search_memory":
+            if not r["items"]:
+                parts.append("I found nothing in organisational memory matching that. I won't guess at history that isn't recorded.")
+            else:
+                parts.append("From organisational memory: " + " ".join(
+                    f"[{m['date']}, {m['kind']}] {m['title']}: {m['description'][:260]}{' Outcome: ' + m['outcome'] if m.get('outcome') else ''}"
+                    for m in r["items"][:3]))
+        elif name == "get_commitments":
+            od = [c for c in r["items"] if c["overdue_days"] > 0]
+            parts.append(f"{r['count']} commitments are open" + (f", {len(od)} overdue: " + "; ".join(
+                f"{c['description'][:90]} ({c['owner']['name']}, due {c['due_on']}, {c['overdue_days']} days overdue)" for c in od[:4]) if od else "") + ".")
+        elif name == "get_risks":
+            parts.append("Top risks: " + "; ".join(f"[{x['severity']}] {x['title']}" for x in r["risks"][:5]) + ".")
+        elif name == "get_business_metrics":
+            t = r["totals"]
+            parts.append(f"Last {r['window_days']} days to {r['as_of']}: revenue {_fmt_inr(t['revenue'])} ({t['growth_pct']:+}% vs prior period), "
+                         f"{t['orders']} orders, AOV {_fmt_inr(t['aov'])}, gross margin {t['gross_margin_pct']}%, returns-adjusted revenue "
+                         f"{_fmt_inr(t['returns_adjusted_revenue'])}; late deliveries {r['fulfilment']['late_rate']}%." if t.get("growth_pct") is not None else
+                         f"Revenue {_fmt_inr(t['revenue'])}, {t['orders']} orders.")
+        elif name == "get_forecasts":
+            for d in r.get("track_record", []):
+                m, b = d.get("model") or {}, d.get("baselines") or {}
+                key = next((k for k in ("mae", "brier", "MAE", "Brier") if k in m), next(iter(m), None))
+                if key:
+                    bl = ", ".join(f"{bn} {bv.get(key)}" for bn, bv in b.items() if isinstance(bv, dict) and key in bv)
+                    parts.append(f"{d['domain'].replace('_', ' ')} forecasts: {d['evaluated']} evaluated of {d['predictions']}; model {key} {m[key]}"
+                                 + (f" vs baselines {bl}" if bl else "") + ".")
+            if r.get("recent_predictions"):
+                p = r["recent_predictions"][0]
+                val = f"probability {float(p['predicted_prob']):.0%}" if p.get("predicted_prob") is not None else f"value {p.get('predicted_value')}"
+                parts.append(f"Most recent: a {p['domain']} prediction issued {p['issued_as_of'][:10]} for {p['target_start']}–{p['target_end']} ({val}), status {p['evaluation_status'].replace('_', ' ')}.")
+            parts.append("These are scores on synthetic historical replay, not real-world validation.")
+        elif name == "run_hypothetical_scenario":
+            parts.append("Hypothetical: " + r["summary"])
+    return "\n\n".join(parts) if parts else "I don't have records that answer that."
+
+
+def _collect_evidence(results: list[tuple[str, dict]]) -> list[dict]:
+    ev: list[dict] = []
+    for _, r in results:
+        for e in r.get("evidence", []) or []:
+            if e not in ev:
+                ev.append(e)
+    return ev[:25]
+
+
+def chat(conn: Connection, user: dict, message: str, conversation_id: str | None, channel: str, org: str, as_of: str) -> dict:
+    cid = _conversation(conn, user, conversation_id, channel)
+    history = _history(conn, cid)
+    conn.execute(text("insert into ss.messages(conversation_id, role, content) values (cast(:c as uuid), 'user', :m)"), {"c": cid, "m": message})
+    conn.commit()
+
+    traces: list[dict] = []
+    results: list[tuple[str, dict]] = []
+    reply: str | None = None
+    provider_used = "deterministic"
+    llm = get_llm()
+    s = get_settings()
+    if llm:
+        try:
+            msgs = [{"role": "system", "content": SYSTEM.format(org=org, as_of=as_of) + f"\nChannel: {channel}. User role: {user['role']}."}]
+            msgs += history + [{"role": "user", "content": message}]
+            specs = T.openai_tool_specs(user["role"])
+            for _ in range(s.llm_max_tool_rounds):
+                out = llm.chat(msgs, specs, s.llm_timeout_s)
+                calls = out.get("tool_calls") or []
+                if not calls:
+                    reply = (out.get("content") or "").strip()
+                    break
+                msgs.append({"role": "assistant", "content": out.get("content") or "", "tool_calls": calls})
+                for c in calls[:4]:
+                    try:
+                        args = json.loads(c["function"].get("arguments") or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                    res, tr = T.execute(conn, user, c["function"]["name"], args)
+                    conn.commit()
+                    traces.append(tr); results.append((c["function"]["name"], res))
+                    msgs.append({"role": "tool", "tool_call_id": c.get("id", c["function"]["name"]), "name": c["function"]["name"],
+                                 "content": json.dumps(res, default=str)[:12000]})
+            if reply:
+                provider_used = f"{llm.name}:{llm.model}"
+        except Exception as e:  # network/provider failure → deterministic path, recorded in the trace
+            traces.append({"tool": "llm", "args": {}, "summary": f"LLM unavailable ({type(e).__name__}); used deterministic planner", "duration_ms": 0})
+            reply = None
+    if not reply:
+        results_det: list[tuple[str, dict]] = []
+        for name, args in _plan(message, user["role"]):
+            res, tr = T.execute(conn, user, name, args)
+            conn.commit()
+            traces.append(tr); results_det.append((name, res))
+        results += results_det
+        reply = _compose(message, results_det)
+        provider_used = "deterministic"
+
+    evidence = _collect_evidence(results)
+    conn.execute(text("""insert into ss.messages(conversation_id, role, content, tool_trace, provider)
+                         values (cast(:c as uuid), 'assistant', :m, cast(:t as jsonb), :p)"""),
+                 {"c": cid, "m": reply, "t": json.dumps(traces, default=str), "p": provider_used})
+    conn.commit()
+    return {"conversation_id": cid, "reply": reply, "tool_calls": traces, "evidence": evidence, "provider": provider_used}

@@ -1,0 +1,62 @@
+"""SecondSeat API entrypoint."""
+import logging
+import time
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import __version__
+from .config import get_settings
+from .routers.api import router
+
+logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":%(message)s}')
+log = logging.getLogger("secondseat")
+
+settings = get_settings()
+app = FastAPI(title="SecondSeat API", version=__version__,
+              docs_url=None if settings.is_production else "/api/docs", redoc_url=None, openapi_url=None if settings.is_production else "/api/openapi.json")
+
+app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True,
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+
+@app.middleware("http")
+async def observe(request: Request, call_next):
+    rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+    t0 = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception('"unhandled error rid=%s path=%s"', rid, request.url.path)
+        response = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong.", "request_id": rid}}, status_code=500)
+    ms = (time.perf_counter() - t0) * 1000
+    response.headers["x-request-id"] = rid
+    response.headers["x-content-type-options"] = "nosniff"
+    response.headers["referrer-policy"] = "strict-origin-when-cross-origin"
+    response.headers["x-frame-options"] = "DENY"
+    response.headers["cache-control"] = "no-store"
+    if request.url.path != "/api/health":
+        log.info('{"rid":"%s","method":"%s","path":"%s","status":%d,"ms":%.0f}', rid, request.method, request.url.path, response.status_code, ms)
+    return response
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    if isinstance(exc.detail, dict) and "code" in exc.detail:
+        body = exc.detail
+    else:
+        body = {"code": {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "error"), "message": str(exc.detail)}
+    return JSONResponse({"error": body}, status_code=exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    errs = [{"loc": ".".join(str(x) for x in e["loc"]), "msg": e["msg"]} for e in exc.errors()[:5]]
+    return JSONResponse({"error": {"code": "invalid_request", "message": "Request validation failed.", "details": errs}}, status_code=422)
+
+
+app.include_router(router)

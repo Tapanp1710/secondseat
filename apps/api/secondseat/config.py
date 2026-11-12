@@ -1,0 +1,44 @@
+"""Runtime configuration. Every value comes from the environment (see .env.example)."""
+from functools import lru_cache
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+
+    environment: str = Field("development", alias="APP_ENV")
+    database_url: str = Field(..., alias="DATABASE_URL")          # ss_api role, never the owner
+    database_pool_size: int = Field(5, alias="DATABASE_POOL_SIZE")
+    jwt_secret: str = Field(..., alias="JWT_SECRET", min_length=32)
+    session_hours: int = Field(12, alias="SESSION_HOURS")
+    cookie_secure: bool = Field(True, alias="COOKIE_SECURE")
+    allowed_origins: str = Field("http://localhost:3000", alias="ALLOWED_ORIGINS")
+
+    # Runtime LLM (provider-independent). Order of preference: xai, gemini, none.
+    llm_provider: str = Field("auto", alias="LLM_PROVIDER")
+    xai_api_key: str | None = Field(None, alias="XAI_API_KEY")
+    xai_model: str = Field("grok-4-fast", alias="XAI_MODEL")
+    gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
+    llm_timeout_s: float = Field(25.0, alias="LLM_TIMEOUT_S")
+    llm_max_tool_rounds: int = Field(4, alias="LLM_MAX_TOOL_ROUNDS")
+
+    # Speech. "browser" means the client uses the Web Speech API fallback.
+    stt_provider: str = Field("auto", alias="STT_PROVIDER")
+    tts_provider: str = Field("auto", alias="TTS_PROVIDER")
+
+    rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
