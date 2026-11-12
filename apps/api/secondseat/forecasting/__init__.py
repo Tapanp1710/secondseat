@@ -1,0 +1,19 @@
+"""SecondSeat forecasting and predictive accountability.
+
+Modules
+-------
+features    the only database read path for models; every loader takes a cutoff and
+            never returns information recorded after it (anti-leakage boundary)
+models      pure numpy forecasters, probability models and baselines
+ledger      append-only, hash-chained prediction ledger (ss.predictions / ss.prediction_evaluations)
+evaluation  scores predictions whose target window has fully elapsed, from data only
+replay      historical walk-forward replay and live forecast issuance
+summary     model-vs-baseline scorecard for GET /api/predictions/summary
+"""
+
+MODEL_VERSIONS = {
+    "demand": "demand-dow-damped-ets-1.1",
+    "stockout": "stockout-mc-nb-1.1",
+    "supplier_delay": "supdelay-beta-recency-1.0",
+}
+EVALUATOR_VERSION = "evaluator-1.0"

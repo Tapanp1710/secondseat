@@ -123,7 +123,7 @@ def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
             elif r.get("supplier"):
                 s = r["supplier"]
                 late = r.get("late_purchase_orders", [])
-                parts.append(f"{s['name']} ({s.get('city','')}): on time {s.get('on_time_rate_90d')}% over 90 days (prior 45 days {s.get('on_time_prior_45d')}%, "
+                parts.append(f"{s['name']} ({s.get('city','')}): on time {s.get('on_time_rate_90d')}% over 90 days (prior 45 days {s.get('on_time_prior_90d')}%, "
                              f"recent 45 days {s.get('on_time_recent_45d')}%, trend {s.get('trend')}), average delay {s.get('avg_delay_days_90d')} days, "
                              f"{s.get('pos_late_open')} open POs overdue."
                              + (" Recent late POs: " + ", ".join(f"{p['po_no']} ({p['delay_days']}d)" for p in late[:4]) + "." if late else ""))

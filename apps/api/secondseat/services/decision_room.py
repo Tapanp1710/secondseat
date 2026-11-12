@@ -6,7 +6,7 @@ rephrase the recommendation, never change the numbers or the verdict.
 SecondSeat records its analysis but never executes the decision.
 """
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
@@ -132,10 +132,26 @@ def analyse(conn: Connection, proposal: str) -> dict:
                                   + f". Accepting it raises the probability of stocking out to {with_order['p_any_shortfall']*100:.0f}% "
                                     f"(expected unmet {with_order['expected_unmet_units']:.0f} units). About {feasible} units can be promised with reasonable confidence.")
                 alternatives.append(f"Accept {feasible} units now and schedule the remaining {q - feasible} after the next receipt is physically received.")
+            elif q <= feasible and item["available"] < q + mean_d * h:
+                # Enough stock is coming, but only if the open PO lands in time: a timing risk.
+                verdict = "advise_against" if with_order["p_any_shortfall"] >= 0.35 else "proceed_with_conditions"
+                late_note = (f" {sup_stats['name']} has delivered only {sup_stats['on_time_rate_90d']}% of purchase orders on time over the last 90 days"
+                             f" (mean delay {exp_delay:.1f} days)." if sup_stats else "")
+                recommendation = ((f"I would advise against accepting the full {q} units within {h} days. " if verdict == "advise_against" else
+                                   f"Accept {q} units only on conditions. ")
+                                  + f"Current available stock is {item['available']} units against regular demand of ~{mean_d:.1f}/day (~{mean_d*h:.0f} over {h} days), "
+                                  + (f"so the order depends on {nr['po_no']} ({nr['qty']} units), which is promised in {(date.fromisoformat(nr['promised_on']) - a).days} days ({nr['promised_on']})." if nr else "and there is no open purchase order.")
+                                  + late_note
+                                  + f" In simulation, stock runs short within {h} days in {base['p_any_shortfall']*100:.0f}% of cases already"
+                                  + (" (whenever the PO is late)" if nr else "")
+                                  + f"; accepting the order raises that to {with_order['p_any_shortfall']*100:.0f}% and expected unmet demand from "
+                                    f"{base['expected_unmet_units']:.0f} to {with_order['expected_unmet_units']:.0f} units.")
+                if free_now > 0:
+                    alternatives.insert(0, f"Ship at most {min(free_now, q)} units from current stock now and the remaining {max(q - free_now, 0)} only after {nr['po_no'] if nr else 'replenishment'} is physically received.")
             else:
                 verdict = "advise_against"
                 recommendation = (f"I would advise against accepting {q} units of {item['name']} within {h} days. Available stock ({item['available']}) "
-                                  f"does not cover regular demand of ~{mean_d*h:.0f} units over the period, and the shortfall probability "
+                                  f"plus expected arrivals does not cover the order and regular demand of ~{mean_d*h:.0f} units, and the shortfall probability "
                                   f"rises to {with_order['p_any_shortfall']*100:.0f}% if accepted.")
             if nr:
                 alternatives.append(f"Offer a delivery date after {nr['po_no']} lands (promised {nr['promised_on']}; add ~{exp_delay:.0f} days for this supplier's recent delays).")

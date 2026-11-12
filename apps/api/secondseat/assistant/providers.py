@@ -19,6 +19,8 @@ class LLMProvider:
 
     def chat(self, messages: list[dict], tools: list[dict] | None, timeout: float) -> dict:
         body: dict = {"model": self.model, "messages": messages, "temperature": 0.2}
+        if self.name == "gemini":
+            body["reasoning_effort"] = "low"  # keeps latency acceptable for voice
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"

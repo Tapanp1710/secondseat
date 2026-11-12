@@ -131,3 +131,13 @@ def test_rls_enabled_on_every_table():
     with psycopg.connect(OWNER_URL) as db:
         missing = db.execute("select tablename from pg_tables where schemaname='ss' and not rowsecurity").fetchall()
     assert missing == []
+
+
+def test_login_rate_limit():
+    from secondseat.auth import RateLimiter
+    from secondseat.errors import ApiError
+    rl = RateLimiter()
+    for _ in range(10):
+        rl.check("k", 10)
+    with pytest.raises(ApiError):
+        rl.check("k", 10)

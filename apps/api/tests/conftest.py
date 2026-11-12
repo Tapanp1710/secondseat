@@ -10,6 +10,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql://ss_api:localdev@localhost:54
 os.environ.setdefault("JWT_SECRET", "test-secret-" + "x" * 40)
 os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "1000")
+os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("LLM_PROVIDER", "none")
 
 DEMO_PASSWORD = os.environ.get("TEST_DEMO_PASSWORD", "LocalDemo-2026!")

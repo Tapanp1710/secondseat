@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     xai_api_key: str | None = Field(None, alias="XAI_API_KEY")
     xai_model: str = Field("grok-4-fast", alias="XAI_MODEL")
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
-    gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
-    llm_timeout_s: float = Field(25.0, alias="LLM_TIMEOUT_S")
+    gemini_model: str = Field("gemini-3.8-flash", alias="GEMINI_MODEL")
+    llm_timeout_s: float = Field(20.0, alias="LLM_TIMEOUT_S")
     llm_max_tool_rounds: int = Field(4, alias="LLM_MAX_TOOL_ROUNDS")
 
     # Speech. "browser" means the client uses the Web Speech API fallback.
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     tts_provider: str = Field("auto", alias="TTS_PROVIDER")
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
+    login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")
 
     @property
     def origins(self) -> list[str]:

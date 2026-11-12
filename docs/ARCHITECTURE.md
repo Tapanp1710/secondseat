@@ -1,0 +1,63 @@
+# SecondSeat architecture
+
+```
+Browser ──► Vercel (Next.js 15, apps/web)
+              │  /api/* rewrite (same origin → first-party httpOnly cookie)
+              ▼
+           Render (FastAPI, apps/api)  ── role ss_api ──►  Supabase Postgres 17, schema `ss`
+              │                                              • operational + memory tables (read-only to the API)
+              ├─ services/ops.py        deterministic BI      • predictions / prediction_evaluations (append-only, hash-chained)
+              ├─ services/memory.py     evidence retrieval    • decision_reviews, scenario_runs, conversations, audit_events
+              ├─ services/decision_room.py  interventions
+              ├─ services/scenarios.py  hypothetical only
+              ├─ forecasting/           models, leakage-safe features, ledger, evaluation, replay
+              └─ assistant/             approved tools + provider-independent LLM adapter (xAI → Gemini → deterministic)
+```
+
+## Design principles
+1. **Numbers come from SQL, never from the LLM.** `services/ops.py` computes every KPI. The assistant can only call
+   the nine validated tools in `assistant/tools.py`; there is no SQL tool. The LLM rephrases tool output.
+2. **Trust is earned by a scored record, not by tone.** Predictions are written to `ss.predictions`; a trigger assigns a
+   gap-free sequence, server timestamp, previous-hash and SHA-256 hash under an advisory lock. UPDATE/DELETE/TRUNCATE
+   are blocked by triggers *and* by grants. Outcomes are scored into a separate, equally protected
+   `ss.prediction_evaluations` table that refuses to score a prediction before its target window ends.
+   `ss.verify_ledger()` recomputes the whole chain.
+3. **No future leakage.** `forecasting/features.py` is the only data path for models and filters every query by the
+   prediction's `data_cutoff`. Replayed forecasts carry `origin = 'historical_replay'`; the real insertion time is
+   kept separately in `recorded_at`.
+4. **Hypothetical ≠ fact.** Scenarios live only in `ss.scenario_runs` (`is_hypothetical` is CHECK-forced true) and
+   never touch the ledger or memory. A test asserts this.
+5. **Management decides.** The Decision Room records SecondSeat's analysis (frozen by trigger) and the manager's
+   decision/outcome (the only updatable columns). Nothing executes business actions.
+6. **Least privilege in the database.** The deployed API uses `ss_api` (SELECT + narrow INSERT). Seeding uses
+   `ss_seeder` from a developer machine. Migrations use the owner. Supabase's `anon`/`authenticated` roles have
+   no access; the `ss` schema is not exposed via PostgREST; RLS is enabled on every table.
+
+## Why these choices
+- **One FastAPI service, one Next.js app, one Postgres.** No queues, caches or microservices: the workload is a
+  single-tenant analytics app and the free tiers favour fewer moving parts.
+- **Raw SQL migrations + a tiny runner (`scripts/migrate.py`) instead of Alembic.** The important logic lives in
+  triggers, grants and RLS policies, which are clearer as SQL than as Alembic ops. The runner records SHA-256 of each
+  applied file and refuses edited migrations.
+- **App-managed auth (bcrypt + signed JWT cookie) instead of Supabase Auth.** The API never talks to Supabase with a
+  service-role key; roles are enforced in FastAPI and re-read from the DB on every request.
+- **Same-origin rewrite** avoids third-party cookies and keeps CORS tight.
+- **Monte Carlo projections with a fixed seed** make decision-room answers reproducible from their evidence.
+
+## Request flow: "Can we accept 200 units of the Indigo Slub Linen Shirt within 10 days?"
+1. `POST /api/decisions/review` (manager+) → `decision_room.analyse`.
+2. Parse intent, product (name/SKU match), quantity, horizon.
+3. Pull latest inventory snapshot, 28-day demand, open POs, supplier 90-day on-time profile, backorders, memory.
+4. Simulate 2,000 paths (bootstrapped demand × supplier's empirical delays) with and without the order.
+5. Verdict from the simulated shortfall probability and free-to-promise units; alternatives; uncertainty; missing info.
+6. Persist to `ss.decision_reviews` (analysis frozen), audit event, return with evidence.
+
+## Code map
+| Path | Purpose |
+|---|---|
+| `database/migrations/` | schema, ledger triggers, verifier, roles, grants, RLS |
+| `database/seed/generate.py` | deterministic 180-day simulation of the fictional company |
+| `scripts/` | migrate, create demo users, SCRAM verifier, prediction replay |
+| `apps/api/secondseat/` | FastAPI app (routers, services, forecasting, assistant) |
+| `apps/web/` | Next.js dashboard, voice console, Playwright e2e |
+| `docs/API_CONTRACT.md` | the contract both sides were built against |

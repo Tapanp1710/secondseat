@@ -1,0 +1,34 @@
+# Security
+
+## Controls implemented
+| Area | Control | Where |
+|---|---|---|
+| Authentication | bcrypt (12 rounds) password hashes; HS256-signed session JWT (12 h) in an `httpOnly`, `Secure`, `SameSite=Lax` cookie; role re-read from the DB on every request | `apps/api/secondseat/auth.py` |
+| Authorisation | Role ranks viewer < analyst < manager < executive enforced per route (`require_role`) and per assistant tool (`min_role`) | `routers/api.py`, `assistant/tools.py` |
+| Rate limiting | Login 10/min/IP, chat 60/min/user, reviews 20/min, scenarios 30/min | `auth.py` |
+| Input validation | Pydantic models with bounds on every body/query; structured 422 errors | `routers/api.py` |
+| Transport/session | Same-origin `/api` rewrite on Vercel; CORS limited to `ALLOWED_ORIGINS`, methods GET/POST; security headers (`nosniff`, `DENY` framing, `no-store`) | `main.py`, `apps/web/next.config.mjs` |
+| Secrets | Server-only env vars; the browser receives no keys; `.env*` and `.secrets/` git-ignored; CI job greps for committed credentials | `.gitignore`, `.github/workflows/ci.yml` |
+| DB least privilege | `ss_api`: SELECT + INSERT on ledger/audit/reviews/scenarios/conversations, UPDATE only on management columns of reviews. `ss_seeder`: local seeding only. Owner: migrations only. `anon`/`authenticated`: nothing | `0002_roles_and_security.sql` |
+| RLS | Enabled on every `ss` table; policies admit only `ss_api`/`ss_seeder`; `ss` schema not exposed to PostgREST | `0002_roles_and_security.sql` |
+| Ledger integrity | Trigger-assigned seq/hash/prev_hash/recorded_at under advisory lock; UPDATE/DELETE/TRUNCATE triggers; evaluation-before-target-end rejected; `ss.verify_ledger()` | `0001_core_schema.sql` |
+| Audit | Append-only `ss.audit_events` (logins, failed logins, reviews, final decisions, outcomes, live forecast runs) | `auth.audit` |
+| LLM safety | No SQL tool; nine schema-validated tools; bounded tool rounds/timeouts; tool failures returned as data; the model never executes business actions | `assistant/` |
+| Passwords for DB roles | Created from locally computed SCRAM-SHA-256 verifiers so plaintext never leaves the operator machine | `scripts/scram_verifier.py` |
+
+## Tests (apps/api/tests/test_api_security.py)
+Unauthenticated access (9 endpoints) → 401 · wrong password → 401 · forged JWT → 401 · cookie flags ·
+viewer read-only (403 on review/chat/scenario/admin) · analyst cannot create reviews · only executive reads admin ·
+conversations private across users (404) · structured validation errors · scenarios don't change ledger/memory counts ·
+`ss_api` cannot UPDATE/DELETE predictions, evaluations, audit, decisions, memory · decision-review analysis frozen and
+final decision write-once · `anon`/`authenticated` have no access to `ss` · RLS on every table.
+Ledger tests (forged seq/hash ignored, update/delete rejected, early evaluation rejected, tamper detection) are in
+`tests/test_ledger.py`.
+
+## Known limits
+- The database owner (Supabase `postgres`) can disable triggers. That cannot be prevented inside Postgres, but any
+  edit is detected by `ss.verify_ledger()` (hash mismatch / broken link), which the UI exposes as "Verify now".
+- The rate limiter is in-process (fine for one Render instance; use a shared store if scaled out).
+- Demo accounts share one password (stored only as bcrypt hashes) because this is a public demo.
+- Voice uses the browser's Web Speech API in this deployment; on Chrome that sends audio to the browser vendor's
+  speech service. No server STT/TTS keys are configured.

@@ -52,7 +52,7 @@ class LoginIn(BaseModel):
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(get_conn)):
-    limiter.check(f"login:{client_key(request)}", 10)
+    limiter.check(f"login:{client_key(request)}", get_settings().login_rate_limit_per_minute)
     u = one(conn, "select id, email, display_name, role, password_hash from ss.app_users where lower(email) = lower(:e)", e=body.email)
     if not u or not verify_password(body.password, u["password_hash"]):
         audit(conn, body.email, "auth.login_failed", None, {"ip": client_key(request)}); conn.commit()
@@ -113,7 +113,7 @@ def overview(conn: Connection = Depends(get_conn), user: dict = Depends(current_
     observations = []
     late_sup = [x for x in sups if x["trend"] == "deteriorating"]
     for x in late_sup[:2]:
-        observations.append({"text": f"{x['name']}'s on-time rate fell from {x['on_time_prior_45d']}% to {x['on_time_recent_45d']}% across the two most recent 45-day windows; "
+        observations.append({"text": f"{x['name']}'s on-time rate fell from {x['on_time_prior_90d']}% in the previous 90 days to {x['on_time_rate_90d']}% in the last 90 days; "
                                      f"{x['revenue_dependency_pct']}% of 90-day revenue depends on its SKUs.",
                              "evidence": [{"table": "purchase_orders", "label": f"{x['name']} POs due in the last 90 days", "value": x["on_time_rate_90d"]}]})
     if cur["revenue"] and prev["revenue"]:

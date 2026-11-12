@@ -299,7 +299,8 @@ select s.id supplier_id, s.code, s.name, s.city, s.state, s.speciality, s.base_l
   (select count(*) from base b where b.supplier_id=s.id and b.status in ('open','in_transit') and b.promised_on < :a) pos_late_open,
   (select avg(case when d.on_time then 1.0 else 0.0 end) from due d where d.supplier_id=s.id) on_time_w,
   (select avg(case when d.on_time then 1.0 else 0.0 end) from due d where d.supplier_id=s.id and d.promised_on > :a - (:w/2)) on_time_recent,
-  (select avg(case when d.on_time then 1.0 else 0.0 end) from due d where d.supplier_id=s.id and d.promised_on <= :a - (:w/2)) on_time_prior,
+  (select avg(case when b.on_time then 1.0 else 0.0 end) from base b where b.supplier_id=s.id
+     and b.promised_on between :a - 2 * :w and :a - :w - 1 and b.received_on is not null) on_time_prior,
   (select avg(coalesce(d.delay, :a - d.promised_on)) from due d where d.supplier_id=s.id) avg_delay,
   (select avg(d.lead) from due d where d.supplier_id=s.id and d.lead is not null) avg_lead,
   (select count(*) from ss.products p where p.supplier_id=s.id) skus
@@ -316,12 +317,13 @@ def suppliers(conn: Connection, window_days: int = 90) -> list[dict]:
     total = sum(rev.values()) or 1
     out = []
     for r in rows(conn, SUPPLIER_SQL, a=a, w=window_days):
-        rec, pri = r["on_time_recent"], r["on_time_prior"]
+        cur, rec, pri = r["on_time_w"], r["on_time_recent"], r["on_time_prior"]
         trend = "stable"
-        if rec is not None and pri is not None:
-            if float(rec) - float(pri) <= -0.12:
+        # Trend compares the current 90-day window with the 90 days before it.
+        if cur is not None and pri is not None:
+            if float(cur) - float(pri) <= -0.12:
                 trend = "deteriorating"
-            elif float(rec) - float(pri) >= 0.12:
+            elif float(cur) - float(pri) >= 0.12:
                 trend = "improving"
         out.append({
             "supplier_id": r["supplier_id"], "code": r["code"], "name": r["name"], "city": r["city"], "state": r["state"],
@@ -329,7 +331,7 @@ def suppliers(conn: Connection, window_days: int = 90) -> list[dict]:
             "pos_total": r["pos_total"], "pos_open": r["pos_open"], "pos_late_open": r["pos_late_open"],
             "on_time_rate_90d": _f(float(r["on_time_w"]) * 100, 1) if r["on_time_w"] is not None else None,
             "on_time_recent_45d": _f(float(rec) * 100, 1) if rec is not None else None,
-            "on_time_prior_45d": _f(float(pri) * 100, 1) if pri is not None else None,
+            "on_time_prior_90d": _f(float(pri) * 100, 1) if pri is not None else None,
             "avg_delay_days_90d": _f(r["avg_delay"], 1) if r["avg_delay"] is not None else None,
             "avg_lead_days_90d": _f(r["avg_lead"], 1) if r["avg_lead"] is not None else None,
             "trend": trend, "skus_supplied": r["skus"],
@@ -390,7 +392,7 @@ def fulfilment(conn: Connection, days: int) -> dict:
     w = one(conn, f"""
         select count(*) filter (where delivered_at is not null) delivered,
                count(*) filter (where delivered_at is not null and {ist('delivered_at')} > promised_by) late,
-               count(*) filter (where status in ('failed','returned_to_origin')) failed,
+               count(*) filter (where sh.status in ('failed','returned_to_origin')) failed,
                avg(extract(epoch from (delivered_at - o.placed_at))/86400) filter (where delivered_at is not null) avg_days
         from ss.shipments sh join ss.orders o on o.id=sh.order_id
         where {ist('o.placed_at')} between :s and :a""", s=s, a=a)
@@ -400,7 +402,7 @@ def fulfilment(conn: Connection, days: int) -> dict:
                 for r in rows(conn, f"""
         select carrier, count(*) n, count(*) filter (where delivered_at is not null) dlv,
                count(*) filter (where delivered_at is not null and {ist('delivered_at')} > promised_by) late,
-               count(*) filter (where status in ('failed','returned_to_origin')) failed
+               count(*) filter (where sh.status in ('failed','returned_to_origin')) failed
         from ss.shipments sh join ss.orders o on o.id=sh.order_id where {ist('o.placed_at')} between :s and :a
         group by 1 order by n desc""", s=s, a=a)]
     returns = [{"reason": r["reason"], "count": r["n"], "refund_inr": _f(r["refund"])}
@@ -446,7 +448,7 @@ def risks(conn: Connection) -> list[dict]:
                 "id": f"supplier:{s['supplier_id']}", "category": "supplier",
                 "severity": "high" if (s["on_time_rate_90d"] or 100) < 65 else "medium",
                 "title": f"{s['name']} reliability {s['trend']}",
-                "detail": (f"On-time {s['on_time_rate_90d']}% over 90 days (prior 45d {s['on_time_prior_45d']}% → recent 45d "
+                "detail": (f"On-time {s['on_time_rate_90d']}% over 90 days (previous 90 days {s['on_time_prior_90d']}%; most recent 45 days "
                            f"{s['on_time_recent_45d']}%), avg delay {s['avg_delay_days_90d']} days, {s['pos_late_open']} open POs overdue; "
                            f"{s['revenue_dependency_pct']}% of 90-day revenue depends on its SKUs."),
                 "entity": {"type": "supplier", "id": s["supplier_id"], "name": s["name"]},
