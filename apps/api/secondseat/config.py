@@ -20,9 +20,10 @@ class Settings(BaseSettings):
     xai_api_key: str | None = Field(None, alias="XAI_API_KEY")
     xai_model: str = Field("grok-4-fast", alias="XAI_MODEL")
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
-    gemini_model: str = Field("gemini-3.8-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field("gemini-3.1-flash-lite", alias="GEMINI_MODEL")
     llm_timeout_s: float = Field(20.0, alias="LLM_TIMEOUT_S")
     llm_max_tool_rounds: int = Field(4, alias="LLM_MAX_TOOL_ROUNDS")
+    llm_total_budget_s: float = Field(35.0, alias="LLM_TOTAL_BUDGET_S")  # whole tool loop, then fall back
 
     # Speech. "browser" means the client uses the Web Speech API fallback.
     stt_provider: str = Field("auto", alias="STT_PROVIDER")

@@ -212,8 +212,13 @@ def chat(conn: Connection, user: dict, message: str, conversation_id: str | None
             msgs = [{"role": "system", "content": SYSTEM.format(org=org, as_of=as_of) + f"\nChannel: {channel}. User role: {user['role']}."}]
             msgs += history + [{"role": "user", "content": message}]
             specs = T.openai_tool_specs(user["role"])
+            import time as _time
+            deadline = _time.monotonic() + s.llm_total_budget_s
             for _ in range(s.llm_max_tool_rounds):
-                out = llm.chat(msgs, specs, s.llm_timeout_s)
+                remaining = deadline - _time.monotonic()
+                if remaining < 3:
+                    raise TimeoutError("LLM time budget exhausted")
+                out = llm.chat(msgs, specs, min(s.llm_timeout_s, remaining))
                 calls = out.get("tool_calls") or []
                 if not calls:
                     reply = (out.get("content") or "").strip()
