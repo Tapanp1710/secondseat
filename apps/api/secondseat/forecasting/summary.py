@@ -21,14 +21,15 @@ DISCLAIMER = (
 
 LABELS = {"demand": "7-day SKU demand", "stockout": "14-day stockout risk", "supplier_delay": "Purchase-order delay"}
 METRIC_NAMES = {
-    "demand": ["mae", "rmse", "wape", "coverage_80", "mean_interval_score"],
-    "stockout": ["brier", "brier_skill_vs_climatology"],
-    "supplier_delay": ["brier", "delay_mae"],
+    "demand": ["mae", "rmse", "wape", "coverage_80", "mean_interval_score", "mean_interval_width"],
+    "stockout": ["brier", "log_loss", "brier_skill_vs_climatology"],
+    "supplier_delay": ["brier", "log_loss", "delay_mae"],
 }
 PRIMARY = {"demand": "mae", "stockout": "brier", "supplier_delay": "brier"}
 
 _ROWS = text("""
-    select p.domain, p.origin, p.target_end, p.predicted_prob::float8 as prob, e.metrics, e.actual_outcome,
+    select p.domain, p.origin, p.target_end, p.predicted_prob::float8 as prob, e.metrics, e.actual_outcome, p.baselines,
+           p.interval_low::float8 as lo, p.interval_high::float8 as hi,
            (e.id is not null) as evaluated, p.model_version, p.entity_id, p.target_start
     from ss.predictions p left join ss.prediction_evaluations e on e.prediction_id = p.id""")
 
@@ -76,6 +77,60 @@ def _metric_fn(domain):
     if domain == "supplier_delay":
         return lambda ms, key=None: _prob_metrics(ms, key, delay=True)
     return _prob_metrics
+
+
+EPS = 1e-3  # probabilities are clipped to [EPS, 1-EPS] for log loss so a single 0/1 baseline is finite
+
+
+def log_loss(probs: list[float], ys: list[float]) -> float | None:
+    if not probs:
+        return None
+    p = np.clip(np.array(probs, float), EPS, 1 - EPS)
+    y = np.array(ys, float)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def expected_calibration_error(bins: list[dict]) -> float | None:
+    n = sum(b["n"] for b in bins)
+    if not n:
+        return None
+    return float(sum(b["n"] * abs(b["mean_predicted"] - b["observed_rate"]) for b in bins if b["n"]) / n)
+
+
+def _skill(model_v, base_v):
+    if model_v is None or not base_v:
+        return None
+    return 1 - model_v / base_v
+
+
+def assessment(dom: str, model: dict, baselines: dict, best: str | None) -> dict:
+    """Plain verdict on the primary metric (lower is better for every primary metric used here)."""
+    prim = PRIMARY[dom]
+    m, b = model.get(prim), (baselines.get(best) or {}).get(prim) if best else None
+    if m is None or b is None:
+        return {"verdict": "insufficient_data", "metric": prim, "skill_vs_best_baseline": None}
+    skill = _skill(m, b)
+    verdict = "model_better" if skill > 0.02 else ("baseline_better" if skill < -0.02 else "no_material_difference")
+    return {"verdict": verdict, "metric": prim, "best_baseline": best, "skill_vs_best_baseline": _clean(skill)}
+
+
+def drift(dom: str, ev: list[dict], best: str | None) -> dict | None:
+    """Compare skill vs the best baseline in the earlier and later halves of the evaluation window."""
+    if len(ev) < 40 or not best:
+        return None
+    ev = sorted(ev, key=lambda r: r["target_end"])
+    half = len(ev) // 2
+    fn, prim = _metric_fn(dom), PRIMARY[dom]
+    out = {}
+    for name, part in (("earlier", ev[:half]), ("later", ev[half:])):
+        ms = [r["metrics"] for r in part]
+        mv, bv = fn(ms).get(prim), fn(ms, best).get(prim)
+        out[name] = {"from": part[0]["target_end"], "to": part[-1]["target_end"], "n": len(part),
+                     "model": _clean(mv), "baseline": _clean(bv), "skill": _clean(_skill(mv, bv))}
+    e, l = out["earlier"]["skill"], out["later"]["skill"]
+    out["status"] = ("insufficient_data" if e is None or l is None else
+                     "degrading" if l < e - 0.05 else "improving" if l > e + 0.05 else "stable")
+    return out
 
 
 def _week(d: date) -> str:
@@ -156,6 +211,20 @@ def domain_summary(conn: Connection) -> dict:
             y = [1.0 if r["actual_outcome"] else 0.0 for r in ev]
             item["calibration"] = calibration_bins(p, y, 10)
             item["observed_rate"] = _clean(np.mean(y))
+            item["calibration_error"] = _clean(expected_calibration_error(item["calibration"]))
+            item["model"]["log_loss"] = _clean(log_loss(p, y))
+            for k in names:
+                pairs = [(r["baselines"][k]["prob"], yy) for r, yy in zip(ev, y)
+                         if isinstance(r.get("baselines"), dict) and k in r["baselines"] and r["baselines"][k].get("prob") is not None]
+                if pairs:
+                    item["baselines"][k]["log_loss"] = _clean(log_loss([a for a, _ in pairs], [b for _, b in pairs]))
+        if dom == "demand" and ev:
+            w = [r["hi"] - r["lo"] for r in ev if r["hi"] is not None and r["lo"] is not None]
+            item["model"]["mean_interval_width"] = _clean(np.mean(w)) if w else None
+        item["assessment"] = assessment(dom, item["model"], item["baselines"], best)
+        item["drift"] = drift(dom, ev, best)
+        item["sample_note"] = (f"{len(ev)} evaluated forecasts between {item['evaluation_period']['from']} and "
+                               f"{item['evaluation_period']['to']}" if ev else "No evaluated forecasts yet.")
         domains.append(item)
     v = verify(conn)
     return {"domains": domains, "tournament": _tournament(all_rows),

@@ -37,7 +37,8 @@ def supplier_delay_profile(conn: Connection, supplier_id: int, as_of: date) -> d
 
 
 def project_stock(conn: Connection, product_id: int, horizon: int, extra_commit: int = 0, commit_by_day: int | None = None,
-                  demand_multiplier: float = 1.0, supplier_id: int | None = None, sims: int = 2000) -> dict:
+                  demand_multiplier: float = 1.0, supplier_id: int | None = None, sims: int = 2000,
+                  extra_delay_days: int = 0) -> dict:
     """Monte Carlo of available stock over `horizon` days.
 
     Demand: negative-binomial-ish via bootstrapping the last 56 days of daily units (keeps weekday mix and spikes).
@@ -57,7 +58,7 @@ def project_stock(conn: Connection, product_id: int, horizon: int, extra_commit:
     arrivals = np.zeros((sims, horizon))
     for po in pos:
         base = (po["promised_on"] - a).days
-        d = rng.choice(prof["delays"], size=sims)
+        d = rng.choice(prof["delays"], size=sims) + extra_delay_days
         # A PO that is already overdue cannot arrive in the past: earliest is tomorrow.
         day = np.maximum(base + d, 1).astype(int) - 1
         ok = day < horizon

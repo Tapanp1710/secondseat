@@ -4,6 +4,7 @@ Results are written exclusively to ss.scenario_runs (is_hypothetical is forced
 true by a CHECK constraint). Nothing here touches the prediction ledger,
 evaluations or organisational memory.
 """
+import hashlib
 import json
 from datetime import timedelta
 
@@ -199,13 +200,124 @@ KINDS = {"order_quantity": order_quantity, "promotion": promotion, "supplier_cha
          "reorder_point": reorder_point, "delivery_commitment": delivery_commitment}
 
 
-def run(conn: Connection, user: dict, kind: str, inputs: dict) -> dict:
+def demand_supply_shock(conn: Connection, inputs: dict) -> dict:
+    """What if demand changes by X% and/or the supplier delivers Y days later than usual?"""
+    p = _product(conn, inputs["product_id"])
+    pct = float(inputs.get("demand_change_pct", 0))
+    late = int(inputs.get("supplier_extra_delay_days", 0))
+    days = int(inputs.get("days", 30))
+    if not (-90 <= pct <= 300 and 0 <= late <= 60 and 7 <= days <= 90):
+        raise ApiError(422, "invalid_request", "demand_change_pct must be -90..300, supplier_extra_delay_days 0..60, days 7..90.")
+    base = project_stock(conn, p["product_id"], days)
+    scen = project_stock(conn, p["product_id"], days, demand_multiplier=1 + pct / 100, extra_delay_days=late)
+    price = float(p.get("list_price") or 0)
+    parts = []
+    if pct:
+        parts.append(f"demand {pct:+.0f}%")
+    if late:
+        parts.append(f"open POs {late} days later than this supplier's usual delays")
+    what = " and ".join(parts) or "no change"
+    return {
+        "summary": (f"With {what}, the probability of a shortfall on {p['name']} within {days} days moves from "
+                    f"{base['p_any_shortfall']*100:.0f}% to {scen['p_any_shortfall']*100:.0f}%, and expected unmet demand from "
+                    f"{base['expected_unmet_units']:.0f} to {scen['expected_unmet_units']:.0f} units."),
+        "metrics": [_m("Probability of any shortfall", base["p_any_shortfall"] * 100, scen["p_any_shortfall"] * 100, "%"),
+                    _m("Expected unmet units", base["expected_unmet_units"], scen["expected_unmet_units"], "units"),
+                    _m("Revenue at risk (unmet units × list price)", base["expected_unmet_units"] * price,
+                       scen["expected_unmet_units"] * price, "INR"),
+                    _m("Expected days with unmet demand", base["expected_short_days"], scen["expected_short_days"], "days")],
+        "series": [{"day": i + 1, "baseline": b, "scenario": s_} for i, (b, s_) in enumerate(zip(base["median_path"], scen["median_path"]))],
+        "series_label": "Median projected available stock",
+        "risks": ([f"{len(base['open_pos'])} open purchase order(s) would land later; none can arrive before tomorrow."]
+                  if late and base["open_pos"] else []) + (["No open purchase order: only current stock covers demand."] if not base["open_pos"] else []),
+        "assumptions": ["Daily demand resampled from the last 56 days and scaled by the stated change.",
+                        "Supplier delays drawn from its recent history plus the stated extra days.",
+                        "Revenue at risk uses list price and ignores substitution to other SKUs.",
+                        "2,000 simulations, fixed seed (reproducible)."],
+    }
+
+
+KINDS["demand_supply_shock"] = demand_supply_shock
+ENGINE_VERSION = "scenarios-1.1.0"
+
+
+def fingerprint(conn: Connection, kind: str, inputs: dict) -> dict:
+    """Same kind + inputs + data as-of + engine version → identical results (all simulations use fixed seeds)."""
+    a = sim(conn)["sim_as_of"]
+    canon = json.dumps({"kind": kind, "inputs": inputs, "as_of": a.isoformat(), "engine": ENGINE_VERSION},
+                       sort_keys=True, separators=(",", ":"), default=str)
+    return {"engine_version": ENGINE_VERSION, "data_as_of": a.isoformat(), "fingerprint": hashlib.sha256(canon.encode()).hexdigest()}
+
+
+def _compute(conn: Connection, kind: str, inputs: dict) -> dict:
     if kind not in KINDS:
         raise ApiError(422, "invalid_request", f"kind must be one of {sorted(KINDS)}")
     try:
         results = KINDS[kind](conn, inputs)
     except (KeyError, ValueError, TypeError) as e:
         raise ApiError(422, "invalid_request", f"Invalid inputs for {kind}: {e}")
+    results["reproducibility"] = fingerprint(conn, kind, inputs)
+    return results
+
+
+def _metric(res: dict, label_prefix: str) -> float | None:
+    for m in res["metrics"]:
+        if m["label"].startswith(label_prefix):
+            return m["scenario"]
+    return None
+
+
+# Deterministic selection rules per kind: (description, choose(variants) -> index | None)
+def _pick(kind: str, variants: list[dict]) -> tuple[int | None, str]:
+    res = [v["results"] for v in variants]
+    if kind == "order_quantity":
+        ok = [i for i, r in enumerate(res) if (_metric(r, "Probability of any shortfall") or 100) <= 20]
+        if not ok:
+            return None, "No variant keeps the shortfall probability at or below 20%."
+        i = max(ok, key=lambda i: float(variants[i]["inputs"].get("quantity", 0)))
+        return i, "Largest quantity whose simulated shortfall probability stays at or below 20%."
+    if kind == "promotion":
+        i = max(range(len(res)), key=lambda i: _metric(res[i], "Gross profit") or float("-inf"))
+        return i, "Highest simulated gross profit (check the stockout count before acting)."
+    if kind == "reorder_point":
+        best = min(_metric(r, "Expected stockout days") or 0 for r in res)
+        ok = [i for i, r in enumerate(res) if (_metric(r, "Expected stockout days") or 0) <= best + 0.5]
+        i = min(ok, key=lambda i: _metric(res[i], "Average capital") or 0)
+        return i, "Least capital in stock among the variants with (near-)minimum stockout days."
+    if kind in ("supplier_change", "demand_supply_shock"):
+        i = min(range(len(res)), key=lambda i: _metric(res[i], "Probability") or 100)
+        return i, "Lowest simulated shortfall probability."
+    if kind == "delivery_commitment":
+        ok = [i for i, r in enumerate(res) if (_metric(r, "Orders delivered within promise") or 0) >= 95]
+        if not ok:
+            return None, "No variant delivers at least 95% of orders within the promise."
+        return min(ok, key=lambda i: float(variants[i]["inputs"].get("days", 99))), "Shortest promise that still meets 95% on time."
+    return None, "No selection rule for this kind."
+
+
+def compare(conn: Connection, user: dict, kind: str, variants: list[dict]) -> dict:
+    """Run 2–4 variants of one scenario kind side by side. Each variant is stored as its own
+    hypothetical run; the comparison is never written to the ledger or memory."""
+    if not 2 <= len(variants) <= 4:
+        raise ApiError(422, "invalid_request", "Provide between 2 and 4 variants.")
+    out = []
+    for v in variants:
+        r = run(conn, user, kind, v["inputs"])
+        out.append({"label": str(v.get("label") or f"Variant {len(out) + 1}")[:60], "run_id": r["id"], "inputs": v["inputs"],
+                    "results": r["results"]})
+    idx, rule = _pick(kind, out)
+    labels = [m["label"] for m in out[0]["results"]["metrics"]]
+    table = [{"label": lab, "unit": out[0]["results"]["metrics"][k]["unit"],
+              "baseline": out[0]["results"]["metrics"][k]["baseline"],
+              "values": [o["results"]["metrics"][k]["scenario"] if k < len(o["results"]["metrics"]) else None for o in out]}
+             for k, lab in enumerate(labels)]
+    return {"kind": kind, "hypothetical": True, "variants": out, "table": table,
+            "recommended_index": idx, "selection_rule": rule,
+            "note": "Hypothetical simulation. Results are not forecasts and are never written to the prediction ledger or memory."}
+
+
+def run(conn: Connection, user: dict, kind: str, inputs: dict) -> dict:
+    results = _compute(conn, kind, inputs)
     r = one(conn, """insert into ss.scenario_runs(created_by, kind, inputs, results) values (cast(:u as uuid), :k, cast(:i as jsonb), cast(:r as jsonb))
                      returning id, created_at""", u=user["id"], k=kind, i=json.dumps(inputs), r=json.dumps(results, default=float))
     return {"id": str(r["id"]), "created_at": r["created_at"].isoformat(), "kind": kind, "hypothetical": True, "inputs": inputs, "results": results}

@@ -37,6 +37,41 @@ def _intent(t: str) -> str:
     return "general"
 
 
+def precedents(conn: Connection, product: dict | None, supplier: dict | None, exclude_review: str | None = None) -> list[dict]:
+    """Earlier management decisions and SecondSeat reviews about the same product or supplier,
+    with what actually happened. Retrieved from records, never generated."""
+    ents = []
+    if product:
+        ents.append(json.dumps([{"type": "product", "id": product["id"]}]))
+    if supplier:
+        ents.append(json.dumps([{"type": "supplier", "id": supplier["id"]}]))
+    out: list[dict] = []
+    if ents:
+        for r in rows(conn, """select d.id, d.decided_at, d.title, d.rationale, d.alternatives, d.expected_outcome, d.actual_outcome,
+                                      d.outcome_status, d.source_ref, e.name owner
+                               from ss.decisions d join ss.employees e on e.id = d.owner_id
+                               where exists (select 1 from unnest(cast(:ents as text[])) x where d.entities @> cast(x as jsonb))
+                               order by d.decided_at desc limit 6""", ents=ents):
+            out.append({"type": "decision", "id": r["id"], "memory_id": f"decision:{r['id']}", "date": r["decided_at"].date().isoformat(),
+                        "title": r["title"], "owner": r["owner"], "rationale": r["rationale"], "alternatives": r["alternatives"],
+                        "expected_outcome": r["expected_outcome"], "actual_outcome": r["actual_outcome"],
+                        "outcome_status": r["outcome_status"], "source_ref": r["source_ref"]})
+    conds, params = [], {"ex": exclude_review}
+    if product:
+        conds.append("(dr.parsed->'product'->>'id')::int = :pid"); params["pid"] = product["id"]
+    if supplier:
+        conds.append("(dr.parsed->'supplier'->>'id')::int = :sid"); params["sid"] = supplier["id"]
+    if conds:
+        for r in rows(conn, f"""select dr.id, dr.created_at, dr.proposal, dr.verdict, dr.final_decision, dr.outcome
+                                from ss.decision_reviews dr where ({' or '.join(conds)})
+                                  and (cast(:ex as uuid) is null or dr.id <> cast(:ex as uuid))
+                                order by dr.created_at desc limit 4""", **params):
+            out.append({"type": "review", "id": str(r["id"]), "date": r["created_at"].date().isoformat(), "title": r["proposal"],
+                        "verdict": r["verdict"], "final_decision": r["final_decision"], "actual_outcome": r["outcome"],
+                        "outcome_status": "pending" if not r["outcome"] else "recorded"})
+    return out
+
+
 def analyse(conn: Connection, proposal: str) -> dict:
     a = sim(conn)["sim_as_of"]
     intent = _intent(proposal)
@@ -212,7 +247,23 @@ def analyse(conn: Connection, proposal: str) -> dict:
     if intent == "promotion":
         uncertainty.append("For promotions, use the Scenario Simulator to estimate uplift from past promotions' measured results.")
 
-    return {"parsed": parsed, "verdict": verdict, "recommendation": recommendation, "risks": risks,
+    prec = precedents(conn, product, supplier)
+    for p in prec:
+        if p["type"] == "decision" and p["outcome_status"] == "negative":
+            risks.append({"severity": "medium", "title": f"Precedent: {p['title']} ({p['date']})",
+                          "detail": "A previous decision on the same " + ("product" if product else "supplier")
+                                    + " had a negative outcome: " + (p["actual_outcome"] or "see the decision record") + "."})
+    expected = None
+    if product and qty:
+        expected = (f"If accepted as proposed: ~{with_order['p_any_shortfall']*100:.0f}% probability of a stock shortfall within "
+                    f"{horizon or 14} days and ~{with_order['expected_unmet_units']:.0f} units of expected unmet demand "
+                    f"(current plan: {base['p_any_shortfall']*100:.0f}%, {base['expected_unmet_units']:.0f} units).")
+    elif product:
+        expected = f"On the current plan: ~{base['p_any_shortfall']*100:.0f}% probability of a shortfall within {horizon or 14} days."
+    follow_up_on = (a + timedelta(days=(horizon or 14))).isoformat() if (product or supplier) else None
+
+    return {"precedents": prec, "expected_outcome": expected, "follow_up_on": follow_up_on,
+            "parsed": parsed, "verdict": verdict, "recommendation": recommendation, "risks": risks,
             "alternatives": alternatives, "facts": facts, "memory": memory_items[:8], "uncertainty": uncertainty,
             "missing_information": missing, "as_of": a.isoformat()}
 
@@ -220,7 +271,8 @@ def analyse(conn: Connection, proposal: str) -> dict:
 def create_review(conn: Connection, user: dict, proposal: str) -> dict:
     res = analyse(conn, proposal)
     evidence = {"facts": res["facts"], "memory": [m["id"] for m in res["memory"]], "uncertainty": res["uncertainty"],
-                "missing_information": res["missing_information"], "alternatives": res["alternatives"], "as_of": res["as_of"]}
+                "missing_information": res["missing_information"], "alternatives": res["alternatives"], "as_of": res["as_of"],
+                "precedents": res["precedents"], "expected_outcome": res["expected_outcome"], "follow_up_on": res["follow_up_on"]}
     r = one(conn, """insert into ss.decision_reviews(created_by, proposal, parsed, evidence, risks, recommendation, verdict)
                      values (cast(:u as uuid), :p, cast(:parsed as jsonb), cast(:ev as jsonb), cast(:risks as jsonb), :rec, :v)
                      returning id, created_at""",
@@ -238,15 +290,16 @@ def get_review(conn: Connection, review_id: str) -> dict | None:
     ev = r["evidence"]
     mem = []
     if ev.get("memory"):
-        from .memory import COLS
-        mem = [{**m, "occurred_at": m["occurred_at"].isoformat()} for m in
-               rows(conn, f"select {COLS} from ss.memory_items where id = any(:ids)", ids=ev["memory"])]
+        from .memory import fetch_items
+        mem = fetch_items(conn, ev["memory"])
     return {
         "id": str(r["id"]), "created_at": r["created_at"].isoformat(), "created_by": r["created_by_name"],
         "proposal": r["proposal"], "parsed": r["parsed"], "verdict": r["verdict"], "recommendation": r["recommendation"],
         "risks": r["risks"], "facts": ev.get("facts", []), "alternatives": ev.get("alternatives", []),
         "uncertainty": ev.get("uncertainty", []), "missing_information": ev.get("missing_information", []),
         "memory": mem, "as_of": ev.get("as_of"),
+        "precedents": ev.get("precedents", []), "expected_outcome": ev.get("expected_outcome"),
+        "follow_up_on": ev.get("follow_up_on"), "notes": notes(conn, review_id),
         "final_decision": r["final_decision"], "final_note": r["final_note"], "final_decided_by": r["final_by_name"],
         "final_decided_at": r["final_decided_at"].isoformat() if r["final_decided_at"] else None,
         "outcome": r["outcome"], "outcome_recorded_at": r["outcome_recorded_at"].isoformat() if r["outcome_recorded_at"] else None,
@@ -267,6 +320,38 @@ def record_final(conn: Connection, review_id: str, user: dict, decision: str, no
                  {"d": decision, "n": note, "u": user["id"], "i": review_id})
 
 
-def record_outcome(conn: Connection, review_id: str, outcome: str) -> None:
+def record_outcome(conn: Connection, review_id: str, outcome: str, user: dict | None = None) -> None:
+    """The review keeps the latest outcome for quick display; every recorded outcome is also
+    appended to ss.decision_review_notes, so earlier versions are never lost."""
     conn.execute(text("update ss.decision_reviews set outcome=:o, outcome_recorded_at=now() where id=cast(:i as uuid)"),
                  {"o": outcome, "i": review_id})
+    if user:
+        add_note(conn, review_id, user, "outcome", outcome)
+
+
+def add_note(conn: Connection, review_id: str, user: dict, kind: str, body: str, follow_up_on: date | None = None) -> None:
+    conn.execute(text("""insert into ss.decision_review_notes(review_id, author_id, kind, body, follow_up_on)
+                         values (cast(:r as uuid), cast(:u as uuid), :k, :b, :f)"""),
+                 {"r": review_id, "u": user["id"], "k": kind, "b": body, "f": follow_up_on})
+
+
+def notes(conn: Connection, review_id: str) -> list[dict]:
+    return [{"id": r["id"], "at": r["at"].isoformat(), "author": r["display_name"], "kind": r["kind"], "body": r["body"],
+             "follow_up_on": r["follow_up_on"].isoformat() if r["follow_up_on"] else None}
+            for r in rows(conn, """select n.*, u.display_name from ss.decision_review_notes n join ss.app_users u on u.id = n.author_id
+                                   where n.review_id = cast(:i as uuid) order by n.id""", i=review_id)]
+
+
+def follow_ups_due(conn: Connection) -> list[dict]:
+    """Accepted/modified reviews whose follow-up date has passed and that have no recorded outcome."""
+    a = sim(conn)["sim_as_of"]
+    out = []
+    for r in rows(conn, """select dr.id, dr.proposal, dr.final_decision, dr.evidence->>'follow_up_on' f,
+                                  (select n.follow_up_on from ss.decision_review_notes n
+                                   where n.review_id = dr.id and n.kind = 'follow_up' order by n.id desc limit 1) latest
+                           from ss.decision_reviews dr where dr.final_decision in ('accepted','modified') and dr.outcome is null"""):
+        due = r["latest"] or (date.fromisoformat(r["f"]) if r["f"] else None)
+        if due and due <= a:
+            out.append({"id": str(r["id"]), "proposal": r["proposal"], "final_decision": r["final_decision"],
+                        "follow_up_on": due.isoformat()})
+    return out

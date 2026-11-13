@@ -13,14 +13,51 @@ from ..db import one, rows, scalar
 COLS = "id, kind, occurred_at, department, title, description, entities, evidence, outcome, source_table, source_id"
 
 
+ROLE_ORDER = ["viewer", "analyst", "manager", "executive"]
+
+# Seeded memory items are records of what happened (observed); user notes carry their own status.
+_UNION = """
+  select id, kind, occurred_at, department, title, description, entities, evidence, outcome, source_table, source_id, search,
+         case kind when 'decision' then 'decision' when 'commitment' then 'commitment' when 'supplier_commitment' then 'commitment'
+                   when 'objective' then 'policy' else 'event' end as category,
+         'observed'::text as epistemic_status, null::float8 as confidence, null::text as author, null::date as valid_until,
+         null::text as supersedes
+  from ss.memory_items
+  union all
+  select 'note:' || n.id, 'note', n.created_at, coalesce(n.department, 'General'), n.title, n.body, n.entities, n.evidence, null,
+         'memory_notes', n.id::text, n.search, n.category, n.epistemic_status, n.confidence::float8, u.display_name, n.valid_until,
+         n.supersedes::text
+  from ss.memory_notes n join ss.app_users u on u.id = n.author_id
+  where not n.retracted
+    and not exists (select 1 from ss.memory_notes s where s.supersedes = n.id)
+    and n.min_role = any(:roles)
+    and (:stale or n.valid_until is null or n.valid_until >= :asof)
+"""
+OUT_COLS = COLS + ", category, epistemic_status, confidence, author, valid_until, supersedes"
+
+
+def _roles(role: str) -> list[str]:
+    return ROLE_ORDER[: ROLE_ORDER.index(role) + 1] if role in ROLE_ORDER else ["viewer"]
+
+
 def _item(r: dict) -> dict:
-    return {**r, "occurred_at": r["occurred_at"].isoformat()}
+    out = {**r, "occurred_at": r["occurred_at"].isoformat()}
+    if out.get("valid_until") is not None:
+        out["valid_until"] = out["valid_until"].isoformat()
+    return out
 
 
 def search_memory(conn: Connection, q: str | None = None, kind: str | None = None, department: str | None = None,
                   date_from: date | None = None, date_to: date | None = None, entity: tuple[str, int] | None = None,
-                  limit: int = 50, offset: int = 0) -> dict:
-    cond, params = ["true"], {"lim": min(max(limit, 1), 200), "off": max(offset, 0)}
+                  limit: int = 50, offset: int = 0, role: str = "viewer", include_stale: bool = False,
+                  category: str | None = None, epistemic_status: str | None = None) -> dict:
+    """Permission-aware search over recorded memory and current (non-superseded) user notes.
+
+    ``role`` limits which notes are visible (notes carry a minimum role). Callers without a
+    user context get viewer-level visibility only.
+    """
+    cond, params = ["true"], {"lim": min(max(limit, 1), 200), "off": max(offset, 0), "roles": _roles(role),
+                              "stale": include_stale, "asof": scalar(conn, "select value::date from ss.org_settings where key='sim_as_of'")}
     order = "occurred_at desc"
     if q and q.strip():
         params["q"] = q.strip()
@@ -29,6 +66,10 @@ def search_memory(conn: Connection, q: str | None = None, kind: str | None = Non
         order = "ts_rank(search, websearch_to_tsquery('english', :q)) desc, occurred_at desc"
     if kind:
         cond.append("kind = :kind"); params["kind"] = kind
+    if category:
+        cond.append("category = :cat"); params["cat"] = category
+    if epistemic_status:
+        cond.append("epistemic_status = :eps"); params["eps"] = epistemic_status
     if department:
         cond.append("department = :dept"); params["dept"] = department
     if date_from:
@@ -38,12 +79,28 @@ def search_memory(conn: Connection, q: str | None = None, kind: str | None = Non
     if entity:
         cond.append("entities @> cast(:ent as jsonb)"); params["ent"] = json.dumps([{"type": entity[0], "id": entity[1]}])
     where = " and ".join(cond)
-    total = scalar(conn, f"select count(*) from ss.memory_items where {where}", **params)
-    items = [_item(r) for r in rows(conn, f"select {COLS} from ss.memory_items where {where} order by {order} limit :lim offset :off", **params)]
+    total = scalar(conn, f"with m as ({_UNION}) select count(*) from m where {where}", **params)
+    items = [_item(r) for r in rows(conn, f"with m as ({_UNION}) select {OUT_COLS} from m where {where} "
+                                          f"order by {order} limit :lim offset :off", **params)]
     return {"items": items, "total": total}
 
 
-def memory_detail(conn: Connection, item_id: str) -> dict | None:
+def fetch_items(conn: Connection, ids: list[str]) -> list[dict]:
+    """Resolve stored memory references (seeded ids and 'note:<uuid>') regardless of current status."""
+    seeded = [i for i in ids if not i.startswith("note:")]
+    notes = [i[5:] for i in ids if i.startswith("note:")]
+    out = [_item(r) for r in rows(conn, f"select {COLS} from ss.memory_items where id = any(:ids)", ids=seeded)] if seeded else []
+    if notes:
+        from .memory_notes import NOTE_SQL, note_item
+        out += [note_item(r) for r in rows(conn, NOTE_SQL + " where n.id::text = any(:ids)", ids=notes)]
+    order = {v: k for k, v in enumerate(ids)}
+    return sorted(out, key=lambda x: order.get(x["id"], 1e9))
+
+
+def memory_detail(conn: Connection, item_id: str, role: str = "viewer") -> dict | None:
+    if item_id.startswith("note:"):
+        from .memory_notes import note_detail
+        return note_detail(conn, item_id[5:], role)
     r = one(conn, f"select {COLS} from ss.memory_items where id = :id", id=item_id)
     if not r:
         return None
