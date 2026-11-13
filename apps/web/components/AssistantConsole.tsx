@@ -148,7 +148,16 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
       browserTextRef.current = s;
       setTranscript(s);
     };
-    rec.onerror = (e) => { if (onFinal && e.error !== 'aborted' && e.error !== 'no-speech') fail(`Speech recognition error: ${e.error}`); };
+    rec.onerror = (e) => {
+      if (!onFinal || e.error === 'aborted' || e.error === 'no-speech') return;
+      const msg: Record<string, string> = {
+        'not-allowed': 'Microphone permission was denied. Allow it in the browser’s site settings, or type instead.',
+        'service-not-allowed': 'This browser does not allow speech recognition here. You can type instead.',
+        'audio-capture': 'No microphone was found. You can type instead.',
+        network: 'The browser’s speech service could not be reached. You can type instead.',
+      };
+      fail(msg[e.error] ?? `Speech recognition error: ${e.error}. You can type instead.`);
+    };
     rec.onend = () => { if (onFinal) onFinal(browserTextRef.current); };
     recRef.current = rec;
     try { rec.start(); return true; } catch { return false; }
