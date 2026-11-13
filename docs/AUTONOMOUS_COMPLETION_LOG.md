@@ -68,6 +68,7 @@ comparison + fingerprint. Fixed the two history-click crashes. Clearer speech-re
 | Typecheck / lint | `npx tsc --noEmit`, `npx next lint` | clean |
 | Production build | `npx next build` | success |
 | End-to-end (Playwright, local stack :3100 → :8010) | `npx playwright test` | **16 passed** (11 existing + 5 new journeys) |
+| HTTP smoke through the web proxy | `SMOKE_BASE_URL=http://localhost:3100 python scripts/smoke_api.py` | **42/42 passed** |
 | Dependency audit | `npm audit --omit=dev` | 0 vulnerabilities (6 moderate in dev tooling only) |
 
 Errors encountered and resolved: stale uvicorn processes served old code (404 on new routes) → stopped them (only
