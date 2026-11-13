@@ -30,6 +30,50 @@ class LLMProvider:
         return r.json()["choices"][0]["message"]
 
 
+# Circuit breaker: after a provider fails it is skipped for a cool-off period, so an
+# overloaded or quota-exhausted API is not hammered (and never retried in a loop).
+_BREAKER: dict[str, float] = {}
+COOL_OFF_S = {"rate_limited": 900.0, "default": 120.0}
+
+
+def provider_available(p: "LLMProvider") -> bool:
+    import time
+    return _BREAKER.get(f"{p.name}:{p.model}", 0.0) <= time.monotonic()
+
+
+def record_failure(p: "LLMProvider", exc: Exception) -> None:
+    import time
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    kind = "rate_limited" if status in (402, 429) else "default"
+    _BREAKER[f"{p.name}:{p.model}"] = time.monotonic() + COOL_OFF_S[kind]
+
+
+def record_success(p: "LLMProvider") -> None:
+    _BREAKER.pop(f"{p.name}:{p.model}", None)
+
+
+def breaker_state() -> dict:
+    import time
+    now = time.monotonic()
+    return {k: round(v - now) for k, v in _BREAKER.items() if v > now}
+
+
+def get_secondary_llm(primary: "LLMProvider | None") -> "LLMProvider | None":
+    """The other already-configured provider (no new keys, no extra cost) for fallback."""
+    s = get_settings()
+    if s.llm_provider.lower() == "none":
+        return None
+    cands = []
+    if s.gemini_api_key:
+        cands.append(LLMProvider("gemini", s.gemini_model, "https://generativelanguage.googleapis.com/v1beta/openai", s.gemini_api_key))
+    if s.xai_api_key:
+        cands.append(LLMProvider("xai", s.xai_model, "https://api.x.ai/v1", s.xai_api_key))
+    for c in cands:
+        if not primary or c.name != primary.name:
+            return c
+    return None
+
+
 def get_llm() -> LLMProvider | None:
     s = get_settings()
     choice = s.llm_provider.lower()
@@ -42,4 +86,5 @@ def get_llm() -> LLMProvider | None:
 
 def llm_info() -> dict:
     p = get_llm()
-    return {"provider": p.name if p else "deterministic", "model": p.model if p else "rule-based planner", "configured": p is not None}
+    return {"provider": p.name if p else "deterministic", "model": p.model if p else "rule-based planner", "configured": p is not None,
+            "cooling_off": breaker_state()}
