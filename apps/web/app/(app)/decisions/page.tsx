@@ -2,12 +2,12 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Gavel, Send } from 'lucide-react';
-import { api, type Review, type Verdict } from '@/lib/api';
+import { api, type Precedent, type Review, type Verdict } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { useAuth } from '@/components/AuthProvider';
 import { Async, Badge, Card, ErrorBox, EvidenceChips, Loading, PageHeader, SeverityBadge } from '@/components/ui';
 import { MemoryList } from '@/components/MemoryList';
-import { formatDateTime, titleCase } from '@/lib/format';
+import { formatDate, formatDateTime, titleCase } from '@/lib/format';
 
 const EXAMPLES = [
   'Can we accept a wholesale order of 200 units of the Indigo Slub Linen Shirt for delivery within 10 days?',
@@ -27,6 +27,83 @@ function BulletList({ title, items }: { title: string; items: string[] }) {
   if (!items.length) return null;
   return (
     <Card title={title}><ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{items.map((x, i) => <li key={i}>{x}</li>)}</ul></Card>
+  );
+}
+
+function Precedents({ items }: { items: Precedent[] }) {
+  if (!items.length) return null;
+  return (
+    <Card title="Precedents from the record" testId="precedents">
+      <ul className="space-y-3 text-sm">
+        {items.map((p) => (
+          <li key={`${p.type}-${p.id}`} className="border-l-2 border-indigo-200 pl-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <Badge tone={p.type === 'decision' ? 'indigo' : 'slate'}>{p.type === 'decision' ? 'Management decision' : 'Earlier review'}</Badge>
+              <span>{formatDate(p.date)}</span>{p.owner && <span>· {p.owner}</span>}
+              <Badge tone={p.outcome_status === 'positive' ? 'emerald' : p.outcome_status === 'negative' ? 'red' : p.outcome_status === 'mixed' ? 'amber' : 'slate'}>
+                {titleCase(p.outcome_status)}
+              </Badge>
+            </div>
+            <p className="mt-0.5 font-medium">{p.title}</p>
+            {p.rationale && <p className="text-slate-600">Rationale: {p.rationale}</p>}
+            {p.actual_outcome && <p className="text-slate-600">What happened: {p.actual_outcome}</p>}
+            {p.source_ref && <p className="text-xs text-slate-400">Source: {p.source_ref}</p>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function FollowUp({ review, onUpdated }: { review: Review; onUpdated: (r: Review) => void }) {
+  const { can } = useAuth();
+  const [kind, setKind] = useState<'lesson' | 'follow_up' | 'note'>('lesson');
+  const [body, setBody] = useState('');
+  const [date, setDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const notes = review.notes ?? [];
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try { onUpdated(await api.addReviewNote(review.id, kind, body.trim(), kind === 'follow_up' ? date : undefined)); setBody(''); }
+    catch (ex) { setErr(ex instanceof Error ? ex.message : 'Failed'); } finally { setBusy(false); }
+  }
+  return (
+    <Card title="Follow-up and lessons" testId="review-notes">
+      {(review.expected_outcome || review.follow_up_on) && (
+        <dl className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
+          {review.expected_outcome && <div><dt className="text-xs text-slate-500">Expected outcome (at review time)</dt><dd>{review.expected_outcome}</dd></div>}
+          {review.follow_up_on && <div><dt className="text-xs text-slate-500">Check outcome on</dt><dd>{formatDate(review.follow_up_on)}</dd></div>}
+        </dl>
+      )}
+      {notes.length > 0 ? (
+        <ol className="space-y-2 border-l border-slate-200 pl-3 text-sm">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <span className="text-xs text-slate-500">{formatDateTime(n.at)} · {n.author} · </span>
+              <Badge tone={n.kind === 'outcome' ? 'emerald' : n.kind === 'lesson' ? 'indigo' : 'slate'}>{titleCase(n.kind)}</Badge>
+              {n.follow_up_on && <span className="ml-1 text-xs text-slate-500">due {formatDate(n.follow_up_on)}</span>}
+              <p className="text-slate-700">{n.body}</p>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-sm text-slate-500">No follow-up recorded yet.</p>}
+      {can('manager') && review.final_decision && (
+        <form className="mt-3 space-y-2 border-t border-slate-100 pt-3" onSubmit={submit}>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {(['lesson', 'follow_up', 'note'] as const).map((k) => (
+              <label key={k} className="inline-flex items-center gap-1.5"><input type="radio" name="note-kind" checked={kind === k} onChange={() => setKind(k)} /> {titleCase(k)}</label>
+            ))}
+          </div>
+          <label htmlFor="review-note" className="label">{kind === 'lesson' ? 'Lesson learned' : kind === 'follow_up' ? 'What to check' : 'Note'}</label>
+          <textarea id="review-note" rows={2} className="input" maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} />
+          {kind === 'follow_up' && <div className="max-w-xs"><label htmlFor="fu-date" className="label">Follow-up date</label><input id="fu-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>}
+          <button className="btn-secondary" disabled={busy || !body.trim() || (kind === 'follow_up' && !date)}>Add</button>
+          {err && <ErrorBox error={{ message: err }} />}
+        </form>
+      )}
+    </Card>
   );
 }
 
@@ -71,6 +148,7 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
         </Card>
       )}
       <BulletList title="Alternatives" items={review.alternatives} />
+      <Precedents items={review.precedents ?? []} />
       {review.memory.length > 0 && <Card title="Relevant organisational memory"><MemoryList items={review.memory} /></Card>}
       <BulletList title="Uncertainty" items={review.uncertainty} />
       <BulletList title="Missing information" items={review.missing_information} />
@@ -95,17 +173,19 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
 
         {review.final_decision && (
           <div className="mt-4 border-t border-slate-100 pt-4">
-            {review.outcome ? <p className="text-sm" data-testid="outcome-recorded">Outcome: {review.outcome}</p> : can('manager') ? (
+            {review.outcome && <p className="mb-2 text-sm" data-testid="outcome-recorded">Latest outcome: {review.outcome}</p>}
+            {can('manager') && (
               <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (outcome.trim()) void run(() => api.recordOutcome(review.id, outcome.trim())); }}>
-                <div><label htmlFor="outcome" className="label">What happened? (record outcome)</label><textarea id="outcome" rows={2} className="input" value={outcome} onChange={(e) => setOutcome(e.target.value)} /></div>
+                <div><label htmlFor="outcome" className="label">{review.outcome ? 'Record a further outcome (earlier ones are kept)' : 'What happened? (record outcome)'}</label><textarea id="outcome" rows={2} className="input" value={outcome} onChange={(e) => setOutcome(e.target.value)} /></div>
                 <button className="btn-secondary" disabled={busy || !outcome.trim()}>Record outcome</button>
               </form>
-            ) : null}
+            )}
           </div>
         )}
         {err && <div className="mt-3"><ErrorBox error={{ message: err }} /></div>}
         <p className="mt-3 text-xs text-slate-500">Management retains final authority; SecondSeat never executes actions.</p>
       </Card>
+      <FollowUp review={review} onUpdated={onUpdated} />
     </div>
   );
 }
@@ -118,6 +198,12 @@ function Inner() {
   const [err, setErr] = useState<string | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const history = useAsync(() => api.reviews(), []);
+  const followUps = useAsync(() => api.followUps(), []);
+  async function open(id: string | number) {
+    setErr(null);
+    try { const r = await api.review(id); setReview(r); setProposal(r.proposal); }
+    catch (ex) { setErr(ex instanceof Error ? ex.message : 'Could not load review'); }
+  }
 
   useEffect(() => { const p = params.get('prompt'); if (p) setProposal(p); }, [params]);
 
@@ -129,7 +215,7 @@ function Inner() {
     catch (ex) { setErr(ex instanceof Error ? ex.message : 'Review failed'); }
     finally { setBusy(false); }
   }
-  function updated(r: Review) { setReview(r); history.reload(); }
+  function updated(r: Review) { setReview(r); history.reload(); followUps.reload(); }
 
   return (
     <>
@@ -152,16 +238,28 @@ function Inner() {
           </form>
           {busy && <Loading label="Reviewing against inventory, suppliers and memory…" />}
           {err && <ErrorBox error={{ message: err }} />}
-          {review && <ReviewView key={`${review.id}-${review.final_decision}-${review.outcome}`} review={review} onUpdated={updated} />}
+          {review && <ReviewView key={`${review.id}-${review.final_decision}-${review.notes?.length ?? 0}`} review={review} onUpdated={updated} />}
         </div>
-        <aside>
+        <aside className="space-y-4">
+          <Card title="Follow-ups due" testId="follow-ups">
+            <Async state={followUps} isEmpty={(d) => d.items.length === 0}>
+              {(d) => (
+                <ul className="space-y-2 text-sm">
+                  {d.items.map((f) => (
+                    <li key={f.id}><button className="text-left text-indigo-700 hover:underline" onClick={() => void open(f.id)}>{f.proposal}</button>
+                      <span className="block text-xs text-slate-500">{titleCase(f.final_decision)} · check was due {formatDate(f.follow_up_on)}</span></li>
+                  ))}
+                </ul>
+              )}
+            </Async>
+          </Card>
           <Card title="Past reviews" testId="past-reviews">
             <Async state={history} isEmpty={(d) => d.items.length === 0}>
               {(d) => (
                 <ul className="space-y-2">
                   {d.items.map((r) => (
                     <li key={r.id}>
-                      <button className="w-full rounded-md border border-slate-200 p-2 text-left text-sm hover:bg-slate-50" onClick={() => { setReview(r); setProposal(r.proposal); }}>
+                      <button className="w-full rounded-md border border-slate-200 p-2 text-left text-sm hover:bg-slate-50" onClick={() => void open(r.id)}>
                         <span className="line-clamp-2">{r.proposal}</span>
                         <span className="mt-1 flex items-center gap-2 text-xs text-slate-500"><Badge tone={r.verdict === 'proceed' ? 'emerald' : r.verdict === 'advise_against' ? 'red' : r.verdict === 'proceed_with_conditions' ? 'amber' : 'slate'}>{titleCase(r.verdict)}</Badge>{formatDateTime(r.created_at)}</span>
                       </button>

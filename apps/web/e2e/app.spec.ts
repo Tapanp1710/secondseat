@@ -33,7 +33,7 @@ test.describe('signed in', () => {
 
   test('navigates to every page', async ({ page }) => {
     const pages: [string, RegExp][] = [
-      ['Operations', /Operations/], ['Memory', /Organisational memory/], ['Decision Room', /Decision Room/],
+      ['Operations', /Operations/], ['Early warnings', /Early warnings/], ['Memory', /Organisational memory/], ['Decision Room', /Decision Room/],
       ['Predictions', /Predictive accountability/], ['Voice Console', /Voice Console/], ['Assistant', /Assistant/],
       ['Scenarios', /Scenario simulator/], ['Overview', /Executive overview/],
     ];

@@ -149,11 +149,40 @@ function Body({ d }: { d: Overview }) {
   );
 }
 
+function AttentionStrip() {
+  const alerts = useAsync(() => api.alerts({ status: 'active', min_severity: 'medium' }), []);
+  const follow = useAsync(() => api.followUps(), []);
+  if (!alerts.data && !follow.data) return null;
+  const items = alerts.data?.items ?? [];
+  const high = items.filter((a) => a.severity === 'high');
+  const unacked = items.filter((a) => a.status === 'open').length;
+  return (
+    <section aria-label="Needs attention" className="mb-5 grid gap-3 sm:grid-cols-3" data-testid="attention">
+      <Link href="/alerts" className="card block p-4 hover:bg-slate-50">
+        <p className="text-xs font-medium uppercase text-slate-500">Early warnings</p>
+        <p className="mt-1 text-2xl font-semibold">{items.length}</p>
+        <p className="text-xs text-slate-500">{high.length} high · {unacked} not yet acknowledged</p>
+      </Link>
+      <div className="card p-4 sm:col-span-1">
+        <p className="text-xs font-medium uppercase text-slate-500">Most severe</p>
+        <ul className="mt-1 space-y-1 text-sm">{high.slice(0, 3).map((a) => <li key={a.id} className="line-clamp-1">{a.title}</li>)}
+          {high.length === 0 && <li className="text-slate-500">No high-severity alerts.</li>}</ul>
+      </div>
+      <Link href="/decisions" className="card block p-4 hover:bg-slate-50">
+        <p className="text-xs font-medium uppercase text-slate-500">Decision follow-ups due</p>
+        <p className="mt-1 text-2xl font-semibold">{follow.data?.items.length ?? '—'}</p>
+        <p className="text-xs text-slate-500">Accepted decisions whose outcome has not been recorded</p>
+      </Link>
+    </section>
+  );
+}
+
 export default function OverviewPage() {
   const state = useAsync(() => api.overview(), []);
   return (
     <>
       <PageHeader title="Executive overview" subtitle={state.data ? `As of ${formatDate(state.data.as_of)}` : undefined} />
+      <AttentionStrip />
       <Async state={state}>{(d) => <Body d={d} />}</Async>
     </>
   );

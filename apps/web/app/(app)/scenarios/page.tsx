@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { FlaskConical } from 'lucide-react';
-import { api, type ScenarioKind, type ScenarioRun } from '@/lib/api';
+import { api, type ScenarioComparison, type ScenarioKind, type ScenarioRun } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { useAuth } from '@/components/AuthProvider';
 import { Async, Card, ErrorBox, PageHeader, Select, TableWrap } from '@/components/ui';
@@ -14,7 +14,42 @@ const KINDS: { id: ScenarioKind; label: string }[] = [
   { id: 'supplier_change', label: 'Supplier change' },
   { id: 'reorder_point', label: 'Reorder point' },
   { id: 'delivery_commitment', label: 'Delivery commitment' },
+  { id: 'demand_supply_shock', label: 'Demand / supplier shock' },
 ];
+
+// The input each kind varies when comparing variants side by side.
+const VARY: Partial<Record<ScenarioKind, { key: string; field: string; label: string; example: string }>> = {
+  order_quantity: { key: 'quantity', field: 'quantity', label: 'Compare quantities', example: '50, 100, 200' },
+  promotion: { key: 'discount_pct', field: 'discount_pct', label: 'Compare discounts (%)', example: '10, 15, 25' },
+  reorder_point: { key: 'reorder_point', field: 'reorder_point', label: 'Compare reorder points', example: '50, 100, 150' },
+  delivery_commitment: { key: 'days', field: 'commit_days', label: 'Compare promised days', example: '2, 3, 5' },
+  demand_supply_shock: { key: 'demand_change_pct', field: 'demand_change_pct', label: 'Compare demand changes (%)', example: '0, 20, 40' },
+};
+
+function CompareView({ c }: { c: ScenarioComparison }) {
+  return (
+    <div className="space-y-4" data-testid="scenario-compare">
+      <HypotheticalBanner />
+      <Card title={`Comparison: ${titleCase(c.kind)}`}>
+        <TableWrap>
+          <thead><tr><th className="th">Metric</th><th className="th">Current plan</th>
+            {c.variants.map((v, i) => <th key={i} className={`th ${c.recommended_index === i ? 'text-emerald-700' : ''}`}>{v.label}{c.recommended_index === i ? ' ✓' : ''}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {c.table.map((row, i) => (
+              <tr key={i}><td className="td font-medium">{row.label}</td><td className="td">{unitValue(row.baseline, row.unit)}</td>
+                {row.values.map((v, j) => <td key={j} className={`td ${c.recommended_index === j ? 'font-semibold text-emerald-700' : ''}`}>{v == null ? '—' : unitValue(v, row.unit)}</td>)}</tr>
+            ))}
+          </tbody>
+        </TableWrap>
+        <p className="mt-3 text-sm" data-testid="compare-rule">
+          {c.recommended_index != null ? <>Suggested: <strong>{c.variants[c.recommended_index].label}</strong>. </> : <>No variant meets the rule. </>}
+          <span className="text-slate-600">Rule: {c.selection_rule}</span>
+        </p>
+        <p className="mt-1 text-xs text-slate-500">{c.note}</p>
+      </Card>
+    </div>
+  );
+}
 
 function NumField({ id, label, value, onChange, min = 0, step = 1 }: { id: string; label: string; value: string; onChange: (v: string) => void; min?: number; step?: number }) {
   return (
@@ -55,6 +90,11 @@ function ResultView({ run }: { run: ScenarioRun }) {
         <Card title="Risks">{r.risks.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.risks.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="text-sm text-slate-500">No specific risks identified.</p>}</Card>
         <Card title="Assumptions">{r.assumptions.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.assumptions.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="text-sm text-slate-500">None stated.</p>}</Card>
       </div>
+      {r.reproducibility && (
+        <p className="text-xs text-slate-400" data-testid="fingerprint">
+          Reproducible: engine {r.reproducibility.engine_version}, data as of {r.reproducibility.data_as_of}, fingerprint {r.reproducibility.fingerprint.slice(0, 12)}… — the same inputs on the same data give the same result.
+        </p>
+      )}
     </div>
   );
 }
@@ -68,7 +108,10 @@ export default function ScenariosPage() {
   const [productId, setProductId] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [category, setCategory] = useState('');
-  const [f, setF] = useState<Record<string, string>>({ quantity: '200', ship_within_days: '10', discount_pct: '15', days: '14', reorder_point: '100', reorder_qty: '300', orders_per_day: '40', commit_days: '3' });
+  const [f, setF] = useState<Record<string, string>>({ quantity: '200', ship_within_days: '10', discount_pct: '15', days: '14', reorder_point: '100', reorder_qty: '300', orders_per_day: '40', commit_days: '3',
+    demand_change_pct: '20', supplier_extra_delay_days: '10', shock_days: '30' });
+  const [variants, setVariants] = useState('');
+  const [cmp, setCmp] = useState<ScenarioComparison | null>(null);
   const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -88,18 +131,32 @@ export default function ScenariosPage() {
       case 'supplier_change': return { product_id: idVal(pid), new_supplier_id: idVal(sid) };
       case 'reorder_point': return { product_id: idVal(pid), reorder_point: n('reorder_point'), reorder_qty: n('reorder_qty') };
       case 'delivery_commitment': return { days: n('commit_days'), orders_per_day: n('orders_per_day') };
+      case 'demand_supply_shock': return { product_id: idVal(pid), demand_change_pct: n('demand_change_pct'), supplier_extra_delay_days: n('supplier_extra_delay_days'), days: n('shock_days') };
     }
+  }
+  const vary = VARY[kind];
+  const variantValues = variants.split(',').map((x) => x.trim()).filter((x) => x !== '' && !Number.isNaN(Number(x))).slice(0, 4);
+
+  async function compare() {
+    if (!vary || variantValues.length < 2) return;
+    setBusy(true); setErr(null); setRun(null);
+    try {
+      setCmp(await api.compareScenarios(kind, variantValues.map((v) => ({ label: `${vary.key.replace(/_/g, ' ')} ${v}`, inputs: { ...inputs(), [vary.key]: Number(v) } }))));
+      history.reload();
+    } catch (ex) { setErr(ex instanceof Error ? ex.message : 'Comparison failed'); }
+    finally { setBusy(false); }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
+    setCmp(null);
     try { setRun(await api.runScenario(kind, inputs())); history.reload(); }
     catch (ex) { setErr(ex instanceof Error ? ex.message : 'Scenario failed'); }
     finally { setBusy(false); }
   }
 
-  const needsProduct = kind === 'order_quantity' || kind === 'supplier_change' || kind === 'reorder_point';
+  const needsProduct = kind === 'order_quantity' || kind === 'supplier_change' || kind === 'reorder_point' || kind === 'demand_supply_shock';
   const productOpts = products.map((p) => ({ value: String(p.product_id), label: `${p.name} (${p.sku})` }));
   const supplierOpts = (sup.data?.items ?? []).map((s) => ({ value: String(s.supplier_id), label: s.name }));
 
@@ -110,7 +167,7 @@ export default function ScenariosPage() {
       <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
         <div className="space-y-5">
           <form onSubmit={submit} className="card space-y-3 p-4" aria-label="Scenario form">
-            <Select label="Scenario type" id="scenario-kind" value={kind} onChange={(v) => { setKind(v as ScenarioKind); setRun(null); }} options={KINDS.map((k) => ({ value: k.id, label: k.label }))} />
+            <Select label="Scenario type" id="scenario-kind" value={kind} onChange={(v) => { setKind(v as ScenarioKind); setRun(null); setCmp(null); setVariants(''); }} options={KINDS.map((k) => ({ value: k.id, label: k.label }))} />
             {needsProduct && <Select label="Product" id="scenario-product" value={pid} onChange={setProductId} options={productOpts.length ? productOpts : [{ value: '', label: inv.loading ? 'Loading products…' : 'No products' }]} />}
             {kind === 'order_quantity' && (<><NumField id="quantity" label="Quantity (units)" value={f.quantity} onChange={set('quantity')} min={1} /><NumField id="ship" label="Ship within (days)" value={f.ship_within_days} onChange={set('ship_within_days')} min={1} /></>)}
             {kind === 'promotion' && (<>
@@ -120,11 +177,25 @@ export default function ScenariosPage() {
             {kind === 'supplier_change' && <Select label="New supplier" id="scenario-supplier" value={sid} onChange={setSupplierId} options={supplierOpts.length ? supplierOpts : [{ value: '', label: sup.loading ? 'Loading suppliers…' : 'No suppliers' }]} />}
             {kind === 'reorder_point' && (<><NumField id="rop" label="Reorder point (units)" value={f.reorder_point} onChange={set('reorder_point')} /><NumField id="roq" label="Reorder quantity (units)" value={f.reorder_qty} onChange={set('reorder_qty')} min={1} /></>)}
             {kind === 'delivery_commitment' && (<><NumField id="cdays" label="Promised delivery (days)" value={f.commit_days} onChange={set('commit_days')} min={1} /><NumField id="opd" label="Orders per day" value={f.orders_per_day} onChange={set('orders_per_day')} min={1} /></>)}
+            {kind === 'demand_supply_shock' && (<>
+              <NumField id="dchg" label="Demand change (%)" value={f.demand_change_pct} onChange={set('demand_change_pct')} min={-90} />
+              <NumField id="late" label="Supplier extra delay (days)" value={f.supplier_extra_delay_days} onChange={set('supplier_extra_delay_days')} />
+              <NumField id="sdays" label="Horizon (days)" value={f.shock_days} onChange={set('shock_days')} min={7} />
+            </>)}
             {(inv.error || sup.error) && <ErrorBox error={(inv.error ?? sup.error)!} onRetry={() => { inv.reload(); sup.reload(); }} />}
             <button className="btn-primary w-full" disabled={busy || !can('analyst') || (needsProduct && !pid) || (kind === 'supplier_change' && !sid)}>
               <FlaskConical className="h-4 w-4" aria-hidden /> {busy ? 'Running…' : 'Run scenario'}
             </button>
             {!can('analyst') && <p className="text-xs text-slate-500">Scenarios require an analyst account or higher.</p>}
+            {vary && can('analyst') && (
+              <div className="border-t border-slate-100 pt-3">
+                <label htmlFor="variants" className="label">{vary.label} (2–4, comma-separated)</label>
+                <input id="variants" className="input" placeholder={vary.example} value={variants} onChange={(e) => setVariants(e.target.value)} />
+                <button type="button" className="btn-secondary mt-2 w-full" disabled={busy || variantValues.length < 2 || (needsProduct && !pid)} onClick={() => void compare()}>
+                  Compare {variantValues.length >= 2 ? variantValues.length : ''} variants
+                </button>
+              </div>
+            )}
           </form>
 
           <Card title="History" testId="scenario-history">
@@ -133,7 +204,7 @@ export default function ScenariosPage() {
                 <ul className="space-y-2">
                   {d.items.map((s) => (
                     <li key={s.id}>
-                      <button className="w-full rounded-md border border-slate-200 p-2 text-left text-sm hover:bg-slate-50" onClick={() => { setRun(s); setKind(s.kind); }}>
+                      <button className="w-full rounded-md border border-slate-200 p-2 text-left text-sm hover:bg-slate-50" onClick={() => { setCmp(null); setKind(s.kind); if (s.results) setRun(s); }}>
                         <span className="font-medium">{titleCase(s.kind)}</span> <span className="text-xs text-amber-700">hypothetical</span>
                         <span className="line-clamp-2 block text-xs text-slate-500">{s.results?.summary ?? toText(s.inputs)}</span>
                         {s.created_at && <span className="text-xs text-slate-400">{formatDateTime(s.created_at)}</span>}
@@ -147,7 +218,7 @@ export default function ScenariosPage() {
         </div>
         <div>
           {err && <ErrorBox error={{ message: err }} />}
-          {run ? <ResultView run={run} /> : !err && <div className="card p-8 text-center text-sm text-slate-500">Configure a scenario and run it to see baseline-versus-scenario results.</div>}
+          {cmp ? <CompareView c={cmp} /> : run ? <ResultView run={run} /> : !err && <div className="card p-8 text-center text-sm text-slate-500">Configure a scenario and run it to see baseline-versus-scenario results.</div>}
         </div>
       </div>
     </>

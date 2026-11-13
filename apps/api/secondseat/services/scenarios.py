@@ -324,7 +324,7 @@ def run(conn: Connection, user: dict, kind: str, inputs: dict) -> dict:
 
 
 def history(conn: Connection, limit: int = 30) -> list[dict]:
-    return [{"id": str(r["id"]), "created_at": r["created_at"].isoformat(), "kind": r["kind"], "inputs": r["inputs"],
+    return [{"id": str(r["id"]), "created_at": r["created_at"].isoformat(), "kind": r["kind"], "inputs": r["inputs"], "results": r["results"],
              "summary": r["results"].get("summary"), "hypothetical": True, "created_by": r["display_name"]}
             for r in rows(conn, """select s.*, u.display_name from ss.scenario_runs s join ss.app_users u on u.id=s.created_by
                                    order by s.created_at desc limit :l""", l=limit)]
