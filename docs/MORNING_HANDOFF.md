@@ -13,6 +13,12 @@ _Last updated during the overnight run of 13 Nov 2026 (IST). Evidence for every 
 
 Until the API exists, the frontend's `/api/*` calls return 404, so the deployed site shows its login page but cannot sign in.
 
+## v1.2 on branch `feat/autonomous-completion` (local only, not deployed)
+Early warnings, contributed memory with corrections, decision precedents/follow-ups, shock scenarios and comparison,
+an honest scorecard (log loss, calibration error, verdict vs best baseline, drift) and three new assistant tools.
+Tested locally: 131 backend, 9 web unit, 16 Playwright. Migrations 0005/0006 are applied to the local DB only — apply
+them to Supabase before deploying this branch. Details: [AUTONOMOUS_COMPLETION_LOG.md](AUTONOMOUS_COMPLETION_LOG.md).
+
 ## To finish the deployment
 ### Render Account B — exact blocker and how to clear it
 Verified via MCP (`list_workspaces`): the only reachable workspace is **"Tapan's workspace" `tea-dbr13sm1egvs73cpfsjg`

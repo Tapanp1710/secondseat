@@ -207,3 +207,16 @@ Same pipeline on a scratch copy seeded by an earlier build of the same generator
 orders): demand MAE 6.51 vs historical average 6.55, RMSE 10.73, 80% coverage **0.64**, interval
 score 36.7; stockout Brier 0.163 vs climatology 0.213; PO delay Brier 0.143 vs base rate 0.143. Not
 directly comparable to the table above (slightly different data), and kept here for transparency.
+
+## 7. Additional honesty measures (v1.2)
+- **Log loss** for stockout and supplier-delay (model and every probability baseline). Probabilities are clipped to
+  [0.001, 0.999] so a deterministic 0/1 baseline gets a large but finite penalty.
+- **Expected calibration error** = Σ nᵢ·|mean predictedᵢ − observedᵢ| / N over the 10 non-empty bins.
+- **Mean interval width** of the 80% demand interval, reported next to coverage and interval score.
+- **Assessment**: on the domain's primary metric (MAE / Brier, lower is better) the model is compared with the single
+  best baseline: skill = 1 − model/baseline; > +2% → `model_better`, < −2% → `baseline_better`, otherwise
+  `no_material_difference`. On the current local replay: demand `no_material_difference` (skill −0.3% vs historical
+  average), stockout `model_better` (+16.7% vs climatology), supplier delay `model_better` (+2.5%, marginal).
+- **Drift**: evaluated forecasts are split at the median target date; skill in the later half vs the earlier half
+  (±5 points → `degrading` / `improving`, else `stable`). Requires ≥ 40 evaluations.
+- Every domain shows `sample_note` (n and evaluation window). Human forecasts remain excluded from model metrics.

@@ -16,7 +16,9 @@ Browser ──► Vercel (Next.js 15, apps/web)
 
 ## Design principles
 1. **Numbers come from SQL, never from the LLM.** `services/ops.py` computes every KPI. The assistant can only call
-   the nine validated tools in `assistant/tools.py`; there is no SQL tool. The LLM rephrases tool output.
+   the thirteen validated tools in `assistant/tools.py` (incl. `get_alerts`, `recall_decisions`, `simulate_demand_supply_shock`);
+   there is no SQL tool. The LLM rephrases tool output. Provider chain: configured primary → already-configured secondary →
+   deterministic planner, with a per-provider circuit breaker and a 10-minute cache for identical read-only questions.
 2. **Trust is earned by a scored record, not by tone.** Predictions are written to `ss.predictions`; a trigger assigns a
    gap-free sequence, server timestamp, previous-hash and SHA-256 hash under an advisory lock. UPDATE/DELETE/TRUNCATE
    are blocked by triggers *and* by grants. Outcomes are scored into a separate, equally protected
@@ -61,3 +63,16 @@ Browser ──► Vercel (Next.js 15, apps/web)
 | `apps/api/secondseat/` | FastAPI app (routers, services, forecasting, assistant) |
 | `apps/web/` | Next.js dashboard, voice console, Playwright e2e |
 | `docs/API_CONTRACT.md` | the contract both sides were built against |
+
+## The loop, by component (v1.2)
+| Stage | Component | Records it writes |
+|---|---|---|
+| Observe | `services/ops.py` (SQL metrics), `services/alerts.py` (deduplicated early warnings) | `ss.alerts`, `ss.alert_events` |
+| Understand | `services/memory.py` + `memory_notes.py` (records + contributed notes with provenance), `services/root_cause.py` | `ss.memory_notes` (append-only) |
+| Predict | `forecasting/` (cutoff-bounded features, models, ledger) | `ss.predictions` (hash-chained) |
+| Advise | `services/decision_room.py` (verdict, precedents from the record, expected outcome, follow-up date), `services/scenarios.py` (hypothetical, reproducible, comparable) | `ss.decision_reviews`, `ss.scenario_runs` |
+| Verify | `forecasting/evaluation.py`, decision outcomes | `ss.prediction_evaluations`, `ss.decision_review_notes` |
+| Improve | `forecasting/summary.py` (model vs best baseline, log loss, calibration error, drift), human-vs-model tournament, lessons learned | read-only aggregates |
+
+Specialist "agents" are deliberately not separate LLM processes: each specialist role (supplier, forecasting, memory,
+risk, decision analyst) is a deterministic service exposed as a validated tool; one orchestrator chooses tools.

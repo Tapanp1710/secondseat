@@ -151,3 +151,48 @@ def test_days_query_param_accepted(client_for, path):
 def test_days_query_param_rejected(client_for):
     r = client_for("viewer").get("/api/ops/sales?days=31")
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+
+
+def test_new_tables_closed_to_supabase_client_roles():
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        for role in ("anon", "authenticated"):
+            db.execute(f"set role {role}")
+            for t in ("alerts", "alert_events", "memory_notes", "decision_review_notes"):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    db.execute(f"select 1 from ss.{t} limit 1")
+            db.execute("reset role")
+
+
+def test_single_tenant_boundary_ignores_client_supplied_org(client_for):
+    # One deployment serves one organisation; the API never accepts a tenant selector from the client.
+    c = client_for("viewer")
+    base = c.get("/api/overview").json()
+    spoofed = c.get("/api/overview", params={"org_id": "999", "tenant": "other"}, headers={"X-Org-Id": "999"}).json()
+    assert spoofed["kpis"] == base["kpis"]
+    import re
+    from secondseat.main import app
+    params = {p for r in app.routes for p in re.findall(r"{(\w+)}", getattr(r, "path", ""))}
+    assert not {"org_id", "tenant_id", "organisation_id"} & params
+
+
+def test_viewer_cannot_write_notes_or_alerts(client_for):
+    v = client_for("viewer")
+    assert v.post("/api/memory/notes", json={"category": "fact", "title": "abc", "body": "x"}).status_code == 403
+    assert v.post("/api/alerts/scan").status_code == 403
+    assert v.post("/api/scenarios/compare", json={"kind": "promotion", "variants": [{"inputs": {}}, {"inputs": {}}]}).status_code == 403
+
+
+def test_internal_errors_do_not_leak_details(client_for, monkeypatch):
+    from secondseat.services import ops
+
+    def boom(*a, **k):
+        raise RuntimeError("password=hunter2 at db host secret-host")
+    monkeypatch.setattr(ops, "risks", boom)
+    from fastapi.testclient import TestClient
+    from secondseat.main import app
+    c = TestClient(app, raise_server_exceptions=False)
+    from conftest import DEMO_PASSWORD, USERS
+    c.post("/api/auth/login", json={"email": USERS["viewer"], "password": DEMO_PASSWORD})
+    r = c.get("/api/ops/risks")
+    assert r.status_code == 500 and "hunter2" not in r.text and "secret-host" not in r.text
+    assert r.json()["error"]["code"] == "internal_error"

@@ -16,7 +16,9 @@ generated history (15 May – 10 Nov 2026). **All business data is synthetic.**
 | Operational intelligence | Sales, inventory, suppliers, fulfilment, risks — all computed in SQL | `/operations`, `/` |
 | Decision intervention | Tests a proposal against stock, demand, supplier reliability and memory; records the review; management decides | `/decisions` |
 | Predictive accountability | 2,700+ predictions (demand, stockout, supplier delay), each scored vs 2–3 baselines; ledger verification | `/predictions` |
-| Scenario simulator | Five hypothetical what-ifs, isolated from facts | `/scenarios` |
+| Early warnings | Deduplicated alerts (inventory, suppliers, demand anomalies, support surges, overdue commitments, forecasts) with evidence, cooldowns and an acknowledge/resolve history | `/alerts` |
+| Contributed memory | Append-only notes with epistemic status, verified citations, role visibility, expiry and correction history | `/memory` |
+| Scenario simulator | Six hypothetical what-ifs (incl. demand/supplier shock), variant comparison, reproducibility fingerprints; isolated from facts | `/scenarios` |
 | Voice & chat | Same tools and evidence for typed or spoken questions; browser speech fallback | `/voice`, `/assistant` |
 
 ## Run locally
@@ -28,18 +30,30 @@ docker exec -i secondseat-db-1 psql -U postgres -c "alter role ss_api password '
 python database/seed/generate.py --database-url postgresql://ss_seeder:localdev@localhost:54330/postgres
 SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/postgres DEMO_USER_PASSWORD='LocalDemo-2026!' python scripts/create_demo_users.py
 python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@localhost:54330/postgres --live
-cd apps/api && DATABASE_URL=postgresql://ss_api:localdev@localhost:54330/postgres JWT_SECRET=<48 chars> COOKIE_SECURE=false uvicorn secondseat.main:app --port 8000
-cd apps/web && npm ci && npm run dev                   # http://localhost:3000
+cd apps/api && DATABASE_URL=postgresql://ss_api:localdev@localhost:54330/postgres JWT_SECRET=<48 chars> COOKIE_SECURE=false LLM_PROVIDER=none uvicorn secondseat.main:app --port 8010
+cd apps/web && npm ci && API_ORIGIN=http://localhost:8010 npm run dev -- -p 3100   # http://localhost:3100
 ```
 Demo logins (one per role): `asha.rao@` (executive), `vikram.menon@` (manager), `neha.kapoor@` (analyst),
 `guest.viewer@` (viewer) — all `@demo.secondseat.app`.
 
 ## Tests
-`python -m pytest apps/api/tests` (API, auth/RBAC, DB permissions, ledger integrity, leakage, seed integrity) and
-`cd apps/web && npx playwright test` (end-to-end against a running stack).
+- Backend: `python -m pytest apps/api/tests` (needs the docker-compose DB): API, auth/RBAC, tenancy boundary, DB
+  permissions, ledger integrity, leakage, seed integrity, alerts, memory lifecycle, decisions, scenarios, LLM fallback.
+- Web unit: `cd apps/web && npm test` (Vitest). If Vitest reports a missing rolldown native binding (npm optional-dependency
+  bug), run `npm i --no-save @rolldown/binding-win32-x64-msvc@<rolldown version>` (use your platform's package).
+- End-to-end: `cd apps/web && E2E_BASE_URL=http://localhost:3100 E2E_PASSWORD='LocalDemo-2026!' npx playwright test`.
+
+Ports 8000 and 3000 may be held by stale processes on Windows; the commands above use 8010/3100.
+
+## Known limitations
+- Single tenant per deployment (see docs/SECURITY.md). Synthetic data only; scores are replay results, not real-world validation.
+- No LLM key is configured by default; the deterministic planner answers using the same tools. LLM answers are verified
+  only against a fake provider in tests and a local Gemini run.
+- Voice uses the browser Web Speech API (Chrome/Edge best; Safari partial; Firefox has no recognition → text fallback).
+- Alert detection is on demand (on page load at most every 10 minutes, or via Re-scan); there is no background scheduler.
 
 ## Docs
 [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API_CONTRACT.md) · [Schema](docs/DATABASE_SCHEMA.md) ·
 [Synthetic data](docs/SYNTHETIC_DATA_PROVENANCE.md) · [Prediction evaluation](docs/PREDICTION_EVALUATION.md) ·
 [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT_RUNBOOK.md) · [Agent routing](docs/AGENT_MODEL_ROUTING.md) ·
-[Execution log](docs/OVERNIGHT_EXECUTION_LOG.md) · [Handoff](docs/MORNING_HANDOFF.md)
+[Execution log](docs/OVERNIGHT_EXECUTION_LOG.md) · [Completion log](docs/AUTONOMOUS_COMPLETION_LOG.md) · [Handoff](docs/MORNING_HANDOFF.md)

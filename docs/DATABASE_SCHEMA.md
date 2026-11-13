@@ -1,6 +1,6 @@
 # Database schema (`ss`)
 
-Source of truth: `database/migrations/0001_core_schema.sql`, `0002_roles_and_security.sql`.
+Source of truth: `database/migrations/0001`–`0006` (0003 pins function search_path, 0004 indexes FKs, 0005 adds alerts/notes, 0006 widens the scenario kind check).
 
 | Group | Tables | Notes |
 |---|---|---|
@@ -11,6 +11,9 @@ Source of truth: `database/migrations/0001_core_schema.sql`, `0002_roles_and_sec
 | Memory | `meetings`, `decisions`, `commitments`, `memory_items` | `memory_items` is the searchable index (`tsvector` + GIN), each row points to `source_table/source_id` with `entities` and `evidence` JSON |
 | Ledger | `predictions`, `prediction_evaluations`, view `prediction_status` | append-only, hash-chained; status derived, never stored |
 | Product activity | `decision_reviews`, `scenario_runs`, `conversations`, `messages`, `audit_events` | reviews: analysis frozen by trigger; scenarios: `is_hypothetical` CHECK true; audit: append-only |
+| Early warning (0005) | `alerts`, `alert_events` | one row per `dedup_key`; identity columns frozen by trigger, no DELETE; `ss_api` may update only status/snapshot columns; every change also in append-only `alert_events` |
+| Decision follow-up (0005) | `decision_review_notes` | append-only outcomes, lessons, follow-up dates |
+| Contributed memory (0005) | `memory_notes` | append-only; corrections are new rows with `supersedes` (UNIQUE → a single chain) or `retracted`; `epistemic_status` (observed requires evidence, CHECK); `min_role`; `valid_from/valid_until`; `content_hash` for dedup; tsvector search |
 
 ## Ledger mechanics
 - `tg_predictions_chain` / `tg_evaluations_chain` (BEFORE INSERT, SECURITY DEFINER): take `pg_advisory_xact_lock`,
