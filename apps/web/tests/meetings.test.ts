@@ -111,3 +111,25 @@ describe('errors and imports', () => {
     expect(() => parseMeetExport('[]')).toThrow(/entries/);
   });
 });
+
+import { eventTimeLabel } from '../lib/meetings';
+
+describe('eventTimeLabel (event vs recorded time)', () => {
+  it('shows the event time on the organisation clock and notes a different recording day', () => {
+    const s = eventTimeLabel({ occurred_at: '2026-11-10T18:29:59Z', recorded_at: '2026-11-15T03:00:00Z', time_basis: 'event' }, 'Asia/Kolkata');
+    expect(s).toContain('10 Nov 2026');
+    expect(s).toContain('recorded 15 Nov 2026');
+  });
+  it('does not add a hint when recorded on the same day', () => {
+    const s = eventTimeLabel({ occurred_at: '2026-11-10T05:00:00Z', recorded_at: '2026-11-10T05:00:02Z', time_basis: 'event' }, 'Asia/Kolkata');
+    expect(s).not.toContain('recorded');
+  });
+  it('never presents a recorded time as an event time', () => {
+    const s = eventTimeLabel({ occurred_at: '2026-11-15T03:00:00Z', recorded_at: '2026-11-15T03:00:00Z', time_basis: 'recorded' }, 'Asia/Kolkata');
+    expect(s).toContain('recorded time; no event time');
+  });
+  it('uses the organisation timezone, not the browser one', () => {
+    expect(eventTimeLabel({ occurred_at: '2026-11-10T20:00:00Z', recorded_at: null, time_basis: 'event' }, 'Asia/Kolkata')).toContain('11 Nov 2026');
+    expect(eventTimeLabel({ occurred_at: '2026-11-10T20:00:00Z', recorded_at: null, time_basis: 'event' }, 'UTC')).toContain('10 Nov 2026');
+  });
+});

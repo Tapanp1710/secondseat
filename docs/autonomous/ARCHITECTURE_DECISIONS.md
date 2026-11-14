@@ -73,3 +73,27 @@
   - Statements with several dates are not paired.
   - An approval recorded outside approved scope (e.g. an email) is not seen.
 - **No model inference is used:** the rules are deterministic, and there is no paid model dependency.
+
+## ADR-008: One organisation clock; event time vs recorded time (2026-11-15, overnight T1)
+- **Clock:** `apps/api/secondseat/clock.py` is the single source of "now" on the business timeline.
+  - `org_tz` comes from `org_settings.timezone` (default Asia/Kolkata; invalid values fall back safely).
+  - `sim_today` is `sim_as_of`.
+  - `sim_now = min(real now, end of the sim day in org tz − 1 s)`.
+  - `SIM_NOW` is the SQL form; it reads the timezone from `org_settings`.
+  - `workspace.SIM_NOW` and the workspace day boundaries now use it.
+- **Semantics:**
+  - **Recorded time** is real and never altered: `started_at`, `spoken_at`, `created_at`, `decided_at`, `audit_events.at`.
+  - **Event time** is when the business event happened on the org clock: `occurred_at` (meetings and utterances, migration 0014), `made_at`, `approved_at`, …
+  - **Business dates** (due and delivery dates) may be in the future.
+- **Late ingestion:**
+  - A session may state `occurred_at`. An utterance may state `occurred_at` within [meeting start, sim_now].
+  - The Meet import maps `startTime`.
+  - A future or pre-meeting time, or one with no timezone, is **rejected (422)**, never clamped. One bad import entry means nothing is imported.
+- **Default utterance time:** meeting event start plus the real time elapsed since recording began, capped at sim_now. A late-ingested meeting's turns therefore stay on its day.
+- **Ordering:** cross-meeting memory compares only statements whose event time is earlier than the current statement's, latest first, with id as the tiebreak. Delayed ingestion of an older meeting can no longer pose as the newest statement.
+- **Legacy rows:** rows written before 0014 keep `occurred_at` NULL and are shown as `time_basis: recorded`. Nothing is backfilled.
+- **Display:** the web shows event time in the org timezone, plus "recorded <day>" when the recording day differs.
+- **Out of scope (documented):**
+  - The forecasting ledger keeps its IST cutoffs; changing them would alter append-only predictions.
+  - Decision-room `final_decided_at` and `outcome_recorded_at` are recorded time; they are not used for overdue maths.
+  - There is no meeting scheduling feature, so there is no `scheduled_at`.

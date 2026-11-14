@@ -303,4 +303,10 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - `open_client_requests` include `open` and `in_review` requests, with `in_approved_scope`.
   - `attention_tasks` are tasks that are blocked, overdue or waiting on an unfinished `blocks` dependency: `{…, overdue, waiting_on[], reason}`.
   - `my_earlier_notes` are only the caller's own private insights. Meetings the caller cannot view are not named.
+- **Event time vs recorded time (ADR-008):**
+  - Sessions, list items and transcript turns carry `occurred_at`, `recorded_at`, `time_basis: event|recorded` and (sessions) `timezone`.
+  - `POST /api/meetings` and `POST /api/meetings/{id}/utterances` accept an optional `occurred_at` (RFC 3339 with offset) for late ingestion.
+  - A time in the organisation's future, before the meeting, or without an offset → 422 (`future_event` / `invalid_time`).
+  - The Meet import maps `startTime` the same way, and imports nothing if any entry is invalid.
+  - Transcripts and cross-meeting comparisons are ordered by event time.
 - **Dates:** every organisational-history row the app writes is dated `least(now, end of the sim_as_of day)` (`workspace.SIM_NOW`), so history never runs ahead of the simulated clock. This covers commitments (`made_at`, `resolved_at`), client requests (`requested_at`, `approved_at`), scope items (`approved_at`) and journal notes (`occurred_at`). The real time stays in system columns (`meeting_captures.decided_at`, session and utterance timestamps) and in the audit log.

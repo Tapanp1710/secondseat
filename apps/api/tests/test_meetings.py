@@ -220,7 +220,10 @@ def test_confidential_meeting_is_restricted(app):
 @seeded
 def test_meet_transcript_import_maps_speakers_without_auto_verifying(app):
     c = _login(app, PRIYA)
-    sid, _, _ = _client_meeting(c)
+    # late ingestion: the meeting was held at 09:59Z on 10 Nov (the organisation's date), and that is stated explicitly
+    sid = c.post("/api/meetings", json={"title": "Coastal call (import)", "mode": "client", "consent_confirmed": True, "project_id": 3,
+                                        "client_id": 1, "occurred_at": "2026-11-10T09:59:00Z",
+                                        "participants": [{"display_name": "Coastal buyer", "external": True}]}).json()["id"]
     payload = {"participants": [{"name": "conferenceRecords/a/participants/1", "signedinUser": {"user": "users/1", "displayName": "Coastal buyer"}},
                                 {"name": "conferenceRecords/a/participants/2", "anonymousUser": {"displayName": "Dial-in guest"}}],
                "entries": [{"name": "e2", "participant": "conferenceRecords/a/participants/2", "text": "Can you bring delivery forward to 20 Nov?", "startTime": "2026-11-10T10:01:00Z"},

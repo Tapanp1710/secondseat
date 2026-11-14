@@ -23,7 +23,7 @@ OPEN_TASK = ("todo", "in_progress", "blocked")
 
 # Organisational history lives on the simulated clock: a record written by the app is dated now, but never after the end of
 # the sim_as_of day (Asia/Kolkata). Bind :sim_asof to as_of(conn). The real wall-clock time stays in audit/system columns.
-SIM_NOW = "least(clock_timestamp(), (cast(:sim_asof as date) + 1)::timestamp at time zone 'Asia/Kolkata' - interval '1 second')"
+from ..clock import SIM_NOW, day_start, org_tz  # noqa: E402  (shared organisation clock, ADR-008)
 
 
 def as_of(conn: Connection) -> date:
@@ -90,7 +90,7 @@ def journal(conn: Connection, p: Principal, eid: int, since: date | None = None,
     cond = "employee_id = :i"
     if since:
         cond += " and occurred_at >= :s"
-        params["s"] = datetime.combine(since, datetime.min.time(), IST)
+        params["s"] = day_start(conn, since)
     out = []
     for r in rows(conn, f"""select j.*, p.code project_code from ss.work_journal j left join ss.projects p on p.id = j.project_id
                             where {cond} order by occurred_at desc, id desc limit :l""", **params):
@@ -303,7 +303,7 @@ def changes_since_last_meeting(conn: Connection, p: Principal, eid: int) -> dict
     """Changes since the employee's last meeting in the organisation's meeting record (ss.meetings), up to the organisation's
     date. Live companion sessions are covered by /api/meetings/follow-through."""
     a = as_of(conn)
-    end = datetime.combine(a + timedelta(days=1), datetime.min.time(), IST)
+    end = day_start(conn, a + timedelta(days=1))
     last = one(conn, "select id, held_at, title from ss.meetings where :e = any(attendees) and held_at < :end order by held_at desc limit 1",
                e=eid, end=end)
     if not last:
@@ -331,12 +331,12 @@ def changes_since_last_meeting(conn: Connection, p: Principal, eid: int) -> dict
     for c in commitments(conn, eid, None):
         if c["made_at"] >= since.isoformat():
             lines.append(_line(f"New commitment: {c['description'][:160]}, due {c['due_on']}", "record", c["made_at"], c["evidence"]))
-    for j in journal(conn, p, eid, since=since.astimezone(IST).date()):
+    for j in journal(conn, p, eid, since=since.astimezone(org_tz(conn)).date()):
         if j["occurred_at"] >= since.isoformat():
             lines.append(_line(j["summary"][:200], _journal_basis(j["epistemic_status"]), j["occurred_at"],
                                j["evidence"] or [{"table": "work_journal", "id": j["id"], "label": "journal entry"}]))
     lines.sort(key=lambda x: x["date"] or "")
-    return {"as_of": a.isoformat(), "title": f"Changes since your last meeting: {last['title']} ({since.astimezone(IST):%d %b %Y})",
+    return {"as_of": a.isoformat(), "title": f"Changes since your last meeting: {last['title']} ({since.astimezone(org_tz(conn)):%d %b %Y})",
             "since": {"meeting_id": last["id"], "held_at": since.isoformat(), "title": last["title"],
                       "evidence": [{"table": "meetings", "id": last["id"], "label": last["title"]}]},
             "lines": lines, "note": "Your tasks, commitments and journal, plus client requests and scope on your projects, since that meeting."}

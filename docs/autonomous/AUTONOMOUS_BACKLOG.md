@@ -1,0 +1,19 @@
+# Autonomous backlog (overnight programme, started 15 Nov 2026 from `326a70c`)
+
+**Statuses:** NOT_STARTED, IN_PROGRESS, IMPLEMENTED, TESTING, FAILED, BLOCKED, COST_BLOCKED, OWNER_APPROVAL_REQUIRED,
+REVIEW_REQUIRED, VERIFIED, COMPLETE.
+
+| ID | Pri | Description | Depends | Status | Files | Tests required | Tests done | Commit | ChatGPT review | Risks |
+|---|---|---|---|---|---|---|---|---|---|---|
+| T1 | P0 | Temporal model: a shared clock; event time vs recorded time for meetings; org timezone; delayed ingestion; event-time ordering | — | NOT_STARTED | clock.py, 0014, meetings.py, workspace.py, web | clock tz, event/recorded split, future-event rejection, ordering, display | — | — | design: pending | Live writes after the sim day share the end-of-day timestamp |
+| T2 | P0 | Meeting lifecycle audit (S13): create, denied create, end, rejected capture (off or ended) | T1 | NOT_STARTED | meetings.py | audit rows, no transcript in audit, inaccessible project | — | — | — | — |
+| T3 | P0 | Room-permission explanations: reason codes stored per insight; UI labels without other people's data | — | NOT_STARTED | 0015, meetings.py, web | each reason code; UI rendering | — | — | — | — |
+| T4 | P0 | More S1 regression tests (account-less employee, deactivated participant, role mix) | T3 | NOT_STARTED | tests | — | — | — | — | — |
+| T5 | P1 | Discrepancy classes: date + quantity; revision, confirmation, superseded, unresolved | T1 | NOT_STARTED | meetings.py | per class plus isolation | — | — | — | Keyword topic matching |
+| T6 | P1 | Employee and manager gap audit (policies, decision outcomes, forecasts); close small gaps only | — | NOT_STARTED | — | — | — | — | — | No policy data exists, so policies can't be invented |
+| T7 | P1 | Action workflow: commitment reassignment (manager line, audited, append-only action record) | — | NOT_STARTED | — | — | — | — | — | — |
+| T8 | P2 | Voice validation: no physical device available to Claude | — | BLOCKED (physical device validation) | docs | — | — | — | — | — |
+| T9 | P2 | Migration dependency graph and disposable-database rehearsal: main 0001–0007, PR #6 0008/0009, 0010–0015 | T1, T3 | NOT_STARTED | docs/reports | both orders on scratch databases | — | — | — | — |
+| T10 | P0 | Security review, full regression, demo ×2, CI, final report | all | NOT_STARTED | — | — | — | — | — | — |
+| X1 | — | Production migrations, merge, deploy | — | OWNER_APPROVAL_REQUIRED | — | — | — | — | — | — |
+| X2 | — | Paid STT/TTS, meeting bots, LLM | — | COST_BLOCKED | — | — | — | — | — | — |

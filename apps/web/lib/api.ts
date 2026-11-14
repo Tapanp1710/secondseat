@@ -306,8 +306,12 @@ export type MeetingSession = {
   id: string; title: string; mode: MeetingMode; status: 'active' | 'ended' | string; source: MeetingSource | string;
   project_id: number | null; client_id: number | null; consent_confirmed: boolean; started_at: string; ended_at: string | null;
   is_organiser: boolean; participants: MeetingParticipant[]; utterances: number;
+  occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded'; timezone: string;
 };
-export type MeetingListItem = { id: string; title: string; mode: MeetingMode; status: string; started_at: string; is_organiser: boolean };
+export type MeetingListItem = {
+  id: string; title: string; mode: MeetingMode; status: string; started_at: string; is_organiser: boolean;
+  occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded'; timezone: string;
+};
 export type MeetingInsight = {
   id: number; kind: InsightKind; audience: 'meeting' | 'private'; title: string; detail: string; evidence: MeetingEvidence[] | null;
   confidence: number; basis: InsightBasis; suggested_action: string | null; policy_rule: string | null; created_at: string;
@@ -317,6 +321,7 @@ export type MeetingSharedItem = { kind: InsightKind; title: string; detail: stri
 export type MeetingTurn = {
   id: number; speaker_label: string; text: string; spoken_at: string; attribution_confidence: number;
   identity_status: IdentityStatus | null; external: boolean | null;
+  occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded';
 };
 export type MeetingCapture = {
   id: number; kind: CaptureKind; text: string; owner_employee_id: number | null; owner_name: string | null; due_on: string | null;
@@ -346,7 +351,10 @@ export type MeetingPrep = {
     waiting_on: { id: number; title: string; status: string }[]; evidence: MeetingEvidence[];
   }[];
   open_commitments: MeetingCommitment[];
-  my_earlier_notes: { id: number; kind: InsightKind; title: string; basis: InsightBasis; created_at: string; meeting_title: string; evidence: MeetingEvidence[] }[];
+  my_earlier_notes: {
+    id: number; kind: InsightKind; title: string; basis: InsightBasis; created_at: string; meeting_title: string; evidence: MeetingEvidence[];
+    occurred_at: string; time_basis: 'event' | 'recorded';
+  }[];
 };
 export type UtteranceResult = { utterance_id: number; duplicate: boolean; insights: MeetingInsight[]; captures: MeetingCapture[] };
 

@@ -2,6 +2,7 @@
 in a transcript can change them. See services/meetings.py for the pipeline and intervention policy."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -37,6 +38,7 @@ class SessionIn(BaseModel):
     client_id: int | None = None
     source: Literal["transcript", "browser_companion", "meet_transcript_import"] = "transcript"
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=50)
+    occurred_at: datetime | None = None  # when the meeting was held (late ingestion); never after the organisation's now
 
 
 class UtteranceIn(BaseModel):
@@ -44,6 +46,7 @@ class UtteranceIn(BaseModel):
     participant_id: int | None = None
     speaker_label: str | None = Field(None, max_length=120)
     client_key: str = Field(..., min_length=4, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$")
+    occurred_at: datetime | None = None  # when it was said (late ingestion); within [meeting start, organisation's now]
 
 
 class MeetImportIn(BaseModel):
@@ -77,7 +80,8 @@ def get(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depe
 
 @router.post("/{session_id}/utterances")
 def utterance(session_id: str, body: UtteranceIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return M.add_utterance(conn, _p(conn, user), user, session_id, body.participant_id, body.speaker_label, body.text, body.client_key)
+    return M.add_utterance(conn, _p(conn, user), user, session_id, body.participant_id, body.speaker_label, body.text, body.client_key,
+                           occurred_at=body.occurred_at)
 
 
 @router.get("/{session_id}/insights")
@@ -128,8 +132,12 @@ def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(
         from ..errors import ApiError
         raise ApiError(403, "forbidden", "Only the organiser can import a transcript.")
     by_name = {x["display_name"].lower(): x["id"] for x in s["participants"]}
+    turns = M.parse_meet_transcript(body.transcript)
+    raw = M._session(conn, session_id)
+    for u in turns:  # validate every event time first: a bad entry imports nothing (no silent clamping)
+        u["occurred_at"] = M.event_time(conn, M.parse_time(u["start"]), raw, "A transcript entry") if u["start"] else None
     results = []
-    for i, u in enumerate(M.parse_meet_transcript(body.transcript)):
+    for i, u in enumerate(turns):
         pid = by_name.get(u["speaker"].lower())
         if pid is None:
             pid = M._add_participant(conn, session_id, u["speaker"], None, s["mode"] == "client" and not u["signed_in"] or s["mode"] == "client",
@@ -137,5 +145,5 @@ def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(
             conn.commit()
             by_name[u["speaker"].lower()] = pid
         results.append(M.add_utterance(conn, p, user, session_id, pid, None, u["text"], f"meet-{i}-{abs(hash(u['ref'] or i)) % 10**8}",
-                                       source_ref=u["ref"]))
+                                       source_ref=u["ref"], occurred_at=u["occurred_at"]))
     return {"imported": len(results), "insights": sum(len(r["insights"]) for r in results), "captures": sum(len(r["captures"]) for r in results)}

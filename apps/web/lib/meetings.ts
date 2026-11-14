@@ -160,3 +160,23 @@ export function parseMeetExport(textContent: string): Record<string, unknown> {
   }
   return v as Record<string, unknown>;
 }
+
+/** Event time vs recorded time (ADR-008). Event times are shown on the organisation's clock and timezone; when the record
+ * was written on a different day (late ingestion, or the real clock running ahead of the organisation's date) that is
+ * said, and a row without an event time is never presented as one. */
+export type Timed = { occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded' | string };
+export function eventTimeLabel(t: Timed, timeZone?: string): string {
+  const fmt = (s: string, withTime: boolean) => {
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return s;
+    return d.toLocaleString('en-IN', {
+      day: '2-digit', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}), ...(timeZone ? { timeZone } : {}),
+    });
+  };
+  if (t.time_basis !== 'event') return t.recorded_at ? `${fmt(t.recorded_at, true)} (recorded time; no event time)` : '—';
+  if (!t.occurred_at) return '—';
+  const ev = fmt(t.occurred_at, true);
+  const evDay = fmt(t.occurred_at, false);
+  const recDay = t.recorded_at ? fmt(t.recorded_at, false) : null;
+  return recDay && recDay !== evDay ? `${ev} · recorded ${recDay}` : ev;
+}

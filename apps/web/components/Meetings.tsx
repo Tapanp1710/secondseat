@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import {
   captureKindLabel, captureStatusLabel, clientsFor, confidencePct, CONSENT_TEXT, expectedIdentity, identityLabel, insightBasisLabel,
   insightKindLabel, isPrivateMode, MEET_IMPORT_NOTE, meetingActionError, MEETING_MODES, MIC_NOTE, MODE_QUESTION, modeBadge,
-  modeDescription, parseMeetExport, startBlocker,
+  modeDescription, parseMeetExport, startBlocker, eventTimeLabel,
 } from '@/lib/meetings';
 import { evidenceRef, newClientKey } from '@/lib/workspace';
 import { Badge, Empty } from './ui';
@@ -58,7 +58,7 @@ export function MeetingList({ items }: { items: MeetingListItem[] }) {
             {!m.is_organiser && <Badge tone="indigo">Participant</Badge>}
             <Link href={`/meetings/${m.id}`} className="min-w-0 flex-1 break-words font-medium text-indigo-700 hover:underline">{m.title}</Link>
           </div>
-          <p className="mt-0.5 text-xs text-slate-500">Started {formatDateTime(m.started_at)}</p>
+          <p className="mt-0.5 text-xs text-slate-500" data-testid="meeting-time">Held {eventTimeLabel(m, m.timezone)}</p>
         </li>
       ))}
     </ul>
@@ -239,7 +239,7 @@ export function MeetingHeader({ s }: { s: MeetingSession }) {
         <ModeBadge mode={s.mode} />
         <Badge tone={s.status === 'active' ? 'emerald' : 'slate'}>{s.status === 'active' ? 'In progress' : 'Ended'}</Badge>
         {s.consent_confirmed && <Badge>Consent confirmed</Badge>}
-        <span className="text-xs text-slate-500">Started {formatDateTime(s.started_at)}{s.ended_at ? ` · ended ${formatDateTime(s.ended_at)}` : ''}</span>
+        <span className="text-xs text-slate-500" data-testid="meeting-time">Held {eventTimeLabel(s, s.timezone)}{s.ended_at ? ` · ended (recorded) ${formatDateTime(s.ended_at)}` : ''}</span>
       </div>
       <p className="break-words text-sm text-slate-600">{modeDescription(s.mode)}</p>
       {isPrivateMode(s.mode) && (
@@ -331,7 +331,7 @@ export function TranscriptView({ items }: { items: MeetingTurn[] }) {
             <IdentityBadge status={t.identity_status} />
             {t.external && <Badge>External</Badge>}
             <span className="text-slate-500">Attribution {confidencePct(t.attribution_confidence)}</span>
-            <span className="text-slate-400">{formatDateTime(t.spoken_at)}</span>
+            <span className="text-slate-400">{eventTimeLabel(t)}</span>
           </div>
           <p className="mt-0.5 whitespace-pre-line break-words text-sm text-slate-800">{t.text}</p>
         </li>

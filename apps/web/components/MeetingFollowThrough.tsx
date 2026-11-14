@@ -152,7 +152,7 @@ export function PrepView({ d }: { d: MeetingPrep }) {
                 <Badge tone={insightBasisLabel(n.basis).tone}>{insightBasisLabel(n.basis).label}</Badge>
                 <span className="min-w-0 flex-1 break-words text-sm">{n.title}</span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500">{n.meeting_title} · {formatDate(n.created_at)}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{n.meeting_title} · {n.time_basis === 'event' ? formatDate(n.occurred_at) : `${formatDate(n.occurred_at)} (recorded)`}</p>
             </li>
           ))}</ul>
         </section>
