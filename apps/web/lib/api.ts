@@ -204,6 +204,55 @@ export type ToolCall = { tool: string; args: unknown; summary: string; duration_
 export type ConversationSummary = { id: string; channel: 'text' | 'voice'; created_at: string; last_at: string | null; messages: number; title: string };
 export type ChatReply = { conversation_id: string | number; reply: string; tool_calls: ToolCall[]; evidence: Evidence[]; provider: string };
 
+// ── Employee workspace (/api/me/*) ──
+export type WorkPrivacy = 'private' | 'team' | 'project' | 'organisation';
+export type WeeklyBasis = 'verified' | 'recorded statement' | 'inference' | 'unverified';
+export type WeeklySectionKey = 'completed' | 'in_progress' | 'outstanding' | 'commitments' | 'blockers' | 'decisions'
+  | 'upcoming_deadlines' | 'notes';
+export type Id = number | string;
+export type MeProfile = {
+  employee: { id: Id; name: string; title: string | null; department: string | null; active: boolean; [k: string]: unknown };
+  manager: { id: Id; name: string } | null;
+  teams: { id: Id; name: string; role: string | null }[];
+  direct_reports: { id: Id; name: string; title: string | null }[];
+};
+export type MeProject = {
+  id: Id; code: string; name: string; status: string; starts_on: string | null; due_on: string | null; role: string | null;
+  owner: string | null; my_open_tasks: number;
+};
+export type WaitingOn = { id: Id; title: string; status: string; owner: string | null; kind: string };
+export type MeTask = {
+  id: Id; title: string; status: string; priority: string | null; due_on: string | null; completed_at: string | null;
+  project: string; project_code: string; waiting_on: WaitingOn[]; evidence: Evidence[];
+};
+export type MeCommitment = { id: Id; description: string; due_on: string | null; status: 'open' | 'done' | 'missed'; overdue_days: number; evidence: Evidence[] };
+export type JournalEntry = {
+  id: Id; event_type: string; occurred_at: string; summary: string; source_type: string; source_id: string | null;
+  evidence: Evidence[] | null; epistemic_status: Epistemic; privacy: WorkPrivacy; project_code: string | null; superseded_by: Id | null;
+};
+export type MeBlocker = {
+  task: { id: Id; title: string; status: string; due_on: string | null; project: string; project_code: string };
+  reason: string; waiting_on: WaitingOn[]; evidence: Evidence[];
+};
+export type MeDeadline = { kind: 'task' | 'commitment' | 'project' | string; id: Id; title: string; due_on: string; project: string | null; overdue: boolean; evidence: Evidence[] };
+export type ClientRequest = {
+  id: Id; client: string; project: string; description: string; requested_at: string; source_type: string | null; status: string;
+  approval_status: string; in_approved_scope: boolean; evidence: Evidence[];
+};
+export type WeeklyItem = { text: string; basis: WeeklyBasis; evidence: Evidence[] };
+export type WeeklySummary = {
+  employee_id: Id; period: { from: string; to: string }; sections: Partial<Record<WeeklySectionKey, WeeklyItem[]>>;
+  not_recorded: WeeklySectionKey[]; basis_note: string;
+};
+export type Handover = {
+  as_of: string; active_projects: MeProject[]; open_tasks: MeTask[]; commitments: MeCommitment[]; blockers: MeBlocker[];
+  others_waiting_on_this_work: { id: Id; title: string; status: string; owner: string | null; my_task_id: Id; my_task: string }[];
+  decisions: { id: Id; decided_at: string; title: string; outcome_status?: string | null; evidence?: Evidence[] }[];
+  client_requests: ClientRequest[];
+  unverified_or_inferred_notes: { summary: string; epistemic_status: Epistemic; occurred_at: string; id: Id }[];
+};
+export type JournalNoteInput = { summary: string; privacy: WorkPrivacy; project_id: number | null; client_key: string };
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -329,6 +378,18 @@ export const api = {
     });
     return res.blob();
   },
+  meProfile: () => json<MeProfile>('/api/me/profile'),
+  meProjects: () => json<{ items: MeProject[] }>('/api/me/projects'),
+  meTasks: (status: 'open' | 'done' | 'all' = 'open') => json<{ items: MeTask[] }>(`/api/me/tasks${qs({ status })}`),
+  meCommitments: (status: 'open' | 'done' | 'missed' | 'all' = 'open') => json<{ items: MeCommitment[] }>(`/api/me/commitments${qs({ status })}`),
+  meJournal: (limit?: number) => json<{ items: JournalEntry[] }>(`/api/me/journal${qs({ limit })}`),
+  meAddNote: (body: JournalNoteInput) =>
+    post<{ id: Id; created: boolean; epistemic_status: Epistemic; privacy: WorkPrivacy }>('/api/me/journal', body),
+  meBlockers: () => json<{ items: MeBlocker[] }>('/api/me/blockers'),
+  meDeadlines: () => json<{ as_of: string; items: MeDeadline[] }>('/api/me/deadlines'),
+  meClientRequests: () => json<{ items: ClientRequest[] }>('/api/me/client-requests'),
+  meWeeklySummary: () => json<WeeklySummary>('/api/me/weekly-summary'),
+  meHandover: () => json<Handover>('/api/me/handover'),
   adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
   adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
 };

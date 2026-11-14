@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Activity, BellRing, BookOpen, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck, SlidersHorizontal, Target, X,
+  Activity, BellRing, BookOpen, Briefcase, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck, SlidersHorizontal, Target, X,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { Loading } from './ui';
@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format';
 
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
+  { href: '/me', label: 'My work', icon: Briefcase },
   { href: '/operations', label: 'Operations', icon: Activity },
   { href: '/alerts', label: 'Early warnings', icon: BellRing },
   { href: '/memory', label: 'Memory', icon: BookOpen },
@@ -36,7 +37,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const items = NAV.filter((n) => !n.exec || user.role === 'executive');
-  const active = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
+  const active = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
 
   const nav = (
     <nav aria-label="Main" className="flex-1 space-y-0.5 px-2 py-3">

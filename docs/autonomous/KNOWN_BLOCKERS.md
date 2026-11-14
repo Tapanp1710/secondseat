@@ -1,0 +1,9 @@
+# Known blockers
+
+| Blocker | Type | Impact | Safe alternative |
+|---|---|---|---|
+| Creating a second Supabase project was denied by the permission system | BLOCKED | No isolated production database for new organisations | Local docker databases |
+| Cleanup SQL for the local Saanjh copy was denied | BLOCKED | That copy holds probe rows | A disposable clean database (`saanjh_clean_disposable`) |
+| Paid LLM, STT/TTS and meeting-bot services | COST_BLOCKED | No hosted speech or LLM | Browser Web Speech API; deterministic planner |
+| Production migrations / merge / deploy need explicit authorisation | BLOCKED (by directive) | New features stay local | Local verification only |
+| Google Meet live media access: to be researched (the Meet Media API may require enrolment or Workspace) | UNVERIFIED | Possibly no free real-time audio | A browser-tab or microphone companion with explicit consent; provider-agnostic interface |

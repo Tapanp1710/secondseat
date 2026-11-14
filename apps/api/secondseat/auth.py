@@ -59,9 +59,9 @@ def current_user(request: Request, conn: Connection = Depends(get_conn)) -> dict
     except jwt.PyJWTError:
         raise ApiError(401, "unauthenticated", "Your session has expired. Sign in again.")
     # Role is re-read from the database on every request so demotions apply immediately.
-    user = one(conn, "select id, email, display_name, role, employee_id from ss.app_users where id = cast(:id as uuid)",
+    user = one(conn, "select id, email, display_name, role, employee_id, active from ss.app_users where id = cast(:id as uuid)",
                id=claims["sub"])
-    if not user:
+    if not user or not user["active"]:  # a deactivated account loses access immediately
         raise ApiError(401, "unauthenticated", "Unknown user.")
     user["id"] = str(user["id"])
     return user

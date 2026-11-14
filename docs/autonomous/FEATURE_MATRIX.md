@@ -1,0 +1,48 @@
+# Feature matrix: organisational colleague (baseline audit, 15 Nov 2026)
+
+- **Base:** `main` @ `e0d2880` (production release `7f6b14c` plus docs).
+- **Working branch:** `feat/org-colleague`.
+- **PR #6:** `feat/wovenwhale-synthetic-env` @ `f88d13e`. It is open and kept separate (not merged into this work).
+- **Statuses:**
+  - IMPLEMENTED = code exists and works on `main`, with tests.
+  - PARTIALLY_IMPLEMENTED = some of the capability exists.
+  - MISSING = no code.
+  - Also used: UNVERIFIED, BLOCKED, COST_BLOCKED.
+
+## Existing platform (main)
+| Capability | Status | Evidence |
+|---|---|---|
+| Auth (JWT cookie), 4 roles (viewer < analyst < manager < executive), role re-read per request | IMPLEMENTED | `apps/api/secondseat/auth.py`, `test_api_security.py` |
+| Organisation isolation, database per org | PARTIALLY_IMPLEMENTED | On `main`: one org per deployment, with RLS and an `ss_api` least-privilege role. Multi-org routing exists only in PR #6. |
+| Organisational memory (decisions, meetings, commitments, events, notes with epistemic status, correction/retraction) | IMPLEMENTED | `services/memory.py`, `memory_notes`, `test_continuity_and_signals.py` |
+| Decision review (premise challenge, options, final decision, outcome) | IMPLEMENTED | `services/decision_room.py`, `test_decision_engine.py` |
+| Prediction ledger (append-only, hash-chained), independent evaluation, baselines | IMPLEMENTED, PRODUCTION_VERIFIED | `forecasting/*`, `test_ledger.py`, production `verify_ledger` |
+| Alerts lifecycle (dedup, cooldown, escalation flag, clearing) | IMPLEMENTED | `services/alerts.py` |
+| Assistant: deterministic planner plus role-gated, Pydantic-validated tools; evidence; conversations per user | IMPLEMENTED | `assistant/*` |
+| Voice: browser STT/TTS fallback | IMPLEMENTED, UNVERIFIED on a device | `components/AssistantConsole.tsx`, `VOICE_DEVICE_TEST.md` |
+| Scenarios (hypothetical, isolated table) | IMPLEMENTED | `services/scenarios.py` |
+| Audit log (`audit_events`, `/admin/audit`) | IMPLEMENTED | `routers/api.py` |
+
+## Directive capabilities
+| Capability | Status | Notes |
+|---|---|---|
+| Employee identity → app user link | PARTIALLY_IMPLEMENTED | `app_users.employee_id` is nullable; no reporting lines or teams |
+| Teams / reporting lines / manager scope | IMPLEMENTED, TESTED (local) | 0010; transitive MANAGER_OF; acyclic trigger |
+| Projects, tasks, dependencies | IMPLEMENTED, TESTED (local) | Acyclic dependencies; assignee must be a project member |
+| Clients and client requests; approved scope | IMPLEMENTED, TESTED (local) | Append-only scope with supersession; disclosure approvals |
+| Personal work journal / work history | IMPLEMENTED, TESTED (local) | Append-only, idempotent, privacy and epistemic status |
+| Personal commitment tracking | PARTIALLY_IMPLEMENTED | `ss.commitments` has an owner but no per-user scoping or employee view |
+| Weekly summary / handover / meeting prep | PARTIALLY_IMPLEMENTED | Weekly summary and handover done; meeting prep pending |
+| Employee workspace UI | IMPLEMENTED, TESTED (local) | `/me` |
+| Manager console (team, projects, risks, follow-through) | PARTIALLY_IMPLEMENTED | An org-wide overview exists; nothing is team-scoped |
+| Private employee conversations hidden from managers | IMPLEMENTED for assistant conversations (owner-only, 404 for others) | Needs to extend to new data |
+| Meeting sessions: live transcript, utterances, speakers | MISSING | `ss.meetings` holds only historical summaries |
+| Meeting classification (internal / client / confidential / off) and consent | MISSING | |
+| Internal meeting participation with an intervention policy | MISSING | |
+| Client-meeting private copilot notifications | MISSING | |
+| Real meeting provider integration (Google Meet etc.) | MISSING; research needed | Likely limited; must avoid paid or deprecated APIs |
+| Cross-meeting memory: supersession, contradiction | PARTIALLY_IMPLEMENTED | Notes support supersession and correction; no contradiction detection across meetings |
+| Permission engine for actions (authority ≠ confidence), approvals | PARTIALLY_IMPLEMENTED | Read and disclose policies done; action approvals pending |
+| Action orchestration with audit | MISSING | |
+| Prompt-injection defence for transcripts and documents | PARTIALLY_IMPLEMENTED | Tools are approved and validated; transcripts aren't ingested yet |
+| Streaming STT / diarisation / barge-in | MISSING | Browser STT only |

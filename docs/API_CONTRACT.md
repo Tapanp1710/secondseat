@@ -212,3 +212,28 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   baseline, from, to}[]` so a model switch is scored per version.
 - Model versions: demand `demand-hist-avg-1.2` (baselines now include `damped_ets_challenger`; `historical_average` is
   the model itself), revenue `revenue-ma28-aci-1.3`.
+
+## Employee workspace (organisational colleague, migration 0010)
+- **Authorisation:** every endpoint resolves the principal from the session and calls `permissions.authorize` server-side.
+  - An account not linked to an active employee gets **403** `{"error":{"code":"unmapped_account"}}`.
+  - Access to someone else's work is **403**, except where noted.
+  - No endpoint accepts an organisation, user or scope from the client.
+- **The signed-in employee's own work** (`/me/*`):
+  - `GET /api/me/profile` → `{employee, manager, teams[], direct_reports[]}`
+  - `GET /api/me/projects` → `{items: [{id, code, name, status, starts_on, due_on, role, owner, my_open_tasks}]}`
+  - `GET /api/me/tasks?status=open|done|all` → `{items: [{id, title, status, priority, due_on, completed_at, project, project_code, waiting_on[], evidence[]}]}`
+  - `GET /api/me/commitments?status=open|done|missed|all` → `{items: [{id, description, due_on, status, overdue_days, evidence[]}]}`
+  - `GET /api/me/journal?limit=` → `{items: [{id, event_type, occurred_at, summary, source_type, source_id, evidence[], epistemic_status, privacy, project_code, superseded_by}]}`
+  - `POST /api/me/journal {summary, privacy, project_id?, client_key}` → `{id, created, epistemic_status: "stated", privacy}`. Idempotent per `client_key`; `project_id` must be a project you are a member of (else 403).
+  - `GET /api/me/blockers` → `{items: [{task, reason, waiting_on[], evidence[]}]}`
+  - `GET /api/me/decisions`, `GET /api/me/deadlines?days=`, `GET /api/me/client-requests` (`in_approved_scope` is true only for approved requests)
+  - `GET /api/me/weekly-summary` → `{period, sections: {completed, in_progress, outstanding, commitments, blockers, decisions, upcoming_deadlines, notes: [{text, basis, evidence[]}]}, not_recorded[]}`
+  - `GET /api/me/handover` → `{active_projects, open_tasks, commitments, blockers, others_waiting_on_this_work, decisions, client_requests, unverified_or_inferred_notes}`
+- **Another employee's work:**
+  - `GET /api/employees/{id}/weekly-summary` and `GET /api/employees/{id}/journal` require `read_work` on that employee (self, someone in your reporting line, or an executive).
+  - Private journal entries are never returned to anyone but their owner.
+  - Each access is audited as `workspace.read_other`.
+- **Client view:** `GET /api/projects/{id}/client-view?client_id=` → `{disclosable[], withheld_count}`. It lists only current scope items with a recorded disclosure approval for that client. You must be able to read the project (otherwise 404).
+- **Assistant tools:**
+  - `get_my_work{section}` (weekly / handover / blockers / commitments / tasks / deadlines / journal / client_requests);
+  - `get_colleague_work{person}`, which refuses without revealing anything when the permission engine denies access.

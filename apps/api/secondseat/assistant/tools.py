@@ -254,6 +254,72 @@ def _scenario(conn, user, a: ScenarioArgs):
             "evidence": [{"table": "scenario_runs", "id": res["id"], "label": "Hypothetical scenario (not recorded as fact)"}]}
 
 
+class MyWorkArgs(BaseModel):
+    section: Literal["weekly", "handover", "blockers", "commitments", "tasks", "deadlines", "journal", "client_requests"] = "weekly"
+
+
+class ColleagueWorkArgs(BaseModel):
+    person: str = Field(..., min_length=2, max_length=120, description="The colleague's name")
+
+
+def _my_work(conn, user, a: MyWorkArgs):
+    """The signed-in employee's own work, from records only, filtered by the permission engine."""
+    from ..permissions import authorize, principal_for
+    from ..services import workspace as W
+    p = principal_for(conn, user)
+    if not authorize(conn, p, "read_work", {"type": "employee", "id": p.employee_id}).allowed:
+        return {"found": False, "message": "Your account is not linked to an employee record, so I have no personal work history for you."}
+    eid = p.employee_id
+    if a.section == "weekly":
+        r = W.weekly_summary(conn, p, eid)
+    elif a.section == "handover":
+        r = W.handover(conn, p, eid)
+    elif a.section == "blockers":
+        r = {"items": W.blockers(conn, eid)}
+    elif a.section == "commitments":
+        r = {"items": W.commitments(conn, eid, "open")}
+    elif a.section == "tasks":
+        r = {"items": W.tasks(conn, eid, W.OPEN_TASK)}
+    elif a.section == "deadlines":
+        r = {"items": W.deadlines(conn, eid)}
+    elif a.section == "client_requests":
+        r = {"items": W.client_requests(conn, p, eid)}
+    else:
+        r = {"items": W.journal(conn, p, eid, limit=20)}
+    ev = []
+    def walk(x):
+        if isinstance(x, dict):
+            for e in x.get("evidence") or []:
+                if isinstance(e, dict) and e not in ev:
+                    ev.append(e)
+            for v in x.values():
+                if isinstance(v, (list, dict)):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(r)
+    return {"found": True, "section": a.section, "employee_id": eid, "result": r, "evidence": ev[:25]}
+
+
+def _colleague_work(conn, user, a: ColleagueWorkArgs):
+    """Another employee's weekly work — only if the permission engine allows (self, manager-of, executive). A denial
+    reveals nothing about the person's work."""
+    from ..permissions import authorize, principal_for
+    from ..services import workspace as W
+    p = principal_for(conn, user)
+    hit = rows(conn, "select id, name from ss.employees where lower(name) = lower(:n) or lower(name) like lower(:l) order by id limit 2",
+               n=a.person.strip(), l=f"%{a.person.strip()}%")
+    if len(hit) != 1:
+        return {"found": False, "message": "I couldn't identify exactly one colleague with that name."}
+    d = authorize(conn, p, "read_work", {"type": "employee", "id": hit[0]["id"]})
+    if not d.allowed:
+        return {"found": False, "denied": True, "message": f"You don't have access to {hit[0]['name']}'s work records."}
+    r = W.weekly_summary(conn, p, hit[0]["id"])
+    return {"found": True, "person": hit[0]["name"], "scope": d.scope, "result": r,
+            "evidence": [e for sec in r["sections"].values() for it in sec for e in it["evidence"]][:25]}
+
+
 class Tool(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
     name: str
@@ -264,6 +330,8 @@ class Tool(BaseModel):
 
 
 TOOLS: dict[str, Tool] = {t.name: t for t in [
+    Tool(name="get_my_work", description="The signed-in employee's own work: weekly update, handover, blockers, commitments, tasks, deadlines, journal or client requests on their projects (records only, permission-filtered).", args=MyWorkArgs, fn=_my_work, min_role="viewer"),
+    Tool(name="get_colleague_work", description="A colleague's weekly work summary, only if the signed-in user may see it (themselves, someone in their reporting line, or an executive). Private entries are never included.", args=ColleagueWorkArgs, fn=_colleague_work, min_role="viewer"),
     Tool(name="get_business_metrics", description="Revenue, orders, AOV, gross margin, returns-adjusted revenue, growth, category mix and fulfilment KPIs for the last N days.", args=MetricsArgs, fn=_metrics),
     Tool(name="search_memory", description="Search organisational memory (decisions with rationale and outcomes, meetings, commitments, operational events, escalations).", args=MemoryArgs, fn=_memory),
     Tool(name="get_inventory", description="Stock for one product (available, reserved, inbound, 28-day demand, days of cover, open POs) or the list of at-risk SKUs.", args=InventoryArgs, fn=_inventory),

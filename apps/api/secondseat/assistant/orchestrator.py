@@ -55,6 +55,20 @@ def _history(conn: Connection, cid: str, limit: int = 10) -> list[dict]:
 def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
     t = msg.lower()
     calls: list[tuple[str, dict]] = []
+    # Personal work questions (employee workspace). The tool itself enforces permissions.
+    if re.search(r"\b(my|i|me|i'm|i've)\b", t):
+        sec = ("handover" if re.search(r"handover|hand over|hand-over|resume|pick (it|this) up|haven't touched|not touched", t) else
+               "blockers" if re.search(r"block|stuck|waiting on", t) else
+               "commitments" if re.search(r"promis|commit", t) else
+               "client_requests" if re.search(r"client (request|ask)|client requested|what did the client", t) else
+               "deadlines" if re.search(r"deadline|due|prepare for|tomorrow", t) else
+               "tasks" if re.search(r"my tasks|assigned to me|what am i working on|working on now", t) else
+               "weekly" if re.search(r"weekly|last week|this week|work update|what did i (work|do)|status update|what have i", t) else None)
+        if sec:
+            return [("get_my_work", {"section": sec})]
+    m = re.search(r"(?i:how is|what is|what's|show me)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)(?:'s)?\s+(?i:doing|working on|work|weekly|progress)", msg)
+    if m:
+        return [("get_colleague_work", {"person": m.group(1)})]
     if re.search(r"\b(can we|should we|shall we|accept|take on|commit)\b", t) and re.search(r"\d", t):
         if T.ROLE_RANK[role] >= T.ROLE_RANK["manager"]:
             return [("create_decision_review", {"proposal": msg})]
@@ -114,9 +128,69 @@ def _fmt_inr(v) -> str:
         return str(v)
 
 
+def _compose_work(name: str, r: dict) -> list[str] | None:
+    """Labelled answers for the workspace tools. Every line comes from a record; labels say how it is known."""
+    if name not in ("get_my_work", "get_colleague_work"):
+        return None
+    if not r.get("found"):
+        return [r.get("message", "No records.")]
+    res = r["result"]
+    label = {"verified": "Fact (records)", "recorded statement": "Recorded statement", "inference": "Inference", "unverified": "Unverified"}
+    out = []
+    if "sections" in res:  # weekly summary
+        who = f"{r['person']}'s" if r.get("person") else "Your"
+        out.append(f"{who} week {res['period']['from']} to {res['period']['to']} (from records only):")
+        titles = {"completed": "Completed", "in_progress": "In progress", "outstanding": "Outstanding", "commitments": "Open commitments",
+                  "blockers": "Blockers", "decisions": "Decisions", "upcoming_deadlines": "Upcoming deadlines", "notes": "Notes"}
+        for k, items in res["sections"].items():
+            for it in items[:6]:
+                out.append(f"{label.get(it['basis'], 'Fact (records)')}: {titles[k]} — {it['text']}")
+        if res["not_recorded"]:
+            out.append("Not recorded this week: " + ", ".join(titles[k].lower() for k in res["not_recorded"]) + ".")
+        return out
+    if r["section"] == "handover":
+        out.append(f"Handover as of {res['as_of']} (records only):")
+        for p in res["active_projects"]:
+            out.append(f"Fact (records): Project {p['name']} ({p['status']}, your role {p['role']}, {p['my_open_tasks']} open tasks, due {p['due_on'] or 'no date'}).")
+        for t in res["open_tasks"]:
+            out.append(f"Fact (records): Task #{t['id']} {t['title']} — {t['status']}, due {t['due_on'] or 'no date'}"
+                       + (" — waiting on " + ", ".join(f"#{w['id']} {w['title']} ({w['owner'] or 'unassigned'})" for w in t["waiting_on"]) if t["waiting_on"] else "") + ".")
+        for x in res["others_waiting_on_this_work"]:
+            out.append(f"Fact (records): {x['owner'] or 'Someone'} is waiting on your task #{x['my_task_id']} for #{x['id']} {x['title']}.")
+        for c in res["client_requests"]:
+            out.append(f"Fact (records): Client request #{c['id']} ({c['client']}): {c['description']} — approval {c['approval_status']}"
+                       + ("" if c["in_approved_scope"] else " (NOT approved scope)") + ".")
+        for n in res["unverified_or_inferred_notes"]:
+            out.append(f"{'Inference' if n['epistemic_status'] == 'inferred' else 'Unverified'}: {n['summary']}")
+        return out
+    items = res.get("items") or []
+    if not items:
+        return [f"Fact (records): nothing recorded for your {r['section'].replace('_', ' ')}."]
+    for it in items[:10]:
+        if r["section"] == "blockers":
+            out.append(f"Fact (records): #{it['task']['id']} {it['task']['title']} — {it['reason']}.")
+        elif r["section"] == "commitments":
+            out.append(f"Fact (records): {it['description'][:200]} — due {it['due_on']}" + (f", {it['overdue_days']} days overdue" if it["overdue_days"] else "") + ".")
+        elif r["section"] == "tasks":
+            out.append(f"Fact (records): #{it['id']} {it['title']} ({it['project']}) — {it['status']}, due {it['due_on'] or 'no date'}.")
+        elif r["section"] == "deadlines":
+            out.append(f"Fact (records): {it['kind']} {it['title']} due {it['due_on']}" + (" (overdue)" if it["overdue"] else "") + ".")
+        elif r["section"] == "client_requests":
+            out.append(f"Fact (records): {it['client']} asked: {it['description']} — approval {it['approval_status']}"
+                       + ("" if it["in_approved_scope"] else " (not approved scope)") + f" [{it['source_type']} {it['requested_at'][:10]}].")
+        else:
+            out.append(f"{ {'observed': 'Fact (records)', 'stated': 'Recorded statement', 'inferred': 'Inference', 'unverified': 'Unverified'}[it['epistemic_status']] }: "
+                       f"{it['occurred_at'][:10]} {it['summary']}")
+    return out
+
+
 def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
     parts: list[str] = []
     for name, r in results:
+        w = _compose_work(name, r)
+        if w is not None:
+            parts.extend(w)
+            continue
         if r.get("error"):
             parts.append(f"I couldn't complete {name.replace('_', ' ')}: {r['error']}")
             continue

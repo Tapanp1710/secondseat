@@ -59,8 +59,8 @@ class LoginIn(BaseModel):
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(get_conn)):
     limiter.check(f"login:{client_key(request)}", get_settings().login_rate_limit_per_minute)
-    u = one(conn, "select id, email, display_name, role, password_hash from ss.app_users where lower(email) = lower(:e)", e=body.email)
-    if not u or not verify_password(body.password, u["password_hash"]):
+    u = one(conn, "select id, email, display_name, role, password_hash, active from ss.app_users where lower(email) = lower(:e)", e=body.email)
+    if not u or not verify_password(body.password, u["password_hash"]) or not u["active"]:
         audit(conn, body.email, "auth.login_failed", None, {"ip": client_key(request)}); conn.commit()
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect.")
     user = {"id": str(u["id"]), "email": u["email"], "display_name": u["display_name"], "role": u["role"]}

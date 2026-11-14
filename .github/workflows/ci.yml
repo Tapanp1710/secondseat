@@ -29,6 +29,7 @@ jobs:
           python database/seed/generate.py --database-url postgresql://ss_seeder:localdev@localhost:54330/postgres
           SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/postgres DEMO_USER_PASSWORD=LocalDemo-2026! python scripts/create_demo_users.py
           python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@localhost:54330/postgres --live
+          SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/postgres DEMO_USER_PASSWORD=LocalDemo-2026! python scripts/seed_people_work.py
       - run: python -m pytest apps/api/tests -q
   web:
     runs-on: ubuntu-latest
