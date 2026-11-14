@@ -97,3 +97,17 @@
   - The forecasting ledger keeps its IST cutoffs; changing them would alter append-only predictions.
   - Decision-room `final_decided_at` and `outcome_recorded_at` are recorded time; they are not used for overdue maths.
   - There is no meeting scheduling feature, so there is no `scheduled_at`.
+- **Corrections after ChatGPT review O1r (T1b):**
+  - **Provenance** (migration 0015): `occurred_at_source` is one of `source` (supplied), `session_offset` (derived: meeting start +
+    recorded elapsed) or `sim_clock` (org clock at capture). It is exposed as `time_source`. A derived time is never presented as source evidence.
+  - **Comparison:** by event time only when both statements have one; otherwise by recording time.
+    - Statements with event chronology are preferred; recording-only (legacy) statements are a labelled fallback.
+    - Each unresolved insight states its temporal certainty: event times on both, tied organisation time ordered by recording, or
+      only a recording time.
+  - **Monotonicity** of `sim_now` holds only while `sim_as_of` and the timezone are unchanged (tested). There is no persistent monotonic clock.
+  - **Meet import:**
+    - Atomic, in one transaction. All entries are validated first, and the error lists entry ids without their text.
+    - Idempotent: keys are a SHA-256 of the source entry id. The previous key used Python's per-process `hash()`, so a re-import
+      in another process would have duplicated utterances.
+  - **Negative elapsed time** for the derived default is rejected.
+  - **Session end:** turns can't be added after a meeting ends (409), so no event-time end bound is needed yet.

@@ -5,7 +5,8 @@ REVIEW_REQUIRED, VERIFIED, COMPLETE.
 
 | ID | Pri | Description | Depends | Status | Files | Tests required | Tests done | Commit | ChatGPT review | Risks |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T1 | P0 | Temporal model: a shared clock; event time vs recorded time for meetings; org timezone; delayed ingestion; event-time ordering | — | NOT_STARTED | clock.py, 0014, meetings.py, workspace.py, web | clock tz, event/recorded split, future-event rejection, ordering, display | — | — | design: pending | Live writes after the sim day share the end-of-day timestamp |
+| T1 | P0 | Temporal model: a shared clock; event time vs recorded time for meetings; org timezone; delayed ingestion; event-time ordering | — | IMPLEMENTED | clock.py, 0014, meetings.py, workspace.py, web | clock tz, event/recorded split, future-event rejection, ordering, display | test_temporal 9; Vitest 4 | 6c848c7 | design approved with corrections (O1r) → T1b | Live writes after the sim day share the end-of-day timestamp |
+| T1b | P0 | ChatGPT O1r corrections: deterministic import idempotency (hash() bug), atomic import with entry ids, time provenance (0015), ordering ties by recorded time, mixed-evidence note, DST/midnight/sim-change/tie/duplicate tests | T1 | IN_PROGRESS | 0015, meetings.py, routers/meetings.py, tests | listed | — | — | — | — |
 | T2 | P0 | Meeting lifecycle audit (S13): create, denied create, end, rejected capture (off or ended) | T1 | NOT_STARTED | meetings.py | audit rows, no transcript in audit, inaccessible project | — | — | — | — |
 | T3 | P0 | Room-permission explanations: reason codes stored per insight; UI labels without other people's data | — | NOT_STARTED | 0015, meetings.py, web | each reason code; UI rendering | — | — | — | — |
 | T4 | P0 | More S1 regression tests (account-less employee, deactivated participant, role mix) | T3 | NOT_STARTED | tests | — | — | — | — | — |

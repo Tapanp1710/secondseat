@@ -81,12 +81,13 @@ def create_session(conn: Connection, p: Principal, user: dict, body: dict) -> di
     if body.get("client_id") is not None and body.get("project_id") is not None and one(
             conn, "select 1 from ss.client_projects where client_id = :c and project_id = :p", c=body["client_id"], p=body["project_id"]) is None:
         raise ApiError(422, "invalid_request", "That client is not linked to that project.")
-    occurred = event_time(conn, body.get("occurred_at"), None, "The meeting")
+    occurred, occurred_src = event_time(conn, body.get("occurred_at"), None, "The meeting")
     sid = conn.execute(text("""insert into ss.meeting_sessions(title, mode, organiser_user_id, organiser_employee_id, project_id, client_id, source,
-                               consent_confirmed, consent_note, occurred_at) values (:t, :m, cast(:u as uuid), :e, :p, :c, :s, :cc, :cn, :o) returning id"""),
+                               consent_confirmed, consent_note, occurred_at, occurred_at_source)
+                               values (:t, :m, cast(:u as uuid), :e, :p, :c, :s, :cc, :cn, :o, :os) returning id"""),
                        {"t": body["title"], "m": mode, "u": p.user_id, "e": p.employee_id, "p": body.get("project_id"), "c": body.get("client_id"),
                         "s": body.get("source", "transcript"), "cc": bool(body.get("consent_confirmed")), "cn": body.get("consent_note"),
-                        "o": occurred}).scalar()
+                        "o": occurred, "os": occurred_src}).scalar()
     # The organiser is always a verified participant.
     me = one(conn, "select name from ss.employees where id = :e", e=p.employee_id) if p.employee_id else None
     _add_participant(conn, sid, (me or {}).get("name") or user.get("display_name") or "Organiser", p.employee_id, False, "verified" if p.employee_id else "claimed")
@@ -116,7 +117,7 @@ def _add_participant_from_input(conn, sid, x: dict) -> int:
     return _add_participant(conn, sid, x.get("display_name") or "Unknown", None, False, "claimed")
 
 
-def event_time(conn, given: datetime | None, session: dict | None, what: str) -> datetime:
+def event_time(conn, given: datetime | None, session: dict | None, what: str) -> tuple[datetime, str]:
     """Event time on the organisation's clock (ADR-008). An explicit time (late ingestion) must not be in the organisation's
     future, and an utterance cannot precede its meeting; both are rejected (422), never silently clamped. Without an explicit
     time: a meeting starts at sim_now; an utterance is placed at the meeting's event start plus the real time elapsed since
@@ -130,21 +131,24 @@ def event_time(conn, given: datetime | None, session: dict | None, what: str) ->
             raise ApiError(422, "future_event", f"{what} time is after the organisation's current time ({now.isoformat()}).")
         if floor is not None and given < floor:
             raise ApiError(422, "invalid_time", f"{what} time is before the meeting started.")
-        return given
-    if session is None:
-        return now
-    if floor is None:  # a meeting recorded before event times existed: no event time is invented for its turns
-        return now
-    elapsed = max(timedelta(0), datetime.now(floor.tzinfo) - session["started_at"])
-    return min(now, floor + elapsed)
+        return given, "source"
+    if session is None or floor is None:  # a new meeting, or one recorded before event times existed: the org clock now
+        return now, "sim_clock"
+    elapsed = datetime.now(floor.tzinfo) - session["started_at"]
+    if elapsed < timedelta(0):
+        raise ApiError(422, "invalid_time", "The recording clock is earlier than the meeting's recorded start.")
+    derived = floor + elapsed
+    return (derived, "session_offset") if derived <= now else (now, "sim_clock")
 
 
-def _when(occurred, recorded) -> dict:
-    """Event time if known, otherwise the recorded time, labelled so the UI never presents one as the other."""
+def _when(occurred, recorded, source: str | None = None) -> dict:
+    """Event time if known, otherwise the recorded time, labelled so the UI never presents one as the other.
+    time_source says where an event time came from: source | session_offset | sim_clock (None for legacy rows)."""
     if occurred is not None:
-        return {"occurred_at": occurred.isoformat(), "recorded_at": recorded.isoformat() if recorded else None, "time_basis": "event"}
+        return {"occurred_at": occurred.isoformat(), "recorded_at": recorded.isoformat() if recorded else None, "time_basis": "event",
+                "time_source": source}
     return {"occurred_at": recorded.isoformat() if recorded else None, "recorded_at": recorded.isoformat() if recorded else None,
-            "time_basis": "recorded"}
+            "time_basis": "recorded", "time_source": None}
 
 
 def _session(conn, session_id: str) -> dict:
@@ -178,7 +182,7 @@ def get_session(conn: Connection, p: Principal, session_id: str) -> dict:
     return {"id": str(s["id"]), "title": s["title"], "mode": s["mode"], "status": s["status"], "source": s["source"],
             "project_id": s["project_id"], "client_id": s["client_id"], "consent_confirmed": s["consent_confirmed"],
             "started_at": s["started_at"].isoformat(), "ended_at": s["ended_at"].isoformat() if s["ended_at"] else None,
-            **_when(s["occurred_at"], s["started_at"]), "timezone": C.org_tz(conn).key,
+            **_when(s["occurred_at"], s["started_at"], s.get("occurred_at_source")), "timezone": C.org_tz(conn).key,
             "is_organiser": str(s["organiser_user_id"]) == p.user_id, "participants": parts, "utterances": n}
 
 
@@ -187,7 +191,7 @@ def list_sessions(conn: Connection, p: Principal) -> list[dict]:
     for s in rows(conn, "select * from ss.meeting_sessions order by coalesce(occurred_at, started_at) desc, started_at desc limit 50"):
         if _can_view(conn, p, s):
             out.append({"id": str(s["id"]), "title": s["title"], "mode": s["mode"], "status": s["status"], "started_at": s["started_at"].isoformat(),
-                        **_when(s["occurred_at"], s["started_at"]), "timezone": tz, "is_organiser": str(s["organiser_user_id"]) == p.user_id})
+                        **_when(s["occurred_at"], s["started_at"], s.get("occurred_at_source")), "timezone": tz, "is_organiser": str(s["organiser_user_id"]) == p.user_id})
     return out
 
 
@@ -204,7 +208,7 @@ def end_session(conn: Connection, p: Principal, session_id: str) -> dict:
 
 def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, participant_id: int | None, speaker_label: str | None,
                   text_: str, client_key: str, attribution_confidence: float | None = None, source_ref: str | None = None,
-                  occurred_at: datetime | None = None) -> dict:
+                  occurred_at: datetime | None = None, commit: bool = True) -> dict:
     s = _session(conn, session_id)
     if str(s["organiser_user_id"]) != p.user_id:
         raise ApiError(403, "forbidden", "Only the organiser's companion can add to this meeting's transcript.")
@@ -220,15 +224,16 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
     conf = attribution_confidence if attribution_confidence is not None else (
         0.95 if part and part["identity_status"] == "verified" else 0.7 if part else 0.4)
     key = f"utt:{s['id']}:{client_key}"
-    occ = event_time(conn, occurred_at, s, "The statement")
+    occ, occ_src = event_time(conn, occurred_at, s, "The statement")
     uid = conn.execute(text("""insert into ss.meeting_utterances(session_id, participant_id, speaker_label, text, attribution_confidence, source_ref,
-                               idempotency_key, occurred_at) values (:s, :pid, :lab, :t, :c, :ref, :k, :o)
+                               idempotency_key, occurred_at, occurred_at_source) values (:s, :pid, :lab, :t, :c, :ref, :k, :o, :os)
                                on conflict (idempotency_key) do nothing returning id"""),
                        {"s": s["id"], "pid": participant_id, "lab": (part["display_name"] if part else (speaker_label or "Unknown"))[:120],
-                        "t": text_, "c": conf, "ref": source_ref, "k": key, "o": occ}).scalar()
+                        "t": text_, "c": conf, "ref": source_ref, "k": key, "o": occ, "os": occ_src}).scalar()
     if uid is None:  # duplicate delivery of the same event: nothing new is analysed
         uid = scalar(conn, "select id from ss.meeting_utterances where idempotency_key = :k", k=key)
-        conn.commit()
+        if commit:
+            conn.commit()
         return {"utterance_id": uid, "duplicate": True, "insights": [], "captures": []}
     utt = one(conn, "select * from ss.meeting_utterances where id = :i", i=uid)
     if s["project_id"] is not None and not authorize(conn, p, "read", {"type": "project", "id": s["project_id"]}).allowed:
@@ -257,7 +262,8 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
             caps.append(conn.execute(text("""insert into ss.meeting_captures(session_id, utterance_id, kind, text, owner_employee_id, due_on)
                                              values (:s, :u, :k, :t, :o, :d) returning id"""),
                                      {"s": s["id"], "u": uid, "k": c["kind"], "t": c["text"][:1000], "o": c.get("owner"), "d": c.get("due_on")}).scalar())
-    conn.commit()
+    if commit:
+        conn.commit()
     return {"utterance_id": uid, "duplicate": False, "insights": [i for i in insights_for(conn, p, session_id) if i["id"] in stored],
             "captures": [c for c in captures(conn, p, session_id) if c["id"] in caps]}
 
@@ -423,14 +429,23 @@ def _visible_history_sql() -> str:
     """Earlier utterances the organiser of the current meeting could already see: meetings they organised, or internal
     meetings where they were a verified participant. Confidential and off meetings never feed other meetings."""
     return """select u.id, u.text, u.speaker_label, u.spoken_at, coalesce(u.occurred_at, u.spoken_at) occurred,
+                     case when u.occurred_at is null then 'recorded' else coalesce(u.occurred_at_source, 'unknown') end time_source,
                      m.id session_id, m.title, m.mode, m.started_at
               from ss.meeting_utterances u join ss.meeting_sessions m on m.id = u.session_id
               where m.project_id = :p and m.mode in ('internal', 'client') and u.id <> :uid
-                and (coalesce(u.occurred_at, u.spoken_at), u.id) < (cast(:occ as timestamptz), :uid)
+                -- earlier than the current statement: by event time when both sides have one, otherwise (mixed or legacy
+                -- evidence) by recording time, which both sides always have; never event time against a recording time
+                and case when u.occurred_at is not null and cast(:occ_is_event as boolean)
+                         then (u.occurred_at, u.spoken_at, u.id) < (cast(:occ as timestamptz), cast(:rec as timestamptz), :uid)
+                         else (u.spoken_at, u.id) < (cast(:rec as timestamptz), :uid) end
                 and (m.organiser_user_id = cast(:org as uuid)
                      or (m.mode = 'internal' and exists (select 1 from ss.meeting_participants mp where mp.session_id = m.id
                                                          and mp.employee_id = :oe and mp.identity_status = 'verified')))
-              order by coalesce(u.occurred_at, u.spoken_at) desc, u.id desc limit 300"""
+              -- statements with event chronology first (when the current one has it); recording-only (legacy) statements are a
+              -- labelled fallback. Event times and recording times are never ranked against each other on one axis.
+              order by case when cast(:occ_is_event as boolean) then (u.occurred_at is not null) else true end desc,
+                       case when cast(:occ_is_event as boolean) then u.occurred_at end desc nulls last,
+                       u.spoken_at desc, u.id desc limit 300"""
 
 
 REVISION = re.compile(r"\b(moved|move it|revised|rescheduled|postponed|pushed|brought forward|changed|new date|now)\b", re.I)
@@ -452,7 +467,8 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
         return []  # no date, several dates (ambiguous) or too little topic to compare
     new = said[0]
     for h in rows(conn, _visible_history_sql(), p=s["project_id"], uid=utt["id"], org=str(s["organiser_user_id"]),
-                  oe=s["organiser_employee_id"], occ=utt["occurred_at"] or utt["spoken_at"]):
+                  oe=s["organiser_employee_id"], occ=utt["occurred_at"] or utt["spoken_at"], rec=utt["spoken_at"],
+                  occ_is_event=utt["occurred_at"] is not None):
         before = sorted(set(_dates(h["text"], a.year)))
         shared = topic & _topic(h["text"])
         if len(before) != 1 or len(shared) < 2:
@@ -477,11 +493,24 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
                  "title": (f"Unresolved: date change to {new:%d %b} announced with no approved record (earlier {old:%d %b})" if announced
                            else f"Unresolved: {h['speaker_label']} said {old:%d %b} earlier; now {new:%d %b}"),
                  "detail": f"{where}: “{h['text'][:300]}”. Now: “{utt['text'][:300]}”. Shared topic: {', '.join(sorted(shared)[:5])}. "
-                           "No approved scope item records either change. SecondSeat has not decided which date is correct.",
+                           "No approved scope item records either change. SecondSeat has not decided which date is correct. "
+                           + _temporal_note(h, utt),
                  "evidence": evidence, "confidence": 0.6, "basis": "inferred",
                  "suggested_action": "Confirm which date is current; if it changed, record the change for approval.",
                  "policy_rule": "unresolved discrepancy between statements → private, inferred, never interrupts"}]
     return []
+
+
+def _temporal_note(h: dict, utt: dict) -> str:
+    """How certain the 'earlier' ordering is (ChatGPT review O1r): event times from a source or from live capture are
+    comparable; a legacy recorded-time fallback is not, and tied clock times were ordered by recording time."""
+    mine = utt.get("occurred_at_source") if utt.get("occurred_at") is not None else "recorded"
+    theirs = h["time_source"]
+    if "recorded" in (mine, theirs) or "unknown" in (mine, theirs):
+        return "Temporal certainty: limited (one statement has only a recording time, so 'earlier' means recorded earlier)."
+    if h["occurred"] == utt.get("occurred_at"):
+        return "Temporal certainty: limited (both fall at the same organisation time; ordered by when they were recorded)."
+    return "Temporal certainty: event times on both statements."
 
 
 def _current_scope(conn, project) -> list[dict]:
@@ -574,8 +603,8 @@ def transcript(conn: Connection, p: Principal, session_id: str) -> list[dict]:
     if not _can_view(conn, p, s) or (s["mode"] == "confidential" and str(s["organiser_user_id"]) != p.user_id):
         raise ApiError(404, "not_found", "Meeting not found.")
     return [{**r, "spoken_at": r["spoken_at"].isoformat(), "attribution_confidence": float(r["attribution_confidence"]),
-             **_when(r.pop("occurred_at"), r["spoken_at"])}
-            for r in rows(conn, """select u.id, u.speaker_label, u.text, u.spoken_at, u.occurred_at, u.attribution_confidence, mp.identity_status, mp.external
+             **_when(r.pop("occurred_at"), r["spoken_at"], r.pop("occurred_at_source"))}
+            for r in rows(conn, """select u.id, u.speaker_label, u.text, u.spoken_at, u.occurred_at, u.occurred_at_source, u.attribution_confidence, mp.identity_status, mp.external
                                    from ss.meeting_utterances u left join ss.meeting_participants mp on mp.id = u.participant_id
                                    where u.session_id = :s order by coalesce(u.occurred_at, u.spoken_at), u.id""", s=s["id"])]
 

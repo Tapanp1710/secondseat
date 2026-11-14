@@ -150,7 +150,7 @@ def test_legacy_rows_without_event_time_are_labelled_recorded(app):
     s, me = _meeting(c, "Legacy")
     _say(c, s["id"], me, "Old style.")
     with psycopg.connect(OWNER_URL, autocommit=True) as o:  # simulate a row written before migration 0014
-        o.execute("update ss.meeting_sessions set occurred_at = null where id = %s", (s["id"],))
+        o.execute("update ss.meeting_sessions set occurred_at = null, occurred_at_source = null where id = %s", (s["id"],))
     d = c.get(f"/api/meetings/{s['id']}").json()
     assert d["time_basis"] == "recorded" and d["occurred_at"] == d["recorded_at"]
 
@@ -166,3 +166,98 @@ def test_future_business_dates_are_accepted_and_overdue_uses_the_org_date(app):
     cid = int(r_.post(f"/api/meetings/{s['id']}/captures/{cap['id']}/confirm").json()["linked_id"])
     row = next(x for x in _login(app, PRIYA).get("/api/meetings/follow-through").json()["commitments"] if x["commitment_id"] == cid)
     assert row["overdue_days"] == 0
+
+
+# ───────── ChatGPT review O1r: provenance, idempotent and atomic import, ties, DST, sim-date change, mixed evidence ─────────
+
+def _fake_clock(sim="2026-11-10", tz=None):
+    import secondseat.clock as mod
+    mod.scalar = lambda conn, sql, **kw: sim if "sim_as_of" in sql else tz
+    return mod
+
+
+def test_dst_and_midnight_boundaries_and_sim_date_changes():
+    import secondseat.clock as mod
+    orig = mod.scalar
+    try:
+        # America/New_York leaves DST on 1 Nov 2026: the day ends at 23:59:59 EST (UTC-5), not EDT
+        c = _fake_clock("2026-11-01", "America/New_York")
+        assert c.sim_day_end(None).utcoffset() == timedelta(hours=-5)
+        assert c.sim_day_end(None).astimezone(timezone.utc) == datetime(2026, 11, 2, 4, 59, 59, tzinfo=timezone.utc)
+        c = _fake_clock("2026-03-08", "America/New_York")    # DST starts: the day ends in EDT (UTC-4)
+        assert c.sim_day_end(None).utcoffset() == timedelta(hours=-4)
+        # midnight boundary in the org timezone: 18:30Z on 10 Nov is already 11 Nov in Asia/Kolkata, so beyond the sim day
+        c = _fake_clock("2026-11-10", "Asia/Kolkata")
+        assert c.sim_now(None, datetime(2026, 11, 10, 18, 30, tzinfo=timezone.utc)) == SIM_END
+        assert c.sim_now(None, datetime(2026, 11, 10, 18, 29, tzinfo=timezone.utc)) == datetime(2026, 11, 10, 18, 29, tzinfo=timezone.utc)
+        # documented: monotonicity holds only while sim_as_of and the timezone stay fixed; moving sim_as_of back moves sim_now back
+        later = c.sim_now(None, datetime(2026, 11, 15, tzinfo=timezone.utc))
+        c = _fake_clock("2026-11-09", "Asia/Kolkata")
+        assert c.sim_now(None, datetime(2026, 11, 15, tzinfo=timezone.utc)) < later
+    finally:
+        mod.scalar = orig
+
+
+@seeded
+def test_event_time_provenance_is_exposed(app):
+    c = _login(app, PRIYA)
+    live, me = _meeting(c, "Live")
+    assert live["time_source"] == "sim_clock"
+    late, me2 = _meeting(c, "Late", occurred_at="2026-11-07T10:00:00+05:30")
+    assert late["time_source"] == "source"
+    _say(c, late["id"], me2, "Given.", occurred_at="2026-11-07T10:01:00+05:30")
+    _say(c, late["id"], me2, "Derived.")
+    src = {t["text"]: t["time_source"] for t in c.get(f"/api/meetings/{late['id']}/transcript").json()["items"]}
+    assert src == {"Given.": "source", "Derived.": "session_offset"}
+
+
+@seeded
+def test_meet_import_is_idempotent_and_atomic(app):
+    c = _login(app, PRIYA)
+    s, _ = _meeting(c, "Import twice", occurred_at="2026-11-10T09:00:00+05:30")
+    good = {"participants": [{"name": "p/1", "signedinUser": {"displayName": "Priya Nambiar"}}],
+            "entries": [{"name": f"e-{tag()}", "participant": "p/1", "text": "One.", "startTime": "2026-11-10T03:31:00Z"},
+                        {"name": f"e-{tag()}", "participant": "p/1", "text": "Two.", "startTime": "2026-11-10T03:32:00Z"}]}
+    first = c.post(f"/api/meetings/{s['id']}/import-meet-transcript", json={"transcript": good}).json()
+    again = c.post(f"/api/meetings/{s['id']}/import-meet-transcript", json={"transcript": good}).json()
+    assert (first["imported"], again["imported"], again["duplicates"]) == (2, 0, 2)
+    assert len(c.get(f"/api/meetings/{s['id']}/transcript").json()["items"]) == 2
+    # one entry before the meeting started: nothing from the batch is stored, and the error names the entry, not its text
+    bad = {"participants": good["participants"],
+           "entries": [{"name": "ok-entry", "participant": "p/1", "text": "Fine.", "startTime": "2026-11-10T03:40:00Z"},
+                       {"name": "bad-entry", "participant": "p/1", "text": "SECRET TEXT", "startTime": "2026-11-09T03:40:00Z"}]}
+    r = c.post(f"/api/meetings/{s['id']}/import-meet-transcript", json={"transcript": bad})
+    assert r.status_code == 422 and "bad-entry" in r.json()["error"]["message"] and "SECRET" not in r.json()["error"]["message"]
+    assert len(c.get(f"/api/meetings/{s['id']}/transcript").json()["items"]) == 2
+
+
+@seeded
+def test_tied_clock_times_are_ordered_by_recording_and_flagged(app):
+    c, t = _login(app, PRIYA), tag()
+    a, pa = _meeting(c, "First (after the sim day)")
+    _say(c, a["id"], pa, f"Coastal {t} buttons arrive at the unit on 19 Nov.")
+    b, pb = _meeting(c, "Second (after the sim day)")
+    r = _say(c, b["id"], pb, f"Coastal {t} buttons arrive at the unit on 22 Nov.").json()
+    ins = [i for i in r["insights"] if i["title"].startswith("Unresolved")]
+    assert ins and "19 Nov" in ins[0]["title"]
+    # both live statements fall at the capped organisation time (the real clock is past the sim day): ordering came from
+    # recording time, and the insight says so instead of claiming event-time certainty
+    assert "Temporal certainty: limited" in ins[0]["detail"]
+
+
+@seeded
+def test_mixed_temporal_evidence_is_labelled(app):
+    c = _login(app, PRIYA)
+    t = " ".join(tag() for _ in range(3))  # every topic word unique to this run: no other statement can match
+    a, pa = _meeting(c, "Legacy-style statement")
+    _say(c, a["id"], pa, f"{t} on 17 Nov.")
+    with psycopg.connect(OWNER_URL, autocommit=True) as o:  # simulate a pre-0014 utterance (append-only: owner session only)
+        o.execute("alter table ss.meeting_utterances disable trigger user")
+        try:
+            o.execute("update ss.meeting_utterances set occurred_at = null, occurred_at_source = null where session_id = %s", (a["id"],))
+        finally:
+            o.execute("alter table ss.meeting_utterances enable trigger user")
+    b, pb = _meeting(c, "Now")
+    r = _say(c, b["id"], pb, f"{t} on 26 Nov.").json()
+    ins = [i for i in r["insights"] if i["title"].startswith("Unresolved")]
+    assert ins and "only a recording time" in ins[0]["detail"]

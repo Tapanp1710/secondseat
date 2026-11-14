@@ -2,6 +2,7 @@
 in a transcript can change them. See services/meetings.py for the pipeline and intervention policy."""
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 from typing import Literal
 
@@ -11,6 +12,7 @@ from sqlalchemy.engine import Connection
 
 from ..auth import current_user
 from ..db import get_conn, one
+from ..errors import ApiError
 from ..permissions import principal_for, require
 from ..services import meetings as M
 
@@ -129,21 +131,36 @@ def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(
     p = _p(conn, user)
     s = M.get_session(conn, p, session_id)
     if not s["is_organiser"]:
-        from ..errors import ApiError
         raise ApiError(403, "forbidden", "Only the organiser can import a transcript.")
     by_name = {x["display_name"].lower(): x["id"] for x in s["participants"]}
     turns = M.parse_meet_transcript(body.transcript)
     raw = M._session(conn, session_id)
-    for u in turns:  # validate every event time first: a bad entry imports nothing (no silent clamping)
-        u["occurred_at"] = M.event_time(conn, M.parse_time(u["start"]), raw, "A transcript entry") if u["start"] else None
+    # 1. Validate every entry first. A bad entry imports nothing; the error names entries, never their text.
+    bad = []
+    for u in turns:
+        try:
+            u["occurred_at"] = M.event_time(conn, M.parse_time(u["start"]), raw, "A transcript entry")[0] if u["start"] else None
+        except ApiError as e:
+            bad.append(f"{(u['ref'] or '?')[:80]} ({e.detail['code']})")
+    if bad:
+        code = "future_event" if all("future_event" in b for b in bad) else "invalid_time"
+        raise ApiError(422, code, "Nothing was imported. Invalid entries: " + "; ".join(bad[:20]))
+    # 2. One transaction: every turn or none. Keys come from the source entry id, so a re-import adds nothing new.
     results = []
-    for i, u in enumerate(turns):
-        pid = by_name.get(u["speaker"].lower())
-        if pid is None:
-            pid = M._add_participant(conn, session_id, u["speaker"], None, s["mode"] == "client" and not u["signed_in"] or s["mode"] == "client",
-                                     "claimed" if u["signed_in"] else "unverified")
-            conn.commit()
-            by_name[u["speaker"].lower()] = pid
-        results.append(M.add_utterance(conn, p, user, session_id, pid, None, u["text"], f"meet-{i}-{abs(hash(u['ref'] or i)) % 10**8}",
-                                       source_ref=u["ref"], occurred_at=u["occurred_at"]))
-    return {"imported": len(results), "insights": sum(len(r["insights"]) for r in results), "captures": sum(len(r["captures"]) for r in results)}
+    try:
+        for i, u in enumerate(turns):
+            pid = by_name.get(u["speaker"].lower())
+            if pid is None:
+                pid = M._add_participant(conn, session_id, u["speaker"], None, s["mode"] == "client",
+                                         "claimed" if u["signed_in"] else "unverified")
+                by_name[u["speaker"].lower()] = pid
+            basis = u["ref"] or f"{i}|{u['start']}|{u['speaker']}|{u['text']}"
+            key = "meet-" + hashlib.sha256(basis.encode("utf-8")).hexdigest()[:40]
+            results.append(M.add_utterance(conn, p, user, session_id, pid, None, u["text"], key,
+                                           source_ref=u["ref"], occurred_at=u["occurred_at"], commit=False))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"imported": sum(1 for r in results if not r["duplicate"]), "duplicates": sum(1 for r in results if r["duplicate"]),
+            "insights": sum(len(r["insights"]) for r in results), "captures": sum(len(r["captures"]) for r in results)}
