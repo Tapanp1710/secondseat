@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     xai_model: str = Field("grok-4-fast", alias="XAI_MODEL")
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
     gemini_model: str = Field("gemini-3.1-flash-lite", alias="GEMINI_MODEL")
+    # Optional local model with an OpenAI-compatible endpoint (e.g. Ollama at http://localhost:11434/v1).
+    # No key and no cost; used last in the chain, or first when LLM_PROVIDER=local.
+    local_llm_base_url: str | None = Field(None, alias="LOCAL_LLM_BASE_URL")
+    local_llm_model: str = Field("llama3.1:8b", alias="LOCAL_LLM_MODEL")
     llm_timeout_s: float = Field(20.0, alias="LLM_TIMEOUT_S")
     llm_max_tool_rounds: int = Field(4, alias="LLM_MAX_TOOL_ROUNDS")
     llm_total_budget_s: float = Field(35.0, alias="LLM_TOTAL_BUDGET_S")  # whole tool loop, then fall back

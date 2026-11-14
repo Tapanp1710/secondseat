@@ -40,7 +40,8 @@ def patch_llm(monkeypatch):
     from secondseat.assistant import orchestrator
 
     def use(fake):
-        monkeypatch.setattr(orchestrator, "get_llm", lambda: fake)
+        chain = fake if isinstance(fake, list) else [fake]
+        monkeypatch.setattr(orchestrator, "provider_chain", lambda: chain)
         return fake
     return use
 

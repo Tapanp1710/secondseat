@@ -277,6 +277,8 @@ class NoteIn(BaseModel):
     valid_from: date | None = None
     valid_until: date | None = None
     min_role: Literal["viewer", "analyst", "manager", "executive"] = "viewer"
+    # Set when the note is saved from an assistant conversation (must be the caller's own).
+    conversation_id: str | None = Field(None, max_length=40)
 
 
 class NoteCorrectIn(BaseModel):
@@ -304,7 +306,18 @@ def _note_data(m: BaseModel) -> dict:
 @router.post("/memory/notes")
 def memory_note_create(body: NoteIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
     limiter.check(f"note:{user['id']}", 30)
-    d = memory_notes.create_note(conn, user, {**_note_data(body), "source": "user"})
+    data = {**_note_data(body), "source": "user"}
+    cid = data.pop("conversation_id", None)
+    if cid:
+        try:
+            import uuid; uuid.UUID(cid)
+        except ValueError:
+            raise not_found("Conversation")
+        c = one(conn, "select user_id from ss.conversations where id = cast(:i as uuid)", i=cid)
+        if not c or str(c["user_id"]) != user["id"]:
+            raise not_found("Conversation")
+        data.update(source="conversation", source_id=cid)
+    d = memory_notes.create_note(conn, user, data)
     audit(conn, user["email"], "memory.note_create", d["item"]["id"], {"category": body.category, "epistemic_status": body.epistemic_status})
     conn.commit()
     return d
@@ -648,6 +661,21 @@ def assistant_chat(body: ChatIn, conn: Connection = Depends(get_conn), user: dic
     limiter.check(f"chat:{user['id']}", get_settings().rate_limit_per_minute)
     s = ops.sim(conn)
     return orchestrator.chat(conn, user, body.message.strip(), body.conversation_id, body.channel, s["org_name"], s["sim_as_of"].isoformat())
+
+
+@router.get("/assistant/conversations")
+def assistant_conversations(limit: int = Query(20, ge=1, le=100), conn: Connection = Depends(get_conn),
+                            user: dict = Depends(current_user)):
+    """The caller's own recent conversations (never anyone else's), newest first."""
+    return {"items": [{"id": str(r["id"]), "channel": r["channel"], "created_at": r["created_at"].isoformat(),
+                       "last_at": r["last_at"].isoformat() if r["last_at"] else None, "messages": r["n"],
+                       "title": (r["first"] or "")[:90]}
+                      for r in rows(conn, """
+            select c.id, c.channel, c.created_at, max(m.created_at) last_at, count(m.id) n,
+                   (select content from ss.messages f where f.conversation_id = c.id and f.role = 'user' order by f.id limit 1) first
+            from ss.conversations c left join ss.messages m on m.conversation_id = c.id
+            where c.user_id = cast(:u as uuid) group by c.id having count(m.id) > 0
+            order by max(m.created_at) desc limit :l""", u=user["id"], l=limit)]}
 
 
 @router.get("/assistant/conversations/{conversation_id}")

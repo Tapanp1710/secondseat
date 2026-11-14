@@ -47,7 +47,8 @@ for p in ("/api/ops/sales?days=30", "/api/ops/inventory", "/api/ops/suppliers", 
           "/api/memory?q=Kaveri", "/api/memory/commitments?status=open", "/api/memory/decisions", "/api/memory/facets",
           "/api/predictions/summary", "/api/predictions?limit=5", "/api/predictions/verify", "/api/decisions/reviews",
           "/api/scenarios", "/api/admin/audit?limit=5", "/api/admin/tool-calls?limit=5",
-          "/api/alerts", "/api/alerts?status=all&min_severity=low", "/api/decisions/follow-ups"):
+          "/api/alerts", "/api/alerts?status=all&min_severity=low", "/api/decisions/follow-ups",
+          "/api/assistant/conversations", "/api/predictions?domain=revenue"):
     d = check(p, "get", p)
 inv = check("inventory search hero", "get", "/api/ops/inventory?q=SKU-SHR-LIN-001")
 pid = inv["items"][0]["product_id"]

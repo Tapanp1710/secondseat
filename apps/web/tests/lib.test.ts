@@ -74,4 +74,23 @@ describe('api client', () => {
     await api.compareScenarios('order_quantity', [{ inputs: { quantity: 1 } }, { inputs: { quantity: 2 } }]);
     expect(f.mock.calls[1][0]).toBe('/api/scenarios/compare');
   });
+
+  it('lists and opens conversations, and links a remembered answer to its conversation', async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"items":[],"messages":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    await api.conversations();
+    expect(f.mock.calls[0][0]).toBe('/api/assistant/conversations');
+    await api.conversation('a b/c');
+    expect(f.mock.calls[1][0]).toBe('/api/assistant/conversations/a%20b%2Fc');
+    await api.createNote({ category: 'fact', epistemic_status: 'inferred', confidence: 0.6, title: 'abc', body: 'x', conversation_id: 'c1' });
+    expect(JSON.parse(String(f.mock.calls[2][1]?.body))).toMatchObject({ epistemic_status: 'inferred', conversation_id: 'c1' });
+  });
+
+  it('runs the new scenario kinds through the same endpoint', async () => {
+    const f = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    await api.runScenario('supplier_outage', { supplier_id: 1, outage_days: 14 });
+    expect(f.mock.calls[0][0]).toBe('/api/scenarios/run');
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ kind: 'supplier_outage', inputs: { supplier_id: 1, outage_days: 14 } });
+  });
 });

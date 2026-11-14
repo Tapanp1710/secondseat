@@ -16,7 +16,7 @@ from ..config import get_settings
 from ..db import one, rows
 from ..errors import ApiError
 from . import tools as T
-from .providers import get_llm, get_secondary_llm, provider_available, record_failure, record_success
+from .providers import provider_available, provider_chain, record_failure, record_success
 
 # Write-capable tools: replies that used them are never served from cache.
 _WRITE_TOOLS = {"create_decision_review", "run_hypothetical_scenario", "simulate_demand_supply_shock"}
@@ -255,8 +255,7 @@ def chat(conn: Connection, user: dict, message: str, conversation_id: str | None
     reply: str | None = None
     provider_used = "deterministic"
     s = get_settings()
-    primary = get_llm()
-    chain = [p for p in (primary, get_secondary_llm(primary)) if p]
+    chain = provider_chain()
     import time as _time
     key = (user["role"], " ".join(message.lower().split()), as_of, channel)
     hit = _CACHE.get(key) if not history else None

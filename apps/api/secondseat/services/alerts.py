@@ -20,6 +20,7 @@ import math
 import time
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 from sqlalchemy.engine import Connection
 
 from ..db import one, rows
@@ -147,7 +148,80 @@ def _signals(conn: Connection) -> list[dict]:
                     "recommended_response": "Check this domain's calibration on the Predictions page before acting; confirm dates with suppliers.",
                     "confidence": f"{len(g)} forecasts from model {g[0]['model_version']}; see the domain's calibration.",
                     "basis": "forecast"})
+
+    # 6. Revenue below its recent pace: last 7 days vs the weekly average of the 4 weeks before.
+    wk = {int(x["wk"]): float(x["rev"]) for x in rows(conn, f"""
+            select (cast(:a as date) - {ops.ist('o.placed_at')}) / 7 as wk, sum(oi.line_total)::float8 rev
+            from ss.orders o join ss.order_items oi on oi.order_id = o.id
+            where o.status <> 'cancelled' and {ops.ist('o.placed_at')} between cast(:a as date) - 34 and :a
+            group by 1""", a=a)}
+    sig = revenue_drop_signal(wk.get(0, 0.0), [wk.get(i, 0.0) for i in (1, 2, 3, 4)])
+    if sig:
+        out.append(sig)
+
+    # 7. Carrier bottleneck: late-delivery rate in the last 14 days vs the 60 days before, per carrier.
+    for r in rows(conn, f"""
+            select sh.carrier,
+                   count(*) filter (where {ops.ist('sh.delivered_at')} > cast(:a as date) - 14) n_recent,
+                   count(*) filter (where {ops.ist('sh.delivered_at')} > cast(:a as date) - 14 and {ops.ist('sh.delivered_at')} > sh.promised_by) late_recent,
+                   count(*) filter (where {ops.ist('sh.delivered_at')} <= cast(:a as date) - 14) n_prior,
+                   count(*) filter (where {ops.ist('sh.delivered_at')} <= cast(:a as date) - 14 and {ops.ist('sh.delivered_at')} > sh.promised_by) late_prior
+            from ss.shipments sh
+            where sh.delivered_at is not null and {ops.ist('sh.delivered_at')} between cast(:a as date) - 73 and :a
+            group by sh.carrier""", a=a):
+        sig = carrier_late_signal(r["carrier"], r["n_recent"], r["late_recent"], r["n_prior"], r["late_prior"])
+        if sig:
+            out.append(sig)
     return out
+
+
+def revenue_drop_signal(recent: float, prior_weeks: list[float]) -> dict | None:
+    """Alert when the last 7 days' revenue is at least 15% below the prior 4-week weekly average AND the
+    drop is more than 1.5x the usual week-to-week variation (so ordinary noise does not alert)."""
+    weekly = sum(prior_weeks) / len(prior_weeks) if prior_weeks else 0.0
+    if weekly <= 0:
+        return None
+    sd_pct = float(np.std(prior_weeks, ddof=1)) / weekly * 100 if len(prior_weeks) > 1 else 0.0
+    drop = (recent / weekly - 1) * 100
+    if not (drop <= -15 and drop <= -1.5 * max(sd_pct, 5)):
+        return None
+    return {"dedup_key": "revenue:weekly_drop", "domain": "financial",
+            "severity": "high" if drop <= -30 else "medium",
+            "title": f"Revenue {abs(drop):.0f}% below its recent weekly pace",
+            "description": (f"\u20b9{recent:,.0f} in the last 7 days against a weekly average of \u20b9{weekly:,.0f} over the "
+                            f"4 weeks before (week-to-week variation about {sd_pct:.0f}%). This is an observed change; its cause "
+                            f"has not been established."),
+            "entity": {"type": "org", "id": 0, "name": "Company"},
+            "evidence": [{"table": "order_items", "label": "Revenue, last 7 days (INR)", "value": round(recent, 2)},
+                         {"table": "order_items", "label": "Weekly average, prior 4 weeks (INR)", "value": round(weekly, 2)}],
+            "impact": "Lower cash inflow; purchasing plans sized for the old pace may overstock.",
+            "recommended_response": "Check the demand anomalies and stockouts on this page and the sales trend in Operations before cutting spend.",
+            "confidence": f"Measured; week-to-week variation {sd_pct:.0f}%.", "basis": "observed"}
+
+
+def carrier_late_signal(carrier: str, n_recent: int, late_recent: int, n_prior: int, late_prior: int) -> dict | None:
+    """Alert when a carrier's 14-day late rate is >= 15%, at least 8 points above its prior 60 days, and the
+    rise is significant (two-proportion z >= 3). Needs >= 30 recent and >= 60 prior deliveries."""
+    if n_recent < 30 or n_prior < 60:
+        return None
+    rec, pri = late_recent / n_recent * 100, late_prior / n_prior * 100
+    pool = (late_recent + late_prior) / (n_recent + n_prior)
+    se = math.sqrt(max(pool * (1 - pool) * (1 / n_recent + 1 / n_prior), 1e-9)) * 100
+    z = (rec - pri) / se
+    if not (rec >= 15 and rec - pri >= 8 and z >= 3):
+        return None
+    return {"dedup_key": f"carrier:{carrier}:late", "domain": "fulfilment",
+            "severity": "high" if rec >= 35 else "medium",
+            "title": f"{carrier}: late deliveries up to {rec:.0f}%",
+            "description": (f"{late_recent} of {n_recent} deliveries in the last 14 days arrived after the promised date "
+                            f"({rec:.0f}%), against {pri:.0f}% in the 60 days before (z = {z:.1f})."),
+            "entity": {"type": "carrier", "id": carrier, "name": carrier},
+            "evidence": [{"table": "shipments", "label": "Late rate, last 14 days (%)", "value": round(rec, 1)},
+                         {"table": "shipments", "label": "Late rate, prior 60 days (%)", "value": round(pri, 1)},
+                         {"table": "shipments", "label": "Deliveries, last 14 days", "value": n_recent}],
+            "impact": "Missed delivery promises, support tickets and refund requests.",
+            "recommended_response": "Raise it with the carrier and consider routing new orders to a better-performing carrier.",
+            "confidence": f"Measured on {n_recent} recent deliveries; cause not established.", "basis": "observed"}
 
 
 def scan(conn: Connection, actor: str = "secondseat") -> dict:

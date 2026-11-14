@@ -12,7 +12,7 @@ export type Meta = {
   org: { name: string; tagline?: string; synthetic: boolean; banner: string };
   sim_start: string;
   sim_as_of: string;
-  llm: { provider: string; model: string; configured: boolean };
+  llm: { provider: string; model: string; configured: boolean; chain?: string[] };
   stt: { provider: string };
   tts: { provider: string };
 };
@@ -93,7 +93,7 @@ export type MemoryDetail = {
 export type NoteInput = {
   category: string; epistemic_status: Epistemic; confidence: number; title: string; body: string; department?: string;
   entities?: { type: string; id: string | number; name?: string }[]; evidence?: { table: string; id: string | number; label?: string }[];
-  valid_from?: string; valid_until?: string; min_role?: Role;
+  valid_from?: string; valid_until?: string; min_role?: Role; conversation_id?: string;
 };
 export type AlertItem = {
   id: string; dedup_key: string; domain: string; severity: Severity; title: string; description: string; entity: Entity;
@@ -197,6 +197,7 @@ export type ScenarioComparison = {
 };
 
 export type ToolCall = { tool: string; args: unknown; summary: string; duration_ms: number };
+export type ConversationSummary = { id: string; channel: 'text' | 'voice'; created_at: string; last_at: string | null; messages: number; title: string };
 export type ChatReply = { conversation_id: string | number; reply: string; tool_calls: ToolCall[]; evidence: Evidence[]; provider: string };
 
 export class ApiError extends Error {
@@ -310,6 +311,9 @@ export const api = {
   scenarios: () => json<{ items: ScenarioRun[] }>('/api/scenarios'),
   chat: (message: string, channel: 'text' | 'voice', conversation_id?: string | number) =>
     post<ChatReply>('/api/assistant/chat', { message, channel, conversation_id }),
+  conversations: () => json<{ items: ConversationSummary[] }>('/api/assistant/conversations'),
+  conversation: (id: string) => json<{ messages: { role: 'user' | 'assistant'; content: string; created_at: string; provider: string | null }[] }>(
+    `/api/assistant/conversations/${encodeURIComponent(id)}`),
   transcribe: async (blob: Blob): Promise<{ text: string }> => {
     const fd = new FormData();
     fd.append('audio', blob, 'speech.webm');

@@ -74,9 +74,29 @@ def get_secondary_llm(primary: "LLMProvider | None") -> "LLMProvider | None":
     return None
 
 
+def get_local_llm() -> "LLMProvider | None":
+    """A self-hosted model behind an OpenAI-compatible API. Free to call; only used when configured."""
+    s = get_settings()
+    if s.llm_provider.lower() == "none" or not s.local_llm_base_url:
+        return None
+    return LLMProvider("local", s.local_llm_model, s.local_llm_base_url.rstrip("/"), "local")
+
+
+def provider_chain() -> list["LLMProvider"]:
+    """Configured primary → already-configured secondary → local model. The deterministic planner follows."""
+    primary = get_llm()
+    out: list[LLMProvider] = []
+    for p in (primary, get_secondary_llm(primary), get_local_llm()):
+        if p and all(p.name != q.name for q in out):
+            out.append(p)
+    return out
+
+
 def get_llm() -> LLMProvider | None:
     s = get_settings()
     choice = s.llm_provider.lower()
+    if choice == "local":
+        return get_local_llm()
     if choice in ("auto", "xai") and s.xai_api_key:
         return LLMProvider("xai", s.xai_model, "https://api.x.ai/v1", s.xai_api_key)
     if choice in ("auto", "gemini") and s.gemini_api_key:
@@ -85,6 +105,7 @@ def get_llm() -> LLMProvider | None:
 
 
 def llm_info() -> dict:
-    p = get_llm()
+    chain = provider_chain()
+    p = chain[0] if chain else None
     return {"provider": p.name if p else "deterministic", "model": p.model if p else "rule-based planner", "configured": p is not None,
-            "cooling_off": breaker_state()}
+            "chain": [f"{c.name}:{c.model}" for c in chain] + ["deterministic"], "cooling_off": breaker_state()}
