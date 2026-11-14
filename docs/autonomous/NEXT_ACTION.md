@@ -1,8 +1,13 @@
-# Next action
-1. Send `reports/iter4_chatgpt_message.txt` to the ChatGPT conversation. Claude's attempt is unconfirmed (frozen renderer). Then address the review.
-2. Recommended iteration 5 (no new broad features):
-   - audit meeting creation and mode/consent (security finding S13);
-   - surface the room-permission reason in the UI;
-   - extend the deterministic contradiction checks to quantities (e.g. units), with the same unresolved/superseded model;
-   - a physical-device voice test (`docs/VOICE_DEVICE_TEST.md`).
-3. Production rollout plan for migrations 0010–0013 (review, staging rehearsal on a disposable database, then explicit approval); then a PR from `feat/org-colleague`. Do not merge or deploy without authorisation.
+# Next action (iteration 5, from ChatGPT's acceptance of iteration 4)
+0. **Clock consistency (found in ChatGPT's check):** meeting sessions, utterances and insights are stamped with the wall clock (e.g. 15 Nov),
+   while the organisation's date is 10 Nov. The meetings list and prep's "earlier notes" can show dates after "today".
+   - Due and target dates such as 20, 24 and 28 Nov are legitimate future business dates and are fine.
+   - Fix: separate capture time (real, for audit) from the event date (sim clock) for meeting records, and show the event date in the UI.
+1. **P0:** audit meeting creation, mode and consent (S13): who, project, mode, consent state; no transcript content in the audit record.
+   Also test that a meeting can't be created under an inaccessible project (the code returns 403; add an explicit test).
+2. **P0:** room-permission explanations in the UI, e.g. "Not said to the room: a participant is not a verified employee". Never name or expose another participant's data.
+3. **P0:** more S1 regression tests (role mix, an employee without an account, a deactivated participant).
+4. **P1:** deterministic discrepancy classes: revision, confirmation and supersession, for dates and quantities; keep both statements and their provenance.
+5. **P2:** physical-device voice test. If Claude can't run it, record it as BLOCKED, physical device validation.
+6. **P2, separate release-readiness workstream:** migration dependency audit for 0010–0013 against main, production history and PR #6;
+   a staging rehearsal on an authorised no-cost disposable database; a migration approval report. No production migration in iteration 5.
