@@ -40,7 +40,7 @@ function ChallengeForm({ p }: { p: PredictionRow }) {
   const canChallenge = user && ['manager', 'executive'].includes(user.role) && p.origin === 'live' && !isHuman
     && p.evaluation_status === 'awaiting_outcome';
   if (!canChallenge) return null;
-  const isProb = p.domain !== 'demand';
+  const isProb = p.domain !== 'demand' && p.domain !== 'revenue';
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
@@ -61,8 +61,8 @@ function ChallengeForm({ p }: { p: PredictionRow }) {
           append-only ledger and scored by the same evaluator, head-to-head with the model. It cannot be edited afterwards.
         </p>
         <label className="block text-sm font-medium">
-          {isProb ? 'Your probability (%)' : 'Your forecast (units)'}
-          <input type="number" required min={0} max={isProb ? 100 : 1000000} step="any" value={value} onChange={(e) => setValue(e.target.value)}
+          {isProb ? 'Your probability (%)' : p.domain === 'revenue' ? 'Your forecast (INR)' : 'Your forecast (units)'}
+          <input type="number" required min={0} max={isProb ? 100 : p.domain === 'revenue' ? 1000000000 : 1000000} step="any" value={value} onChange={(e) => setValue(e.target.value)}
             className="mt-1 block w-48 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </label>
         <label className="block text-sm font-medium">

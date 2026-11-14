@@ -104,12 +104,13 @@ def overview(conn: Connection = Depends(get_conn), user: dict = Depends(current_
         "prediction_id": str(r["id"]), "domain": r["domain"], "entity": {"type": r["entity_type"], "id": r["entity_id"], "name": r["entity_name"]},
         "summary": (f"{r['predicted_prob']*100:.0f}% probability of stockout between {r['target_start']} and {r['target_end']}" if r["domain"] == "stockout"
                     else f"{r['predicted_prob']*100:.0f}% probability this PO arrives late (target {r['target_end']})" if r["domain"] == "supplier_delay"
+                    else f"Forecast revenue \u20b9{float(r['predicted_value']):,.0f} {r['target_start']}–{r['target_end']}" if r["domain"] == "revenue"
                     else f"Forecast demand {float(r['predicted_value']):.0f} units {r['target_start']}–{r['target_end']}"),
         "target_start": r["target_start"].isoformat(), "target_end": r["target_end"].isoformat(),
         "predicted_value": float(r["predicted_value"]) if r["predicted_value"] is not None else None,
         "predicted_prob": float(r["predicted_prob"]) if r["predicted_prob"] is not None else None,
     } for r in rows(conn, """
-        select p.*, coalesce(pr.name, po.po_no, p.entity_id) entity_name
+        select p.*, coalesce(pr.name, po.po_no, case when p.entity_type = 'organisation' then 'Whole company' end, p.entity_id) entity_name
         from ss.predictions p
         left join ss.products pr on p.entity_type='product' and pr.id::text = p.entity_id
         left join ss.purchase_orders po on p.entity_type='purchase_order' and po.id::text = p.entity_id
@@ -404,7 +405,7 @@ def alerts_reopen(alert_id: str, body: AlertActionIn, conn: Connection = Depends
 PRED_COLS = """p.id, p.seq, p.domain, p.entity_type, p.entity_id, p.origin, p.issued_as_of, p.data_cutoff, p.target_start, p.target_end,
                p.model_version, p.predicted_value, p.predicted_prob, p.interval_low, p.interval_high, p.interval_level, p.baselines,
                p.evidence, p.supersedes, p.evaluation_status, p.actual_value, p.actual_outcome, p.metrics, p.hash, p.prev_hash, p.recorded_at,
-               p.evaluated_at, coalesce(pr.name, po.po_no || ' · ' || ppo.name, p.entity_id) entity_name"""
+               p.evaluated_at, coalesce(pr.name, po.po_no || ' · ' || ppo.name, case when p.entity_type = 'organisation' then 'Whole company' end, p.entity_id) entity_name"""
 PRED_FROM = """ss.prediction_status p
                left join ss.products pr on p.entity_type='product' and pr.id::text = p.entity_id
                left join ss.purchase_orders po on p.entity_type='purchase_order' and po.id::text = p.entity_id
@@ -436,7 +437,7 @@ def predictions_verify(conn: Connection = Depends(get_conn), user: dict = Depend
 
 
 @router.get("/predictions")
-def predictions_list(domain: Literal["demand", "stockout", "supplier_delay"] | None = None,
+def predictions_list(domain: Literal["demand", "stockout", "supplier_delay", "revenue"] | None = None,
                      status: Literal["evaluated", "awaiting_outcome", "awaiting_evaluation"] | None = None,
                      entity_id: str | None = Query(None, max_length=40), origin: Literal["historical_replay", "live"] | None = None,
                      limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
@@ -494,7 +495,7 @@ def prediction_challenge(prediction_id: str, body: ChallengeIn, conn: Connection
 
 
 class RunIn(BaseModel):
-    domain: Literal["demand", "stockout", "supplier_delay"] | None = None
+    domain: Literal["demand", "stockout", "supplier_delay", "revenue"] | None = None
 
 
 @router.post("/predictions/run")
@@ -595,7 +596,7 @@ def decisions_follow_ups(conn: Connection = Depends(get_conn), user: dict = Depe
 # ───────────────────────── scenarios ─────────────────────────
 
 ScenarioKind = Literal["order_quantity", "promotion", "supplier_change", "reorder_point", "delivery_commitment",
-                       "demand_supply_shock"]
+                       "demand_supply_shock", "price_change", "order_cancellation", "supplier_outage"]
 
 
 class ScenarioIn(BaseModel):

@@ -10,6 +10,9 @@ Outcome definitions
 demand          units ordered (all orders placed, any later status) for the product
                 over target_start..target_end, by IST calendar day
 stockout        True iff some daily snapshot in the window has available <= 0
+revenue         sum of order line totals (all orders placed, any later status) over
+                target_start..target_end, by IST calendar day — the same definition the
+                model was trained on
 supplier_delay  late = not received by promised_on (received later, or cancelled /
                 still outstanding); delay_days = max(0, received_on - promised_on).
                 If not yet received at observed_through the delay is censored
@@ -43,6 +46,12 @@ _DEMAND_ACTUALS = text("""
     from ss.orders o join ss.order_items oi on oi.order_id = o.id
     where o.placed_at >= :from_ts and o.placed_at <= :to_ts and oi.product_id = any(:pids)
     group by 1, 2""")
+
+_REVENUE_ACTUALS = text("""
+    select (o.placed_at at time zone 'Asia/Kolkata')::date as d, sum(oi.line_total)::float8
+    from ss.orders o join ss.order_items oi on oi.order_id = o.id
+    where o.placed_at >= :from_ts and o.placed_at <= :to_ts
+    group by 1""")
 
 _SNAPSHOTS = text("""
     select product_id, snapshot_date, available from ss.inventory_snapshots
@@ -133,6 +142,18 @@ def evaluate_due(conn: Connection, observed_through: date, *, batch_size: int = 
             n = (p["target_end"] - p["target_start"]).days + 1
             actual = sum(daily.get((pid, p["target_start"] + timedelta(days=i)), 0.0) for i in range(n))
             emit(p, score_demand(p, actual), actual_value=actual)
+
+    # ── revenue (company-wide)
+    rv = by_dom.get("revenue", [])
+    if rv:
+        d0 = min(p["target_start"] for p in rv)
+        d1 = max(p["target_end"] for p in rv)
+        daily = dict(conn.execute(_REVENUE_ACTUALS, {"from_ts": cutoff_for(d0 - timedelta(days=1)),
+                                                     "to_ts": cutoff_for(min(d1, observed_through))}).all())
+        for p in rv:
+            n = (p["target_end"] - p["target_start"]).days + 1
+            actual = sum(daily.get(p["target_start"] + timedelta(days=i), 0.0) for i in range(n))
+            emit(p, score_demand(p, actual), actual_value=round(actual, 2))
 
     # ── stockout
     so = by_dom.get("stockout", [])

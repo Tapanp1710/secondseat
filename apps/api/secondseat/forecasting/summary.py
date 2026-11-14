@@ -19,13 +19,15 @@ DISCLAIMER = (
     "against baselines - there is deliberately no single universal trust score."
 )
 
-LABELS = {"demand": "7-day SKU demand", "stockout": "14-day stockout risk", "supplier_delay": "Purchase-order delay"}
+LABELS = {"demand": "7-day SKU demand", "stockout": "14-day stockout risk", "supplier_delay": "Purchase-order delay",
+          "revenue": "7-day company revenue (INR)"}
 METRIC_NAMES = {
     "demand": ["mae", "rmse", "wape", "coverage_80", "mean_interval_score", "mean_interval_width"],
     "stockout": ["brier", "log_loss", "brier_skill_vs_climatology"],
     "supplier_delay": ["brier", "log_loss", "delay_mae"],
+    "revenue": ["mae", "rmse", "wape", "coverage_80", "mean_interval_score", "mean_interval_width"],
 }
-PRIMARY = {"demand": "mae", "stockout": "brier", "supplier_delay": "brier"}
+PRIMARY = {"demand": "mae", "stockout": "brier", "supplier_delay": "brier", "revenue": "mae"}
 
 _ROWS = text("""
     select p.domain, p.origin, p.target_end, p.predicted_prob::float8 as prob, e.metrics, e.actual_outcome, p.baselines,
@@ -72,7 +74,7 @@ def _prob_metrics(ms: list[dict], key=None, delay=False) -> dict:
 
 
 def _metric_fn(domain):
-    if domain == "demand":
+    if domain in ("demand", "revenue"):
         return _demand_metrics
     if domain == "supplier_delay":
         return lambda ms, key=None: _prob_metrics(ms, key, delay=True)
@@ -169,7 +171,7 @@ def domain_summary(conn: Connection) -> dict:
     for r in rows:
         by[r["domain"]].append(r)
     domains = []
-    for dom in ("demand", "stockout", "supplier_delay"):
+    for dom in ("demand", "stockout", "supplier_delay", "revenue"):
         rs = by.get(dom, [])
         ev = [r for r in rs if r["evaluated"]]
         ms = [r["metrics"] for r in ev]
@@ -218,7 +220,7 @@ def domain_summary(conn: Connection) -> dict:
                          if isinstance(r.get("baselines"), dict) and k in r["baselines"] and r["baselines"][k].get("prob") is not None]
                 if pairs:
                     item["baselines"][k]["log_loss"] = _clean(log_loss([a for a, _ in pairs], [b for _, b in pairs]))
-        if dom == "demand" and ev:
+        if dom in ("demand", "revenue") and ev:
             w = [r["hi"] - r["lo"] for r in ev if r["hi"] is not None and r["lo"] is not None]
             item["model"]["mean_interval_width"] = _clean(np.mean(w)) if w else None
         item["assessment"] = assessment(dom, item["model"], item["baselines"], best)

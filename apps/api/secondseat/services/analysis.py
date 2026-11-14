@@ -38,12 +38,14 @@ def supplier_delay_profile(conn: Connection, supplier_id: int, as_of: date) -> d
 
 def project_stock(conn: Connection, product_id: int, horizon: int, extra_commit: int = 0, commit_by_day: int | None = None,
                   demand_multiplier: float = 1.0, supplier_id: int | None = None, sims: int = 2000,
-                  extra_delay_days: int = 0) -> dict:
+                  extra_delay_days: int = 0, release_units: int = 0, supply_blocked_days: int = 0) -> dict:
     """Monte Carlo of available stock over `horizon` days.
 
     Demand: negative-binomial-ish via bootstrapping the last 56 days of daily units (keeps weekday mix and spikes).
     Supply: open POs arrive at promised_on + a delay drawn from the supplier's recent empirical delays.
     `extra_commit` units are consumed by `commit_by_day` (a hypothetical/proposed order).
+    `release_units` are returned to available stock on day 1 (e.g. a cancelled customer order).
+    `supply_blocked_days`: no purchase order can arrive before that day (supplier unavailable).
     """
     a = sim(conn)["sim_as_of"]
     item = inventory_rows(conn, product_id)[0]
@@ -60,10 +62,10 @@ def project_stock(conn: Connection, product_id: int, horizon: int, extra_commit:
         base = (po["promised_on"] - a).days
         d = rng.choice(prof["delays"], size=sims) + extra_delay_days
         # A PO that is already overdue cannot arrive in the past: earliest is tomorrow.
-        day = np.maximum(base + d, 1).astype(int) - 1
+        day = np.maximum(np.maximum(base + d, 1), supply_blocked_days + 1).astype(int) - 1
         ok = day < horizon
         arrivals[np.arange(sims)[ok], day[ok]] += po["qty"]
-    stock = np.full(sims, float(item["available"]))
+    stock = np.full(sims, float(item["available"] + release_units))
     path = np.zeros((sims, horizon))
     short_days = np.zeros(sims)
     unmet = np.zeros(sims)
@@ -127,6 +129,8 @@ def find_supplier(conn: Connection, text_: str) -> dict | None:
 
 def parse_quantity(text_: str) -> int | None:
     t = text_.lower()
+    # "we have 500 units" describes stock, not the quantity being proposed.
+    t = re.sub(r"\bwe\s+(?:have|hold|still\s+have)\s+(?:about\s+|around\s+|roughly\s+)?\d[\d,]*\s*(?:units|pcs|pieces)\b", " ", t)
     nums = [int(x.replace(",", "")) for x in re.findall(r"\b(\d[\d,]*)\s*(?:more\s+)?(?:units|pcs|pieces)\b", t)]
     if nums:
         return nums[0]

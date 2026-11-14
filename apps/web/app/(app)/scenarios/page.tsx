@@ -15,6 +15,9 @@ const KINDS: { id: ScenarioKind; label: string }[] = [
   { id: 'reorder_point', label: 'Reorder point' },
   { id: 'delivery_commitment', label: 'Delivery commitment' },
   { id: 'demand_supply_shock', label: 'Demand / supplier shock' },
+  { id: 'price_change', label: 'Price change' },
+  { id: 'order_cancellation', label: 'Order cancellation' },
+  { id: 'supplier_outage', label: 'Supplier unavailable' },
 ];
 
 // The input each kind varies when comparing variants side by side.
@@ -24,6 +27,9 @@ const VARY: Partial<Record<ScenarioKind, { key: string; field: string; label: st
   reorder_point: { key: 'reorder_point', field: 'reorder_point', label: 'Compare reorder points', example: '50, 100, 150' },
   delivery_commitment: { key: 'days', field: 'commit_days', label: 'Compare promised days', example: '2, 3, 5' },
   demand_supply_shock: { key: 'demand_change_pct', field: 'demand_change_pct', label: 'Compare demand changes (%)', example: '0, 20, 40' },
+  price_change: { key: 'price_change_pct', field: 'price_change_pct', label: 'Compare price changes (%)', example: '-10, 5, 10' },
+  order_cancellation: { key: 'quantity', field: 'cancel_qty', label: 'Compare cancelled quantities', example: '20, 50, 100' },
+  supplier_outage: { key: 'outage_days', field: 'outage_days', label: 'Compare outage lengths (days)', example: '7, 14, 30' },
 };
 
 function CompareView({ c }: { c: ScenarioComparison }) {
@@ -109,7 +115,8 @@ export default function ScenariosPage() {
   const [supplierId, setSupplierId] = useState('');
   const [category, setCategory] = useState('');
   const [f, setF] = useState<Record<string, string>>({ quantity: '200', ship_within_days: '10', discount_pct: '15', days: '14', reorder_point: '100', reorder_qty: '300', orders_per_day: '40', commit_days: '3',
-    demand_change_pct: '20', supplier_extra_delay_days: '10', shock_days: '30' });
+    demand_change_pct: '20', supplier_extra_delay_days: '10', shock_days: '30', price_change_pct: '-10', price_days: '30',
+    cancel_qty: '50', outage_days: '21' });
   const [variants, setVariants] = useState('');
   const [cmp, setCmp] = useState<ScenarioComparison | null>(null);
   const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -132,6 +139,9 @@ export default function ScenariosPage() {
       case 'reorder_point': return { product_id: idVal(pid), reorder_point: n('reorder_point'), reorder_qty: n('reorder_qty') };
       case 'delivery_commitment': return { days: n('commit_days'), orders_per_day: n('orders_per_day') };
       case 'demand_supply_shock': return { product_id: idVal(pid), demand_change_pct: n('demand_change_pct'), supplier_extra_delay_days: n('supplier_extra_delay_days'), days: n('shock_days') };
+      case 'price_change': return { category: category || null, price_change_pct: n('price_change_pct'), days: n('price_days') };
+      case 'order_cancellation': return { product_id: idVal(pid), quantity: n('cancel_qty'), days: 30 };
+      case 'supplier_outage': return { supplier_id: idVal(sid), outage_days: n('outage_days') };
     }
   }
   const vary = VARY[kind];
@@ -156,7 +166,9 @@ export default function ScenariosPage() {
     finally { setBusy(false); }
   }
 
-  const needsProduct = kind === 'order_quantity' || kind === 'supplier_change' || kind === 'reorder_point' || kind === 'demand_supply_shock';
+  const needsProduct = kind === 'order_quantity' || kind === 'supplier_change' || kind === 'reorder_point' || kind === 'demand_supply_shock'
+    || kind === 'order_cancellation';
+  const needsSupplier = kind === 'supplier_change' || kind === 'supplier_outage';
   const productOpts = products.map((p) => ({ value: String(p.product_id), label: `${p.name} (${p.sku})` }));
   const supplierOpts = (sup.data?.items ?? []).map((s) => ({ value: String(s.supplier_id), label: s.name }));
 
@@ -174,7 +186,14 @@ export default function ScenariosPage() {
               <Select label="Category" id="scenario-category" value={category} onChange={setCategory} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c, label: c }))]} />
               <NumField id="discount" label="Discount (%)" value={f.discount_pct} onChange={set('discount_pct')} min={1} /><NumField id="days" label="Duration (days)" value={f.days} onChange={set('days')} min={1} />
             </>)}
-            {kind === 'supplier_change' && <Select label="New supplier" id="scenario-supplier" value={sid} onChange={setSupplierId} options={supplierOpts.length ? supplierOpts : [{ value: '', label: sup.loading ? 'Loading suppliers…' : 'No suppliers' }]} />}
+            {kind === 'price_change' && (<>
+              <Select label="Category" id="scenario-category" value={category} onChange={setCategory} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c, label: c }))]} />
+              <NumField id="pchg" label="Price change (%)" value={f.price_change_pct} onChange={set('price_change_pct')} min={-50} />
+              <NumField id="pdays" label="Over (days)" value={f.price_days} onChange={set('price_days')} min={7} />
+            </>)}
+            {kind === 'order_cancellation' && <NumField id="cqty" label="Units cancelled" value={f.cancel_qty} onChange={set('cancel_qty')} min={1} />}
+            {kind === 'supplier_outage' && <NumField id="odays" label="Supplier unavailable for (days)" value={f.outage_days} onChange={set('outage_days')} min={1} />}
+            {needsSupplier && <Select label={kind === 'supplier_outage' ? 'Supplier' : 'New supplier'} id="scenario-supplier" value={sid} onChange={setSupplierId} options={supplierOpts.length ? supplierOpts : [{ value: '', label: sup.loading ? 'Loading suppliers…' : 'No suppliers' }]} />}
             {kind === 'reorder_point' && (<><NumField id="rop" label="Reorder point (units)" value={f.reorder_point} onChange={set('reorder_point')} /><NumField id="roq" label="Reorder quantity (units)" value={f.reorder_qty} onChange={set('reorder_qty')} min={1} /></>)}
             {kind === 'delivery_commitment' && (<><NumField id="cdays" label="Promised delivery (days)" value={f.commit_days} onChange={set('commit_days')} min={1} /><NumField id="opd" label="Orders per day" value={f.orders_per_day} onChange={set('orders_per_day')} min={1} /></>)}
             {kind === 'demand_supply_shock' && (<>
@@ -183,7 +202,7 @@ export default function ScenariosPage() {
               <NumField id="sdays" label="Horizon (days)" value={f.shock_days} onChange={set('shock_days')} min={7} />
             </>)}
             {(inv.error || sup.error) && <ErrorBox error={(inv.error ?? sup.error)!} onRetry={() => { inv.reload(); sup.reload(); }} />}
-            <button className="btn-primary w-full" disabled={busy || !can('analyst') || (needsProduct && !pid) || (kind === 'supplier_change' && !sid)}>
+            <button className="btn-primary w-full" disabled={busy || !can('analyst') || (needsProduct && !pid) || (needsSupplier && !sid)}>
               <FlaskConical className="h-4 w-4" aria-hidden /> {busy ? 'Running…' : 'Run scenario'}
             </button>
             {!can('analyst') && <p className="text-xs text-slate-500">Scenarios require an analyst account or higher.</p>}

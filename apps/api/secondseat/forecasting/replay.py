@@ -21,10 +21,10 @@ from .evaluation import evaluate_due
 from .features import HERO_SKU, Snapshot, build_snapshot, cutoff_date, cutoff_for
 from .ledger import record_predictions
 from .models import (DEMAND_BASELINES, INTERVAL_LEVEL, InboundPO, PORecord, ReorderPolicy, cover_rule,
-                     damped_ets_forecast,
+                     damped_ets_forecast, forecast_revenue, revenue_baselines,
                      fit_supplier_delay, forecast_demand, stockout_climatology, stockout_probability)
 
-DOMAINS = ("demand", "stockout", "supplier_delay")
+DOMAINS = ("demand", "stockout", "supplier_delay", "revenue")
 DEMAND_HORIZON = 7
 STOCKOUT_HORIZON = 14
 TOP_DEMAND_SKUS = 60
@@ -269,6 +269,53 @@ def supplier_delay_forecasts(ctx: _Context, origin: str, *, latest: dict, until:
     return rows
 
 
+def revenue_forecasts(ctx: _Context, origin: str) -> list[dict]:
+    """One company-wide forecast of revenue (order line totals, all orders placed) for the next 7 days."""
+    snap, dh = ctx.snap, ctx.snap.demand
+    R = dh.revenue.sum(0)
+    if R.size < 35 or R[-28:].sum() <= 0:
+        return []
+    res = forecast_revenue(R, dh.dows, DEMAND_HORIZON)
+    base = revenue_baselines(R, DEMAND_HORIZON)
+    start, end = ctx.cd + timedelta(days=1), ctx.cd + timedelta(days=DEMAND_HORIZON)
+    row = _base_row(snap, origin, "revenue", "organisation", "company", start, end)
+    row.update(
+        predicted_value=_r(res["total"], 2), interval_low=_r(res["low"], 2), interval_high=_r(res["high"], 2),
+        interval_level=INTERVAL_LEVEL,
+        baselines={k: {"value": _r(v, 2)} for k, v in base.items()},
+        evidence=[
+            {"table": "order_items", "label": "Revenue, last 7 days (INR)", "value": round(float(R[-7:].sum()), 2)},
+            {"table": "order_items", "label": "Revenue, trailing 28 days (INR)", "value": round(float(R[-28:].sum()), 2)},
+            {"table": "model", "label": "Smoothing alpha (chosen by pre-cutoff backtest)", "value": res["alpha"]},
+            {"table": "model", "label": "Interval actual/forecast ratio q10/q90 (backtest origins)",
+             "value": f"{res['ratio_q'][0]:.2f}/{res['ratio_q'][1]:.2f} (n={res['n_backtest']})"},
+        ])
+    return [row]
+
+
+def backfill_domain(conn: Connection, domain: str, *, commit: bool = True, log=None) -> dict:
+    """Issue historical-replay forecasts for a newly added domain at every replay cutoff that already
+    exists in the ledger but has none for this domain. Each forecast uses only the point-in-time
+    snapshot at its cutoff (same anti-leakage boundary as the original replay); recorded_at is the
+    real insertion time, so the ledger shows when the backfill happened."""
+    if domain != "revenue":
+        raise ValueError("only the revenue domain supports backfill")
+    have = {cutoff_date(r[0]) for r in conn.execute(text(
+        "select distinct data_cutoff from ss.predictions where origin = 'historical_replay' and domain = :d"), {"d": domain})}
+    cutoffs = sorted({cutoff_date(r[0]) for r in conn.execute(text(
+        "select distinct data_cutoff from ss.predictions where origin = 'historical_replay'"))} - have)
+    created = 0
+    for cd in cutoffs:
+        rows = revenue_forecasts(_Context(build_snapshot(conn, cutoff_for(cd))), "historical_replay")
+        record_predictions(conn, rows)
+        created += len(rows)
+        if commit:
+            conn.commit()
+        if log:
+            log(f"cutoff {cd}: {len(rows)} revenue forecast(s)")
+    return {"domain": domain, "cutoffs": len(cutoffs), "created": created}
+
+
 # ───────────────────────── orchestration ─────────────────────────
 
 def _latest_supplier_predictions(conn: Connection) -> dict:
@@ -310,6 +357,7 @@ def run_historical_replay(conn: Connection, start: date, end: date, *, cadence_d
         if cd + timedelta(days=STOCKOUT_HORIZON) <= end:
             rows += stockout_forecasts(ctx, "historical_replay")
         rows += supplier_delay_forecasts(ctx, "historical_replay", latest=latest, until=end)
+        rows += revenue_forecasts(ctx, "historical_replay")
         record_predictions(conn, rows)
         if commit:
             conn.commit()
@@ -349,6 +397,8 @@ def issue_live_forecasts(conn: Connection, as_of: date | datetime, domains=None)
     if "supplier_delay" in domains:
         latest = _latest_supplier_predictions(conn)
         rows += supplier_delay_forecasts(ctx, "live", latest=latest, revise_threshold=None)
+    if "revenue" in domains:
+        rows += revenue_forecasts(ctx, "live")
     rows = [r for r in rows if (r["domain"], r["entity_id"]) not in existing]
     record_predictions(conn, rows)
     by = defaultdict(int)

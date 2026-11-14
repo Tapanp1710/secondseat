@@ -237,6 +237,53 @@ def forecast_demand(Y: np.ndarray, active: np.ndarray, dows: np.ndarray, horizon
                              nb_size=estimate_nb_size(Y, active))
 
 
+# ───────────────────────────── revenue ─────────────────────────────
+
+def forecast_revenue(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, alpha_grid=(0.05, 0.1, 0.2, 0.3),
+                     level: float = INTERVAL_LEVEL, origins: int = 12, min_history: int = 28) -> dict:
+    """Company-wide revenue over the next ``horizon`` days.
+
+    Point forecast: DOW-adjusted damped-trend ETS on the daily revenue series, smoothing
+    constant chosen by a rolling-origin backtest strictly inside the history. The 80% interval
+    multiplies the point forecast by empirical quantiles of actual/forecast ratios from that
+    backtest (at least 6 origins), else ±20%.
+    """
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    T = Y.shape[1]
+    best = None
+    for a in alpha_grid:
+        ratios, errs = [], []
+        for k in range(1, origins + 1):
+            t = T - horizon - (k - 1) * 7
+            if t < min_history:
+                break
+            fc = float(damped_ets_forecast(Y[:, :t], act[:, :t], dows[:t], horizon, alpha=a).total[0])
+            A = float(Y[0, t:t + horizon].sum())
+            if fc > 0:
+                ratios.append(A / fc)
+                errs.append(abs(A - fc))
+        mae = float(np.mean(errs)) if errs else np.inf
+        if best is None or mae < best[1]:
+            best = (a, mae, ratios)
+    alpha, _, ratios = best
+    F = float(damped_ets_forecast(Y, act, dows, horizon, alpha=alpha).total[0]) if T else 0.0
+    tail = (1 - level) / 2
+    if len(ratios) >= 6:
+        lo_r, hi_r = float(np.quantile(ratios, tail)), float(np.quantile(ratios, 1 - tail))
+    else:
+        lo_r, hi_r = 0.8, 1.2
+    lo_r, hi_r = min(lo_r, 1.0), max(hi_r, 1.0)
+    return {"total": max(F, 0.0), "low": max(F * lo_r, 0.0), "high": max(F * hi_r, 0.0), "alpha": alpha,
+            "n_backtest": len(ratios), "ratio_q": (lo_r, hi_r)}
+
+
+def revenue_baselines(R: np.ndarray, horizon: int = 7) -> dict:
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    return {name: float(fn(Y, act, horizon)[0]) for name, fn in DEMAND_BASELINES.items()}
+
+
 # ───────────────────────────── stockout ─────────────────────────────
 
 @dataclass

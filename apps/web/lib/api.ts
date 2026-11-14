@@ -164,15 +164,24 @@ export type Review = {
   final_decided_by?: string | null; final_decided_at?: string | null;
   expected_outcome?: string | null; follow_up_on?: string | null;
   precedents?: Precedent[];
+  assumptions?: string[];
+  challenges?: Challenge[];
+  options?: DecisionOption[];
   notes?: { id: number; at: string; author: string; kind: 'outcome' | 'lesson' | 'follow_up' | 'note'; body: string; follow_up_on: string | null }[];
 };
+export type Challenge = {
+  claim: string; verdict: 'supported' | 'partly_supported' | 'not_supported' | 'contradicted' | 'unverifiable';
+  detail: string; evidence: Evidence[];
+};
+export type DecisionOption = { label: string; recommended: boolean } & Record<string, string | number | boolean | null>;
 export type Precedent = {
   type: 'decision' | 'review'; id: string | number; date: string; title: string; owner?: string; rationale?: string;
   expected_outcome?: string | null; actual_outcome?: string | null; outcome_status: string; verdict?: string; final_decision?: string | null;
   memory_id?: string; source_ref?: string;
 };
 
-export type ScenarioKind = 'order_quantity' | 'promotion' | 'supplier_change' | 'reorder_point' | 'delivery_commitment' | 'demand_supply_shock';
+export type ScenarioKind = 'order_quantity' | 'promotion' | 'supplier_change' | 'reorder_point' | 'delivery_commitment' | 'demand_supply_shock'
+  | 'price_change' | 'order_cancellation' | 'supplier_outage';
 export type ScenarioRun = {
   id: number | string; kind: ScenarioKind; hypothetical: true; inputs: Record<string, unknown>; created_at?: string;
   results: {

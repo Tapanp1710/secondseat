@@ -37,7 +37,7 @@ class SupplierArgs(BaseModel):
 
 
 class ForecastArgs(BaseModel):
-    domain: Literal["demand", "stockout", "supplier_delay"] | None = None
+    domain: Literal["demand", "stockout", "supplier_delay", "revenue"] | None = None
     product_or_supplier: str | None = Field(None, max_length=200)
     limit: int = Field(5, ge=1, le=20)
 
@@ -59,7 +59,8 @@ class ReviewArgs(BaseModel):
 
 
 class ScenarioArgs(BaseModel):
-    kind: Literal["order_quantity", "promotion", "supplier_change", "reorder_point", "delivery_commitment", "demand_supply_shock"]
+    kind: Literal["order_quantity", "promotion", "supplier_change", "reorder_point", "delivery_commitment", "demand_supply_shock",
+                  "price_change", "order_cancellation", "supplier_outage"]
     inputs: dict[str, Any]
 
 
@@ -242,6 +243,8 @@ def _review(conn, user, a: ReviewArgs):
     return {"review_id": res["id"], "verdict": res["verdict"], "recommendation": res["recommendation"], "risks": res["risks"],
             "alternatives": res["alternatives"], "facts": [{"label": f["label"], "value": f["value"]} for f in res["facts"]],
             "missing_information": res["missing_information"], "uncertainty": res["uncertainty"],
+            "assumptions": res["assumptions"], "challenges": [{k: c[k] for k in ("claim", "verdict", "detail")} for c in res["challenges"]],
+            "options": res["options"],
             "evidence": [f["evidence"] for f in res["facts"]]}
 
 
@@ -270,7 +273,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool(name="get_risks", description="Current operational and financial risks: stockout exposure, supplier reliability, margin pressure, refunds, excess stock, backorders.", args=RisksArgs, fn=_risks),
     Tool(name="explain_stockout_root_cause", description="Explain why a product ran out of stock: late purchase orders, demand surges and promotions before each stockout episode, plus the consequences (backorders, late deliveries, tickets) and what was recorded in memory.", args=RootCauseArgs, fn=_root_cause),
     Tool(name="create_decision_review", description="Assess a management proposal (e.g. accepting an order) against stock, demand, supply and memory, and record the review. Manager role required.", args=ReviewArgs, fn=_review, min_role="manager"),
-    Tool(name="run_hypothetical_scenario", description="Run a HYPOTHETICAL what-if (order_quantity{product_id,quantity,ship_within_days}, promotion{category,discount_pct,days}, supplier_change{product_id,new_supplier_id}, reorder_point{product_id,reorder_point,reorder_qty}, delivery_commitment{days,orders_per_day}, demand_supply_shock{product_id,demand_change_pct,supplier_extra_delay_days,days}). Never recorded as fact.", args=ScenarioArgs, fn=_scenario),
+    Tool(name="run_hypothetical_scenario", description="Run a HYPOTHETICAL what-if (order_quantity{product_id,quantity,ship_within_days}, promotion{category,discount_pct,days}, supplier_change{product_id,new_supplier_id}, reorder_point{product_id,reorder_point,reorder_qty}, delivery_commitment{days,orders_per_day}, demand_supply_shock{product_id,demand_change_pct,supplier_extra_delay_days,days}, price_change{product_id|category,price_change_pct,days}, order_cancellation{product_id,quantity,days}, supplier_outage{supplier_id,outage_days}). Never recorded as fact.", args=ScenarioArgs, fn=_scenario),
     Tool(name="simulate_demand_supply_shock", description="HYPOTHETICAL: what happens to one product's stock if demand changes by X% and/or its supplier delivers Y days later. Takes a product name. Never recorded as fact.", args=ShockArgs, fn=_shock),
     Tool(name="get_alerts", description="Active early-warning alerts (deduplicated): inventory, supplier, demand anomalies, support surges, overdue commitments and high-probability forecasts, each with evidence and a recommended response.", args=AlertsArgs, fn=_alerts),
     Tool(name="recall_decisions", description="Retrieve past management decisions from the record: rationale, alternatives considered, expected vs actual outcome. Use for 'why did we…' questions about earlier choices.", args=RecallArgs, fn=_recall),

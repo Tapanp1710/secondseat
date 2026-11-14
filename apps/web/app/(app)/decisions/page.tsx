@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Gavel, Send } from 'lucide-react';
-import { api, type Precedent, type Review, type Verdict } from '@/lib/api';
+import { api, type Challenge, type DecisionOption, type Precedent, type Review, type Verdict } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { useAuth } from '@/components/AuthProvider';
 import { Async, Badge, Card, ErrorBox, EvidenceChips, Loading, PageHeader, SeverityBadge } from '@/components/ui';
@@ -27,6 +27,65 @@ function BulletList({ title, items }: { title: string; items: string[] }) {
   if (!items.length) return null;
   return (
     <Card title={title}><ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{items.map((x, i) => <li key={i}>{x}</li>)}</ul></Card>
+  );
+}
+
+const challengeTone: Record<Challenge['verdict'], 'emerald' | 'amber' | 'red' | 'slate'> = {
+  supported: 'emerald', partly_supported: 'amber', not_supported: 'amber', contradicted: 'red', unverifiable: 'slate',
+};
+
+function Challenges({ items }: { items: Challenge[] }) {
+  if (!items.length) return null;
+  return (
+    <Card title="Challenged assumptions" testId="challenges">
+      <p className="mb-2 text-xs text-slate-500">Premises stated in the proposal, checked against the records.</p>
+      <ul className="space-y-3 text-sm">
+        {items.map((c, i) => (
+          <li key={i} data-verdict={c.verdict}>
+            <div className="flex flex-wrap items-center gap-2"><Badge tone={challengeTone[c.verdict] ?? 'slate'}>{titleCase(c.verdict)}</Badge>
+              <span className="font-medium">&ldquo;{c.claim}&rdquo;</span></div>
+            <p className="mt-0.5 text-slate-600">{c.detail}</p>
+            <EvidenceChips evidence={c.evidence} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+const OPTION_COLS: { key: string; label: string; fmt?: (v: number) => string }[] = [
+  { key: 'units_committed', label: 'Units' }, { key: 'deliver_by_day', label: 'By day' },
+  { key: 'discount_pct', label: 'Discount %' }, { key: 'units', label: 'Units sold' },
+  { key: 'on_time_pct', label: 'On time %' },
+  { key: 'p_shortfall_pct', label: 'Shortfall prob. %' }, { key: 'extra_unmet_units', label: 'Extra unmet units' },
+  { key: 'gross_profit_inr', label: 'Gross profit ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
+  { key: 'skus_at_risk', label: 'SKUs at risk' },
+  { key: 'order_value_inr', label: 'Order value ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
+];
+
+function Options({ items }: { items: DecisionOption[] }) {
+  if (items.length < 2) return null;
+  const cols = OPTION_COLS.filter((c) => items.some((o) => o[c.key] !== undefined && o[c.key] !== null));
+  return (
+    <Card title="Options compared" testId="options">
+      <div className="overflow-x-auto">
+        <table className="min-w-full text-sm">
+          <thead><tr><th className="th">Option</th>{cols.map((c) => <th key={c.key} className="th text-right">{c.label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.map((o, i) => (
+              <tr key={i} className={o.recommended ? 'bg-emerald-50' : ''} data-recommended={o.recommended ? 'true' : undefined}>
+                <td className="td">{o.label}{o.recommended && <span className="ml-2"><Badge tone="emerald">Strongest on the records</Badge></span>}</td>
+                {cols.map((c) => {
+                  const v = o[c.key];
+                  return <td key={c.key} className="td text-right tabular-nums">{typeof v === 'number' ? (c.fmt ? c.fmt(v) : v) : v ?? '—'}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Each option is re-simulated with the same fixed seed. Extra unmet units = regular customer demand left unmet compared with declining.</p>
+    </Card>
   );
 }
 
@@ -147,9 +206,12 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
           </ul>
         </Card>
       )}
+      <Challenges items={review.challenges ?? []} />
+      <Options items={review.options ?? []} />
       <BulletList title="Alternatives" items={review.alternatives} />
       <Precedents items={review.precedents ?? []} />
       {review.memory.length > 0 && <Card title="Relevant organisational memory"><MemoryList items={review.memory} /></Card>}
+      <BulletList title="Assumptions this analysis makes" items={review.assumptions ?? []} />
       <BulletList title="Uncertainty" items={review.uncertainty} />
       <BulletList title="Missing information" items={review.missing_information} />
 

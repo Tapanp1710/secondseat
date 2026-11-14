@@ -122,6 +122,13 @@ def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
             continue
         if name == "create_decision_review":
             parts.append(r["recommendation"])
+            for c in r.get("challenges") or []:
+                if c["verdict"] in ("contradicted", "partly_supported", "not_supported"):
+                    parts.append(f"You said \u201c{c['claim']}\u201d \u2014 the records say otherwise: {c['detail']}"
+                                 if c["verdict"] == "contradicted" else f"On \u201c{c['claim']}\u201d: {c['detail']}")
+            best = next((o for o in r.get("options") or [] if o.get("recommended")), None)
+            if best and len(r.get("options") or []) > 1:
+                parts.append(f"Of the {len(r['options'])} options compared, the strongest on the records is: {best['label']}.")
             if r.get("risks"):
                 parts.append("Key risks: " + "; ".join(f"{x['title']} — {x['detail']}" for x in r["risks"][:3]))
             if r.get("alternatives"):
