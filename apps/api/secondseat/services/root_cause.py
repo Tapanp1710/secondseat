@@ -45,17 +45,19 @@ def analyse_product(conn: Connection, product_id: int, max_episodes: int = 3) ->
     for s, e in sorted(spans, key=lambda x: (x[1] - x[0]).days, reverse=True)[:max_episodes]:
         causes, consequences = [], []
         # Supply: POs for this SKU that were due shortly before or during the episode.
-        late = rows(conn, """select po_no, qty, ordered_on, promised_on, received_on,
-                                    coalesce(received_on, cast(:e as date)) - promised_on delay
-                             from ss.purchase_orders where product_id=:p and status<>'cancelled'
-                               and promised_on between cast(:s as date) - 21 and :e
-                               and coalesce(received_on, cast(:e as date)) > promised_on
-                             order by promised_on""", p=product_id, s=s, e=e)
+        late = rows(conn, """select po.po_no, po.qty, po.ordered_on, po.promised_on, po.received_on, sp.name supplier_name,
+                                    coalesce(po.received_on, cast(:e as date)) - po.promised_on delay
+                             from ss.purchase_orders po join ss.suppliers sp on sp.id = po.supplier_id
+                             where po.product_id=:p and po.status<>'cancelled'
+                               and po.promised_on between cast(:s as date) - 21 and :e
+                               and coalesce(po.received_on, cast(:e as date)) > po.promised_on
+                             order by po.promised_on""", p=product_id, s=s, e=e)
         if late:
             worst = max(late, key=lambda r: r["delay"])
             causes.append({
                 "type": "supply_delay", "weight": float(worst["delay"]),
-                "title": f"{p['supplier_name']} delivered late",
+                # Name the supplier(s) on the late purchase orders, not the product's current supplier (it may have changed since).
+                "title": f"{' and '.join(dict.fromkeys(r['supplier_name'] for r in late))} delivered late",
                 "detail": f"{len(late)} purchase order(s) for this SKU arrived after the promised date; worst {worst['po_no']} "
                           f"({worst['qty']} units) promised {worst['promised_on']} "
                           + (f"received {worst['received_on']}" if worst["received_on"] else "still not received") + f", {worst['delay']} days late.",

@@ -6,11 +6,14 @@ import { useAsync, useDebounced } from '@/lib/hooks';
 import { Async, Badge, Card, Pager, PageHeader, Select, TableWrap, Tabs } from '@/components/ui';
 import { AddNoteForm, MemoryDrawer, MemoryList } from '@/components/MemoryList';
 import { formatDate, titleCase, toText } from '@/lib/format';
+import { useAuth } from '@/components/AuthProvider';
+import { memorySearchPlaceholder, orgKeyOf } from '@/lib/orgPrompts';
 
 type Tab = 'timeline' | 'commitments' | 'decisions';
 const LIMIT = 50;
 
 function Timeline() {
+  const { meta } = useAuth();
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
   const [department, setDepartment] = useState('');
@@ -40,7 +43,7 @@ function Timeline() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <label htmlFor="mem-q" className="label">Search memory</label>
-          <input id="mem-q" type="search" className="input" placeholder="e.g. Kaveri, discount, delay" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input id="mem-q" type="search" className="input" placeholder={memorySearchPlaceholder(orgKeyOf(meta))} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <Select label="Kind" value={kind} onChange={setKind} options={[{ value: '', label: 'All kinds' }, ...['decision', 'meeting', 'commitment', 'event', 'note'].map((k) => ({ value: k, label: k === 'note' ? 'Notes (contributed)' : titleCase(k) }))]} />
         <div>

@@ -212,3 +212,82 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   baseline, from, to}[]` so a model switch is scored per version.
 - Model versions: demand `demand-hist-avg-1.2` (baselines now include `damped_ets_challenger`; `historical_average` is
   the model itself), revenue `revenue-ma28-aci-1.3`.
+
+## Additions (v1.5) — organisations and business intelligence
+### Organisations (one database each)
+- Configured by env: `DATABASE_URL` = org `saanjh` (default); optional `DATABASE_URL_WOVENWHALE` = org `wovenwhale`.
+  Without the second variable the API behaves exactly as v1.4 (only `saanjh`).
+- `GET /api/auth/orgs` (no auth) → `{default: "saanjh", orgs: {key, name}[]}` — only configured orgs; `name` from that
+  database's `ss.org_settings.org_name`.
+- `POST /api/auth/login` `{email, password, org?}` → `{user, org}`; unknown/unconfigured `org` → `404 unknown_org`
+  (no database is touched). The session JWT carries a signed `org` claim; tokens without it mean `saanjh`.
+- `GET /api/auth/me` → `{user, org}`. `GET /api/auth/demo-accounts?org=` (no auth) → that org's demo accounts.
+- `GET /api/meta` adds `org.key` and `orgs: {key, name}[]`. Authenticated routes take the org **only** from the session;
+  `?org=` / headers are ignored. Logging into another org = log out, then log in with `org`.
+- `POST /api/internal/alerts/scan` scans every org: top level = the default org's result (unchanged shape), plus
+  `orgs: {[key]: result | {error}}`.
+
+### Business (`services/business.py`; any role; read-only; windows end at the org's `sim_as_of`, IST days)
+Revenue vocabulary: `gross_revenue` (order gross, non-cancelled) − `discounts` = `net_sales`; `net_sales` − `refunds` =
+`net_revenue`. Cancelled orders and refunds are never revenue. Figures whose source table has no rows are `null` and the
+table is listed in `missing_sources` (with a `notes` sentence) — never zero-filled.
+- `GET /api/business/overview?days=30` (7|14|30|60|90|180) →
+  `{as_of, days, current: Fin, previous: Fin, change_pct: {[metric]: number}, weekly: {week_start, week_end, net_revenue,
+  gross_margin_pct, marketing_spend|null, orders}[] (≤26), missing_sources: string[], notes: string[], definitions, sources, evidence}`
+  where `Fin = {start, end, gross_revenue, discounts, net_sales, refunds, refund_source: "payments"|"returns", net_revenue,
+  shipping_fees_collected, cogs, gross_profit, gross_margin_pct, marketing_spend|null, courier_cost|null, gateway_fees|null,
+  contribution_margin|null, contribution_margin_pct|null, operating_expenses|null, operating_profit|null, orders,
+  cancelled_orders, aov, refund_rate_pct, return_rate_units_pct, new_customers, cac|null, repeat_customer_share_pct}`.
+  Contribution margin = gross profit − marketing − courier − gateway fees; operating profit = contribution − `ss.expenses`.
+- `GET /api/business/products?days=90&sort=profit|revenue|margin|returns` → `{as_of, days, start, end, sort, totals,
+  items: {product_id, sku, name, category, supplier, lifecycle, status, season, rating, review_count, units, net_sales, cogs,
+  gross_profit, margin_pct, returned_units, return_rate_pct, units_last_28d, units_prior_28d, available,
+  variants: {variant_sku, size, colour, stock_on_hand, is_active}[], flags: string[]}[], flag_rules, sources, evidence}`.
+  Flags: `bestseller` (top 10% units), `slow_mover`, `high_return` (≥10 units, ≥20% returned), `low_margin_high_sales`
+  (top-quartile net sales and bottom-quartile margin), `seasonal_end` — exact rules in `flag_rules`.
+- `GET /api/business/customers` → `{as_of, customers, customers_with_orders, segments: {new, repeat, high_value,
+  discount_sensitive, inactive, churn_risk, high_returns}, inactivity_by_segment: {segment, customers, inactive_now,
+  inactive_30d_ago, inactive_pct_now, inactive_pct_30d_ago, change_pts}[], monthly_repeat_rate: {month, ordering_customers,
+  returning_customers, repeat_purchase_rate_pct}[] (12), high_value_at_risk: {code, segment, loyalty_tier, orders, net_sales,
+  last_order, days_since_last_order, reasons[]}[] (≤10), rules, sources, evidence}`. Customer codes only — never emails.
+- `GET /api/business/marketing` → `{as_of, campaigns: {campaign_id, code, name, channel, starts_on, ends_on, owner, budget,
+  spend, impressions, clicks, ctr_pct, cpc, attributed_orders, conversion_rate_pct, attributed_net_sales, roas, new_customers,
+  cac, cac_first_half, cac_second_half, flags}[], channels[], totals, attribution_note, flag_rules, sources, evidence}`.
+  Attributed net sales are last-touch attribution (`orders.campaign_id`), **not accounting revenue**.
+  Flags: `roas_below_1_5`, `high_traffic_low_conversion`, `rising_cac`.
+- `GET /api/business/couriers?days=90` → `{as_of, days, start, end, overall_late_rate_pct, carriers: {carrier, shipments, late,
+  late_rate_pct, failed_or_rto, failed_rto_rate_pct, avg_attempts|null, avg_cost|null, total_cost|null, late_delivery_tickets,
+  refunds_on_affected_orders, underperforming}[], weekly: {week_end, carrier, shipments, late_rate_pct}[], missing_sources,
+  definitions, sources, evidence}` (orders placed in the window).
+- `GET /api/business/support?days=60` → `{as_of, days, start, end, totals: {tickets, previous_tickets, change_pct,
+  median_first_response_hours|null, median_resolution_hours|null, csat_avg|null, csat_responses, escalated, open_backlog},
+  by_category: {category, tickets, previous, change, change_pct}[], biggest_increases[], weekly: {week_end, category, tickets}[],
+  backlog_by_department: {department, open, escalated, oldest_days}[], backlog_by_assignee: {assignee, department, open}[],
+  root_causes: {root_cause, tickets}[], escalations[], sources, evidence}`.
+- `GET /api/business/incidents?status=open|mitigated|resolved` → `{as_of, count, items: {id, opened_at, resolved_at, kind,
+  severity, department, title, description, root_cause, impact, status, owner, duration_hours, entities, evidence}[],
+  counts: {kind, severity, status, n}[], evidence}`.
+- `GET /api/business/decisions?q=&outcome_class=&category=&limit=100` → `{as_of, count, items: Decision[], evidence}`;
+  `Decision = {id, decided_at, date, title, department, category, owner: {id, name, title}, recommended_by: string[],
+  opposed_by: string[], rationale, problem, alternatives, chosen, rejected, evidence, assumptions, risks, expected_outcome,
+  actual_outcome, outcome_status, outcome_class, variance, lessons, confidence, review_date, meeting_id, source_ref, entities,
+  discussion_posts}`. `outcome_class` = `decisions.details.outcome_class`, else positive→success, negative→failure,
+  mixed, pending. `recommended_by`/`opposed_by` come from `details`, else from discussion stances on the decision.
+- `GET /api/business/decisions/{id}` → `{decision: Decision, details (raw jsonb), discussions: Discussion[], meeting|null,
+  memory: memory_items[], commitments[], evidence}`; unknown id → 404.
+- `GET /api/memory/discussions?q=&decision_id=&verification=verified|unverified|contradicted&limit=50&offset=0` →
+  `{total, items: Discussion[], note, evidence}`; `Discussion = {id, thread_id, posted_at, author: {id, name, title},
+  department, channel, subject, body, stance, confidence, verification, entities, evidence, decision_id, meeting_id}`.
+  Discussion posts are seeded organisational records (like `memory_items`), readable by every role; they are statements,
+  not facts — `verification` says whether the records bore them out.
+
+### Assistant
+New read tools: `get_financials`, `get_product_performance`, `get_customer_retention`, `get_marketing_performance`,
+`get_courier_performance`, `get_support_summary`, `get_incidents`, `get_decision_history`, `search_discussions`,
+`get_revenue_forecast` (latest ledger revenue forecast issued on or before `sim_as_of`), `get_bestseller_supply`.
+`get_forecasts` now only returns predictions issued on or before `sim_as_of`. `explain_stockout_root_cause.product` is
+optional (omitted → the organisation's costliest recent stockout). Scenario kind `marketing_spend {spend_change_pct
+(-90..200, ≠0), days (7..90)}` is available to the assistant's `run_hypothetical_scenario` (assumption-driven, labelled
+hypothetical); until a migration adds it to `scenario_runs_kind_check` its runs are returned with `persisted:false` and not
+stored. Replies to business questions label each statement: `Fact (records)`, `Inference`, `Forecast (ledger)`,
+`Assumption`, `Hypothetical`. Question set and expected evidence: `docs/ASSISTANT_EVALUATION.md`.

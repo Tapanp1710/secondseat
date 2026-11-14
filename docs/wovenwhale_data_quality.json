@@ -1,0 +1,758 @@
+{
+ "organisation": "WovenWhale (Simulated)",
+ "generator": {
+  "version": "ww-1.0.0",
+  "seed": "20261110",
+  "scale": 1.0,
+  "sim_start": "2026-05-13",
+  "sim_as_of": "2026-11-10",
+  "command": "python -m database.seed.wovenwhale --database-url <local seeder url> --reset --seed 20261110 --start 2026-05-13 --as-of 2026-11-10"
+ },
+ "dataset_fingerprint_sha256": "f8334f1b488b4919937bfb76d6422fb8d9e131e73d68a3b3ae2da60b2c49f83a",
+ "order_date_range": {
+  "first": "2026-05-13",
+  "last": "2026-11-10"
+ },
+ "records_generated": {
+  "campaign_daily": 2126,
+  "commitments": 342,
+  "customers": 2296,
+  "decisions": 175,
+  "discussions": 3131,
+  "employees": 50,
+  "expenses": 2038,
+  "incidents": 220,
+  "inventory_movements": 8398,
+  "inventory_snapshots": 10994,
+  "marketing_campaigns": 95,
+  "meetings": 156,
+  "memory_items": 749,
+  "order_items": 16842,
+  "orders": 10214,
+  "payments": 11682,
+  "product_variants": 258,
+  "products": 64,
+  "promotions": 26,
+  "purchase_orders": 550,
+  "returns": 1175,
+  "shipment_events": 21478,
+  "shipments": 9653,
+  "suppliers": 32,
+  "support_tickets": 2080,
+  "web_events": 84418
+ },
+ "records_generated_total": 189242,
+ "table_sha256": {
+  "campaign_daily": "01f9837da305f66fc73646dcb714529e8d822ab31f3f762388335d6ccdb5faf8",
+  "commitments": "b4f4361098b6aec2832852466e8a417ea26a005e3a11a3898bfae8d0ba8fc138",
+  "customers": "511c3a713fdc629a12fd7c801b0cc78887994638fadb39ad4b2a7b7c316ae6fb",
+  "decisions": "ef955df4b49c3024d4b4d739d95e5e0af800f85ff2c85dd7a01b18af29278065",
+  "discussions": "e504724b4c210010867cfcb6c2668762a2e77bf6a2cd8ca05759866cf4a55ddd",
+  "employees": "1a89953863121a06b7d2970712261e838d7ba895187db65243bbeebe005b659b",
+  "expenses": "2a36d8b317b8e3bb372cb681ac370f08faeb7fb0514c9641a42cd1586da3a178",
+  "incidents": "8118515fb75b9e64e8cfb2a5401b171cf242a5ce58d4e631d1f0f68631f1a41b",
+  "inventory_movements": "ddff9b8cb4ea7e31797d4349f850f13804fd6c0568a8c02c9b702716a913e95d",
+  "inventory_snapshots": "f0adb3158426aadef0f6103c91a980c8061d109175901d93c956666aa6597467",
+  "marketing_campaigns": "2684a18537c8ebe2dab3a0aa85e99cf17a0fe61ebeac13a4f3e737045e6abb08",
+  "meetings": "060ce14574e1e5a9a33290c4c8eb6cb383897e3ece2abe88ef779a51615447f0",
+  "memory_items": "36fad6b7cddfc4cfbb3eaa23dcff9ea094b4d1b76fa3d0430b5b5124a8c030d6",
+  "order_items": "6b2856cc990e7274be8b5ca2e71254fae6dacb696bf40e35d0d18d86cd0e0405",
+  "orders": "9a4cdc15e407c98fd72453d6fa9cac688b8e12d014a47f6b77060a43cfcea965",
+  "payments": "26a72ab6e90b0266e23ab207b0b362784158d50156ef12d0c02beedc2fa024ab",
+  "product_variants": "43eadac7ff0c364a8a77360aa6d5df2f8e30d45488358f69796371e4c5f51f37",
+  "products": "06b0994ff52dc3b1e7441989b8cb74c3b7ef445dae0330076408708e72ddecef",
+  "promotions": "a95a84c3edda302536a0eb0c35cb03c2dc81bc531f4d29436bc0c04ff6f83e96",
+  "purchase_orders": "fb09c6f60cb679716f7db736d2a6ebdf5ff9aa6d1c6b1db10ac4b8551b104e36",
+  "returns": "09588e7e8e0e288389213132a878fd708d9e8cdfacbe1c7b0c2b3b4270073128",
+  "shipment_events": "f19056d77dc8b65e8d3497fc43d2df098a94226fd9c0f01c46232b870fdfa345",
+  "shipments": "7c0a5d2fe0cb7675031d49018807ccd1b5921129a9fa3a0d1e7a2f0f9c574e79",
+  "suppliers": "30f029fc0d7a8f3e6bb745f5925390527d322d9b111b98a3d919fa32d8a3b76a",
+  "support_tickets": "9735d110bd66b366d8308a2c491bb44cf3a8ef995efbfa558057aac512d79d55",
+  "web_events": "f7970e732e45de7e4bfc9ad3e478274b924b62fd96af46b584cdc372072bd3ae"
+ },
+ "live_vs_manifest_differences": {},
+ "prediction_ledger": {
+  "predictions": 2795,
+  "evaluations": 2618,
+  "note": "Written by scripts/replay_predictions.py --live (point-in-time replay); append-only, hash-chained."
+ },
+ "application_records": {
+  "app_users": 4,
+  "conversations": 1105,
+  "messages": 2234,
+  "decision_reviews": 39,
+  "scenario_runs": 118,
+  "alerts": 21,
+  "audit_events": 179
+ },
+ "validator": {
+  "PASS": 108,
+  "WARN": 1,
+  "FAIL": 0,
+  "SKIP": 0
+ },
+ "checks": [
+  {
+   "group": "meta",
+   "check": "organisation",
+   "status": "PASS",
+   "detail": "WovenWhale (Simulated)"
+  },
+  {
+   "group": "referential",
+   "check": "orders -> customers",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "order_items -> orders/products",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "order_items.variant belongs to product",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "order_items have a variant when variants exist",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "returns -> same order/product as the item",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "support ticket order belongs to ticket customer",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "refund payment's return belongs to the same order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "web event order belongs to web event customer",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "web event customer acquired before the event",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "ticket assignee exists",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "referential",
+   "check": "customer acquired on/before first order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "duplicates",
+   "check": "order_no unique",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "duplicates",
+   "check": "variant_sku unique",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "duplicates",
+   "check": "payment reference unique",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "duplicates",
+   "check": "AWB unique",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "duplicates",
+   "check": "one shipment per order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "orders.placed_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "payments.occurred_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "shipments.shipped_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "shipments.delivered_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "shipment_events.event_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "returns.requested_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "returns.refunded_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "support_tickets.opened_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "support_tickets.resolved_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "support_tickets.first_response_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "web_events.occurred_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "inventory_movements.moved_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "meetings.held_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "decisions.decided_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "decisions.outcome_recorded_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "commitments.made_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "commitments.resolved_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "incidents.opened_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "incidents.resolved_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "discussions.posted_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "memory_items.occurred_at within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "expenses.incurred_on within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "inventory_snapshots.snapshot_date within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "purchase_orders.ordered_on within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "purchase_orders.received_on within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "campaign_daily.day within [sim_start-1y, as_of]",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "payment at/after order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "shipment at/after order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "delivery at/after shipping",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "return requested after delivery",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "refund after return request",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "refund payment after return request",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "ticket after its order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "ticket resolved after opened",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "first response between opened and resolved",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "PO received/promised on or after ordered",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "commitment resolved after made",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "dates",
+   "check": "decision outcome recorded after decision",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "delivered/returned orders have a delivered shipment",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "cancelled orders never shipped",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "shipped orders have a shipped shipment",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "placed/backordered orders not yet shipped",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "failed_delivery orders have a failed/RTO shipment",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "returned orders have returns",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "transitions",
+   "check": "shipment status matches timestamps",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "order gross - discount = net",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "order lines sum to order gross/net (exact)",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "line_total = qty*unit_price - discount",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "prepaid non-cancelled: charges = net + shipping",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "COD: charged at delivery = net + shipping",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "cancelled prepaid orders fully refunded",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "refunds never exceed charges",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "refund rows match returns.refund_amount",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "refunded returns have exactly one refund payment",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "refund amount <= amount paid for the line",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "failed attempts precede the successful charge",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.net_sales reconciles",
+   "status": "PASS",
+   "detail": "view 20358090.04 vs source 20358090.04"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.gross_revenue reconciles",
+   "status": "PASS",
+   "detail": "view 22295929.00 vs source 22295929.00"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.refunds reconciles",
+   "status": "PASS",
+   "detail": "view 1846586.60 vs source 1846586.60"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.marketing_spend reconciles",
+   "status": "PASS",
+   "detail": "view 3121454.66 vs source 3121454.66"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.operating_expenses reconciles",
+   "status": "PASS",
+   "detail": "view 17224974.52 vs source 17224974.52"
+  },
+  {
+   "group": "money",
+   "check": "finance_daily.courier_cost reconciles",
+   "status": "PASS",
+   "detail": "view 780507.30 vs source 780507.30"
+  },
+  {
+   "group": "inventory",
+   "check": "no negative stock in snapshots",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "available = on_hand - reserved",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "no negative variant stock",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "snapshot day-over-day change = movements",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "snapshots are daily without gaps",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "variant stock sums to latest product on_hand",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "latest inbound = open PO quantity",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "inventory",
+   "check": "products with variants have >=1 active variant (unless archived)",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "suppliers",
+   "check": "PO status consistent with received_on",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "suppliers",
+   "check": "PO supplier = product's current supplier (else alternate)",
+   "status": "WARN",
+   "detail": "52 violations"
+  },
+  {
+   "group": "shipment_events",
+   "check": "events not before the order",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "shipment_events",
+   "check": "carrier events not before pickup",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "shipment_events",
+   "check": "delivered event matches delivered_at",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "shipment_events",
+   "check": "at most one delivered event per shipment",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "campaigns",
+   "check": "clicks <= impressions",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "campaigns",
+   "check": "spend <= budget",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "campaigns",
+   "check": "campaign_daily within campaign dates",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "campaigns",
+   "check": "no order attributed to two campaigns",
+   "status": "PASS",
+   "detail": "structural: orders.campaign_id is a single column"
+  },
+  {
+   "group": "campaigns",
+   "check": "attributed orders within campaign dates (+7 days)",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "non-pending decisions have outcome_class",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "pending decisions have no outcome_class",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "decision details complete",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "non-pending decisions cite outcome evidence",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "owner / recommender are employees",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "citations",
+   "check": "evidence citations resolve to real rows",
+   "status": "PASS",
+   "detail": "5441 citations checked (0 aggregate/id-less skipped)"
+  },
+  {
+   "group": "ledger",
+   "check": "verify_ledger() returns 0 rows",
+   "status": "PASS",
+   "detail": "0 problems"
+  },
+  {
+   "group": "ledger",
+   "check": "evaluations only after target_end",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "ledger",
+   "check": "evaluations observed no later than sim_as_of",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "ledger",
+   "check": "forecast targets start after data cutoff",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "security",
+   "check": "RLS enabled on every ss table",
+   "status": "PASS",
+   "detail": "39 tables"
+  }
+ ],
+ "unresolved": [
+  {
+   "group": "suppliers",
+   "check": "PO supplier = product's current supplier (else alternate)",
+   "status": "WARN",
+   "detail": "52 violations"
+  }
+ ]
+}

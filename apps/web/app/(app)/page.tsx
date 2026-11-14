@@ -1,14 +1,39 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Compass, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowDownRight, ArrowUpRight, Compass, MessageSquare, Send, X } from 'lucide-react';
 import { api, type Overview, type Risk } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { Async, Badge, Card, EvidenceChips, PageHeader, SeverityBadge } from '@/components/ui';
 import { LineSeries } from '@/components/charts';
+import { useAuth } from '@/components/AuthProvider';
 import { formatDate, formatInrCompact, formatNum, formatPct, formatRate, titleCase, formatInr } from '@/lib/format';
+import { assistantSuggestions, guidedDemoPrompt, orgKeyOf } from '@/lib/orgPrompts';
 
-const DEMO_PROMPT = 'Can we accept a wholesale order of 200 units of the Indigo Slub Linen Shirt for delivery within 10 days?';
+/** The assistant is the centre of the app: ask from here, answered on the Assistant page with evidence. */
+function AskSecondSeat() {
+  const { meta } = useAuth();
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  const suggestions = assistantSuggestions(orgKeyOf(meta));
+  const ask = (text: string) => { if (text.trim()) router.push(`/assistant?q=${encodeURIComponent(text.trim())}`); };
+  return (
+    <section className="card mb-5 p-4" aria-label="Ask SecondSeat" data-testid="ask-secondseat">
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><MessageSquare className="h-4 w-4 text-indigo-600" aria-hidden /> Ask SecondSeat</h2>
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+        <label htmlFor="home-ask" className="sr-only">Question for the assistant</label>
+        <input id="home-ask" className="input" placeholder="Ask about the business…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn-primary" disabled={!q.trim()}><Send className="h-4 w-4" aria-hidden /> Ask</button>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Suggested questions">
+        {suggestions.map((s) => (
+          <Link key={s} href={`/assistant?q=${encodeURIComponent(s)}`} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">{s}</Link>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Kpi({ label, value, delta, id }: { label: string; value: string; delta?: number | null; id: string }) {
   return (
@@ -45,16 +70,24 @@ function RiskList({ items }: { items: Risk[] }) {
 }
 
 function GuidedDemo() {
+  const { meta } = useAuth();
+  const org = orgKeyOf(meta);
+  const demoPrompt = guidedDemoPrompt(org);
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
     try { setHidden(localStorage.getItem('ss_guide_dismissed') === '1'); } catch { setHidden(false); }
   }, []);
   if (hidden) return null;
   const dismiss = () => { setHidden(true); try { localStorage.setItem('ss_guide_dismissed', '1'); } catch { /* ignore */ } };
-  const steps = [
-    { n: 1, title: 'Ask the Decision Room', text: 'Review a 200-unit wholesale order against stock, suppliers and past decisions.', href: `/decisions?prompt=${encodeURIComponent(DEMO_PROMPT)}`, cta: 'Open Decision Room' },
+  const firstQuestion = assistantSuggestions(org)[0];
+  const steps = demoPrompt ? [
+    { n: 1, title: 'Ask the Decision Room', text: 'Review a 200-unit wholesale order against stock, suppliers and past decisions.', href: `/decisions?prompt=${encodeURIComponent(demoPrompt)}`, cta: 'Open Decision Room' },
     { n: 2, title: 'Inspect a supplier', text: 'See why Kaveri Weaves is flagged and what the organisation remembers about them.', href: '/operations?tab=suppliers&focus=Kaveri', cta: 'Open Suppliers' },
     { n: 3, title: 'Check the track record', text: 'Every forecast is logged before the outcome is known, then scored against baselines.', href: '/predictions', cta: 'Open Predictive Accountability' },
+  ] : [
+    { n: 1, title: 'Ask the assistant', text: `“${firstQuestion}” — every statement is labelled fact, inference, forecast or assumption, with evidence.`, href: `/assistant?q=${encodeURIComponent(firstQuestion)}`, cta: 'Ask now' },
+    { n: 2, title: 'Read the numbers', text: 'Net revenue, margins, marketing and contribution, with the source tables behind every figure.', href: '/business', cta: 'Open Business overview' },
+    { n: 3, title: 'Revisit past decisions', text: 'Who recommended what, what was expected, what actually happened and what was learned.', href: '/business/decisions', cta: 'Open decision history' },
   ];
   return (
     <section className="card border-indigo-200 bg-indigo-50/50 p-4" aria-label="Guided demo" data-testid="guided-demo">
@@ -182,6 +215,7 @@ export default function OverviewPage() {
   return (
     <>
       <PageHeader title="Executive overview" subtitle={state.data ? `As of ${formatDate(state.data.as_of)}` : undefined} />
+      <AskSecondSeat />
       <AttentionStrip />
       <Async state={state}>{(d) => <Body d={d} />}</Async>
     </>

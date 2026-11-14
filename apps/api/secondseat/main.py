@@ -83,17 +83,19 @@ def start_alert_loop():
         return stop.set
 
     def loop():
-        from .db import get_engine
+        from .db import connect
+        from .orgs import available
         from .services import alerts
         while not stop.wait(interval):
-            try:
-                with get_engine().connect() as conn:
-                    res = alerts.scan(conn, actor="scheduler:in-process")
-                    conn.commit()
-                log.info('{"event":"alerts.scan","new":%d,"cleared":%d,"skipped":%s}', res["new"], res["cleared"],
-                         "true" if res.get("skipped") else "false")
-            except Exception:  # never let the loop die; next tick retries
-                log.exception('"scheduled alert scan failed"')
+            for org in available():  # every organisation, each in its own database
+                try:
+                    with connect(org) as conn:
+                        res = alerts.scan(conn, actor="scheduler:in-process")
+                        conn.commit()
+                    log.info('{"event":"alerts.scan","org":"%s","new":%d,"cleared":%d,"skipped":%s}', org, res["new"], res["cleared"],
+                             "true" if res.get("skipped") else "false")
+                except Exception:  # never let the loop die; next tick (or the next org) carries on
+                    log.exception('"scheduled alert scan failed org=%s"', org)
 
     threading.Thread(target=loop, name="alert-scan", daemon=True).start()
     return stop.set
@@ -105,20 +107,22 @@ def warm_cache() -> None:
     import threading
 
     def run():
-        try:
-            from datetime import timedelta
-            from .db import get_engine
-            from .services import ops
-            with get_engine().connect() as conn:
-                a = ops.sim(conn)["sim_as_of"]
-                ops.risks(conn)
-                ops.daily_series(conn, a - timedelta(days=89), a)
-                ops.sales_window(conn, a - timedelta(days=29), a)
-                ops.sales_window(conn, a - timedelta(days=59), a - timedelta(days=30))
-                for d in (30,):
-                    ops.sales(conn, d)
-            log.info('"cache warmed"')
-        except Exception:
-            log.exception('"cache warm-up failed"')
+        from datetime import timedelta
+        from .db import connect
+        from .orgs import available
+        from .services import ops
+        for org in available():  # caches are keyed per organisation
+            try:
+                with connect(org) as conn:
+                    a = ops.sim(conn)["sim_as_of"]
+                    ops.risks(conn)
+                    ops.daily_series(conn, a - timedelta(days=89), a)
+                    ops.sales_window(conn, a - timedelta(days=29), a)
+                    ops.sales_window(conn, a - timedelta(days=59), a - timedelta(days=30))
+                    for d in (30,):
+                        ops.sales(conn, d)
+                log.info('"cache warmed org=%s"', org)
+            except Exception:
+                log.exception('"cache warm-up failed org=%s"', org)
 
     threading.Thread(target=run, daemon=True).start()

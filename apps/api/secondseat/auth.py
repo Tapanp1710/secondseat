@@ -15,8 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from .config import get_settings
-from .db import get_conn, one
+from .db import get_conn, one, org_scope
 from .errors import ApiError
+from .orgs import DEFAULT_ORG, is_available
 
 COOKIE = "ss_session"
 ROLE_RANK = {"viewer": 0, "analyst": 1, "manager": 2, "executive": 3}
@@ -33,11 +34,11 @@ def verify_password(pw: str, hashed: str) -> bool:
         return False
 
 
-def issue_session(response: Response, user: dict) -> None:
+def issue_session(response: Response, user: dict, org: str = DEFAULT_ORG) -> None:
     s = get_settings()
     now = datetime.now(timezone.utc)
     token = jwt.encode(
-        {"sub": str(user["id"]), "role": user["role"], "iat": now, "exp": now + timedelta(hours=s.session_hours),
+        {"sub": str(user["id"]), "role": user["role"], "org": org, "iat": now, "exp": now + timedelta(hours=s.session_hours),
          "jti": uuid.uuid4().hex},
         s.jwt_secret, algorithm="HS256",
     )
@@ -50,21 +51,56 @@ def clear_session(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/", secure=s.cookie_secure, httponly=True, samesite="lax")
 
 
-def current_user(request: Request, conn: Connection = Depends(get_conn)) -> dict:
+def _claims(request: Request) -> dict | None:
+    """Verified session claims (signature + expiry), decoded once per request; None when absent or invalid."""
+    if hasattr(request.state, "ss_claims"):
+        return request.state.ss_claims
     token = request.cookies.get(COOKIE)
-    if not token:
+    claims = None
+    if token:
+        try:
+            claims = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
+        except jwt.PyJWTError:
+            claims = None
+    request.state.ss_claims = claims
+    return claims
+
+
+def session_org(request: Request) -> str:
+    """The organisation of this request: ONLY the signed `org` claim (tokens issued before multi-org have no
+    claim and mean the default org). Without a valid session it is the default org; such a request can only
+    reach routes that do not require authentication. A signed claim for an org that is no longer configured → 401."""
+    claims = _claims(request)
+    if not claims:
+        return DEFAULT_ORG
+    org = claims.get("org") or DEFAULT_ORG
+    if not isinstance(org, str) or not is_available(org):
+        raise ApiError(401, "unauthenticated", "Your session is no longer valid. Sign in again.")
+    return org
+
+
+def current_user(request: Request, conn: Connection = Depends(get_conn)) -> dict:
+    if not request.cookies.get(COOKIE):
         raise ApiError(401, "unauthenticated", "Sign in to continue.")
-    try:
-        claims = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
-    except jwt.PyJWTError:
+    claims = _claims(request)
+    if not claims:
         raise ApiError(401, "unauthenticated", "Your session has expired. Sign in again.")
+    org = session_org(request)
+    if org_scope(conn) != org:  # defence in depth: the connection must be on the claimed org's database
+        raise ApiError(401, "unauthenticated", "Your session is no longer valid. Sign in again.")
     # Role is re-read from the database on every request so demotions apply immediately.
     user = one(conn, "select id, email, display_name, role, employee_id from ss.app_users where id = cast(:id as uuid)",
                id=claims["sub"])
     if not user:
         raise ApiError(401, "unauthenticated", "Unknown user.")
     user["id"] = str(user["id"])
+    user["org"] = org
     return user
+
+
+def user_key(user: dict) -> str:
+    """Per-user key for in-process state (rate limits): user ids are per-database UUIDs, so key by (org, user)."""
+    return f"{user.get('org') or DEFAULT_ORG}:{user['id']}"
 
 
 def require_role(minimum: str):

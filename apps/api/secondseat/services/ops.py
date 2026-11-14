@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.engine import Connection
 
-from ..db import one, rows, scalar
+from ..db import one, org_scope, rows, scalar
 
 IST_DAY = "(({col}) at time zone 'Asia/Kolkata')::date"
 
@@ -26,7 +26,8 @@ def cached(fn):
 
     @functools.wraps(fn)
     def wrapper(conn, *args, **kwargs):
-        key = (fn.__name__, args, tuple(sorted(kwargs.items())))
+        # Keyed by organisation (database) first: one process serves several isolated orgs.
+        key = (org_scope(conn), fn.__name__, args, tuple(sorted(kwargs.items())))
         hit = _CACHE.get(key)
         if hit and _t.monotonic() - hit[0] < CACHE_TTL_S:
             return hit[1]

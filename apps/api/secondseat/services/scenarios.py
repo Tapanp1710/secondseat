@@ -380,6 +380,74 @@ def supplier_outage(conn: Connection, inputs: dict) -> dict:
 
 
 KINDS.update({"price_change": price_change, "order_cancellation": order_cancellation, "supplier_outage": supplier_outage})
+
+
+MKT_ELASTICITY = {"low": 0.5, "base": 0.7, "high": 1.0}
+
+
+def marketing_spend(conn: Connection, inputs: dict) -> dict:
+    """HYPOTHETICAL: change total marketing spend by X% for N days. Uses the last 28 days of observed spend
+    (ss.campaign_daily) and campaign-attributed orders (ss.orders.campaign_id, last touch). Response to spend is an
+    explicit assumption: attributed orders scale with (1 + X%)^elasticity, elasticity 0.7 (range 0.5–1.0, i.e.
+    diminishing returns up to proportional). Organic orders are assumed unchanged."""
+    a = sim(conn)["sim_as_of"]
+    chg, days = float(inputs["spend_change_pct"]), int(inputs.get("days", 28))
+    if not (-90 <= chg <= 200 and chg != 0 and 7 <= days <= 90):
+        raise ApiError(422, "invalid_request", "spend_change_pct must be -90..200 (≠0) and days 7..90.")
+    sp = one(conn, "select coalesce(sum(spend),0) spend from ss.campaign_daily where day between cast(:a as date) - 27 and :a", a=a)
+    o = one(conn, f"""
+        with o as (select o.* from ss.orders o where o.campaign_id is not null and o.status <> 'cancelled'
+                   and {ist('o.placed_at')} between cast(:a as date) - 27 and :a)
+        select count(*) n, coalesce(sum(net_amount),0) sales,
+               coalesce((select sum(i.qty * i.unit_cost) from ss.order_items i join o on o.id = i.order_id),0) cogs,
+               count(*) filter (where not exists (select 1 from ss.orders p where p.customer_id = o.customer_id
+                                                  and p.placed_at < o.placed_at and p.status <> 'cancelled')) new_c
+        from o""", a=a)
+    spend = float(sp["spend"])
+    if spend <= 0:
+        raise ApiError(422, "invalid_request", "No marketing spend is recorded in the last 28 days (ss.campaign_daily); "
+                                               "a marketing-spend simulation needs observed spend.")
+    k = days / 28
+    b_spend, b_orders, b_sales, b_new = spend * k, float(o["n"]) * k, float(o["sales"]) * k, float(o["new_c"]) * k
+    margin = (float(o["sales"]) - float(o["cogs"])) / float(o["sales"]) if float(o["sales"]) else 0.0
+    s_spend = b_spend * (1 + chg / 100)
+
+    def case(el: float) -> dict:
+        m = (1 + chg / 100) ** el
+        return {"orders": b_orders * m, "sales": b_sales * m, "new": b_new * m,
+                "gp_after": b_sales * m * margin - s_spend}
+    cases = {name: case(el) for name, el in MKT_ELASTICITY.items()}
+    base = cases["base"]
+    b_gp_after = b_sales * margin - b_spend
+    lo, hi = sorted((cases["low"]["gp_after"], cases["high"]["gp_after"]))
+    return {
+        "summary": (f"Changing marketing spend by {chg:+.0f}% for {days} days (₹{b_spend:,.0f} → ₹{s_spend:,.0f}) gives an "
+                    f"estimated {base['orders']:,.0f} campaign-attributed orders (vs {b_orders:,.0f}) and ₹{base['sales']:,.0f} attributed "
+                    f"net sales (vs ₹{b_sales:,.0f}) under the stated elasticity assumption; gross profit after marketing "
+                    f"{'rises' if base['gp_after'] > b_gp_after else 'falls'} from ₹{b_gp_after:,.0f} to ₹{base['gp_after']:,.0f} "
+                    f"(₹{lo:,.0f} to ₹{hi:,.0f} across elasticity 0.5–1.0)."),
+        "metrics": [_m("Marketing spend", b_spend, s_spend, "INR"), _m("Attributed orders", b_orders, base["orders"], "orders"),
+                    _m("Attributed net sales", b_sales, base["sales"], "INR"), _m("New customers", b_new, base["new"], "customers"),
+                    _m("ROAS", b_sales / b_spend if b_spend else 0, base["sales"] / s_spend if s_spend else 0, "x"),
+                    _m("CAC", b_spend / b_new if b_new else 0, s_spend / base["new"] if base["new"] else 0, "INR"),
+                    _m("Gross profit after marketing", b_gp_after, base["gp_after"], "INR")],
+        "sensitivity": [{"elasticity": MKT_ELASTICITY[n], "attributed_orders": round(c["orders"], 1),
+                         "attributed_net_sales": round(c["sales"], 2), "gross_profit_after_marketing": round(c["gp_after"], 2)}
+                        for n, c in cases.items()],
+        "risks": ["Attributed revenue is last-touch attribution, not accounting revenue; part of it may have happened anyway.",
+                  "Extra demand may outrun stock on bestsellers (check inventory before raising spend)."],
+        "assumptions": [f"Baseline = the last 28 days to {a}: spend ₹{spend:,.0f}, {int(o['n'])} attributed orders, "
+                        f"attributed gross margin {margin * 100:.1f}%, scaled to {days} days.",
+                        "Attributed orders scale with (1 + spend change)^elasticity; elasticity 0.7 assumed (0.5–1.0 shown). "
+                        "This is an assumption, not a fitted response curve.",
+                        "Organic (unattributed) orders, prices, discounts and channel mix are unchanged."],
+    }
+
+
+KINDS["marketing_spend"] = marketing_spend
+# Kinds the database's scenario_runs_kind_check may not list yet (needs a later migration). Their runs are saved in a
+# savepoint; if the constraint rejects them the hypothetical result is still returned, flagged persisted=false.
+_PENDING_DB_KINDS = {"marketing_spend"}
 ENGINE_VERSION = "scenarios-1.2.0"
 
 
@@ -437,6 +505,9 @@ def _pick(kind: str, variants: list[dict]) -> tuple[int | None, str]:
     if kind == "price_change":
         i = max(range(len(res)), key=lambda i: _metric(res[i], "Gross profit") or float("-inf"))
         return i, "Highest estimated gross profit."
+    if kind == "marketing_spend":
+        i = max(range(len(res)), key=lambda i: _metric(res[i], "Gross profit after marketing") or float("-inf"))
+        return i, "Highest simulated gross profit after marketing."
     if kind in ("order_cancellation", "supplier_outage"):
         i = min(range(len(res)), key=lambda i: _metric(res[i], "Expected unmet units") or float("inf"))
         return i, "Lowest expected unmet demand."
@@ -466,6 +537,18 @@ def compare(conn: Connection, user: dict, kind: str, variants: list[dict]) -> di
 
 def run(conn: Connection, user: dict, kind: str, inputs: dict) -> dict:
     results = _compute(conn, kind, inputs)
+    if kind in _PENDING_DB_KINDS:
+        from sqlalchemy.exc import IntegrityError
+        try:
+            with conn.begin_nested():
+                r = one(conn, """insert into ss.scenario_runs(created_by, kind, inputs, results)
+                                 values (cast(:u as uuid), :k, cast(:i as jsonb), cast(:r as jsonb)) returning id, created_at""",
+                        u=user["id"], k=kind, i=json.dumps(inputs), r=json.dumps(results, default=float))
+        except IntegrityError:
+            return {"id": None, "created_at": None, "kind": kind, "hypothetical": True, "persisted": False, "inputs": inputs,
+                    "results": results}
+        return {"id": str(r["id"]), "created_at": r["created_at"].isoformat(), "kind": kind, "hypothetical": True,
+                "persisted": True, "inputs": inputs, "results": results}
     r = one(conn, """insert into ss.scenario_runs(created_by, kind, inputs, results) values (cast(:u as uuid), :k, cast(:i as jsonb), cast(:r as jsonb))
                      returning id, created_at""", u=user["id"], k=kind, i=json.dumps(inputs), r=json.dumps(results, default=float))
     return {"id": str(r["id"]), "created_at": r["created_at"].isoformat(), "kind": kind, "hypothetical": True, "inputs": inputs, "results": results}

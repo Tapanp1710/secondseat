@@ -7,8 +7,10 @@ type AuthCtx = {
   user: User | null;
   meta: Meta | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, org?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Log out and open the login page with `org` preselected (sessions are bound to one organisation). */
+  switchOrg: (org: string) => Promise<void>;
   can: (min: Role) => boolean;
 };
 
@@ -49,8 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [pathname, router]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const r = await api.login(email, password);
+  const signIn = useCallback(async (email: string, password: string, org?: string) => {
+    const r = await api.login(email, password, org);
     setUser(r.user);
     await loadMeta();
   }, [loadMeta]);
@@ -61,10 +63,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }, [router]);
 
+  const switchOrg = useCallback(async (org: string) => {
+    try { await api.logout(); } catch { /* cookie may already be gone */ }
+    // Also remembered for this tab, in case the shell's own redirect to /login drops the query string.
+    try { sessionStorage.setItem('ss_login_org', org); } catch { /* storage unavailable */ }
+    setUser(null);
+    setMeta(null);
+    router.replace(`/login?org=${encodeURIComponent(org)}`);
+  }, [router]);
+
   const value = useMemo<AuthCtx>(() => ({
-    user, meta, loading, signIn, signOut,
+    user, meta, loading, signIn, signOut, switchOrg,
     can: (min) => !!user && rank[user.role] >= rank[min],
-  }), [user, meta, loading, signIn, signOut]);
+  }), [user, meta, loading, signIn, signOut, switchOrg]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

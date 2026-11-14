@@ -8,8 +8,12 @@ export type Role = 'executive' | 'manager' | 'analyst' | 'viewer';
 
 export type User = { id: string | number; email: string; display_name: string; role: Role };
 export type DemoAccount = { email: string; role: Role; display_name: string };
+export type OrgRef = { key: string; name: string };
+export type OrgList = { default: string; orgs: OrgRef[] };
 export type Meta = {
-  org: { name: string; tagline?: string; synthetic: boolean; banner: string };
+  /** `key` and `orgs` were added in v1.5; older APIs omit them (treated as the single default org). */
+  org: { key?: string; name: string; tagline?: string; synthetic: boolean; banner: string };
+  orgs?: OrgRef[];
   sim_start: string;
   sim_as_of: string;
   llm: { provider: string; model: string; configured: boolean; chain?: string[] };
@@ -204,6 +208,116 @@ export type ToolCall = { tool: string; args: unknown; summary: string; duration_
 export type ConversationSummary = { id: string; channel: 'text' | 'voice'; created_at: string; last_at: string | null; messages: number; title: string };
 export type ChatReply = { conversation_id: string | number; reply: string; tool_calls: ToolCall[]; evidence: Evidence[]; provider: string };
 
+// ───────── Business intelligence (v1.5) ─────────
+// Figures whose source table has no rows for an organisation are `null` (listed in `missing_sources`), never 0.
+export type BizFin = {
+  start: string; end: string; gross_revenue: number; discounts: number; net_sales: number; refunds: number;
+  refund_source: 'payments' | 'returns'; net_revenue: number; shipping_fees_collected: number; cogs: number; gross_profit: number;
+  gross_margin_pct: number | null; marketing_spend: number | null; courier_cost: number | null; gateway_fees: number | null;
+  contribution_margin: number | null; contribution_margin_pct: number | null; operating_expenses: number | null;
+  operating_profit: number | null; orders: number; cancelled_orders: number; aov: number | null; refund_rate_pct: number | null;
+  return_rate_units_pct: number | null; new_customers: number; cac: number | null; repeat_customer_share_pct: number | null;
+};
+export type BizOverview = {
+  as_of: string; days: number; current: BizFin; previous: BizFin; change_pct: Record<string, number | null>;
+  weekly: { week_start: string; week_end: string; net_revenue: number; gross_margin_pct: number | null; marketing_spend: number | null; orders: number }[];
+  missing_sources: string[]; notes: string[]; definitions: Record<string, string>; sources: Record<string, string[]>; evidence: Evidence[];
+};
+export type BizProductSort = 'profit' | 'revenue' | 'margin' | 'returns';
+export type BizProduct = {
+  product_id: number; sku: string; name: string; category: string; supplier: string; lifecycle: string | null; status: string | null;
+  season: string | null; rating: number | null; review_count: number | null; units: number; net_sales: number; cogs: number;
+  gross_profit: number; margin_pct: number | null; returned_units: number; return_rate_pct: number | null; units_last_28d: number;
+  units_prior_28d: number; available: number | null;
+  variants: { variant_sku: string; size: string | null; colour: string | null; stock_on_hand: number | null; is_active: boolean }[];
+  flags: string[];
+};
+export type BizProducts = {
+  as_of: string; days: number; start: string; end: string; sort: string;
+  totals: { products: number; products_sold: number; net_sales: number; gross_profit: number; margin_pct: number | null };
+  items: BizProduct[]; flag_rules: Record<string, string>; sources: string[]; evidence: Evidence[];
+};
+export type BizCustomers = {
+  as_of: string; customers: number; customers_with_orders: number; segments: Record<string, number>;
+  inactivity_by_segment: { segment: string; customers: number; inactive_now: number; inactive_30d_ago: number; inactive_pct_now: number | null;
+    inactive_pct_30d_ago: number | null; change_pts: number | null }[];
+  monthly_repeat_rate: { month: string; ordering_customers: number; returning_customers: number; repeat_purchase_rate_pct: number | null }[];
+  high_value_at_risk: { code: string; segment: string; loyalty_tier: string | null; orders: number; net_sales: number; last_order: string;
+    days_since_last_order: number; reasons: string[] }[];
+  rules: Record<string, string>; sources: string[]; evidence: Evidence[];
+};
+export type BizCampaign = {
+  campaign_id: number; code: string; name: string; channel: string; starts_on: string; ends_on: string; owner: string | null;
+  budget: number; spend: number; impressions: number; clicks: number; ctr_pct: number | null; cpc: number | null; attributed_orders: number;
+  conversion_rate_pct: number | null; attributed_net_sales: number; roas: number | null; new_customers: number; cac: number | null;
+  cac_first_half: number | null; cac_second_half: number | null; flags: string[];
+};
+export type BizChannel = {
+  channel: string; campaigns: number; spend: number; impressions: number; clicks: number; attributed_orders: number;
+  attributed_net_sales: number; new_customers: number; roas: number | null; cac: number | null; conversion_rate_pct: number | null;
+};
+export type BizMarketing = {
+  as_of: string; campaigns: BizCampaign[]; channels: BizChannel[];
+  totals: { campaigns: number; spend: number; attributed_orders: number; attributed_net_sales: number; roas: number | null;
+    new_customers: number; cac: number | null; conversion_rate_pct: number | null };
+  attribution_note: string; flag_rules: Record<string, string>; sources: string[]; evidence: Evidence[];
+};
+export type BizCarrier = {
+  carrier: string; shipments: number; late: number; late_rate_pct: number | null; failed_or_rto: number; failed_rto_rate_pct: number | null;
+  avg_attempts: number | null; avg_cost: number | null; total_cost: number | null; late_delivery_tickets: number;
+  refunds_on_affected_orders: number; underperforming: boolean;
+};
+export type BizCouriers = {
+  as_of: string; days: number; start: string; end: string; overall_late_rate_pct: number | null; carriers: BizCarrier[];
+  weekly: { week_end: string; carrier: string; shipments: number; late_rate_pct: number | null }[];
+  missing_sources: string[]; definitions: Record<string, string>; sources: string[]; evidence: Evidence[];
+};
+export type BizSupportCategory = { category: string; tickets: number; previous: number; change: number; change_pct: number | null };
+export type BizSupport = {
+  as_of: string; days: number; start: string; end: string;
+  totals: { tickets: number; previous_tickets: number; change_pct: number | null; median_first_response_hours: number | null;
+    median_resolution_hours: number | null; csat_avg: number | null; csat_responses: number; escalated: number; open_backlog: number };
+  by_category: BizSupportCategory[]; biggest_increases: BizSupportCategory[];
+  weekly: { week_end: string; category: string; tickets: number }[];
+  backlog_by_department: { department: string; open: number; escalated: number; oldest_days: number | null }[];
+  backlog_by_assignee: { assignee: string; department: string | null; open: number }[];
+  root_causes: { root_cause: string; tickets: number }[];
+  escalations: { id: number; opened_on: string; category: string; priority: string | null; department: string | null; summary: string | null }[];
+  sources: string[]; evidence: Evidence[];
+};
+export type BizIncident = {
+  id: number; opened_at: string; resolved_at: string | null; kind: string; severity: string; department: string | null; title: string;
+  description: string | null; root_cause: string | null; impact: string | null; status: string; owner: string | null;
+  duration_hours: number | null; entities: unknown; evidence: unknown;
+};
+export type BizIncidents = {
+  as_of: string; count: number; items: BizIncident[]; counts: { kind: string; severity: string; status: string; n: number }[];
+  sources?: string[]; evidence: Evidence[];
+};
+export type BizDecision = {
+  id: number; decided_at: string; date: string; title: string; department: string; category: string;
+  owner: { id: number; name: string; title: string }; recommended_by: string[]; opposed_by: string[]; rationale: string | null;
+  problem: string | null; alternatives: unknown; chosen: unknown; rejected: unknown; evidence: unknown; assumptions: unknown; risks: unknown;
+  expected_outcome: string | null; actual_outcome: string | null; outcome_status: string | null; outcome_class: string | null;
+  variance: unknown; lessons: unknown; confidence: number | string | null; review_date: string | null; meeting_id: number | null;
+  source_ref: string | null; entities: unknown; discussion_posts: number;
+};
+export type BizDecisions = { as_of: string; count: number; items: BizDecision[]; sources?: string[]; evidence: Evidence[] };
+export type Verification = 'verified' | 'unverified' | 'contradicted';
+export type Discussion = {
+  id: number; thread_id: string | number | null; posted_at: string; author: { id: number; name: string; title: string };
+  department: string | null; channel: string | null; subject: string; body: string; stance: string | null; confidence: number | null;
+  verification: string | null; entities: unknown; evidence: unknown; decision_id: number | null; meeting_id: number | null;
+};
+export type DiscussionList = { total: number; items: Discussion[]; note: string; evidence: Evidence[] };
+export type BizDecisionDetail = {
+  decision: BizDecision; details: Record<string, unknown>; discussions: Discussion[];
+  meeting: { id: number; held_at: string; title: string; department: string | null; summary: string | null; source_ref: string | null } | null;
+  memory: { id: number | string; kind: string; occurred_at: string; title: string; description: string | null; outcome: string | null }[];
+  commitments: { id: number; description: string; due_on: string; status: string; owner: string }[];
+  evidence: Evidence[];
+};
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -265,9 +379,12 @@ export function qs(params: Record<string, string | number | undefined | null>): 
 
 export const api = {
   meta: () => json<Meta>('/api/meta'),
-  demoAccounts: () => json<DemoAccount[]>('/api/auth/demo-accounts'),
-  me: () => json<{ user: User }>('/api/auth/me'),
-  login: (email: string, password: string) => post<{ user: User }>('/api/auth/login', { email, password }),
+  orgs: () => json<OrgList>('/api/auth/orgs'),
+  demoAccounts: (org?: string) => json<DemoAccount[]>(`/api/auth/demo-accounts${qs({ org })}`),
+  me: () => json<{ user: User; org?: string }>('/api/auth/me'),
+  /** `org` is omitted when not chosen, so a single-org deployment sends exactly the v1.4 body. */
+  login: (email: string, password: string, org?: string) =>
+    post<{ user: User; org?: string }>('/api/auth/login', org ? { email, password, org } : { email, password }),
   logout: () => post<{ ok: boolean }>('/api/auth/logout'),
   overview: () => json<Overview>('/api/overview'),
   sales: (days: number) => json<Sales>(`/api/ops/sales${qs({ days })}`),
@@ -329,6 +446,20 @@ export const api = {
     });
     return res.blob();
   },
+  business: {
+    overview: (days = 30) => json<BizOverview>(`/api/business/overview${qs({ days })}`),
+    products: (days = 90, sort: BizProductSort = 'profit') => json<BizProducts>(`/api/business/products${qs({ days, sort })}`),
+    customers: () => json<BizCustomers>('/api/business/customers'),
+    marketing: () => json<BizMarketing>('/api/business/marketing'),
+    couriers: (days = 90) => json<BizCouriers>(`/api/business/couriers${qs({ days })}`),
+    support: (days = 60) => json<BizSupport>(`/api/business/support${qs({ days })}`),
+    incidents: (status?: 'open' | 'mitigated' | 'resolved') => json<BizIncidents>(`/api/business/incidents${qs({ status })}`),
+    decisions: (p: { q?: string; outcome_class?: string; category?: string; limit?: number } = {}) =>
+      json<BizDecisions>(`/api/business/decisions${qs(p)}`),
+    decision: (id: string | number) => json<BizDecisionDetail>(`/api/business/decisions/${encodeURIComponent(String(id))}`),
+  },
+  discussions: (p: { q?: string; decision_id?: string | number; verification?: Verification; limit?: number; offset?: number } = {}) =>
+    json<DiscussionList>(`/api/memory/discussions${qs(p)}`),
   adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
   adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
 };

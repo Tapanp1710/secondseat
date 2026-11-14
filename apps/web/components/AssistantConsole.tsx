@@ -1,10 +1,52 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookmarkPlus, History, Mic, Plus, RotateCcw, Send, Square, Volume2 } from 'lucide-react';
-import { api, ApiError, type ChatReply, type ConversationSummary } from '@/lib/api';
+import { BookmarkPlus, History, Mic, Plus, RotateCcw, Send, Sparkles, Square, Volume2 } from 'lucide-react';
+import { api, ApiError, type ChatReply, type ConversationSummary, type Evidence } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { BASIS_STYLE, parseBasis } from '@/lib/basis';
+import { assistantSuggestions, orgKeyOf } from '@/lib/orgPrompts';
 import { useAuth } from './AuthProvider';
 import { Badge, EvidenceChips } from './ui';
+
+/** Renders a reply; paragraphs that start with a basis label (Fact / Inference / Forecast / Assumption / Hypothetical) get a badge. */
+export function ReplyText({ text }: { text: string }) {
+  const segs = parseBasis(text);
+  if (!segs.some((s) => s.kind)) return <p className="whitespace-pre-wrap">{text}</p>;
+  return (
+    <div className="space-y-2" data-testid="basis-reply">
+      {segs.map((s, i) => (
+        <p key={i} className="whitespace-pre-wrap" data-basis={s.kind ?? undefined}>
+          {s.kind && s.label && (
+            <span title={BASIS_STYLE[s.kind].title} data-testid={`basis-${s.kind}`}
+              className={`mr-1.5 inline-flex items-center rounded px-1.5 py-px align-[1px] text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset ${BASIS_STYLE[s.kind].cls}`}>
+              {s.label}
+            </span>
+          )}
+          {s.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+const EVIDENCE_PREVIEW = 6;
+/** Evidence chips: the first few always visible, the rest behind a toggle. */
+function EvidenceBlock({ evidence }: { evidence: Evidence[] }) {
+  const [all, setAll] = useState(false);
+  if (!evidence.length) return null;
+  const shown = all ? evidence : evidence.slice(0, EVIDENCE_PREVIEW);
+  return (
+    <div className="text-xs text-slate-600" data-testid="reply-evidence">
+      <p className="font-medium">Evidence ({evidence.length})</p>
+      <EvidenceChips evidence={shown} />
+      {evidence.length > EVIDENCE_PREVIEW && (
+        <button type="button" className="mt-1 text-[11px] font-medium text-indigo-700 hover:underline" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? 'Show fewer' : `Show all ${evidence.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
 type Msg = { role: 'user' | 'assistant'; text: string; channel: 'text' | 'voice'; reply?: ChatReply; provider?: string | null; question?: string };
@@ -85,6 +127,7 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
   const audioUrlRef = useRef<string | null>(null);
   const playId = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const suggestions = assistantSuggestions(orgKeyOf(meta));
 
   const canRecord = typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
   const canBrowserStt = typeof window !== 'undefined' && !!getSpeechRec();
@@ -164,6 +207,18 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
       fail(e instanceof Error ? e.message : 'The assistant could not answer.');
     }
   }, [fail, loadConvs, speak, speakReplies, stopPlayback]);
+
+  // `?q=` (e.g. from a suggested question elsewhere in the app) is asked once on arrival.
+  const askedFromUrl = useRef(false);
+  useEffect(() => {
+    if (askedFromUrl.current || typeof window === 'undefined') return;
+    askedFromUrl.current = true;
+    const q = new URLSearchParams(window.location.search).get('q');
+    if (q && q.trim()) {
+      window.history.replaceState(null, '', window.location.pathname);
+      void send(q.slice(0, 1000), 'text');
+    }
+  }, [send]);
 
   const openConversation = useCallback(async (id: string) => {
     stopPlayback(); setError(null); setNotice(null);
@@ -303,8 +358,8 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
   const micLabel = state === 'listening' ? 'Stop listening' : 'Start listening';
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
-      <div className="space-y-4">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="min-w-0 space-y-4">
         {mode === 'voice' && (
           <section className="card flex flex-col items-center gap-3 p-6" aria-label="Voice controls">
             <button
@@ -327,11 +382,26 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
 
         <section className="card p-4" aria-label="Conversation">
           <ul className="max-h-[28rem] space-y-4 overflow-y-auto" data-testid="conversation">
-            {msgs.length === 0 && <li className="py-6 text-center text-sm text-slate-500">Ask about sales, stock, suppliers, decisions or forecasts. Every answer shows the tools and evidence behind it.</li>}
+            {msgs.length === 0 && (
+              <li className="py-4 text-sm text-slate-500">
+                <p className="text-center">Ask about sales, stock, suppliers, decisions or forecasts. Every answer shows the tools and evidence behind it.</p>
+                <div className="mt-4" aria-label="Suggested questions" role="group" data-testid="suggested-questions">
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Sparkles className="h-3.5 w-3.5" aria-hidden /> Suggested questions</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {suggestions.map((q) => (
+                      <button key={q} type="button" onClick={() => void send(q, 'text')} disabled={state === 'processing'}
+                        className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50">
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            )}
             {msgs.map((m, i) => (
               <li key={i} className={m.role === 'user' ? 'flex justify-end' : ''} data-testid={`msg-${m.role}`}>
                 <div className={`max-w-[92%] rounded-lg px-3 py-2 text-sm ${m.role === 'user' ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
-                  <p className="whitespace-pre-wrap">{m.text}</p>
+                  {m.role === 'assistant' ? <ReplyText text={m.text} /> : <p className="whitespace-pre-wrap">{m.text}</p>}
                   {m.reply && (
                     <div className="mt-2 space-y-2">
                       {m.reply.tool_calls.length > 0 && (
@@ -344,7 +414,7 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
                           </ul>
                         </details>
                       )}
-                      <EvidenceChips evidence={m.reply.evidence} />
+                      <EvidenceBlock evidence={m.reply.evidence} />
                       <p className="text-[11px] text-slate-400">via {m.reply.provider}</p>
                     </div>
                   )}
@@ -371,7 +441,7 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
         </section>
       </div>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
       <aside className="card h-fit p-4 text-sm" aria-label="Recent conversations" data-testid="conversations">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold"><History className="h-4 w-4" aria-hidden /> Recent conversations</h2>
