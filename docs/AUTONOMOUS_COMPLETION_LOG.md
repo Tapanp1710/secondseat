@@ -186,3 +186,24 @@ GitHub Actions on PR #1: api ✅ web ✅ secrets ✅ (head `9965f67`).
   rewrite proxy, no WebSockets used. Production frontend `/login` 200; `/api/health` 404 (no backend yet).
 - Render: no action taken; Account B not used.
 
+
+---
+
+# Run 4 — production release (14 Nov 2026)
+**Last successful action:** post-release production checks on `082bcb8` (smoke 44/44, v1.3 checks 18/18) and a successful
+manual run of the scheduled-scan workflow. **Current state:** released and production verified. **Next action:**
+post-release monitoring (natural cron runs, Render logs, ledger integrity) — needs elapsed time, no code work.
+
+| Step | Result |
+|---|---|
+| Render access | MCP key header was empty (400); plugin OAuth never completed. Used the Render dashboard in Chrome, signed in as Account A (email begins `tapanpendyala17@`, 19 existing services, not Account B). |
+| Backend service | Created `secondseat-api` (`srv-dbs56ae7bikc73ekk6ng`), **Free** plan explicitly selected and verified ($0/month) over the preselected $7 plan; Singapore; root `apps/api`; health `/api/health`. Secrets entered via clipboard into Render's `.env` import (never printed); `JWT_SECRET` from Render's generator. |
+| Pre-merge verification | Health ok + database ok; production smoke through Vercel 44/44 on `b77384d`. |
+| Independent security review (subagent, read-only) | 0 critical/high/medium; 3 lows fixed in `b743271` (+ regression tests; 173 backend passed). |
+| ChatGPT review cycle 1 | Release gates: CI on exact head, live backend, Vercel→Render path, scheduler secrets, honest interval wording, LLM-disabled disclosure. All validated and done (interval wording: `3b85c1c`). |
+| Scheduler | `ALERT_SCAN_TOKEN` generated locally (stored in git-ignored `.secrets/local.env`), set in Render and as a GitHub secret; `SECONDSEAT_API_URL` set. Endpoint: 401/401/200, idempotent. Workflow run #1 on `main` succeeded; audit shows `alerts.scan_scheduled` by `scheduler`. |
+| Merge | PR #1 head `3b85c1c`, all checks green, merged as **`082bcb8`** (merge commit). |
+| Deploy | Render switched to `main`; deploy of `082bcb8` live. Vercel production deployment of `082bcb8` READY. |
+| Post-release | Smoke 44/44; v1.3 production checks 18/18 (incl. live revenue forecast 2705→2706 with chain verified; conversation privacy; role restrictions; no secrets in frontend). |
+| ChatGPT review cycle 2 | "Meets the verified completion criteria for its initial production release… no remaining release blocker." Next: post-release monitoring. |
+| Costs | None. COST_BLOCKED items: none needed. |
