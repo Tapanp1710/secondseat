@@ -29,6 +29,21 @@ generated history (15 May – 10 Nov 2026). **All business data is synthetic.**
 - Early warnings: revenue below weekly pace, carrier late-delivery rise.
 - Assistant: recent conversations (resume), save an answer to memory, optional free local model (`LOCAL_LLM_BASE_URL`).
 
+## Capability status
+| Capability | Status | Notes |
+|---|---|---|
+| Sign-in, roles, audit trail | Operational | Cookie sessions, CSRF header, rate-limited login, executive-only admin. Single tenant per deployment. |
+| Operations dashboard, risks | Operational | All figures from SQL on the (synthetic) records. |
+| Decision reviews | Operational with limits | Grounded analyses for stock/orders, promotions, supplier switches, hiring, marketing spend, retention, expansion, launches, pricing, cost control, vendor selection. Parsing is rule-based; topics outside these return "insufficient information" with what is missing. Payroll, opex and ad-performance data do not exist. |
+| Premise challenges, options, assumptions | Operational | Facts labelled record / calculation / simulation / user claim. |
+| Organisational memory | Operational | Seeded memory plus contributed notes (epistemic status, citations, corrections, validity, role visibility); answers saved from the assistant are *inferred*. |
+| Prediction ledger + evaluation | Operational | Append-only, hash-chained; scored against baselines; human-vs-model tournament. Revenue uses the 28-day moving average because the model lost to it in backtests. |
+| Scenarios | Operational | 9 kinds, fixed seeds, fingerprinted, stored only in `scenario_runs`. |
+| Early warnings | Operational with limits | Scan on page view (10-min throttle), every 15 min while the API is awake, and every 3 h via GitHub Actions **once its two secrets are set**. Free hosting sleeps, so timing is best-effort. |
+| Assistant | Operational | Deterministic planner always available; LLM providers optional (none configured by default); optional local model. |
+| Voice | Operational with limits | Browser speech recognition/synthesis (Chrome/Edge; Firefox has no recognition → text). Server speech is not configured. Automated tests use scripted speech events; no real-device test has been recorded. |
+| Multi-tenant hosting | Unavailable | One organisation per deployment. |
+
 ## Run locally
 ```bash
 docker compose up -d                                   # Postgres 17 on :54330 with a Supabase shim
