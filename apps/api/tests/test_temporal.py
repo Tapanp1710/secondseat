@@ -261,3 +261,29 @@ def test_mixed_temporal_evidence_is_labelled(app):
     r = _say(c, b["id"], pb, f"{t} on 26 Nov.").json()
     ins = [i for i in r["insights"] if i["title"].startswith("Unresolved")]
     assert ins and "only a recording time" in ins[0]["detail"]
+
+
+@seeded
+def test_meeting_times_have_a_lower_bound_and_legacy_sessions_take_no_explicit_times(app):
+    c = _login(app, PRIYA)
+    r = c.post("/api/meetings", json={"title": "Ancient", "mode": "internal", "consent_confirmed": True, "occurred_at": "2020-01-01T10:00:00+05:30"})
+    assert r.status_code == 422 and "records begin" in r.json()["error"]["message"]
+    s, me = _meeting(c, "Legacy floor")
+    with psycopg.connect(OWNER_URL, autocommit=True) as o:
+        o.execute("update ss.meeting_sessions set occurred_at = null, occurred_at_source = null where id = %s", (s["id"],))
+    assert _say(c, s["id"], me, "Backdated.", occurred_at="2026-06-01T10:00:00+05:30").status_code == 422
+
+
+@seeded
+def test_statements_in_other_peoples_meetings_never_feed_my_discrepancies(app):
+    """Security review #2: another organiser can attribute words to me in their meeting; those must not plant history."""
+    t = " ".join(tag() for _ in range(2))
+    r_ = _login(app, ROHAN)
+    planted = r_.post("/api/meetings", json={"title": "Planted", "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                             "occurred_at": "2026-11-01T10:00:00+05:30", "participants": [{"employee_id": 5}]}).json()
+    pid = next(x["id"] for x in planted["participants"] if x["employee_id"] == 5)
+    _say(r_, planted["id"], pid, f"The {t} delivery is on 15 Nov.", occurred_at="2026-11-01T10:05:00+05:30")
+    c = _login(app, PRIYA)
+    s, me = _meeting(c, "Mine")
+    r = _say(c, s["id"], me, f"The {t} delivery is on 25 Nov.").json()
+    assert not any("15 Nov" in i["title"] for i in r["insights"])

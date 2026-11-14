@@ -137,7 +137,7 @@ def test_internal_meeting_never_says_what_someone_in_the_room_may_not_see(app):
     kp = {x["display_name"]: x["id"] for x in k_["participants"]}
     corr = _say(r_, k_["id"], kp["Rohan Mehta"], "The warehouse stock confirmation is done.")
     c = next(i for i in corr["insights"] if i["kind"] == "CORRECTION")
-    assert c["audience"] == "private" and "read this project" in c["policy_rule"]
+    assert c["audience"] == "private" and "audience permissions" in c["policy_rule"] and "project" not in c["policy_rule"]
 
 
 @seeded

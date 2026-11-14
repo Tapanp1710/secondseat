@@ -63,9 +63,13 @@ def test_consistency_across_meetings_is_a_private_inferred_note_and_silent_withi
     _say(c, a, pa, f"The {t} sample count is 12 pieces.")
     assert _say(c, a, pa, f"The {t} sample count is 12 pieces.") == []      # repeated in the same meeting: nothing
     b, pb = _m(c, "Same B")
-    ins = _say(c, b, pb, f"The {t} sample count is 12 pieces.")
-    assert ins and ins[0]["title"].startswith("Consistent:") and ins[0]["basis"] == "inferred" and ins[0]["audience"] == "private"
-    assert "not verification" in ins[0]["detail"]
+    assert _say(c, b, pb, f"The {t} sample count is 12 pieces.") == []      # history, not a notification (review O3r)
+    ev = [i for i in c.get(f"/api/meetings/{b}/insights", params={"include_evidence": "true"}).json()["items"] if i["kind"] == "EVIDENCE"]
+    assert ev and ev[0]["title"].startswith("Consistent:") and ev[0]["basis"] == "inferred" and ev[0]["audience"] == "private"
+    assert "not verification" in ev[0]["detail"]
+    assert all(i["kind"] != "EVIDENCE" for i in c.get(f"/api/meetings/{b}/insights").json()["items"])
+    prep = c.get("/api/meetings/prep", params={"project_id": 3}).json()
+    assert all(n["kind"] != "EVIDENCE" for n in prep["my_earlier_notes"])
 
 
 @seeded
@@ -76,7 +80,8 @@ def test_date_and_quantity_in_one_statement_are_classified_separately(app):
     b, pb = _m(c, "Both B")
     titles = [i["title"] for i in _say(c, b, pb, f"The {t} dispatch is 60 cartons on 21 Nov.")]
     assert any(x.startswith("Unresolved") and "60 cartons" in x for x in titles)
-    assert any(x.startswith("Consistent") and "21 Nov" in x for x in titles)
+    ev = c.get(f"/api/meetings/{b}/insights", params={"include_evidence": "true"}).json()["items"]
+    assert any(i["kind"] == "EVIDENCE" and "21 Nov" in i["title"] for i in ev)
 
 
 @seeded

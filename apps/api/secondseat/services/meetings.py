@@ -152,6 +152,11 @@ def event_time(conn, given: datetime | None, session: dict | None, what: str) ->
     if given is not None:
         if given.tzinfo is None:
             raise ApiError(422, "invalid_time", f"{what} time needs a timezone offset.")
+        if session is not None and floor is None:
+            raise ApiError(422, "invalid_time", "This meeting has no event time, so statements cannot be given one.")
+        start = scalar(conn, "select value from ss.org_settings where key = 'sim_start'")
+        if start and given < C.day_start(conn, date.fromisoformat(start)):
+            raise ApiError(422, "invalid_time", f"{what} time is before the organisation's records begin ({start}).")
         if given > now:
             raise ApiError(422, "future_event", f"{what} time is after the organisation's current time ({now.isoformat()}).")
         if floor is not None and given < floor:
@@ -286,7 +291,8 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
         if ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and conf < 0.6:
             ins = {**ins, "kind": "CLARIFY", "title": "Check who said this before correcting", "policy_rule": "low attribution confidence → clarify privately"}
         elif ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and ins.get("share_reason"):
-            ins = {**ins, "policy_rule": f"{ins['kind'].lower()} kept private: {ins['share_reason']}"}
+            why = ("audience permissions do not allow it" if ins.get("share_code") in ("role", "project_access") else ins["share_reason"])
+            ins = {**ins, "policy_rule": f"{ins['kind'].lower()} kept private: {why}"}
         iid = conn.execute(text("""insert into ss.meeting_insights(session_id, utterance_id, kind, audience, recipient_user_id, title, detail, evidence,
                                    confidence, basis, suggested_action, policy_rule, room_decision) values (:s, :u, :k, :a, cast(:r as uuid), :t, :d,
                                    cast(:e as jsonb), :c, :b, :sa, :pr, :rd) returning id"""),
@@ -493,8 +499,8 @@ def _topic(s: str) -> set[str]:
 
 
 def _visible_history_sql() -> str:
-    """Earlier utterances the organiser of the current meeting could already see: meetings they organised, or internal
-    meetings where they were a verified participant. Confidential and off meetings never feed other meetings."""
+    """Earlier utterances from meetings the current organiser ran themselves (security review: other people's meetings carry
+    their organiser's attribution and dates, so they are not used). Confidential and off meetings never feed other meetings."""
     return """select u.id, u.text, u.speaker_label, u.spoken_at, coalesce(u.occurred_at, u.spoken_at) occurred,
                      case when u.occurred_at is null then 'recorded' else coalesce(u.occurred_at_source, 'unknown') end time_source,
                      m.id session_id, m.title, m.mode, m.started_at
@@ -505,9 +511,9 @@ def _visible_history_sql() -> str:
                 and case when u.occurred_at is not null and cast(:occ_is_event as boolean)
                          then (u.occurred_at, u.spoken_at, u.id) < (cast(:occ as timestamptz), cast(:rec as timestamptz), :uid)
                          else (u.spoken_at, u.id) < (cast(:rec as timestamptz), :uid) end
-                and (m.organiser_user_id = cast(:org as uuid)
-                     or (m.mode = 'internal' and exists (select 1 from ss.meeting_participants mp where mp.session_id = m.id
-                                                         and mp.employee_id = :oe and mp.identity_status = 'verified')))
+                -- only meetings the organiser ran: in someone else's meeting, speaker attribution and dates are that
+                -- organiser's claims, which must not be able to plant "earlier statements" in this person's memory
+                and m.organiser_user_id = cast(:org as uuid)
                 -- candidate pool: 'event' (event chronology), 'recorded' (legacy, recording time only) or 'all'
                 and case cast(:pool as text) when 'event' then u.occurred_at is not null
                                              when 'recorded' then u.occurred_at is null else true end
@@ -592,7 +598,8 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
             what = "date" if kind == "date" else "quantity"
             if new == old:
                 if h["session_id"] != s["id"]:
-                    out.append({"kind": "INSIGHT", "title": f"Consistent: {h['speaker_label']} also said {_show(kind, new)} {where}",
+                    # history, not a notification (review O3r): retrievable with include_evidence, never pushed
+                    out.append({"kind": "EVIDENCE", "title": f"Consistent: {h['speaker_label']} also said {_show(kind, new)} {where}",
                                 "detail": f"Earlier: “{h['text'][:300]}”. Agreement between statements is not verification. " + _temporal_note(h, utt),
                                 "evidence": evidence, "confidence": 0.6, "basis": "inferred",
                                 "policy_rule": "consistent with an earlier statement → private note"})
@@ -700,7 +707,7 @@ def room_may_see(conn, s: dict, tools: list[str] = (), project_id: int | None = 
 
 # ───────────────────────── views ─────────────────────────
 
-def insights_for(conn: Connection, p: Principal, session_id: str) -> list[dict]:
+def insights_for(conn: Connection, p: Principal, session_id: str, include_evidence: bool = False) -> list[dict]:
     """Insights the caller may see: those addressed to the meeting (if they may view the meeting) and their own private ones."""
     s = _session(conn, session_id)
     if not _can_view(conn, p, s):
@@ -711,8 +718,9 @@ def insights_for(conn: Connection, p: Principal, session_id: str) -> list[dict]:
             for r in rows(conn, """select i.*, u.speaker_label, u.text utterance, coalesce(u.occurred_at, i.created_at) occurred_at,
                                           case when u.occurred_at is null then 'recorded' else 'event' end time_basis
                                    from ss.meeting_insights i left join ss.meeting_utterances u on u.id = i.utterance_id
-                                   where i.session_id = :s and (i.audience = 'meeting' or i.recipient_user_id = cast(:me as uuid)) order by i.id""",
-                          s=s["id"], me=p.user_id)]
+                                   where i.session_id = :s and (i.audience = 'meeting' or i.recipient_user_id = cast(:me as uuid))
+                                     and (i.kind <> 'EVIDENCE' or cast(:ev as boolean)) order by i.id""",
+                          s=s["id"], me=p.user_id, ev=include_evidence)]
 
 
 def shared_view(conn: Connection, session_id: str) -> list[dict]:
@@ -823,7 +831,27 @@ def follow_through(conn: Connection, p: Principal) -> dict:
                                   "evidence": [{"table": "meeting_captures", "id": r["id"]}]} for r in pending],
             "commitments": [c for c in mine if c["status"] == "open"],
             "overdue": [c for c in mine if c["overdue_days"] > 0],
-            "closed": [c for c in mine if c["status"] != "open"]}
+            "closed": [c for c in mine if c["status"] != "open"],
+            **_reassignment_notices(conn, p)}
+
+
+def _reassignment_notices(conn: Connection, p: Principal) -> dict:
+    """In-app notices (there is no other notification channel): commitments reassigned to the caller (with acknowledgement
+    state) and away from the caller. Manager-authorised; acknowledgement is not agreement."""
+    if not p.employee_id:
+        return {"reassigned_to_me": [], "reassigned_from_me": []}
+    q = """select r.id reassignment_id, r.commitment_id, r.reason, r.created_at, r.from_owner_id, r.to_owner_id, c.description, c.due_on,
+                  c.status, a.name actor, fo.name from_owner, tw.name to_owner, (k.reassignment_id is not null) acknowledged
+           from ss.commitment_reassignments r join ss.commitments c on c.id = r.commitment_id
+           join ss.employees a on a.id = r.actor_employee_id join ss.employees fo on fo.id = r.from_owner_id
+           join ss.employees tw on tw.id = r.to_owner_id left join ss.commitment_reassignment_acks k on k.reassignment_id = r.id
+           where {cond} order by r.id desc limit 20"""
+    iso = lambda r: {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}
+    to_me = [{**iso(r), "authorised_by": "manager", "evidence": [{"table": "commitment_reassignments", "id": r["reassignment_id"]}]}
+             for r in rows(conn, q.format(cond="r.to_owner_id = :e and c.owner_id = :e"), e=p.employee_id)]
+    from_me = [{**iso(r), "authorised_by": "manager", "evidence": [{"table": "commitment_reassignments", "id": r["reassignment_id"]}]}
+               for r in rows(conn, q.format(cond="r.from_owner_id = :e"), e=p.employee_id)]
+    return {"reassigned_to_me": to_me, "reassigned_from_me": from_me}
 
 
 def prep(conn: Connection, p: Principal, project_id: int, mode: str = "internal") -> dict:

@@ -368,6 +368,25 @@ def focus(conn: Connection, p: Principal, eid: int) -> dict:
             "note": "Each item is a record; the order is a stated rule, not a judgement about importance."}
 
 
+def acknowledge_reassignment(conn: Connection, p: Principal, user: dict, commitment_id: int) -> dict:
+    """The new owner acknowledges a manager-authorised reassignment: "I have seen this". It does not mean agreeing to the
+    deadline or scope. Only the current owner, only the latest reassignment to them, once."""
+    from ..auth import audit
+    r = one(conn, """select r.id from ss.commitment_reassignments r join ss.commitments c on c.id = r.commitment_id
+                     where r.commitment_id = :c and r.to_owner_id = :e and c.owner_id = :e order by r.id desc limit 1""",
+            c=commitment_id, e=p.employee_id)
+    if not r:
+        raise ApiError(404, "not_found", "No reassignment to you for this commitment.")
+    n = conn.execute(text("""insert into ss.commitment_reassignment_acks(reassignment_id, employee_id) values (:r, :e)
+                             on conflict (reassignment_id) do nothing"""), {"r": r["id"], "e": p.employee_id}).rowcount
+    if n == 0:
+        raise ApiError(409, "conflict", "Already acknowledged.")
+    audit(conn, user["email"], "commitment.reassignment_acknowledged", f"commitment:{commitment_id}", {"reassignment_id": r["id"]})
+    conn.commit()
+    return {"commitment_id": commitment_id, "reassignment_id": r["id"], "acknowledged": True,
+            "meaning": "seen; this is not agreement with the deadline or scope"}
+
+
 def complete_commitment(conn: Connection, p: Principal, user: dict, commitment_id: int, note: str = "") -> dict:
     """The owner marks their own open commitment done. Nobody else can (a manager cannot complete a report's commitment).
     resolved_at is on the simulated clock and never before made_at; the completion is audited."""

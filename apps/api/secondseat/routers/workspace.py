@@ -72,6 +72,12 @@ def me_complete_commitment(commitment_id: int, body: CompleteIn, conn: Connectio
     return W.complete_commitment(conn, p, user, commitment_id, body.note)
 
 
+@router.post("/me/commitments/{commitment_id}/acknowledge")
+def me_acknowledge(commitment_id: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.acknowledge_reassignment(conn, p, user, commitment_id)
+
+
 @router.get("/me/projects")
 def me_projects(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     p = _me(conn, user)

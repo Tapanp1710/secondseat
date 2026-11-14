@@ -87,8 +87,9 @@ def utterance(session_id: str, body: UtteranceIn, conn: Connection = Depends(get
 
 
 @router.get("/{session_id}/insights")
-def insights(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return {"items": M.insights_for(conn, _p(conn, user), session_id)}
+def insights(session_id: str, include_evidence: bool = False, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    """include_evidence=true adds EVIDENCE history (e.g. statements consistent with earlier meetings); never shown by default."""
+    return {"items": M.insights_for(conn, _p(conn, user), session_id, include_evidence)}
 
 
 @router.get("/{session_id}/shared-view")

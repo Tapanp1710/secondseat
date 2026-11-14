@@ -13,7 +13,7 @@ from statistics import median
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from ..db import one, rows
+from ..db import one, rows, scalar
 from ..errors import ApiError
 from ..permissions import Principal, authorize, projects_of, reports_of
 from . import workspace as W
@@ -223,19 +223,24 @@ def reassign_commitment(conn: Connection, p: Principal, user: dict, commitment_i
     d = authorize(conn, p, "reassign", {"type": "commitment", "owner_id": c["owner_id"] if c else None,
                                         "new_owner_id": new_owner_id if target else None})
 
-    def record(outcome: str, why: str, evidence=None):
-        conn.execute(text("""insert into ss.action_requests(action, actor_user_id, actor_employee_id, resource_table, resource_id, outcome, reason,
-                             evidence) values ('reassign_commitment', cast(:u as uuid), :e, 'commitments', :r, :o, :why, cast(:ev as jsonb))"""),
-                     {"u": p.user_id, "e": p.employee_id, "r": str(commitment_id), "o": outcome, "why": why[:500], "ev": json.dumps(evidence or [])})
+    def record(outcome: str, why: str, evidence=None) -> int:
+        aid = conn.execute(text("""insert into ss.action_requests(action, actor_user_id, actor_employee_id, resource_table, resource_id, outcome,
+                             reason, evidence) values ('reassign_commitment', cast(:u as uuid), :e, 'commitments', :r, :o, :why, cast(:ev as jsonb))
+                             returning id"""),
+                           {"u": p.user_id, "e": p.employee_id, "r": str(commitment_id), "o": outcome, "why": why[:500],
+                            "ev": json.dumps(evidence or [])}).scalar()
+        # the free-text reason stays in the restricted action record, not in the audit event
         audit(conn, user["email"], "action.reassign_commitment", f"commitment:{commitment_id}",
-              {"outcome": outcome, "reason": why[:200], "new_owner_id": new_owner_id})
+              {"outcome": outcome, "new_owner_id": new_owner_id, "action_request_id": aid})
+        return aid
 
     if not p.mapped:
         raise ApiError(403, "unmapped_account", "Your account is not linked to an employee record.")
     if not c or not d.allowed:
         record("denied", d.reason if c else "no such commitment")
         conn.commit()
-        raise ApiError(404 if not c else 403, "not_found" if not c else "forbidden", "Commitment not found." if not c else d.reason)
+        # the same answer whether the commitment is unknown or outside your line: ids cannot be probed
+        raise ApiError(404, "not_found", "Commitment not found, or you cannot reassign it.")
     if not (reason or "").strip():
         raise ApiError(422, "reason_required", "Say why the commitment is being reassigned.")
     if not target["active"]:
@@ -244,15 +249,39 @@ def reassign_commitment(conn: Connection, p: Principal, user: dict, commitment_i
         raise ApiError(422, "invalid_owner", "The new owner is not an active employee.")
     if c["owner_id"] == new_owner_id:
         raise ApiError(422, "invalid_owner", "That person already owns this commitment.")
-    n = conn.execute(text("""update ss.commitments set owner_id = :o, department = :d where id = :i and status = 'open'"""),
-                     {"o": new_owner_id, "d": target["department"], "i": commitment_id}).rowcount
+    # Project association is known only when the commitment came from a confirmed meeting capture on a project; legacy
+    # commitments have none and no association is invented (review O3r). When known, the new owner must be able to read it.
+    project_id = scalar(conn, """select m.project_id from ss.meeting_captures mc join ss.meeting_sessions m on m.id = mc.session_id
+                                 where mc.linked_table = 'commitments' and mc.linked_id = :c and mc.status = 'confirmed'
+                                 and m.project_id is not null limit 1""", c=str(commitment_id))
+    if project_id is not None and not authorize(conn, principal_for_employee(conn, new_owner_id), "read",
+                                                {"type": "project", "id": project_id}).allowed:
+        record("denied", "the new owner cannot access the commitment's project")
+        conn.commit()
+        raise ApiError(422, "invalid_owner", "The new owner cannot access this commitment's project.")
+    # owner_id = :old: the update applies only if the owner is still the one the authorisation was checked against
+    n = conn.execute(text("""update ss.commitments set owner_id = :o, department = :d where id = :i and status = 'open' and owner_id = :old"""),
+                     {"o": new_owner_id, "d": target["department"], "i": commitment_id, "old": c["owner_id"]}).rowcount
     if n != 1:
         conn.rollback()
-        record("conflict", f"commitment is {c['status']}")
+        record("conflict", "commitment is no longer open or its owner changed")
         conn.commit()
-        raise ApiError(409, "conflict", f"Only an open commitment can be reassigned (this one is {c['status']}).")
+        raise ApiError(409, "conflict", "This commitment is no longer open or was reassigned by someone else; reload and try again.")
     ev = [{"table": "commitments", "id": commitment_id}, {"table": "employees", "id": c["owner_id"]}, {"table": "employees", "id": new_owner_id}]
-    record("executed", reason.strip(), ev)
+    aid = record("executed", reason.strip(), ev)
+    rid = conn.execute(text("""insert into ss.commitment_reassignments(commitment_id, from_owner_id, to_owner_id, actor_user_id, actor_employee_id,
+                               action_request_id, reason, project_id) values (:c, :f, :t, cast(:u as uuid), :e, :a, :r, :p) returning id"""),
+                       {"c": commitment_id, "f": c["owner_id"], "t": new_owner_id, "u": p.user_id, "e": p.employee_id, "a": aid,
+                        "r": reason.strip()[:500], "p": project_id}).scalar()
     conn.commit()
     return {"commitment_id": commitment_id, "previous_owner_id": c["owner_id"], "owner_id": new_owner_id, "authority": d.reason,
-            "evidence": ev}
+            "reassignment_id": rid, "project_id": project_id, "acknowledged": False,
+            "evidence": ev + [{"table": "commitment_reassignments", "id": rid}]}
+
+
+def principal_for_employee(conn: Connection, employee_id: int) -> Principal:
+    """The permissions an employee has, for checking access on their behalf (no account: the lowest role)."""
+    u = one(conn, "select id, role, active from ss.app_users where employee_id = :e order by active desc limit 1", e=employee_id)
+    active = bool(scalar(conn, "select active from ss.employees where id = :e", e=employee_id))
+    return Principal(user_id=str(u["id"]) if u else "", role=u["role"] if u else "viewer", employee_id=employee_id,
+                     active=active and (u is None or bool(u["active"])))

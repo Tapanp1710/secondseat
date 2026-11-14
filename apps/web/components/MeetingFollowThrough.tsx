@@ -38,10 +38,44 @@ export function FollowThroughView({ d, onChanged }: { d: FollowThrough; onChange
     setError(null);
     try { await api.completeCommitment(id); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the commitment.'); }
   };
-  if (!d.pending_captures.length && !d.commitments.length && !(d.closed ?? []).length) return <Empty>Nothing outstanding from your meetings.</Empty>;
+  const toMe = d.reassigned_to_me ?? [];
+  const fromMe = d.reassigned_from_me ?? [];
+  const acknowledge = async (id: number) => {
+    setError(null);
+    try { await api.acknowledgeReassignment(id); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not acknowledge.'); }
+  };
+  if (!d.pending_captures.length && !d.commitments.length && !(d.closed ?? []).length && !toMe.length && !fromMe.length) return <Empty>Nothing outstanding from your meetings.</Empty>;
   return (
     <div className="space-y-4" data-testid="follow-through">
       {error && <ErrorBox error={{ message: error }} />}
+      {(toMe.length > 0 || fromMe.length > 0) && (
+        <section data-testid="reassignment-notices">
+          <h3 className="mb-1 text-sm font-semibold text-slate-700">Reassigned by a manager</h3>
+          <ul className={listCls}>
+            {toMe.map((r) => (
+              <li key={`to-${r.reassignment_id}`} className={rowCls}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={r.acknowledged ? 'emerald' : 'amber'}>{r.acknowledged ? 'Seen' : 'New to you'}</Badge>
+                  <span className="min-w-0 flex-1 break-words text-sm">{r.description}</span>
+                  {!r.acknowledged && (
+                    <button className="btn-secondary !py-1" onClick={() => acknowledge(r.commitment_id)} data-testid="acknowledge-reassignment">Mark as seen</button>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">From {r.from_owner} by {r.actor} · due {formatDate(r.due_on)} · reason: {r.reason}. Marking as seen is not agreeing to the deadline or scope.</p>
+              </li>
+            ))}
+            {fromMe.map((r) => (
+              <li key={`from-${r.reassignment_id}`} className={rowCls}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>Moved to {r.to_owner}</Badge>
+                  <span className="min-w-0 flex-1 break-words text-sm">{r.description}</span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">By {r.actor} · reason: {r.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {d.pending_captures.length > 0 && (
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-700">Waiting for you to confirm or discard</h3>

@@ -265,7 +265,11 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - **Responses:** 403 if not authorised; 404 for an unknown commitment; 422 if the reason is missing or the new owner is invalid or inactive; 409 if the commitment isn't open.
   - **Records:** every attempt is an append-only `action_requests` row (executed / denied / conflict) plus an audit event.
   - **Database rule:** the API role may change only `owner_id` and `department`, and only on open commitments.
-  - API only; there is no UI yet.
+  - **Project access:** if the commitment came from a confirmed capture in a project meeting, the new owner must be able to read that project (else 422). No project association is invented for other commitments.
+  - **Unauthorised requests** get the same 404 as an unknown id. The update requires the owner it authorised against (else 409).
+  - **History:** every executed reassignment is an append-only `commitment_reassignments` row (from, to, actor, reason, project).
+  - **Follow-through** gains `reassigned_to_me` (with `acknowledged`) and `reassigned_from_me` as in-app notices; there is no other notification channel.
+  - **Acknowledging:** `POST /api/me/commitments/{id}/acknowledge` lets the current owner mark the latest reassignment to them as seen, once. Seen is not agreement with the deadline or scope.
 
 ## Meeting companion (`/api/meetings/*`, migration 0012)
 - **Access and identity:**
@@ -310,6 +314,7 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - `open_client_requests` include `open` and `in_review` requests, with `in_approved_scope`.
   - `attention_tasks` are tasks that are blocked, overdue or waiting on an unfinished `blocks` dependency: `{…, overdue, waiting_on[], reason}`.
   - `my_earlier_notes` are only the caller's own private insights. Meetings the caller cannot view are not named.
+- **EVIDENCE insights:** "consistent with an earlier meeting" notes are history, not notifications. They're hidden unless `GET /api/meetings/{id}/insights?include_evidence=true`, and excluded from prep notes. Cross-meeting history uses only meetings the current organiser ran.
 - **Room decisions (ADR-006, T3):** every insight has `room_decision` and `room_explanation`.
   - `room_decision` is one of `room`, `client_mode`, `confidential_mode`, `unverified_participant`, `personal_data`, `role`,
     `project_access`, `low_confidence` or `private_by_policy`.

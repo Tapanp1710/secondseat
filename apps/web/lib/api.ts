@@ -336,8 +336,13 @@ export type PendingCapture = {
   id: number; kind: CaptureKind; text: string; due_on: string | null; owner_employee_id: number | null; session_id: string; title: string;
   evidence: MeetingEvidence[];
 };
+export type ReassignmentNotice = {
+  reassignment_id: number; commitment_id: number; reason: string; created_at: string; description: string; due_on: string; status: string;
+  actor: string; from_owner: string; to_owner: string; acknowledged: boolean; authorised_by: 'manager'; evidence: MeetingEvidence[];
+};
 export type FollowThrough = {
   as_of: string; pending_captures: PendingCapture[]; commitments: MeetingCommitment[]; overdue: MeetingCommitment[]; closed: MeetingCommitment[];
+  reassigned_to_me?: ReassignmentNotice[]; reassigned_from_me?: ReassignmentNotice[];
 };
 export type PrepPoint = { text: string; basis: 'record' | 'policy'; evidence: MeetingEvidence[] };
 export type MeetingPrep = {
@@ -505,6 +510,8 @@ export const api = {
     post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
   meetings: () => json<{ items: MeetingListItem[] }>('/api/meetings'),
   meetingFollowThrough: () => json<FollowThrough>('/api/meetings/follow-through'),
+  acknowledgeReassignment: (id: number) =>
+    post<{ acknowledged: boolean; meaning: string }>(`/api/me/commitments/${encodeURIComponent(String(id))}/acknowledge`),
   completeCommitment: (id: number, note = '') =>
     post<{ id: number; status: string; resolved_at: string }>(`/api/me/commitments/${encodeURIComponent(String(id))}/complete`, { note }),
   meetingPrep: (projectId: number, mode: 'internal' | 'client') =>

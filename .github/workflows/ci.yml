@@ -18,6 +18,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: pip install -r apps/api/requirements-dev.txt
+      - name: Migration identifier integrity (before any migration runs)
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main || true
+          git fetch --no-tags --depth=1 origin feat/wovenwhale-synthetic-env:refs/remotes/origin/feat/wovenwhale-synthetic-env || true
+          python scripts/check_migrations.py --against origin/main --against origin/feat/wovenwhale-synthetic-env
       - name: Supabase shim, migrations, role passwords
         env: { PGPASSWORD: localdev }
         run: |
