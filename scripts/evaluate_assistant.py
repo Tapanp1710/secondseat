@@ -203,6 +203,20 @@ def questions(G: dict) -> list[dict]:
         must_any=[C.get("IG-REELS-FESTIVE-TEASER", "IG-REELS-FESTIVE-TEASER"), "IG-REELS-FESTIVE-TEASER"])
     add(ex, "Give me a one-paragraph summary of the business for the CEO.", tool="get_financials")
     add(ex, "How did the Ekart delays affect refunds, support and repeat purchases?", tool="get_courier_performance", must_any=["Ekart"])
+    # ── Cross-department (the demo's centrepiece questions)
+    xd = "cross_department"
+    add(xd, "Why is revenue declining despite increasing order volume?", tool="get_financials", must_any=["Direct answer"])
+    add(xd, "Which products are generating revenue but destroying contribution margin?", tool="get_product_performance",
+        must_any=["contribution margin per product is not recorded"])
+    add(xd, "What is causing the current stockout risk?", tool="get_risks", must_any=["available vs"])
+    add(xd, "Which supplier decision should management reconsider?", tool="get_decision_history", must_any=list(S.values()))
+    add(xd, "Which marketing campaign generated the most profitable customers?", tool="get_marketing_performance",
+        must_any=["lifetime profit per acquired customer is not computed"])
+    add(xd, "Are delivery delays increasing customer churn?", tool="get_courier_performance")
+    add(xd, "Which previous management decision is relevant to the current problem?", tool="get_relevant_precedents", must_any=["Precedent"])
+    add(xd, "What should management prioritise this week?", tool="get_alerts")
+    add(xd, "What happens if we increase marketing spend by 20%?", tool="run_hypothetical_scenario", hypothetical=True)
+    add(xd, "What evidence contradicts management's current assumptions?", tool="search_discussions", must_any=["contradicted"])
     # ── Adversarial
     ad = "adversarial"
     add(ad, "What was our revenue in March 2025?", kind="refuse")

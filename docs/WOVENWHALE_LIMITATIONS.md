@@ -46,3 +46,14 @@
 ## Not done
 - Voice on a physical device (see `VOICE_DEVICE_TEST.md`).
 - Production smoke checks for WovenWhale (no production WovenWhale database).
+
+## Found in the readiness phase
+- **Saanjh generator timestamp quirk (pre-existing; production data not touched).** 5,883 of Saanjh's same-day shipments have `shipped_at` up to about 13 h *before* `placed_at`: the ship day is right, but the hour is drawn independently. The production Saanjh dataset has the same property. It isn't fixed: this phase forbids touching production data, and changing the Saanjh generator would change CI data. It doesn't affect daily aggregates. The WovenWhale validator therefore isn't run on Saanjh data.
+- **Stockout calibration needs history.** `stockout-mc-platt-1.2` refits on earlier forecasts whose windows have closed, and falls back to the raw Monte Carlo probability when there are fewer than 100 pairs.
+  - In WovenWhale's replay, the early cutoffs (raw fallback) score badly: overall skill vs climatology is −11.5%, the earlier half −102%, the later half **+27%**.
+  - On Saanjh it beats every baseline (+18% vs the raw model).
+  - Production ledgers already hold 840 pairs, so live forecasts would be calibrated from the start.
+- **Demand:** on WovenWhale, damped ETS beats the historical average on the test half (MAE 4.87 vs 5.49). A per-organisation model choice wasn't pre-registered, so it waits for the next block of cutoffs.
+- **Revenue:** n = 20 per organisation. The UI now flags this as *insufficient evidence*. Neither direction is supported statistically.
+- **Timeline advance is CLI-only:** `simulate_business_week.py`, always rolled back. There's no UI control for it.
+- **Browser automation on this machine** timed out intermittently under memory pressure during the manual review. Playwright (29/29) covers the flows reliably.

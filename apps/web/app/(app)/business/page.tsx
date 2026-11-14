@@ -42,7 +42,7 @@ function Body({ d }: { d: BizOverview }) {
         <BizKpi id="net-revenue" label="Net revenue" value={inr(c.net_revenue)} delta={delta('net_revenue')} missing={src.revenue} />
         <BizKpi id="cogs" label="COGS" value={inr(c.cogs)} delta={delta('cogs')} invert missing={src.cogs} />
         <BizKpi id="gross-profit" label="Gross profit" value={inr(c.gross_profit)} delta={delta('gross_profit')} missing={src.cogs} />
-        <BizKpi id="gross-margin" label="Gross margin" value={pct(c.gross_margin_pct)} delta={pts('gross_margin_pct')} deltaUnit="pts" missing={src.cogs} />
+        <BizKpi id="gross-margin" label="Gross margin (on net revenue)" value={pct(c.gross_margin_pct)} delta={pts('gross_margin_pct')} deltaUnit="pts" missing={src.cogs} />
         <BizKpi id="marketing" label="Marketing spend" value={inr(c.marketing_spend)} delta={delta('marketing_spend')} invert missing={src.marketing} />
         <BizKpi id="contribution" label="Contribution margin" value={inr(c.contribution_margin)} delta={delta('contribution_margin')}
           sub={c.contribution_margin_pct != null ? `${formatPct(c.contribution_margin_pct)} of net revenue` : undefined}

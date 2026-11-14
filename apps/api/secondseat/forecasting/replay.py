@@ -21,7 +21,7 @@ from .evaluation import evaluate_due
 from .features import HERO_SKU, Snapshot, build_snapshot, cutoff_date, cutoff_for
 from .ledger import record_predictions
 from .models import (DEMAND_BASELINES, INTERVAL_LEVEL, InboundPO, PORecord, ReorderPolicy, cover_rule,
-                     damped_ets_forecast, forecast_demand_hist_avg, forecast_revenue_baseline, revenue_baselines,
+                     damped_ets_forecast, fit_platt, forecast_demand_hist_avg, platt_apply, forecast_revenue_baseline, revenue_baselines,
                      fit_supplier_delay, forecast_demand, stockout_climatology, stockout_probability)
 
 DOMAINS = ("demand", "stockout", "supplier_delay", "revenue")
@@ -201,8 +201,17 @@ def stockout_forecasts(ctx: _Context, origin: str, *, top_n: int = TOP_STOCKOUT_
     avail = np.array([snap.inventory.latest[pid]["available"] for pid in pids], float)
     rows_i = [c[2] for c in cands]
     policies = [_reorder_policy(ctx, pid) for pid in pids]
-    probs = stockout_probability(avail, fc14[rows_i], list(inbound), nb_size=ctx.demand.nb_size,
-                                 seed=int(ctx.cd.toordinal()), reorder=[p[0] for p in policies])
+    raw = stockout_probability(avail, fc14[rows_i], list(inbound), nb_size=ctx.demand.nb_size,
+                               seed=int(ctx.cd.toordinal()), reorder=[p[0] for p in policies])
+    # 1.2: Platt recalibration fitted on this org's earlier stockout forecasts whose windows ended by the cutoff
+    # (scripts/study_forecast_credibility.py). Too few pairs -> the raw Monte Carlo probability, as in 1.1.
+    pairs = snap.stockout_calibration
+    coef = fit_platt([c.p_raw for c in pairs], [c.outcome for c in pairs])
+    probs = platt_apply(raw, coef)
+    cal_ev = {"table": "model", "label": "Recalibration (Platt on earlier forecasts whose outcome was known at the cutoff)",
+              "value": (f"p = expit({coef[0]:.3f} + {coef[1]:.3f}*logit(p_raw)); {len(pairs)} pairs, "
+                        f"{sum(c.outcome for c in pairs)} stock-outs") if coef else
+                       f"not applied: {len(pairs)} pairs is too little history; raw Monte Carlo probability used"}
     clim, per = stockout_climatology(snap.inventory.stockout_days, snap.inventory.first_day,
                                      snap.inventory.last_day, horizon=STOCKOUT_HORIZON, product_ids=pids)
     rule = cover_rule(avail, ctx.avg28[rows_i], STOCKOUT_HORIZON)
@@ -214,7 +223,7 @@ def stockout_forecasts(ctx: _Context, origin: str, *, top_n: int = TOP_STOCKOUT_
         row.update(
             predicted_prob=_r(probs[k]),
             baselines={"climatology": {"prob": _r(clim)}, "historical_base_rate": {"prob": _r(per[pid])},
-                       "cover_rule": {"prob": float(rule[k])}},
+                       "cover_rule": {"prob": float(rule[k])}, "mc_uncalibrated": {"prob": _r(raw[k])}},
             evidence=[
                 {"table": "products", "id": pid, "label": "SKU", "value": prod["sku"]},
                 {"table": "inventory_snapshots", "label": f"Available on {snap.inventory.latest[pid]['snapshot_date']}",
@@ -225,6 +234,8 @@ def stockout_forecasts(ctx: _Context, origin: str, *, top_n: int = TOP_STOCKOUT_
                  "value": _r(fc14[i].sum(), 1)},
                 *inbound_ev[k],
                 *([policies[k][1]] if policies[k][1] else []),
+                {"table": "model", "label": "Monte Carlo probability before recalibration", "value": _r(raw[k])},
+                cal_ev,
             ])
         rows.append(row)
     return rows

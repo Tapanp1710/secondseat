@@ -1,5 +1,8 @@
 # SecondSeat × WovenWhale: integration report (14 Nov 2026)
 
+> **Superseded figures:** this report describes PR #6 at `b375542`. For the readiness phase (regenerated dataset, stockout
+> calibration `stockout-mc-platt-1.2`, 120-question evaluation, 325 backend tests) see `SECONDSEAT_FINAL_READINESS_REPORT.md`.
+
 **Scope:**
 - A fictional WovenWhale (Simulated) business is generated into its own isolated database.
 - The same SecondSeat deployment serves it next to the default organisation, through database-per-organisation routing.

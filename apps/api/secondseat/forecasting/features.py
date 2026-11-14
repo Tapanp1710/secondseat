@@ -11,6 +11,10 @@ or before ``cutoff``:
                             the PO's *current* state, not its state at the cutoff
 * products / suppliers      only those launched / onboarded by the cutoff; mutable
                             classification columns (e.g. ``lifecycle``) are not read
+* predictions (stockout)    calibration pairs for stockout 1.2: earlier stockout forecasts issued on/before the cutoff
+                            whose 14-day window ended on/before the cutoff (``data_cutoff <= cutoff``,
+                            ``target_end <= cutoff_date``), with the outcome recomputed from inventory snapshots
+                            dated on/before the cutoff — never from ``prediction_evaluations``
 
 Models never touch the database themselves; they receive a :class:`Snapshot`.
 ``build_snapshot`` re-checks every returned timestamp against the cutoff and raises
@@ -100,11 +104,29 @@ SQL_REORDER_HISTORY = text("""
     where po.ordered_on <= :cutoff_date and s.snapshot_date <= :cutoff_date
     order by po.product_id, po.ordered_on""")
 
+# Stockout recalibration pairs (stockout-mc-platt-1.2): the raw Monte Carlo probability of each earlier stockout
+# forecast (``baselines.mc_uncalibrated`` for 1.2 rows; ``predicted_prob`` for 1.1 rows, which were raw) and its
+# outcome under the evaluator's rule (some day with available <= 0; at least half the window observed). Only windows
+# that ended on/before the cutoff, and only snapshots dated on/before the cutoff, are read.
+SQL_STOCKOUT_CALIBRATION = text("""
+    select distinct on (p.data_cutoff, p.entity_id) p.target_end,
+           coalesce((p.baselines->'mc_uncalibrated'->>'prob')::float8, p.predicted_prob::float8) as p_raw,
+           o.n_obs, o.min_avail
+    from ss.predictions p
+    cross join lateral (
+        select count(*) as n_obs, min(s.available) as min_avail
+        from ss.inventory_snapshots s
+        where s.product_id = p.entity_id::bigint and s.snapshot_date between p.target_start and p.target_end
+          and s.snapshot_date <= :cutoff_date) o
+    where p.domain = 'stockout' and p.model_version like 'stockout-mc-%'
+      and p.data_cutoff <= :cutoff and p.target_end <= :cutoff_date
+    order by p.data_cutoff, p.entity_id, p.seq""")
+
 ALL_SQL = {
     "products": SQL_PRODUCTS, "suppliers": SQL_SUPPLIERS, "daily_demand": SQL_DAILY_DEMAND,
     "first_order": SQL_FIRST_ORDER, "latest_inventory": SQL_LATEST_INVENTORY,
     "inventory_history": SQL_INVENTORY_HISTORY, "purchase_orders": SQL_PURCHASE_ORDERS,
-    "reorder_history": SQL_REORDER_HISTORY,
+    "reorder_history": SQL_REORDER_HISTORY, "stockout_calibration": SQL_STOCKOUT_CALIBRATION,
 }
 
 
@@ -224,6 +246,24 @@ def load_reorder_history(conn: Connection, cutoff: datetime) -> dict[int, list[d
 
 
 @dataclass
+class CalibrationPair:
+    target_end: date
+    p_raw: float
+    outcome: bool
+
+
+def load_stockout_calibration(conn: Connection, cutoff: datetime) -> list[CalibrationPair]:
+    """(raw MC probability, outcome) of earlier stockout forecasts whose window ended on/before the cutoff."""
+    out = []
+    for target_end, p_raw, n_obs, min_avail in conn.execute(
+            SQL_STOCKOUT_CALIBRATION, {"cutoff": cutoff, "cutoff_date": cutoff_date(cutoff)}):
+        if p_raw is None or n_obs is None or n_obs < 7:   # the evaluator's rule: >= half of the 14-day window observed
+            continue
+        out.append(CalibrationPair(target_end, float(p_raw), bool(min_avail <= 0)))
+    return out
+
+
+@dataclass
 class Snapshot:
     cutoff: datetime
     products: list[dict]
@@ -233,6 +273,7 @@ class Snapshot:
     purchase_orders: list[PurchaseOrderAsOf]
     product_by_id: dict[int, dict] = field(default_factory=dict)
     reorder_history: dict[int, list[dict]] = field(default_factory=dict)
+    stockout_calibration: list[CalibrationPair] = field(default_factory=list)
 
     @property
     def cutoff_date(self) -> date:
@@ -248,7 +289,7 @@ def build_snapshot(conn: Connection, cutoff: datetime) -> Snapshot:
     inv = load_inventory(conn, cutoff)
     pos = load_purchase_orders(conn, cutoff)
     snap = Snapshot(cutoff, products, suppliers, demand, inv, pos, {p["id"]: p for p in products},
-                    load_reorder_history(conn, cutoff))
+                    load_reorder_history(conn, cutoff), load_stockout_calibration(conn, cutoff))
     assert_point_in_time(snap)
     return snap
 
@@ -272,3 +313,5 @@ def assert_point_in_time(snap: Snapshot) -> None:
     for rows in snap.reorder_history.values():
         if any(r["ordered_on"] > cd for r in rows):
             raise LeakageError("reorder history after cutoff")
+    if any(c.target_end > cd for c in snap.stockout_calibration):
+        raise LeakageError("stockout calibration pair whose outcome window ends after the cutoff")

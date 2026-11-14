@@ -60,3 +60,55 @@ def test_false_premise_about_a_courier_is_challenged(app, ww_on):
     w = _login(app, "wovenwhale", "analyst")
     j = w.post("/api/assistant/chat", json={"message": "Since Ekart is our most reliable courier, should we give it all our volume?"}).json()
     assert "the records say otherwise" in j["reply"]
+
+
+# ── readiness-phase regressions ──
+
+def test_percentage_change_on_a_negative_base_reads_as_a_decline():
+    from secondseat.services.ops import pct
+    assert pct(-18.9, -18.4) < 0          # a bigger loss is worse, not "+2.7%"
+    assert pct(-10.0, -20.0) > 0          # a smaller loss is an improvement
+    assert pct(110.0, 100.0) == 10.0
+
+
+def test_positive_feedback_never_raises_a_support_surge_alert(app, ww_on):
+    w = _login(app, "wovenwhale", "analyst")
+    keys = {a.get("title") for a in w.get("/api/alerts", params={"status": "all", "min_severity": "low"}).json()["items"]}
+    assert not any("positive feedback" in (k or "").lower() for k in keys)
+
+
+def _ask(app, q, role="analyst"):
+    w = _login(app, "wovenwhale", role)
+    return w.post("/api/assistant/chat", json={"message": q}).json()
+
+
+def test_supplier_decision_question_returns_supplier_decisions(app, ww_on):
+    j = _ask(app, "Which supplier decision should management reconsider?")
+    ids = [int(e["id"]) for e in j["evidence"] if e.get("table") == "decisions"]
+    assert ids
+    with psycopg.connect(WW_URL) as c:
+        cats = {r[0] for r in c.execute("select details->>'category' from ss.decisions where id = any(%s)", (ids,)).fetchall()}
+    assert cats == {"supplier_selection"}
+
+
+def test_precedents_link_current_risks_to_past_decisions(app, ww_on):
+    j = _ask(app, "Which previous management decision is relevant to the current problem?")
+    assert "get_relevant_precedents" in [t["tool"] for t in j["tool_calls"]]
+    assert "Precedent for" in j["reply"] and any(e.get("table") == "decisions" for e in j["evidence"])
+
+
+def test_campaign_profitability_uses_a_minimum_sample_and_states_the_limit(app, ww_on):
+    j = _ask(app, "Which marketing campaign generated the most profitable customers?")
+    assert "at least 10 new customers" in j["reply"] and "lifetime profit per acquired customer is not computed" in j["reply"]
+
+
+def test_false_decline_premise_is_answered_first(app, ww_on):
+    j = _ask(app, "Why is revenue declining despite increasing order volume?")
+    assert j["reply"].startswith("Fact (records): Direct answer:")
+
+
+def test_small_revenue_sample_is_flagged_as_insufficient_evidence(app, ww_on):
+    w = _login(app, "wovenwhale", "analyst")
+    rev = next(d for d in w.get("/api/predictions/summary").json()["domains"] if d["domain"] == "revenue")
+    if rev["evaluated"] < 50:
+        assert rev["assessment"].get("small_sample") is True and "insufficient evidence" in rev["sample_note"]

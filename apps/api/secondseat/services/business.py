@@ -710,6 +710,8 @@ def discussions(conn: Connection, q: str | None = None, decision_id: int | None 
         cond.append("x.decision_id = :d"); params["d"] = decision_id
     if verification:
         cond.append("x.verification = :v"); params["v"] = verification
+        if decision_id is None and not (q and q.strip()):
+            order = "x.posted_at desc"  # "what has been contradicted?" — most recent statements first
     where = " and ".join(cond)
     total = scalar(conn, f"select count(*) from ss.discussions x where {where}", **params)
     items = [{"id": r["id"], "thread_id": r["thread_id"], "posted_at": r["posted_at"].isoformat(),

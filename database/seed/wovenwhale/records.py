@@ -617,7 +617,9 @@ def tickets(W, S, R, cutoff):
             pool = [e for e in C.EMP_BY_DEPT[dept] if e != C.DEPT_HEAD[dept]] or C.EMP_BY_DEPT[dept]
             assignee = pool[int(rng.integers(len(pool)))]
             status, rts = "escalated", None
-            if (cutoff - x["ts"]).days > 10 and rng.random() < 0.75:
+            age, u = (cutoff - x["ts"]).days, rng.random()
+            # Most escalations close within ~10 days; none stays open beyond a month (the draw is unchanged, so other rows are too).
+            if (age > 10 and u < 0.75) or age > 30:
                 status, rts = "resolved", x["ts"] + dt.timedelta(hours=float(rng.uniform(30, 160)))
         if rts is not None and rts > cutoff:
             status, rts = ("escalated" if escal else "open"), None

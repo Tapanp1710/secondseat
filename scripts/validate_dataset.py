@@ -253,6 +253,12 @@ def run(conn) -> list[dict]:
         v.zero(G, "non-pending decisions have outcome_class", """select count(*) from ss.decisions where outcome_status<>'pending' and
                coalesce(details->>'outcome_class','') not in ('success','partial','failed','unevaluable','reversed','obsolete')""")
         v.zero(G, "pending decisions have no outcome_class", "select count(*) from ss.decisions where outcome_status='pending' and details->>'outcome_class' is not null")
+        # A decision whose outcome was measured was implemented and reported: its commitments cannot still be open or missed.
+        v.zero(G, "commitments of measured decisions are done", """select count(*) from ss.commitments c join ss.decisions d on d.id = c.decision_id
+               where d.details->>'outcome_class' in ('success','partial','failed','reversed','unevaluable') and c.status <> 'done'
+               and c.due_on <= (select value::date from ss.org_settings where key='sim_as_of')""")
+        v.zero(G, "no escalated ticket open for more than 30 days", """select count(*) from ss.support_tickets
+               where status in ('open','escalated') and opened_at < (select value::date from ss.org_settings where key='sim_as_of') - 30""")
         v.zero(G, "decision details complete", """select count(*) from ss.decisions where not (details ?& array['category','problem','evidence','alternatives',
                'chosen_option','rejected_alternatives','expected_outcome','risks','assumptions','confidence','review_on','recommended_by','opposed_by',
                'outcome_class','outcome_evidence','lessons_learned'])""")

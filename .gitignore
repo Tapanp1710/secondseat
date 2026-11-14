@@ -16,3 +16,4 @@ test-results/
 .vercel
 .DS_Store
 *.tsbuildinfo
+.demo/

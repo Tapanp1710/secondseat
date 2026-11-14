@@ -114,10 +114,10 @@ function Body({ d }: { d: Overview }) {
     <div className="space-y-5">
       <GuidedDemo />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Kpi id="revenue" label="Revenue" value={formatInrCompact(k.revenue_30d)} delta={pctDelta(k.revenue_30d, k.revenue_prev_30d)} />
+        <Kpi id="revenue" label="Net sales" value={formatInrCompact(k.revenue_30d)} delta={pctDelta(k.revenue_30d, k.revenue_prev_30d)} />
         <Kpi id="orders" label="Orders" value={formatNum(k.orders_30d)} delta={pctDelta(k.orders_30d, k.orders_prev_30d)} />
         <Kpi id="aov" label="Avg order value" value={formatInr(k.aov_30d)} delta={pctDelta(k.aov_30d, k.aov_prev_30d)} />
-        <Kpi id="margin" label="Gross margin" value={formatPct(k.gross_margin_pct_30d)} />
+        <Kpi id="margin" label="Gross margin (on net sales)" value={formatPct(k.gross_margin_pct_30d)} />
         <Kpi id="returns" label="Return rate" value={formatRate(k.return_rate_30d)} />
         <Kpi id="late" label="Late deliveries" value={formatRate(k.late_delivery_rate_30d)} />
         <Kpi id="stockouts" label="Stock-out SKUs" value={formatNum(k.stockout_skus)} />
@@ -128,7 +128,7 @@ function Body({ d }: { d: Overview }) {
         {d.revenue_series.length ? (
           <LineSeries
             label="Daily revenue and orders for the last 90 days" data={d.revenue_series} xKey="date" yFormat={formatInrCompact}
-            series={[{ key: 'revenue', name: 'Revenue' }, { key: 'orders', name: 'Orders', yAxisId: 'right', color: '#94a3b8' }]}
+            series={[{ key: 'revenue', name: 'Net sales' }, { key: 'orders', name: 'Orders', yAxisId: 'right', color: '#94a3b8' }]}
           />
         ) : <p className="text-sm text-slate-500">No sales data in range.</p>}
       </Card>

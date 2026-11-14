@@ -121,29 +121,29 @@
    "evidence": {
     "predictions": [
      {
-      "id": "17c92d4b-f9a0-4969-87f2-ec967fb9f6e1",
+      "id": "a5098443-6cd5-4643-bba0-4f5c21785763",
       "issued": "2026-06-24",
       "target": "2026-06-25..2026-07-08",
       "prob": 0.061,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": false,
       "brier": 0.00366
      },
      {
-      "id": "3cf57cb4-a17b-4bda-81ff-20756b50b9b9",
+      "id": "8e6f3d1c-72b5-4cb6-a5f5-f122fcb451d5",
       "issued": "2026-07-01",
       "target": "2026-07-02..2026-07-15",
       "prob": 0.015,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": true,
       "brier": 0.970816
      },
      {
-      "id": "0b816f58-b56d-4712-9be5-03e558a51dec",
+      "id": "17189f95-0095-468c-bb65-eb4cbf987600",
       "issued": "2026-07-08",
       "target": "2026-07-09..2026-07-22",
       "prob": 1.0,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": true,
       "brier": 0.0
      }
@@ -307,32 +307,32 @@
      },
      {
       "table": "discussions",
-      "id": 2422,
+      "id": 2410,
       "label": "Lakshmi Subramanian (proposes)"
      },
      {
       "table": "discussions",
-      "id": 2424,
+      "id": 2412,
       "label": "Gaurav Mehta (opposes)"
      },
      {
       "table": "discussions",
-      "id": 2443,
+      "id": 2431,
       "label": "Venkatesh Rao (concludes)"
      },
      {
       "table": "discussions",
-      "id": 2152,
+      "id": 2141,
       "label": "Lakshmi Subramanian (proposes)"
      },
      {
       "table": "discussions",
-      "id": 2154,
+      "id": 2143,
       "label": "Gaurav Mehta (opposes)"
      },
      {
       "table": "discussions",
-      "id": 2164,
+      "id": 2153,
       "label": "Venkatesh Rao (concludes)"
      }
     ]
@@ -343,13 +343,13 @@
    "title": "Management records a decision against a reviewed recommendation",
    "ok": true,
    "evidence": {
-    "review_id": "c455e66d-30b6-48d3-b170-80283bb57590",
+    "review_id": "6a42dda3-a3e2-4415-8162-fea2a3a13344",
     "verdict": "proceed_with_conditions",
     "recommendation": "I would advise against accepting the full 120 units within 10 days. Only 77 units are available, regular demand is ~7.4/day (~74 over 10 days), and the next receipt (PO-0535, 80 units) is promised for 2026-11-18 by a supplier that has been on time 90.9% of the time recently. Accepting it raises the ",
     "final_status": 200,
     "final": {
-     "id": "c455e66d-30b6-48d3-b170-80283bb57590",
-     "created_at": "2026-11-14T18:05:43.332826+00:00",
+     "id": "6a42dda3-a3e2-4415-8162-fea2a3a13344",
+     "created_at": "2026-11-14T18:52:37.846162+00:00",
      "created_by": "Aravind Krishnamurthy (COO)",
      "proposal": "Can we accept a wholesale order of 120 units of the Indigo Ikat Band-Collar Shirt within 10 days?",
      "parsed": {
@@ -812,46 +812,6 @@
        "actual_outcome": "SH-IKT-001 stayed at zero availability until 24 Jul (9 more days); 1 of 1 open PO(s) arrived after their promised date despite the expedite request. 132 units of demand were lost in that period.",
        "outcome_status": "negative",
        "expected_outcome": "Back in stock within 7 days."
-      },
-      {
-       "id": "2575443a-a988-449c-aaad-57a5cdce2e6d",
-       "date": "2026-11-14",
-       "type": "review",
-       "title": "Since Nalgonda Ikat Garment Unit is always on time, can we accept a wholesale order of 150 units of the Indigo Ikat Band-Collar Shirt within 7 days?",
-       "verdict": "advise_against",
-       "actual_outcome": null,
-       "final_decision": null,
-       "outcome_status": "pending"
-      },
-      {
-       "id": "a6b06e6b-93bb-488c-9324-60ba46fc21db",
-       "date": "2026-11-14",
-       "type": "review",
-       "title": "Since Nalgonda Ikat Garment Unit is always on time, can we accept a wholesale order of 150 units of the Indigo Ikat Band-Collar Shirt within 7 days?",
-       "verdict": "advise_against",
-       "actual_outcome": null,
-       "final_decision": null,
-       "outcome_status": "pending"
-      },
-      {
-       "id": "d452ef29-1b35-4ae3-b8c9-24dd07d17825",
-       "date": "2026-11-14",
-       "type": "review",
-       "title": "Can we accept a wholesale order of 200 units of the Indigo Ikat Band-Collar Shirt within 10 days?",
-       "verdict": "advise_against",
-       "actual_outcome": null,
-       "final_decision": null,
-       "outcome_status": "pending"
-      },
-      {
-       "id": "586943cd-d770-4384-a5b2-8304f918c22c",
-       "date": "2026-11-14",
-       "type": "review",
-       "title": "Can we accept a wholesale order of 200 units of the Indigo Ikat Band-Collar Shirt within 10 days?",
-       "verdict": "advise_against",
-       "actual_outcome": null,
-       "final_decision": null,
-       "outcome_status": "pending"
       }
      ],
      "expected_outcome": "If accepted as proposed: ~100% probability of a stock shortfall within 10 days and ~84 units of expected unmet demand (current plan: 1%, 0 units).",
@@ -932,7 +892,7 @@
      "final_decision": "modified",
      "final_note": "Accept 40 units now; the rest after the next receipt.",
      "final_decided_by": "Aravind Krishnamurthy (COO)",
-     "final_decided_at": "2026-11-14T18:05:43.655905+00:00",
+     "final_decided_at": "2026-11-14T18:52:38.212766+00:00",
      "outcome": null,
      "outcome_recorded_at": null
     }
@@ -957,12 +917,12 @@
     "ledger_verified": true,
     "scan_after_advance": {
      "as_of": "2026-11-24",
-     "detected": 22,
+     "detected": 18,
      "new": 9,
      "reopened": 0,
      "escalated": 2,
      "suppressed": 0,
-     "cleared": 8
+     "cleared": 7
     },
     "rolled_back_cleanly": true,
     "error": null
@@ -975,29 +935,29 @@
    "evidence": {
     "evaluated": [
      {
-      "id": "17c92d4b-f9a0-4969-87f2-ec967fb9f6e1",
+      "id": "a5098443-6cd5-4643-bba0-4f5c21785763",
       "issued": "2026-06-24",
       "target": "2026-06-25..2026-07-08",
       "prob": 0.061,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": false,
       "brier": 0.00366
      },
      {
-      "id": "3cf57cb4-a17b-4bda-81ff-20756b50b9b9",
+      "id": "8e6f3d1c-72b5-4cb6-a5f5-f122fcb451d5",
       "issued": "2026-07-01",
       "target": "2026-07-02..2026-07-15",
       "prob": 0.015,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": true,
       "brier": 0.970816
      },
      {
-      "id": "0b816f58-b56d-4712-9be5-03e558a51dec",
+      "id": "17189f95-0095-468c-bb65-eb4cbf987600",
       "issued": "2026-07-08",
       "target": "2026-07-09..2026-07-22",
       "prob": 1.0,
-      "model": "stockout-mc-nb-1.1",
+      "model": "stockout-mc-platt-1.2",
       "actual_stockout": true,
       "brier": 0.0
      }
@@ -1005,7 +965,7 @@
     "ledger_verify": {
      "verified": true,
      "problems": [],
-     "verified_at": "2026-11-14T18:05:51.284906+00:00",
+     "verified_at": "2026-11-14T18:52:43.785632+00:00",
      "predictions": 2795,
      "evaluations": 2618
     }
@@ -1067,42 +1027,42 @@
      },
      {
       "table": "discussions",
-      "id": 2152,
+      "id": 2141,
       "label": "Lakshmi Subramanian (proposes)"
      },
      {
       "table": "discussions",
-      "id": 2154,
+      "id": 2143,
       "label": "Gaurav Mehta (opposes)"
      },
      {
       "table": "discussions",
-      "id": 2164,
+      "id": 2153,
       "label": "Venkatesh Rao (concludes)"
      },
      {
       "table": "discussions",
-      "id": 2131,
+      "id": 2120,
       "label": "Neha Gupta (proposes)"
      },
      {
       "table": "discussions",
-      "id": 2133,
+      "id": 2122,
       "label": "Shalini Menon (opposes)"
      },
      {
       "table": "discussions",
-      "id": 2143,
+      "id": 2132,
       "label": "Suresh Raman (concludes)"
      },
      {
       "table": "discussions",
-      "id": 2039,
+      "id": 2029,
       "label": "Ritu Malhotra (proposes)"
      },
      {
       "table": "discussions",
-      "id": 2041,
+      "id": 2031,
       "label": "Ayesha Khan (opposes)"
      }
     ]

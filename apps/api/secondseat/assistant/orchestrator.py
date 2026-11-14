@@ -202,11 +202,22 @@ def _business_plan(msg: str, role: str, conn: Connection | None, context: str) -
                 ("get_incidents", {"status": "open", "limit": 5})]
     if re.search(r"high sales but (poor|low|weak|thin)|(poor|low|weak|thin) margins?", t):
         return [("get_product_performance", {"sort": "revenue", "flag": "low_margin_high_sales"})]
-    if re.search(r"(driv|generat|mak)\w* (the )?most profit|most profitable|top profit|highest profit", t):
+    if re.search(r"(driv|generat|mak)\w* (the )?most profit|most profitable|top profit|highest profit", t) and "campaign" not in t:
         return [("get_product_performance", {"sort": "profit"})]
     if re.search(r"(likely|going|about|will|next|soon|face|facing|risk)\b.*\b(run out|stock ?out|out of stock)", t):
         named = _mentions_product(conn, msg) and not re.search(r"\bproducts\b|\bwhich\b", t)
         return [("get_inventory", {"product": msg} if named else {}), ("get_forecasts", {"domain": "stockout"})]
+    if re.search(r"(previous|past|earlier|prior|historical)\b.*\bdecisions?\b.*\b(relevant|similar|apply|current|related|now)"
+                 r"|decisions?\b.*\b(relevant|related) to\b|how should .{0,40}\blessons?\b|lessons?\b.*\b(next|current|affect|apply)", t):
+        return [("get_relevant_precedents", {}), ("get_risks", {})]
+    if re.search(r"(deliver|courier|late|shipping)\w*\b.*\b(churn|retention|repeat|lapse|leav|lose)", t):
+        return [("get_courier_performance", {"days": 90}), ("get_support_summary", {"days": 60}), ("get_customer_retention", {})]
+    if re.search(r"products?\b.*\b(contribution|margin)", t) and re.search(r"destroy|erod|low|poor|thin|hurt|negative|kill", t):
+        return [("get_product_performance", {"sort": "revenue", "flag": "low_margin_high_sales"})]
+    if re.search(r"campaigns?\b.*\b(profitable|valuable|best|highest[- ]value)\b.*\b(customers|buyers)", t):
+        return [("get_marketing_performance", {"sort": "roas"})]
+    if re.search(r"(caus|driv|why|reason|behind)\w*\b.*\bstock ?-?out (risk|exposure)|stock ?-?out (risk|exposure)\b.*\b(caus|why)", t):
+        return [("get_risks", {}), ("get_inventory", {}), ("get_supplier_status", {})]
     if re.search(r"(customer|segment)s?\b.*\b(inactive|lapsing|lapsed|churn|dormant)|churn|retention|at risk of (leaving|churn)", t):
         return [("get_customer_retention", {})]
     if re.search(r"why did (management|we|they) (choose|chose|pick|select|go with|switch to|appoint|onboard)|why was .* (chosen|selected)", t):
@@ -220,7 +231,7 @@ def _business_plan(msg: str, role: str, conn: Connection | None, context: str) -
     if re.search(r"repeat\w*\b.*\b(mistake|error)", t):
         return [("get_decision_history", {"outcome_class": "failure"}), ("get_alerts", {}), ("get_risks", {})]
     if re.search(r"decisions?\b.*\b(fail|went wrong|did not work|didn't work|backfired|negative)|failed decisions?", t):
-        return [("get_decision_history", {"outcome_class": "failure", "limit": 6})]
+        return [("get_decision_history", _with_cat({"outcome_class": "failure", "limit": 6}, t))]
     if re.search(r"\b(learn|learned|learnt|lesson)", t):
         topic = "seasonal campaign" if "season" in t else (_subject(conn, msg) or "campaign")
         return [("get_decision_history", {"query": topic, "limit": 4}), ("get_marketing_performance", {})]
@@ -277,7 +288,7 @@ def _business_plan(msg: str, role: str, conn: Connection | None, context: str) -
             return [("get_support_summary", {"days": 30}), ("get_courier_performance", {"days": 30})]
         return [("get_support_summary", {"days": 60})]
     if re.search(r"contradict|assumptions?\b.*\b(wrong|false|later|turned out|disproved)|claims?\b.*\b(wrong|false)", t):
-        return [("search_discussions", {"verification": "contradicted", "limit": 8}),
+        return [("search_discussions", {"verification": "contradicted", "decisions_only": True, "limit": 8}),
                 ("get_decision_history", {"query": "assumption", "limit": 3})]
     if re.search(r"who (disagreed|opposed|objected|pushed back|recommended|proposed|suggested|argued)|what did .{0,40}\bsay\b", t):
         subj = _subject(conn, msg)
@@ -290,17 +301,17 @@ def _business_plan(msg: str, role: str, conn: Connection | None, context: str) -
     if re.search(r"mistakes?\b.*\brepeat|repeat\w*\b.*\bmistake", t):
         return [("get_decision_history", {"outcome_class": "failure"}), ("get_alerts", {}), ("get_risks", {})]
     if re.search(r"decisions?\b.*\b(worse than expected|underperform|below expectation|disappoint|fell short)", t):
-        return [("get_decision_history", {"outcome_class": "failure", "limit": 5}),
-                ("get_decision_history", {"outcome_class": "partial", "limit": 5})]
+        return [("get_decision_history", _with_cat({"outcome_class": "failure", "limit": 5}, t)),
+                ("get_decision_history", _with_cat({"outcome_class": "partial", "limit": 5}, t))]
     if re.search(r"decisions?\b.*\b(greatest|biggest|largest|most)\b.*\b(positive|impact|success|benefit)|most successful decisions|best decisions", t):
-        return [("get_decision_history", {"outcome_class": "success", "limit": 6})]
-    if re.search(r"decisions?\b.*\b(review(ed)? again|revisit|re-?examine|reconsider)", t):
-        return [("get_decision_history", {"outcome_class": "partial", "limit": 5}),
-                ("get_decision_history", {"outcome_class": "unevaluable", "limit": 4})]
+        return [("get_decision_history", _with_cat({"outcome_class": "success", "limit": 6}, t))]
+    if re.search(r"decisions?\b.*\b(review(ed)? again|revisit|re-?examine|reconsider)|(reconsider|revisit)\b.*\bdecisions?", t):
+        return [("get_decision_history", _with_cat({"outcome_class": "partial", "limit": 5}, t)),
+                ("get_decision_history", _with_cat({"outcome_class": "failure", "limit": 4}, t))]
     if re.search(r"decisions?\b.*\b(lack\w*|insufficient|without|little|no)\b.*\bevidence|unevaluable|could not be evaluated", t):
-        return [("get_decision_history", {"outcome_class": "unevaluable", "limit": 6})]
+        return [("get_decision_history", _with_cat({"outcome_class": "unevaluable", "limit": 6}, t))]
     if re.search(r"decisions?\b.*\b(reversed|overturned|undone|rolled back)", t):
-        return [("get_decision_history", {"outcome_class": "reversed", "limit": 6})]
+        return [("get_decision_history", _with_cat({"outcome_class": "reversed", "limit": 6}, t))]
     if re.search(r"decisions? (has|have|did|made by)|decisions?\b.*\b(made|taken)\b.*\b(turn(ed)? out|work)", t):
         dept = re.search(r"(marketing|finance|sales|support|inventory|procurement|warehouse|delivery|website|management)", t)
         return [("get_decision_history", {"query": dept.group(1), "limit": 6} if dept else {"limit": 6})]
@@ -355,6 +366,26 @@ def _other_org_named(conn: Connection | None, t: str) -> str | None:
     except Exception:
         conn.rollback()
     return None
+
+
+_DECISION_CATEGORY = [(r"supplier|vendor|sourcing", "supplier_selection"), (r"procure|purchase order|\bpo\b", "procurement"),
+                      (r"courier|delivery partner|carrier|logistics", "delivery_partner"), (r"pric", "pricing"),
+                      (r"promotion|discount|\bsale\b", "promotions"), (r"marketing|campaign|ad spend|advertis", "marketing_allocation"),
+                      (r"inventory|stock|reorder", "inventory"), (r"website|checkout|release", "website"), (r"hir|staff|headcount", "hiring"),
+                      (r"return(s)? policy|returns", "returns_policy"), (r"retention|win-?back|loyalty", "retention"),
+                      (r"launch", "product_launch"), (r"discontinu", "discontinuation"), (r"cost control|cut costs|saving", "cost_control")]
+
+
+def _decision_category(t: str) -> str | None:
+    for pat, cat in _DECISION_CATEGORY:
+        if re.search(pat, t):
+            return cat
+    return None
+
+
+def _with_cat(args: dict, t: str) -> dict:
+    cat = _decision_category(t)
+    return {**args, "category": cat} if cat else args
 
 
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -470,10 +501,22 @@ def _compose_business(name: str, r: dict, msg: str) -> list[str] | None:
                            + (f", concentrated in {', '.join(x['key'] for x in neg[:2])}" if neg else "")
                            + ". The records show where it fell, not why customers bought less; check the campaign, incident and delivery facts below.")
             elif "declin" in t or "drop" in t or "fell" in t or "fall" in t:
-                out.append(f"{FACT}Net sales did not decline over this window; they rose {_p(ns['change_pct'])}, so there is no decline to explain.")
+                lead = (f"{FACT}Direct answer: net sales did not decline over this window; they rose {_p(ns['change_pct'])}, so there is no "
+                        "decline to explain.")
+                worse = [f"AOV {_p(d['aov']['change_pct'])}" if (d["aov"]["change_pct"] or 0) < 0 else None,
+                         f"discount rate {d['discount_rate_pct']['previous']}% → {d['discount_rate_pct']['current']}%"
+                         if (d["discount_rate_pct"]["current"] or 0) > (d["discount_rate_pct"]["previous"] or 0) else None,
+                         f"gross margin {_p(r['change_pct'].get('gross_margin_pct'))}" if (r["change_pct"].get("gross_margin_pct") or 0) < 0 else None]
+                worse = [w for w in worse if w]
+                if worse:
+                    lead += " What did weaken: " + ", ".join(worse) + "."
+                out.insert(0, lead)
         return out
     if name == "get_product_performance":
         items = r["items"]
+        if "contribution" in t:
+            out.append("Not available: contribution margin per product is not recorded (marketing, courier and gateway costs are not "
+                       "allocated to products), so products are compared on gross margin.")
         if not items:
             return [f"{FACT}No product matches that in {r['window'][0]} to {r['window'][1]}"
                     + (f" (rule: {next(iter(r['flag_rules'].values()))})" if r.get("flag") else "") + "."]
@@ -507,6 +550,18 @@ def _compose_business(name: str, r: dict, msg: str) -> list[str] | None:
             out.append(f"{FACT}Repeat-purchase rate in {m['month']}: {m['repeat_purchase_rate_pct']}% of ordering customers had ordered before.")
         out.append(f"{INFER}Churn risk is a rule on recorded behaviour ({r['rules']['churn_risk']}), not a prediction model.")
         return out
+    if name == "get_relevant_precedents":
+        if not r["precedents"]:
+            return [f"{FACT}None of today's top risks ({'; '.join(x['title'] for x in r['risks_considered'][:3])}) matches an earlier decision "
+                    "with a recorded outcome, so there is no precedent on record to apply."]
+        out.append(f"{FACT}Today's top risks: " + "; ".join(f"[{x['severity']}] {x['title']}" for x in r["risks_considered"][:3]) + ".")
+        for x in r["precedents"][:4]:
+            out.append(f"{FACT}Precedent for “{x['risk']}” ({x['match']}): decision #{x['decision_id']} on {x['date']} by {x['owner']}: "
+                       f"{x['title']}. Outcome: {x['outcome_class']}" + (f" — {_txt(x['actual_outcome'], 220)}" if x.get("actual_outcome") else "")
+                       + (f". Lesson recorded: {_txt(x['lessons'], 260)}" if x.get("lessons") else "") + ".")
+        out.append(f"{INFER}These decisions concern the same product, supplier or category as a current risk, so their recorded lessons are "
+                   "the most directly comparable evidence; they are precedents, not predictions for this case.")
+        return out
     if name == "get_marketing_performance":
         tt = r["totals"]
         if not tt["campaigns"]:
@@ -521,6 +576,12 @@ def _compose_business(name: str, r: dict, msg: str) -> list[str] | None:
                            ("rising_cac", "Rising CAC (second half vs first half of the campaign)")):
             if fl.get(key):
                 out.append(f"{FACT}{label}: {', '.join(fl[key][:4])}.")
+        if r.get("sort") == "roas" and r["campaigns"]:
+            out.insert(0, f"{FACT}Highest return on spend (campaigns with {r['ranking_rule']}): " + "; ".join(
+                f"{c['name']} ({c['code']}): ROAS {c['roas']}, {c['new_customers']} new customers, CAC {_fmt_inr(c['cac']) if c['cac'] is not None else 'n/a'}, "
+                f"attributed net sales {_fmt_inr(c['attributed_net_sales'])} on spend {_fmt_inr(c['spend'])}" for c in r["campaigns"][:3]) + ".")
+            out.insert(1, "Not available: lifetime profit per acquired customer is not computed; ROAS on attributed (last-touch) net sales "
+                          "and CAC are the closest recorded measures.")
         return out
     if name == "get_courier_performance":
         cs = r["carriers"]
@@ -663,7 +724,7 @@ def _fmt_inr(v) -> str:
         return str(v)
 
 
-_BUSINESS_TOOLS = {"explain_data_limits", "get_financials", "get_product_performance", "get_customer_retention", "get_marketing_performance",
+_BUSINESS_TOOLS = {"explain_data_limits", "get_relevant_precedents", "get_financials", "get_product_performance", "get_customer_retention", "get_marketing_performance",
                    "get_courier_performance", "get_support_summary", "get_incidents", "get_decision_history", "search_discussions",
                    "get_revenue_forecast", "get_bestseller_supply"}
 
@@ -677,6 +738,8 @@ def _compose(msg: str, results: list[tuple[str, dict]], labelled: bool = False) 
         if r.get("error"):
             parts.append(f"I couldn't complete {name.replace('_', ' ')}: {r['error']}")
             continue
+        if name == "get_risks" and re.search(r"caus|why|reason|driv|behind", msg.lower()):
+            r = {**r, "explain": True}
         biz = _compose_business(name, r, msg)
         if biz is not None:
             parts.extend(biz)
@@ -754,6 +817,8 @@ def _compose_one(name: str, r: dict, parts: list[str]) -> None:
                 f"{c['description'][:90]} ({c['owner']['name']}, due {c['due_on']}, {c['overdue_days']} days overdue)" for c in od[:4]) if od else "") + ".")
         elif name == "get_risks":
             parts.append("Top risks: " + "; ".join(f"[{x['severity']}] {x['title']}" for x in r["risks"][:5]) + ".")
+            if r.get("explain"):
+                parts.extend(f"{x['title']}: {x['detail']}" for x in r["risks"][:3] if x.get("detail"))
         elif name == "get_business_metrics":
             t = r["totals"]
             parts.append(f"Last {r['window_days']} days to {r['as_of']}: revenue {_fmt_inr(t['revenue'])} ({t['growth_pct']:+}% vs prior period), "

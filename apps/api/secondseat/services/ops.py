@@ -58,7 +58,8 @@ def _f(x: Any, nd: int = 2) -> float:
 
 
 def pct(a: float, b: float) -> float | None:
-    return round((a - b) / b * 100, 1) if b else None
+    """Percentage change relative to the size of the base, so a growing loss (e.g. -18.4 -> -18.9) reads as a decline."""
+    return round((a - b) / abs(b) * 100, 1) if b else None
 
 
 # ───────────────────────── Sales ─────────────────────────

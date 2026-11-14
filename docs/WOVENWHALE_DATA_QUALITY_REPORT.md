@@ -18,7 +18,7 @@ load 15.5 s (20.1 s end to end); peak Python heap about 110 MB. ALL DATA IS SYNT
 | orders | 10,214 | decisions | 175 |
 | order_items | 16,842 | commitments | 342 |
 | inventory_snapshots | 10,994 | incidents | 220 |
-| inventory_movements | 8,398 | discussions | 3,131 |
+| inventory_movements | 8,398 | discussions | 3,115 |
 | purchase_orders | 550 | memory_items | 749 |
 
 Orders placed 2026-05-13 … 2026-11-10 (web 5,034, app 3,543, marketplace 1,623, wholesale 14;
@@ -107,3 +107,13 @@ obsolete 4, pending 25. Discussions: 2,204 verified, 762 unverified, 165 contrad
   - no delivery before dispatch;
   - `finance_daily` equals its sources (net sales ₹2,03,58,090.04; refunds ₹18,46,586.60; marketing ₹31,21,454.66).
 - **Validation was re-run after the integration tests and rehearsal wrote application records** (conversations, a decision review, scenario runs): still 0 failures.
+
+## Readiness-phase regeneration (15 Nov 2026)
+Manual review found two generator consistency defects. Both are fixed, and each now has a validator check:
+1. Commitments of decisions with a **measured** outcome were still `open`/`missed` (74). They are now `done` when a decision was implemented and measured, and `missed` for obsolete decisions.
+2. Escalated support tickets stayed open for up to 166 days (16 older than 30 days). Escalations now close within a month.
+
+The random draws are unchanged, so every other row is identical except the dependent discussions (3,131 → 3,115) and memory items (749 → 750).
+- **New totals:** 189,227 rows, fingerprint `ff62d50382f7c9a7178d4c4a27dd6247ab93be0ce5dc5dbb3894845fd865712e`.
+- **Validator:** **110 pass, 1 warn, 0 fail** (`docs/wovenwhale_data_quality.json`).
+- The finance reconciliation is unchanged.

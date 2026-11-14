@@ -74,7 +74,7 @@ function LoginInner() {
                   <label key={o.key}
                     className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm ${org === o.key ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-slate-200 hover:bg-slate-50'}`}>
                     <input type="radio" name="org" value={o.key} checked={org === o.key} onChange={() => pickOrg(o.key)} className="accent-indigo-600" />
-                    <span className="min-w-0 truncate font-medium">{o.name}</span>
+                    <span className="min-w-0 break-words font-medium leading-snug">{o.name}</span>
                   </label>
                 ))}
               </div>

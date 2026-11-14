@@ -15,7 +15,7 @@ python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:
 python scripts/validate_dataset.py --database-url postgresql://ss_api:localdev@localhost:54330/wovenwhale
 python scripts/wovenwhale_quality_report.py --database-url postgresql://ss_api:localdev@localhost:54330/wovenwhale --out docs/wovenwhale_data_quality.json
 ```
-**Expected:** 189,242 generated rows, fingerprint `f8334f1b…2c49f83a`, validator 108 pass / 1 warn / 0 fail. The fingerprint changes only if the generator, seed or dates change.
+**Expected (generator after the readiness fixes):** 189,227 generated rows, fingerprint `ff62d503…fd865712e`, validator 110 pass / 1 warn / 0 fail. The fingerprint changes only if the generator, seed or dates change.
 
 ## 2. Run the app with two organisations
 ```bash
@@ -49,9 +49,9 @@ Sign in at http://localhost:3100. Pick **WovenWhale (Simulated)**, then a demo a
 
 ## 4. Reproduce the evidence
 ```bash
-python scripts/evaluate_assistant.py --out docs/wovenwhale_assistant_evaluation.json --md docs/WOVENWHALE_ASSISTANT_EVALUATION.md  # 110/110
+python scripts/evaluate_assistant.py --out docs/wovenwhale_assistant_evaluation.json --md docs/WOVENWHALE_ASSISTANT_EVALUATION.md  # 120/120
 python scripts/rehearse_wovenwhale.py --out docs/wovenwhale_rehearsal.json                                                          # 12/12 steps
-DATABASE_URL_WOVENWHALE=postgresql://ss_api:localdev@localhost:54330/wovenwhale python -m pytest apps/api/tests -q                # 315 passed, 1 skipped
+DATABASE_URL_WOVENWHALE=postgresql://ss_api:localdev@localhost:54330/wovenwhale python -m pytest apps/api/tests -q                # 325 passed (clean databases)
 cd apps/web && E2E_BASE_URL=http://localhost:3100 E2E_PASSWORD=<local password> npx playwright test --workers=1                    # 29 passed
 ```
 
@@ -70,3 +70,21 @@ cd apps/web && E2E_BASE_URL=http://localhost:3100 E2E_PASSWORD=<local password> 
 | 10 | The original July predictions carry their evaluated outcomes; ledger verifies | OK |
 | 11 | Lessons from #56/#84 are in memory | OK |
 | 12 | A later question gets the recorded supplier-switch decision and lesson | OK |
+
+## 6. Reset, snapshot and demo logins (readiness phase)
+- **One-command reset** (local only; it refuses non-local hosts and any database name not on its allow-list, so it can never touch the Saanjh copy `postgres`). It rebuilds the database from scratch: drop and create, shim, migrations 0001–0009, generator, demo users, ledger replay and validator.
+  ```bash
+  DEMO_USER_PASSWORD=<local password> python scripts/reset_demo_org.py --db wovenwhale                 # about 1 min
+  DEMO_USER_PASSWORD=<local password> python scripts/reset_demo_org.py --db saanjh_clean_disposable   # clean default org
+  ```
+- **Snapshot (faster restore):** `.demo/wovenwhale_clean.dump` (git-ignored, about 3.7 MB, pg_dump custom format). It was taken right after a reset and test-restored into a scratch database, where the validator reported 110 pass, 1 warn, 0 fail.
+  ```bash
+  docker exec secondseat-db-1 psql -U postgres -c "drop database if exists wovenwhale" -c "create database wovenwhale"
+  docker exec -i secondseat-db-1 pg_restore -U postgres -d wovenwhale --no-owner < .demo/wovenwhale_clean.dump
+  ```
+- **Demo logins (local):** WovenWhale `ceo@` (executive), `ops@` (manager), `analyst@` and `viewer@wovenwhale.demo.secondseat.app`; Saanjh `asha.rao@`, `vikram.menon@`, `neha.kapoor@` and `guest.viewer@demo.secondseat.app`.
+  - The local password is whatever you set in `DEMO_USER_PASSWORD` when resetting. It is never stored in the repository.
+- **Demo order:** `SECONDSEAT_HACKATHON_DEMO_SCRIPT.md`.
+- **Pretested questions:** all 120 in `WOVENWHALE_ASSISTANT_EVALUATION.md` (including the 10 cross-department demo questions).
+- **Backup recording:** `secondseat_wovenwhale_demo_backup.gif` (browser download, 10 frames).
+- **After running tests or the evaluation:** they add application records (conversations, reviews, scenario runs) to the demo database. Reset before presenting.

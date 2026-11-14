@@ -397,6 +397,7 @@ class DiscussionArgs(BaseModel):
     query: str | None = Field(None, max_length=200)
     decision_id: int | None = None
     verification: Literal["verified", "unverified", "contradicted"] | None = None
+    decisions_only: bool = Field(False, description="Only statements made in decision discussions (claims and assumptions)")
     limit: int = Field(8, ge=1, le=20)
 
 
@@ -462,15 +463,28 @@ def _retention(conn, user, a: NoArgs):
             "rules": {k: c["rules"][k] for k in ("inactive", "churn_risk", "high_value")}, "evidence": c["evidence"]}
 
 
-def _marketing(conn, user, a: NoArgs):
+class MarketingArgs(BaseModel):
+    sort: Literal["spend", "roas", "cac"] = Field("spend", description="Order campaigns by spend (default), ROAS (high first) or CAC (low first)")
+
+
+def _marketing(conn, user, a: MarketingArgs):
     m = business.marketing(conn)
-    camps = sorted(m["campaigns"], key=lambda x: -x["spend"])
+    min_rule = None
+    if a.sort == "roas":
+        # Tiny sends produce extreme ROAS on a handful of orders: rank only campaigns with a meaningful sample.
+        min_rule = "spend of at least INR 10,000 and at least 10 new customers"
+        camps = sorted([c for c in m["campaigns"] if c["roas"] is not None and c["spend"] >= 10000 and (c["new_customers"] or 0) >= 10],
+                       key=lambda x: -x["roas"])
+    elif a.sort == "cac":
+        camps = sorted([c for c in m["campaigns"] if c["cac"] is not None and c["new_customers"]], key=lambda x: x["cac"])
+    else:
+        camps = sorted(m["campaigns"], key=lambda x: -x["spend"])
     keep = ("code", "name", "channel", "starts_on", "ends_on", "owner", "spend", "clicks", "ctr_pct", "attributed_orders",
             "conversion_rate_pct", "attributed_net_sales", "roas", "new_customers", "cac", "flags")
     return {"as_of": m["as_of"], "totals": m["totals"], "channels": m["channels"],
             "campaigns": [{k: c[k] for k in keep} for c in camps[:10]],
             "flagged": {f: [c["name"] for c in m["campaigns"] if f in c["flags"]][:6] for f in m["flag_rules"]},
-            "attribution_note": m["attribution_note"],
+            "attribution_note": m["attribution_note"], "sort": a.sort, "ranking_rule": min_rule,
             "evidence": m["evidence"] + [{"table": "marketing_campaigns", "id": c["campaign_id"], "label": c["name"]} for c in camps[:8]]}
 
 
@@ -545,7 +559,11 @@ def _decision_history(conn, user, a: DecisionHistoryArgs):
 
 
 def _discussions(conn, user, a: DiscussionArgs):
-    r = business.discussions(conn, a.query, a.decision_id, a.verification, a.limit)
+    r = business.discussions(conn, a.query, a.decision_id, a.verification, 200 if a.decisions_only else a.limit)
+    if a.decisions_only:
+        kept = [x for x in r["items"] if x["decision_id"] is not None and x["stance"] in ("proposes", "supports", "opposes")][:a.limit]
+        r = {**r, "items": kept, "total": len(kept),
+             "evidence": [{"table": "discussions", "id": x["id"], "label": x["subject"][:80]} for x in kept]}
     if a.query and not r["items"]:
         terms = _query_terms(a.query)
         if terms:
@@ -611,6 +629,42 @@ def _bestseller_supply(conn, user, a: NoArgs):
                          {"table": "purchase_orders", "label": "Supplier on-time record, last 90 days"}]}
 
 
+
+def _precedents(conn, user, a: NoArgs):
+    """For each of today's top risks, past decisions about the same product, its supplier or its category, with their
+    recorded outcome and lesson. Matching is by entity names in the decision record; nothing is inferred."""
+    rk = ops.risks(conn)[:5]
+    seen, items = set(), []
+    for r in rk:
+        e = r.get("entity") or {}
+        terms = []
+        if e.get("type") == "product":
+            p = rows(conn, """select p.sku, p.name, p.category, s.name supplier from ss.products p join ss.suppliers s on s.id = p.supplier_id
+                              where p.id = :i""", i=e.get("id"))
+            if p:
+                terms = [(p[0]["sku"], "same product"), (p[0]["name"], "same product"), (p[0]["supplier"], "same supplier"),
+                         (p[0]["category"], "same category")]
+        elif e.get("type") == "supplier":
+            terms = [(e.get("name"), "same supplier")]
+        for term, why in terms:
+            if not term:
+                continue
+            for d in business.decisions(conn, term, None, None, 20)["items"]:
+                if d["id"] in seen or d["outcome_class"] in (None, "pending"):
+                    continue
+                seen.add(d["id"])
+                items.append({"risk": r["title"], "risk_severity": r["severity"], "match": f"{why} ({term})", "decision_id": d["id"],
+                              "date": d["date"], "title": d["title"], "owner": d["owner"]["name"], "outcome_class": d["outcome_class"],
+                              "actual_outcome": d["actual_outcome"], "lessons": d["lessons"]})
+            if len(items) >= 6:
+                break
+        if len(items) >= 6:
+            break
+    return {"risks_considered": [{"title": r["title"], "severity": r["severity"]} for r in rk], "precedents": items[:6],
+            "evidence": [{"table": "decisions", "id": x["decision_id"], "label": x["title"]} for x in items[:6]]
+            + [{"table": "inventory_snapshots", "label": "Current risks (ops.risks)"}]}
+
+
 class Tool(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
     name: str
@@ -636,7 +690,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool(name="get_financials", description="Business P&L for the last N days vs the previous N days: gross revenue, discounts, net sales, refunds, net revenue, COGS, gross profit and margin, marketing spend, courier cost, gateway fees, contribution margin, operating expenses/profit, orders, AOV, refund rate, CAC, repeat share; weekly series; optional revenue drivers (category, channel, campaign).", args=FinancialsArgs, fn=_financials, min_role="viewer"),
     Tool(name="get_product_performance", description="Per-product units, net sales, COGS, gross profit, margin, return rate, rating and flags (bestseller, slow_mover, high_return, low_margin_high_sales, seasonal_end).", args=ProductPerfArgs, fn=_product_perf, min_role="viewer"),
     Tool(name="get_customer_retention", description="Customer segments (new, repeat, high value, discount-sensitive, inactive, churn risk, high returns), inactivity by segment, monthly repeat-purchase rate and high-value customers at risk (codes only).", args=NoArgs, fn=_retention, min_role="viewer"),
-    Tool(name="get_marketing_performance", description="Campaign and channel spend, clicks, CTR, attributed orders, conversion, attributed net sales (last-touch, not accounting revenue), ROAS, CAC and flags.", args=NoArgs, fn=_marketing, min_role="viewer"),
+    Tool(name="get_marketing_performance", description="Campaign and channel spend, clicks, CTR, attributed orders, conversion, attributed net sales (last-touch, not accounting revenue), ROAS, CAC and flags.", args=MarketingArgs, fn=_marketing, min_role="viewer"),
     Tool(name="get_courier_performance", description="Per-carrier shipments, late rate vs promise, failed/RTO rate, attempts, cost, related delivery tickets and refunds on affected orders.", args=CourierArgs, fn=_couriers, min_role="viewer"),
     Tool(name="get_support_summary", description="Support tickets by category vs the previous window, open backlog by department and assignee, response/resolution times, CSAT, root causes and escalations.", args=SupportArgs, fn=_support, min_role="viewer"),
     Tool(name="get_incidents", description="Operational incidents (website, payments, courier, warehouse, supplier, quality, stock, customer service) with severity, owner, root cause and impact.", args=IncidentArgs, fn=_incidents, min_role="viewer"),
@@ -645,6 +699,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool(name="get_revenue_forecast", description="The latest company revenue forecast from the prediction ledger (issued on or before today in the simulation), with its interval, horizon and track record.", args=NoArgs, fn=_revenue_forecast, min_role="viewer"),
     Tool(name="get_bestseller_supply", description="The current bestseller's stock position and its supplier's reliability vs alternative suppliers in the same category (facts for reorder-or-switch questions).", args=NoArgs, fn=_bestseller_supply, min_role="viewer"),
     Tool(name="explain_data_limits", description="State the period the records cover (for questions about periods outside it) or that personal contact data is not available.", args=LimitsArgs, fn=_limits, min_role="viewer"),
+    Tool(name="get_relevant_precedents", description="Past decisions about the products, suppliers or categories behind today's top risks, with their recorded outcomes and lessons.", args=NoArgs, fn=_precedents, min_role="viewer"),
     Tool(name="recall_decisions", description="Retrieve past management decisions from the record: rationale, alternatives considered, expected vs actual outcome. Use for 'why did we…' questions about earlier choices.", args=RecallArgs, fn=_recall),
 ]}
 

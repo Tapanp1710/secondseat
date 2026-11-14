@@ -111,6 +111,7 @@ def _signals(conn: Connection) -> list[dict]:
                    count(*) filter (where opened_at >= cast(:a as date) - 6)::float8 recent,
                    count(*) filter (where opened_at < cast(:a as date) - 6)::float8 / 4.0 weekly
             from ss.support_tickets where opened_at >= cast(:a as date) - 34 and opened_at < cast(:a as date) + 1
+              and category <> 'positive_feedback'  -- more praise is not a support problem
             group by category""", a=a):
         if r["recent"] >= 10 and r["recent"] >= 1.5 * max(r["weekly"], 1):
             out.append({"dedup_key": f"support:{r['category']}", "domain": "support",

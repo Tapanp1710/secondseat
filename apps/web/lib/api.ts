@@ -136,7 +136,7 @@ export type PredictionDomain = {
     baseline: number | null; from: string; to: string }[];
   sample_note?: string;
   assessment?: { verdict: 'model_better' | 'baseline_better' | 'no_material_difference' | 'insufficient_data'; metric: string;
-                 best_baseline?: string; skill_vs_best_baseline: number | null };
+                 best_baseline?: string; skill_vs_best_baseline: number | null; small_sample?: boolean };
   drift?: { earlier: DriftHalf; later: DriftHalf; status: 'degrading' | 'improving' | 'stable' | 'insufficient_data' } | null;
 };
 export type DriftHalf = { from: string; to: string; n: number; model: number | null; baseline: number | null; skill: number | null };

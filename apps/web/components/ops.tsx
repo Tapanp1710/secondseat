@@ -58,7 +58,7 @@ export function SalesTab({ days }: { days: number }) {
       {(d) => (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Stat label="Revenue" value={formatInrCompact(d.totals.revenue)} />
+            <Stat label="Net sales" value={formatInrCompact(d.totals.revenue)} />
             <Stat label="Returns-adjusted" value={formatInrCompact(d.totals.returns_adjusted_revenue)} />
             <Stat label="Orders" value={formatNum(d.totals.orders)} />
             <Stat label="Avg order value" value={formatInr(d.totals.aov)} />
@@ -67,7 +67,7 @@ export function SalesTab({ days }: { days: number }) {
           <Card title="Revenue and orders">
             {d.series.length ? (
               <LineSeries label={`Revenue and orders, last ${days} days`} data={d.series} xKey="date" yFormat={formatInrCompact}
-                series={[{ key: 'revenue', name: 'Revenue' }, { key: 'orders', name: 'Orders', yAxisId: 'right', color: '#94a3b8' }]} />
+                series={[{ key: 'revenue', name: 'Net sales' }, { key: 'orders', name: 'Orders', yAxisId: 'right', color: '#94a3b8' }]} />
             ) : <Empty />}
           </Card>
           <Card title="By category">

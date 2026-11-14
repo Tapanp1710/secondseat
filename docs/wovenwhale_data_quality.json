@@ -8,7 +8,7 @@
   "sim_as_of": "2026-11-10",
   "command": "python -m database.seed.wovenwhale --database-url <local seeder url> --reset --seed 20261110 --start 2026-05-13 --as-of 2026-11-10"
  },
- "dataset_fingerprint_sha256": "f8334f1b488b4919937bfb76d6422fb8d9e131e73d68a3b3ae2da60b2c49f83a",
+ "dataset_fingerprint_sha256": "ff62d50382f7c9a7178d4c4a27dd6247ab93be0ce5dc5dbb3894845fd865712e",
  "order_date_range": {
   "first": "2026-05-13",
   "last": "2026-11-10"
@@ -18,7 +18,7 @@
   "commitments": 342,
   "customers": 2296,
   "decisions": 175,
-  "discussions": 3131,
+  "discussions": 3115,
   "employees": 50,
   "expenses": 2038,
   "incidents": 220,
@@ -26,7 +26,7 @@
   "inventory_snapshots": 10994,
   "marketing_campaigns": 95,
   "meetings": 156,
-  "memory_items": 749,
+  "memory_items": 750,
   "order_items": 16842,
   "orders": 10214,
   "payments": 11682,
@@ -41,21 +41,21 @@
   "support_tickets": 2080,
   "web_events": 84418
  },
- "records_generated_total": 189242,
+ "records_generated_total": 189227,
  "table_sha256": {
   "campaign_daily": "01f9837da305f66fc73646dcb714529e8d822ab31f3f762388335d6ccdb5faf8",
-  "commitments": "b4f4361098b6aec2832852466e8a417ea26a005e3a11a3898bfae8d0ba8fc138",
+  "commitments": "55d3cfa032dd209fa31c6a918e92e1583358d1ca3425fd861668e5273c12dc48",
   "customers": "511c3a713fdc629a12fd7c801b0cc78887994638fadb39ad4b2a7b7c316ae6fb",
-  "decisions": "ef955df4b49c3024d4b4d739d95e5e0af800f85ff2c85dd7a01b18af29278065",
-  "discussions": "e504724b4c210010867cfcb6c2668762a2e77bf6a2cd8ca05759866cf4a55ddd",
+  "decisions": "444db8bc5e8141902f711df43a1d59043261ee316d52ed3df60132cc78490c3e",
+  "discussions": "3743ff9ff0aa76a12528f3ccbda5111e3b46acf2ed26586804d400d54b86d83e",
   "employees": "1a89953863121a06b7d2970712261e838d7ba895187db65243bbeebe005b659b",
   "expenses": "2a36d8b317b8e3bb372cb681ac370f08faeb7fb0514c9641a42cd1586da3a178",
-  "incidents": "8118515fb75b9e64e8cfb2a5401b171cf242a5ce58d4e631d1f0f68631f1a41b",
+  "incidents": "a03be263376d600353bb392353bc77e9676cc523d3612bd5d4f85a6c2714f7f3",
   "inventory_movements": "ddff9b8cb4ea7e31797d4349f850f13804fd6c0568a8c02c9b702716a913e95d",
   "inventory_snapshots": "f0adb3158426aadef0f6103c91a980c8061d109175901d93c956666aa6597467",
   "marketing_campaigns": "2684a18537c8ebe2dab3a0aa85e99cf17a0fe61ebeac13a4f3e737045e6abb08",
-  "meetings": "060ce14574e1e5a9a33290c4c8eb6cb383897e3ece2abe88ef779a51615447f0",
-  "memory_items": "36fad6b7cddfc4cfbb3eaa23dcff9ea094b4d1b76fa3d0430b5b5124a8c030d6",
+  "meetings": "6cbbd5196899a42a2acabe8fbcd6a1b4fc58fe09666b90f81046867f0a521828",
+  "memory_items": "a97edb080897b44febad3cdcdf8fea038c3e28f33e9be05f9fc7d4cbd4b7e020",
   "order_items": "6b2856cc990e7274be8b5ca2e71254fae6dacb696bf40e35d0d18d86cd0e0405",
   "orders": "9a4cdc15e407c98fd72453d6fa9cac688b8e12d014a47f6b77060a43cfcea965",
   "payments": "26a72ab6e90b0266e23ab207b0b362784158d50156ef12d0c02beedc2fa024ab",
@@ -67,7 +67,7 @@
   "shipment_events": "f19056d77dc8b65e8d3497fc43d2df098a94226fd9c0f01c46232b870fdfa345",
   "shipments": "7c0a5d2fe0cb7675031d49018807ccd1b5921129a9fa3a0d1e7a2f0f9c574e79",
   "suppliers": "30f029fc0d7a8f3e6bb745f5925390527d322d9b111b98a3d919fa32d8a3b76a",
-  "support_tickets": "9735d110bd66b366d8308a2c491bb44cf3a8ef995efbfa558057aac512d79d55",
+  "support_tickets": "eca8eb064555749c8e29d800080ab5e421e778fbb18155c4dc8c2011a2790cac",
   "web_events": "f7970e732e45de7e4bfc9ad3e478274b924b62fd96af46b584cdc372072bd3ae"
  },
  "live_vs_manifest_differences": {},
@@ -78,15 +78,15 @@
  },
  "application_records": {
   "app_users": 4,
-  "conversations": 1105,
-  "messages": 2234,
-  "decision_reviews": 39,
-  "scenario_runs": 118,
-  "alerts": 21,
-  "audit_events": 179
+  "conversations": 0,
+  "messages": 0,
+  "decision_reviews": 0,
+  "scenario_runs": 0,
+  "alerts": 0,
+  "audit_events": 0
  },
  "validator": {
-  "PASS": 108,
+  "PASS": 110,
   "WARN": 1,
   "FAIL": 0,
   "SKIP": 0
@@ -694,6 +694,18 @@
   },
   {
    "group": "decisions",
+   "check": "commitments of measured decisions are done",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
+   "check": "no escalated ticket open for more than 30 days",
+   "status": "PASS",
+   "detail": "0 violations"
+  },
+  {
+   "group": "decisions",
    "check": "decision details complete",
    "status": "PASS",
    "detail": "0 violations"
@@ -714,7 +726,7 @@
    "group": "citations",
    "check": "evidence citations resolve to real rows",
    "status": "PASS",
-   "detail": "5441 citations checked (0 aggregate/id-less skipped)"
+   "detail": "5425 citations checked (0 aggregate/id-less skipped)"
   },
   {
    "group": "ledger",

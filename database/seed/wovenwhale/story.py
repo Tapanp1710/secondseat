@@ -200,6 +200,14 @@ def build(W, S, R):
                     rd = min(as_of, c["due"] + dt.timedelta(days=int(rng.integers(1, 7))))
                 else:
                     c["status"], rd = "open", None
+                # A decision whose outcome was measured was, by definition, implemented and reported: its commitments
+                # must agree with that record (the random draws above are still consumed, so every other row is unchanged).
+                cls = c["dec"]["cls"] if c["dec"] else None
+                if cls in ("success", "partial", "failed", "reversed", "unevaluable"):
+                    if c["status"] != "done":
+                        c["status"], rd = "done", max(c["made"].date(), c["due"] - dt.timedelta(days=1))
+                elif cls == "obsolete" and c["status"] == "open":
+                    c["status"], rd = "missed", min(as_of, c["due"] + dt.timedelta(days=3))
                 c["resolved"] = None if rd is None else dt.datetime(rd.year, rd.month, rd.day, 17, 0, tzinfo=IST)
         if c["resolved"] is not None:
             c["resolved"] = min(max(c["resolved"], c["made"] + dt.timedelta(hours=2)), cutoff)
