@@ -76,3 +76,9 @@ The in-history smoothing search picked α = 0.05, the flattest value on its grid
 
 ## What production cannot yet show (structural)
 Production data is a fixed synthetic snapshot, with `sim_as_of = 2026-11-10`. Live forecasts target 11–17 Nov, and no operational data for those days will arrive, so **live forecasts cannot be evaluated** until real data flows in or the simulation clock advances. Every scorecard figure above comes from point-in-time replays. The loop "prediction → outcome → evaluation" is implemented and tested, but **pending real-world evidence**.
+
+## Release status (verified 14 Nov 2026, ~13:45 UTC)
+| Change | Status |
+|---|---|
+| demand-hist-avg-1.2, revenue-ma28-aci-1.3, per-version scorecard, decision sensitivity | Merged (`7f6b14c`, PR #3, CI green on `144e46f`), deployed (Render + Vercel production on `7f6b14c`), production verified (smoke 44/44; feature checks 20/20) |
+| New model versions issuing live forecasts in production | **Pending**: live issuance is idempotent per cutoff and the production cutoff (11-10) already has forecasts, so v1.2 demand / v1.3 revenue rows will appear only when `sim_as_of` advances (see "What production cannot yet show"). The scorecard currently shows only `demand-dow-damped-ets-1.1` replay history. |
