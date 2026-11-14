@@ -197,9 +197,11 @@ def decide_client_request(conn: Connection, p: Principal, user: dict, request_id
         raise ApiError(409, "conflict", f"This client request has already been {cr['approval_status']}.")
     if approve:
         conn.execute(text("""update ss.client_requests set approval_status = 'approved', status = 'accepted', approved_by = :e,
-                             approved_at = clock_timestamp() where id = :i"""), {"e": p.employee_id, "i": request_id})
+                             approved_at = greatest(requested_at, """ + W.SIM_NOW + """) where id = :i"""),
+                     {"e": p.employee_id, "i": request_id, "sim_asof": W.as_of(conn)})
         sid = conn.execute(text("""insert into ss.project_scope_items(id, project_id, description, approved_by, approved_at, source_ref, request_id)
-                                   values ((select coalesce(max(id), 0) + 1 from ss.project_scope_items), :p, :d, :e, clock_timestamp(), :s, :r)
+                                   values ((select coalesce(max(id), 0) + 1 from ss.project_scope_items), :p, :d, :e,
+                                           (select approved_at from ss.client_requests where id = :r), :s, :r)
                                    returning id"""),
                            {"p": cr["project_id"], "d": cr["description"], "e": p.employee_id, "s": f"client_request:{request_id}", "r": request_id}).scalar()
         ev = [{"table": "client_requests", "id": request_id}, {"table": "project_scope_items", "id": sid}]

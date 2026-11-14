@@ -330,15 +330,23 @@ export type PendingCapture = {
   id: number; kind: CaptureKind; text: string; due_on: string | null; owner_employee_id: number | null; session_id: string; title: string;
   evidence: MeetingEvidence[];
 };
-export type FollowThrough = { as_of: string; pending_captures: PendingCapture[]; commitments: MeetingCommitment[]; overdue: MeetingCommitment[] };
+export type FollowThrough = {
+  as_of: string; pending_captures: PendingCapture[]; commitments: MeetingCommitment[]; overdue: MeetingCommitment[]; closed: MeetingCommitment[];
+};
+export type PrepPoint = { text: string; basis: 'record' | 'policy'; evidence: MeetingEvidence[] };
 export type MeetingPrep = {
-  as_of: string; mode: 'internal' | 'client'; talking_points: string[];
+  as_of: string; mode: 'internal' | 'client'; talking_points: PrepPoint[];
   project: { id: number; code: string; name: string; status: string; due_on: string | null };
   scope: { id: number; description: string; approved_at: string; evidence: MeetingEvidence[] }[];
-  open_client_requests: { id: number; description: string; requested_at: string; approval_status: string; evidence: MeetingEvidence[] }[];
-  attention_tasks: { id: number; title: string; status: string; due_on: string | null; assignee: string | null; evidence: MeetingEvidence[] }[];
+  open_client_requests: {
+    id: number; description: string; requested_at: string; approval_status: string; status: string; in_approved_scope: boolean; evidence: MeetingEvidence[];
+  }[];
+  attention_tasks: {
+    id: number; title: string; status: string; due_on: string | null; assignee: string | null; overdue: boolean; reason: string;
+    waiting_on: { id: number; title: string; status: string }[]; evidence: MeetingEvidence[];
+  }[];
   open_commitments: MeetingCommitment[];
-  my_earlier_notes: { id: number; kind: InsightKind; title: string; created_at: string; meeting_title: string; evidence: MeetingEvidence[] }[];
+  my_earlier_notes: { id: number; kind: InsightKind; title: string; basis: InsightBasis; created_at: string; meeting_title: string; evidence: MeetingEvidence[] }[];
 };
 export type UtteranceResult = { utterance_id: number; duplicate: boolean; insights: MeetingInsight[]; captures: MeetingCapture[] };
 
@@ -488,6 +496,8 @@ export const api = {
     post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
   meetings: () => json<{ items: MeetingListItem[] }>('/api/meetings'),
   meetingFollowThrough: () => json<FollowThrough>('/api/meetings/follow-through'),
+  completeCommitment: (id: number, note = '') =>
+    post<{ id: number; status: string; resolved_at: string }>(`/api/me/commitments/${encodeURIComponent(String(id))}/complete`, { note }),
   meetingPrep: (projectId: number, mode: 'internal' | 'client') =>
     json<MeetingPrep>(`/api/meetings/prep?project_id=${encodeURIComponent(String(projectId))}&mode=${mode}`),
   startMeeting: (body: MeetingSessionIn) => post<MeetingSession>('/api/meetings', body),

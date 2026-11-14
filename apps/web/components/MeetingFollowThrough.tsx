@@ -6,17 +6,22 @@ import type { FollowThrough, MeetingCommitment, MeetingPrep, MeProject } from '@
 import { useAsync } from '@/lib/hooks';
 import { formatDate } from '@/lib/format';
 import { Badge, Card, Empty, ErrorBox, Loading } from './ui';
+import { insightBasisLabel } from '@/lib/meetings';
 import { MeetingEvidenceChips, ModeBadge } from './Meetings';
 
 const listCls = 'divide-y divide-slate-100';
 const rowCls = 'min-w-0 py-2.5 first:pt-0 last:pb-0';
 
-function CommitmentRow({ c }: { c: MeetingCommitment }) {
+function CommitmentRow({ c, onComplete }: { c: MeetingCommitment; onComplete?: (id: number) => void }) {
   return (
     <li className={rowCls} data-testid="meeting-commitment">
       <div className="flex flex-wrap items-center gap-2">
-        {c.overdue_days > 0 ? <Badge tone="red">{c.overdue_days} days overdue</Badge> : <Badge tone="amber">Due {formatDate(c.due_on)}</Badge>}
+        {c.status !== 'open' ? <Badge tone={c.status === 'done' ? 'emerald' : 'slate'}>{c.status}</Badge>
+          : c.overdue_days > 0 ? <Badge tone="red">{c.overdue_days} days overdue</Badge> : <Badge tone="amber">Due {formatDate(c.due_on)}</Badge>}
         <span className="min-w-0 flex-1 break-words text-sm text-slate-800">{c.description}</span>
+        {onComplete && c.status === 'open' && (
+          <button className="btn-secondary !py-1" onClick={() => onComplete(c.commitment_id)} data-testid="complete-commitment">Mark done</button>
+        )}
       </div>
       <p className="mt-0.5 text-xs text-slate-500">
         {c.owner_name} · from{' '}
@@ -27,10 +32,16 @@ function CommitmentRow({ c }: { c: MeetingCommitment }) {
   );
 }
 
-export function FollowThroughView({ d }: { d: FollowThrough }) {
-  if (!d.pending_captures.length && !d.commitments.length) return <Empty>Nothing outstanding from your meetings.</Empty>;
+export function FollowThroughView({ d, onChanged }: { d: FollowThrough; onChanged?: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const complete = async (id: number) => {
+    setError(null);
+    try { await api.completeCommitment(id); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the commitment.'); }
+  };
+  if (!d.pending_captures.length && !d.commitments.length && !(d.closed ?? []).length) return <Empty>Nothing outstanding from your meetings.</Empty>;
   return (
     <div className="space-y-4" data-testid="follow-through">
+      {error && <ErrorBox error={{ message: error }} />}
       {d.pending_captures.length > 0 && (
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-700">Waiting for you to confirm or discard</h3>
@@ -53,7 +64,13 @@ export function FollowThroughView({ d }: { d: FollowThrough }) {
       {d.commitments.length > 0 && (
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-700">What you committed to in meetings (as of {formatDate(d.as_of)})</h3>
-          <ul className={listCls}>{d.commitments.map((c) => <CommitmentRow key={c.commitment_id} c={c} />)}</ul>
+          <ul className={listCls}>{d.commitments.map((c) => <CommitmentRow key={c.commitment_id} c={c} onComplete={complete} />)}</ul>
+        </section>
+      )}
+      {(d.closed ?? []).length > 0 && (
+        <section>
+          <h3 className="mb-1 text-sm font-semibold text-slate-700">Closed</h3>
+          <ul className={listCls}>{d.closed.map((c) => <CommitmentRow key={c.commitment_id} c={c} />)}</ul>
         </section>
       )}
     </div>
@@ -72,7 +89,13 @@ export function PrepView({ d }: { d: MeetingPrep }) {
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-700">Before you go in</h3>
           <ul className="list-disc space-y-1 pl-5 text-sm" data-testid="talking-points">
-            {d.talking_points.map((t, i) => <li key={i} className="break-words">{t}</li>)}
+            {d.talking_points.map((t, i) => (
+              <li key={i} className="break-words">
+                {t.basis === 'policy' && <span className="mr-1 text-xs font-medium text-slate-500">[Policy]</span>}
+                {t.text}
+                <MeetingEvidenceChips evidence={t.evidence} />
+              </li>
+            ))}
           </ul>
         </section>
       )}
@@ -90,7 +113,7 @@ export function PrepView({ d }: { d: MeetingPrep }) {
           <ul className={listCls}>{d.open_client_requests.map((r) => (
             <li key={r.id} className={rowCls}>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={r.approval_status === 'approved' ? 'emerald' : 'amber'}>{r.approval_status}</Badge>
+                <Badge tone={r.in_approved_scope ? 'emerald' : 'amber'}>{r.in_approved_scope ? 'approved scope' : `${r.approval_status}, not approved scope`}</Badge>
                 <span className="min-w-0 flex-1 break-words text-sm">{r.description}</span>
               </div>
               <MeetingEvidenceChips evidence={r.evidence} />
@@ -100,14 +123,14 @@ export function PrepView({ d }: { d: MeetingPrep }) {
       )}
       {d.attention_tasks.length > 0 && (
         <section>
-          <h3 className="mb-1 text-sm font-semibold text-slate-700">Blocked or overdue tasks</h3>
+          <h3 className="mb-1 text-sm font-semibold text-slate-700">Blocked, waiting or overdue tasks</h3>
           <ul className={listCls}>{d.attention_tasks.map((t) => (
             <li key={t.id} className={rowCls}>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={t.status === 'blocked' ? 'red' : 'amber'}>{t.status}</Badge>
+                <Badge tone={t.status === 'blocked' || t.overdue ? 'red' : 'amber'}>{t.status}</Badge>
                 <span className="min-w-0 flex-1 break-words text-sm">{t.title}</span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500">{t.assignee ?? 'Unassigned'}{t.due_on ? ` · due ${formatDate(t.due_on)}` : ''}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{t.assignee ?? 'Unassigned'}{t.due_on ? ` · due ${formatDate(t.due_on)}` : ''} · {t.reason}</p>
               <MeetingEvidenceChips evidence={t.evidence} />
             </li>
           ))}</ul>
@@ -124,7 +147,11 @@ export function PrepView({ d }: { d: MeetingPrep }) {
           <h3 className="mb-1 text-sm font-semibold text-slate-700">Your earlier private notes on this project</h3>
           <ul className={listCls}>{d.my_earlier_notes.map((n) => (
             <li key={n.id} className={rowCls}>
-              <div className="flex flex-wrap items-center gap-2"><Badge>{n.kind}</Badge><span className="min-w-0 flex-1 break-words text-sm">{n.title}</span></div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>{n.kind}</Badge>
+                <Badge tone={insightBasisLabel(n.basis).tone}>{insightBasisLabel(n.basis).label}</Badge>
+                <span className="min-w-0 flex-1 break-words text-sm">{n.title}</span>
+              </div>
               <p className="mt-0.5 text-xs text-slate-500">{n.meeting_title} · {formatDate(n.created_at)}</p>
             </li>
           ))}</ul>

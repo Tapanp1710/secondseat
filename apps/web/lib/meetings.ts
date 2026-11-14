@@ -64,7 +64,7 @@ export function insightKindLabel(kind: string | null | undefined): { label: stri
 
 const BASIS: Record<InsightBasis, { label: string; tone: Tone }> = {
   verified: { label: 'Verified', tone: 'emerald' },
-  inferred: { label: 'Inferred', tone: 'amber' },
+  inferred: { label: 'Inferred, not confirmed', tone: 'amber' },
 };
 /** Basis of an insight. Unknown values are shown as Inferred, never as Verified. */
 export function insightBasisLabel(basis: string | null | undefined): { label: string; tone: Tone } {

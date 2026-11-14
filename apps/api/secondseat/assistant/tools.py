@@ -255,7 +255,8 @@ def _scenario(conn, user, a: ScenarioArgs):
 
 
 class MyWorkArgs(BaseModel):
-    section: Literal["weekly", "handover", "blockers", "commitments", "tasks", "deadlines", "journal", "client_requests"] = "weekly"
+    section: Literal["weekly", "handover", "blockers", "commitments", "tasks", "deadlines", "journal", "client_requests", "responsibilities",
+                     "overdue_tasks", "project_decisions", "changes", "focus", "meeting_commitments"] = "weekly"
 
 
 class ColleagueWorkArgs(BaseModel):
@@ -284,6 +285,27 @@ def _my_work(conn, user, a: MyWorkArgs):
         r = {"items": W.deadlines(conn, eid)}
     elif a.section == "client_requests":
         r = {"items": W.client_requests(conn, p, eid)}
+    elif a.section == "responsibilities":
+        r = W.responsibilities(conn, p, eid)
+    elif a.section == "overdue_tasks":
+        r = W.overdue_tasks(conn, eid)
+    elif a.section == "project_decisions":
+        r = W.project_decisions(conn, p, eid)
+    elif a.section == "changes":
+        r = W.changes_since_last_meeting(conn, p, eid)
+    elif a.section == "focus":
+        r = W.focus(conn, p, eid)
+    elif a.section == "meeting_commitments":
+        from ..services import meetings as M
+        ft = M.follow_through(conn, p)
+        r = {"as_of": ft["as_of"], "title": "Commitments you made in meetings",
+             "lines": [W._line(f"{c['description'][:160]} - due {c['due_on']}" + (f", {c['overdue_days']} days overdue" if c["overdue_days"] else "")
+                               + f" (from {c['meeting_title']})", "record", c["due_on"], c["evidence"]) for c in ft["commitments"]]
+                      + [W._line(f"{c['status'].capitalize()}: {c['description'][:160]} (from {c['meeting_title']})", "record", c["due_on"], c["evidence"])
+                         for c in ft["closed"]]
+                      + [W._line(f"Captured in your meeting, awaiting your confirmation: {c['text'][:140]}", "unverified", c["due_on"], c["evidence"])
+                         for c in ft["pending_captures"] if c["kind"] == "commitment"],
+             "note": "Only commitments confirmed by the meeting organiser are records; proposed captures are unverified until confirmed."}
     else:
         r = {"items": W.journal(conn, p, eid, limit=20)}
     ev = []

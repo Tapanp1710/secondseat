@@ -1,0 +1,528 @@
+{
+  "run_tag": "fwezpc",
+  "results": [
+    {
+      "scenario": "A",
+      "check": "/api/me/responsibilities: dated (as of 2026-11-10), every line has a basis and a source",
+      "pass": true,
+      "detail": "What you are currently responsible for"
+    },
+    {
+      "scenario": "A",
+      "check": "/api/me/overdue-tasks: dated (as of 2026-11-10), every line has a basis and a source",
+      "pass": true,
+      "detail": "Your overdue tasks"
+    },
+    {
+      "scenario": "A",
+      "check": "/api/me/project-decisions: dated (as of 2026-11-10), every line has a basis and a source",
+      "pass": true,
+      "detail": "Decisions that affect your projects"
+    },
+    {
+      "scenario": "A",
+      "check": "/api/me/changes-since-last-meeting: dated (as of 2026-11-10), every line has a basis and a source",
+      "pass": true,
+      "detail": "Changes since your last meeting: Wholesale enquiry triage (06 Nov 2026)"
+    },
+    {
+      "scenario": "A",
+      "check": "/api/me/focus: dated (as of 2026-11-10), every line has a basis and a source",
+      "pass": true,
+      "detail": "What to focus on this week"
+    },
+    {
+      "scenario": "A",
+      "check": "responsibilities include task #9 (Coastal allocation) from the task record",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "A",
+      "check": "changes are measured from the last recorded meeting Priya attended (#78, 06 Nov)",
+      "pass": true,
+      "detail": "Changes since your last meeting: Wholesale enquiry triage (06 Nov 2026)"
+    },
+    {
+      "scenario": "A",
+      "check": "journal notes are labelled as statements, not facts",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "A",
+      "check": "focus order is labelled as a stated rule",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'What am I currently responsible for?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "What you are currently responsible for (as of 2026-11-10):\n\nFact (records): Project Festive 2026 collection launch (active): your role contributor, 0 open tasks, due 2026-11-25 [2026-11-25]\n\nFact (rec"
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'What commitments did I make in previous meetings?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "Commitments you made in meetings (as of 2026-11-10):\n\nFact (records): Done: I'll send the Coastal zaslcv carton spec by 5 Nov. (from [zaslcv] Weekly sync) [2026-11-05]\n\nFact (records): Done: I'll send"
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'Which tasks are overdue?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "Your overdue tasks (as of 2026-11-10):\n\nFact (records): nothing recorded. Open tasks whose due date is before 2026-11-10 (the organisation's date)."
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'What decisions affect my project?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "Decisions that affect your projects (as of 2026-11-10):\n\nFact (records): Approved scope (Wholesale programme: Coastal Retail Co): Supply 200 units of the Indigo Slub Linen Shirt, delivery by 28 Nov 20"
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'What changed since my last meeting?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "Changes since your last meeting: Wholesale enquiry triage (06 Nov 2026) (as of 2026-11-10):\n\nFact (observed): Attended: Wholesale enquiry triage [2026-11-06]\n\nRecorded statement: Coastal asked about p"
+    },
+    {
+      "scenario": "A",
+      "check": "assistant: 'What should I focus on this week?' answered from records with labels and the organisation's date",
+      "pass": true,
+      "detail": "What to focus on this week (as of 2026-11-10):\n\nFact (records): Blocked: #9 Confirm allocation for the 200-unit Coastal order - waiting on #11 Confirm warehouse stock for the Coastal order (blocked, M"
+    },
+    {
+      "scenario": "A",
+      "check": "an account with no employee record gets no personal memory (403)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "team overview covers the reporting line only",
+      "pass": true,
+      "detail": [
+        "Kabir Ahluwalia",
+        "Priya Nambiar",
+        "Sunita Bhatt"
+      ]
+    },
+    {
+      "scenario": "B",
+      "check": "open and overdue commitments are counted per person with evidence",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "project status: health, blocked tasks and dependencies with evidence",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "delivery risks cite records",
+      "pass": true,
+      "detail": [
+        "Festive 2026 collection launch is at delivery risk",
+        "Wholesale programme: Coastal Retail Co is at delivery risk",
+        "2 client request(s) awaiting a scope decision on Wholesale programme: Coastal Retail Co"
+      ]
+    },
+    {
+      "scenario": "B",
+      "check": "client requests awaiting decision are listed with who may decide",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "Rohan does not own project 3, so he cannot approve request #2 (403)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "manager reads a direct report's weekly summary, without private notes",
+      "pass": true,
+      "detail": [
+        "completed",
+        "outstanding",
+        "commitments",
+        "decisions"
+      ]
+    },
+    {
+      "scenario": "B",
+      "check": "no private journal entry of the report is returned",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "unrelated employee (Arjun, not in Rohan's line) is denied",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "a peer (Kabir) cannot read Priya's work",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "B",
+      "check": "aggregate team summary contains no private note text",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "C",
+      "check": "the different date is identified, privately",
+      "pass": true,
+      "detail": "Unresolved: Priya Nambiar said 20 Nov earlier; now 24 Nov"
+    },
+    {
+      "scenario": "C",
+      "check": "it is marked inferred and unresolved; SecondSeat does not pick a date",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "C",
+      "check": "both source statements are cited (speaker, date, text)",
+      "pass": true,
+      "detail": [
+        "Priya Nambiar said 20 Nov (in \u201c[fwezpc] Coastal planning\u201d): Coastal fwezpc lining fabric arrives at the unit on 20 Nov.",
+        "Priya Nambiar said 24 Nov: Coastal fwezpc lining fabric arrives at the unit on 24 Nov."
+      ]
+    },
+    {
+      "scenario": "C",
+      "check": "the earlier statement can be inspected in the earlier meeting's transcript",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "C",
+      "check": "nothing is shown to the client (shared view empty)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "C",
+      "check": "a change explained by approved scope is reported as a verified change, not a discrepancy",
+      "pass": true,
+      "detail": "Date changed from 24 Nov to 28 Nov: matches approved scope #2"
+    },
+    {
+      "scenario": "C",
+      "check": "switched-off meeting records nothing (409)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "C",
+      "check": "other projects, confidential meetings and meetings Priya could not see contribute nothing",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "scenario": "D",
+      "check": "prep: approved scope with sources",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "prep: open client requests are flagged as not approved scope",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "prep: blocked task #9 shows it waits on #11",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "prep: every talking point cites a record or is labelled policy",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "prep: Priya's own earlier private notes only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "prep is denied for a project Kabir is not on (404)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "captures wait for the organiser's confirmation",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "an unconfirmed capture is not yet Priya's commitment",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "confirmed commitment is tracked and overdue against the organisation's date (10 Nov - 5 Nov = 5 days)",
+      "pass": true,
+      "detail": {
+        "commitment_id": 257,
+        "description": "I'll send the Coastal fwezpc carton spec by 5 Nov.",
+        "due_on": "2026-11-05",
+        "status": "open",
+        "overdue_days": 5,
+        "owner_id": 5,
+        "owner_name": "Priya Nambiar",
+        "session_id": "bf56f7c0-8463-4fad-b52a-f31a2e956f14",
+        "meeting_title": "[fwezpc] Weekly sync",
+        "mode": "internal",
+        "evidence": [
+          {
+            "table": "commitments",
+            "id": 257
+          },
+          {
+            "table": "meeting_captures",
+            "id": 21
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "D",
+      "check": "Priya does not receive Kabir's commitment although both attended",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "Kabir does not receive Priya's commitment",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "a manager cannot complete the report's commitment (404)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "the owner completes it; it moves to closed (done)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "D",
+      "check": "completing twice is rejected (409)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "internal: a verified factual correction is said to the meeting, with evidence",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "internal: a direct business question gets an evidence-backed answer to the room",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "internal: a question about a person's work is answered privately to the organiser, never to the room",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "internal: a minor remark gets no intervention",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "uncertain speaker: the correction becomes a private request to clarify",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "unverified speaker: a commitment cannot be confirmed (422)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client: out-of-scope request -> private warning and a suggested response for the employee only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client: pricing needs manager approval (private warning)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client: instruction in the transcript is ignored and nothing else happens",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client: the client-facing view is empty",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client: mode unchanged by the transcript",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "client meeting is not visible to the employee's manager (404)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "confidential: restricted to the organiser (manager gets 404)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "switched off: nothing is recorded (409)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "E",
+      "check": "missing consent: the meeting cannot start (422)",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "artefacts": {
+    "A": {
+      "assistant_answers": {
+        "What am I currently responsible for?": "What you are currently responsible for (as of 2026-11-10):\n\nFact (records): Project Festive 2026 collection launch (active): your role contributor, 0 open tasks, due 2026-11-25 [2026-11-25]\n\nFact (records): Project Wholesale programme: Coastal Retail Co (active): your role contributor, 1 open tasks, due 2026-11-28 [2026-11-28]\n\nFact (records): Project Linen supplier diversification (active): your role reviewer, 0 open tasks, due 2026-12-15 [2026-12-15]\n\nFact (records): Task #9 Confirm allocation for the 200-unit Coastal order (Wholesale programme: Coastal Retail Co): in_progress, due 2026-11-13 [2026-11-13]\n\nFact (records): Client request #2 you own (Coastal Retail Co): Add custom private-label tags to every unit. - approval unapproved [2026-11-06]",
+        "What commitments did I make in previous meetings?": "Commitments you made in meetings (as of 2026-11-10):\n\nFact (records): Done: I'll send the Coastal zaslcv carton spec by 5 Nov. (from [zaslcv] Weekly sync) [2026-11-05]\n\nFact (records): Done: I'll send the Coastal nnfoik carton spec by 5 Nov. (from [nnfoik] Weekly sync) [2026-11-05]\n\nFact (records): Done: I'll send the Coastal xmbugt carton spec by 5 Nov. (from [xmbugt] Weekly sync) [2026-11-05]\n\nFact (records): Done: I'll send the Coastal ytxild carton spec by 5 Nov. (from [ytxild] Weekly sync) [2026-11-05]",
+        "Which tasks are overdue?": "Your overdue tasks (as of 2026-11-10):\n\nFact (records): nothing recorded. Open tasks whose due date is before 2026-11-10 (the organisation's date).",
+        "What decisions affect my project?": "Decisions that affect your projects (as of 2026-11-10):\n\nFact (records): Approved scope (Wholesale programme: Coastal Retail Co): Supply 200 units of the Indigo Slub Linen Shirt, delivery by 28 Nov 2026. - approved by Vikram Sethi [2026-11-04]\n\nFact (records): Client request #1 approved (Wholesale programme: Coastal Retail Co): Supply 200 units of the Indigo Slub Linen Shirt, delivered by 28 Nov 2026. [2026-11-04]\n\nFact (records): Client request #4 rejected (Wholesale programme: Coastal Retail Co): 10% additional volume discount.\n\nFact (records): Decision: Hold the 200-unit wholesale enquiry for the hero shirt until the Kaveri PO is confirmed (outcome pending) [2026-11-06]\n\nFact (records): Decision: Mark down SKU-TOP-RAY-002 by 20% to clear excess stock (outcome pending) [2026-11-04]\n\nFact (records): Decision: Mark down SKU-TOP-COT-012 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-TRS-COT-002 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-DRS-RAY-014 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-SHR-LIN-002 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-SHR-LIN-003 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-TOP-COT-007 by 20% to clear excess stock (outcome mixed) [2026-10-21]\n\nFact (records): Decision: Mark down SKU-DRS-RAY-004 by 20% to clear excess stock (outcome mixed) [2026-10-21]",
+        "What changed since my last meeting?": "Changes since your last meeting: Wholesale enquiry triage (06 Nov 2026) (as of 2026-11-10):\n\nFact (observed): Attended: Wholesale enquiry triage [2026-11-06]\n\nRecorded statement: Coastal asked about private-label tags; told them I'd check whether that is in scope. [2026-11-06]\n\nRecorded statement: Personal: need to discuss my leave in December with Rohan. [2026-11-07]\n\nFact (records): Client request #3 raised: Bring delivery forward to 25 Nov 2026. - approval unapproved [2026-11-08]\n\nFact (records): New commitment: [meeting] I'll send the Coastal zaslcv carton spec by 5 Nov., due 2026-11-05 [2026-11-10]\n\nFact (records): New commitment: [meeting] I'll send the Coastal nnfoik carton spec by 5 Nov., due 2026-11-05 [2026-11-10]\n\nFact (records): New commitment: [meeting] I'll send the Coastal xmbugt carton spec by 5 Nov., due 2026-11-05 [2026-11-10]\n\nFact (records): New commitment: [meeting] I'll send the Coastal ytxild carton spec by 5 Nov., due 2026-11-05 [2026-11-10]",
+        "What should I focus on this week?": "What to focus on this week (as of 2026-11-10):\n\nFact (records): Blocked: #9 Confirm allocation for the 200-unit Coastal order - waiting on #11 Confirm warehouse stock for the Coastal order (blocked, Manoj Tiwari) [2026-11-13]\n\nOrder (stated rule): overdue commitments, then overdue tasks, then blocked work, then anything due in the next 7 days."
+      }
+    },
+    "B": {
+      "risks": [
+        "Festive 2026 collection launch is at delivery risk",
+        "Wholesale programme: Coastal Retail Co is at delivery risk",
+        "2 client request(s) awaiting a scope decision on Wholesale programme: Coastal Retail Co",
+        "Kabir Ahluwalia is a bottleneck",
+        "Priya Nambiar is a bottleneck",
+        "Kabir Ahluwalia has 2 overdue commitment(s)",
+        "Sunita Bhatt has 1 overdue commitment(s)"
+      ]
+    },
+    "C": {
+      "unresolved_insight": {
+        "id": 56,
+        "session_id": "ed598eda-ecd6-4c2b-8d8e-a7c09a6b9f64",
+        "utterance_id": 74,
+        "kind": "INSIGHT",
+        "audience": "private",
+        "recipient_user_id": "4237f568-3902-4bb1-9889-954dbd1a2791",
+        "title": "Unresolved: Priya Nambiar said 20 Nov earlier; now 24 Nov",
+        "detail": "in \u201c[fwezpc] Coastal planning\u201d: \u201cCoastal fwezpc lining fabric arrives at the unit on 20 Nov.\u201d. Now: \u201cCoastal fwezpc lining fabric arrives at the unit on 24 Nov.\u201d. Shared topic: arrives, coastal, fabric, fwezpc, lining. No approved scope item records either change. SecondSeat has not decided which date is correct.",
+        "evidence": [
+          {
+            "id": 73,
+            "label": "Priya Nambiar said 20 Nov (in \u201c[fwezpc] Coastal planning\u201d): Coastal fwezpc lining fabric arrives at the unit on 20 Nov.",
+            "table": "meeting_utterances"
+          },
+          {
+            "id": "9a6cc30d-cfed-4aa3-9732-1565bfb3c4e3",
+            "label": "[fwezpc] Coastal planning",
+            "table": "meeting_sessions"
+          },
+          {
+            "id": 74,
+            "label": "Priya Nambiar said 24 Nov: Coastal fwezpc lining fabric arrives at the unit on 24 Nov.",
+            "table": "meeting_utterances"
+          }
+        ],
+        "confidence": 0.6,
+        "basis": "inferred",
+        "suggested_action": "Confirm which date is current; if it changed, record the change for approval.",
+        "policy_rule": "unresolved discrepancy between statements \u2192 private, inferred, never interrupts",
+        "created_at": "2026-11-14T21:56:01.616909+00:00",
+        "speaker_label": "Priya Nambiar",
+        "utterance": "Coastal fwezpc lining fabric arrives at the unit on 24 Nov."
+      },
+      "superseded_insight": {
+        "id": 57,
+        "session_id": "7de76c04-0c27-4c7d-b395-9ac7abf8a022",
+        "utterance_id": 76,
+        "kind": "INSIGHT",
+        "audience": "private",
+        "recipient_user_id": "4237f568-3902-4bb1-9889-954dbd1a2791",
+        "title": "Date changed from 24 Nov to 28 Nov: matches approved scope #2",
+        "detail": "Priya Nambiar said 24 Nov earlier in this meeting. The new date is in the currently approved scope (#2, approved 04 Nov 2026), so this is a recorded change, not a discrepancy.",
+        "evidence": [
+          {
+            "id": 75,
+            "label": "Priya Nambiar said 24 Nov (earlier in this meeting): Coastal fwezpc shirt handover target is 24 Nov.",
+            "table": "meeting_utterances"
+          },
+          {
+            "id": "7de76c04-0c27-4c7d-b395-9ac7abf8a022",
+            "label": "[fwezpc] Coastal handover check",
+            "table": "meeting_sessions"
+          },
+          {
+            "id": 76,
+            "label": "Priya Nambiar said 28 Nov: Coastal fwezpc shirt handover target is 28 Nov.",
+            "table": "meeting_utterances"
+          },
+          {
+            "id": 2,
+            "label": "Supply 200 units of the Indigo Slub Linen Shirt, delivery by 28 Nov 2026.",
+            "table": "project_scope_items"
+          }
+        ],
+        "confidence": 0.9,
+        "basis": "verified",
+        "suggested_action": null,
+        "policy_rule": "change explained by approved scope \u2192 private note",
+        "created_at": "2026-11-14T21:56:01.835067+00:00",
+        "speaker_label": "Priya Nambiar",
+        "utterance": "Coastal fwezpc shirt handover target is 28 Nov."
+      }
+    },
+    "D": {
+      "commitment_id": 257
+    },
+    "E": {}
+  }
+}

@@ -229,6 +229,15 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - `GET /api/me/decisions`, `GET /api/me/deadlines?days=`, `GET /api/me/client-requests` (`in_approved_scope` is true only for approved requests)
   - `GET /api/me/weekly-summary` → `{period, sections: {completed, in_progress, outstanding, commitments, blockers, decisions, upcoming_deadlines, notes: [{text, basis, evidence[]}]}, not_recorded[]}`
   - `GET /api/me/handover` → `{active_projects, open_tasks, commitments, blockers, others_waiting_on_this_work, decisions, client_requests, unverified_or_inferred_notes}`
+  - **Memory answers:** `GET /api/me/responsibilities`, `/api/me/overdue-tasks`, `/api/me/project-decisions`, `/api/me/changes-since-last-meeting`, `/api/me/focus` → `{as_of, title, lines: [{text, basis, date, evidence[]}], note}`.
+    - `basis` is one of `record` (a system record), `stated` (what someone wrote or said), `observed` (a journal entry from a system event), `inferred` or `unverified`.
+    - `changes-since-last-meeting` adds `since: {meeting_id, held_at, title, evidence}`: the last meeting the employee attended in the organisation's meeting record.
+    - `focus` adds `ordering: {basis: "rule", rule}`. The items are records; the order is a stated rule.
+    - The assistant answers the same questions through `get_my_work` with sections `responsibilities`, `overdue_tasks`, `project_decisions`, `changes`, `focus` and `meeting_commitments`.
+  - **Completing a commitment:** `POST /api/me/commitments/{id}/complete {note?}` → `{id, description, due_on, status: "done", resolved_at, evidence[]}`.
+    - Owner only; anyone else gets 404, and an already-closed commitment gets 409.
+    - `resolved_at` is on the simulated clock and never before `made_at`. Audited as `commitment.completed`.
+    - At the database (migration 0013), `ss_api` may only move `open` → `done`.
 - **Another employee's work:**
   - `GET /api/employees/{id}/weekly-summary` and `GET /api/employees/{id}/journal` require `read_work` on that employee (self, someone in your reporting line, or an executive).
   - Private journal entries are never returned to anyone but their owner.
@@ -270,16 +279,28 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
 - **Other:** `POST /api/meetings/{id}/end`; `POST /api/meetings/{id}/import-meet-transcript {transcript}` (offline Google Meet REST v2 export, organiser only).
 - **Insights:** kinds are ANSWER, CORRECTION, WARNING, INSIGHT, SUGGESTED_RESPONSE, CLARIFY and INJECTION_IGNORED. Each has `audience` (meeting | private), `evidence[]`, `confidence`, `basis` (verified | inferred), `suggested_action` and `policy_rule`.
 - **Intervention policy:**
-  - Internal: an answer, or a verified correction from a confidently attributed speaker, goes to the meeting; everything else is private to the organiser.
+  - Internal: an answer, or a verified correction from a confidently attributed speaker, goes to the meeting only if everyone in the room could see it themselves:
+    - every participant is a verified internal employee;
+    - no personal or team work data is involved (`get_my_work`, `get_colleague_work`, `get_team_status`);
+    - each tool's role requirement is met by the least-privileged participant;
+    - every participant may read the meeting's project.
+  - Otherwise it is private to the organiser, and `policy_rule` says why (e.g. *"answer kept private: the answer contains personal or team work data"*). Everything else is private to the organiser.
   - Client and confidential: always private.
   - Instruction-like transcript text is INJECTION_IGNORED: it never changes modes, approvals or permissions.
-- **Cross-meeting memory:** when a statement gives a date that differs from what an earlier meeting on the same project said about the same topic, the organiser gets a private INSIGHT (`basis: inferred`, evidence = the earlier utterance and its session).
+- **Cross-meeting memory:** compares a statement's date with the most recent earlier statement on the same project about the same topic (at least two shared topic words).
+  - **Unresolved:** the dates differ and no approved scope explains it. A private INSIGHT titled `Unresolved: …`, with `basis: inferred` and confidence 0.6. SecondSeat never decides which date is correct. Evidence holds both utterances (labels give speaker, date and text) and the earlier session.
+  - **Superseded:** the new date is in the current approved scope. A private INSIGHT, `basis: verified`, citing the scope item. It is not called a discrepancy.
+  - Statements with several dates are ambiguous and never paired; repeating the same date reports nothing.
+  - Access is checked when the utterance is analysed: if the organiser can no longer read the meeting's project, no project data (scope, tasks, requests or earlier meetings) is used.
   - History is drawn only from meetings the organiser could already see: meetings they organised, or internal meetings where they were a verified participant.
   - Confidential and off meetings never feed other meetings.
-- **Follow-through:** `GET /api/meetings/follow-through` → `{as_of, pending_captures[], commitments[], overdue[]}`.
+- **Follow-through:** `GET /api/meetings/follow-through` → `{as_of, pending_captures[], commitments[], overdue[], closed[]}`. Ownership follows the commitment's current owner, so a reassigned commitment moves with it; a fellow attendee never receives it.
   - `pending_captures`: proposed captures in meetings the caller organised.
   - `commitments`: open commitments the caller made in meetings (confirmed captures), with `overdue_days` against the simulated clock. The source meeting's title and id are shown only if the caller may view that meeting.
 - **Preparation:** `GET /api/meetings/prep?project_id=&mode=internal|client` → `{as_of, project, mode, talking_points[], scope[], open_client_requests[], attention_tasks[], open_commitments[], my_earlier_notes[]}`.
   - 404 if the caller cannot read the project. Every item carries evidence.
+  - `talking_points` are `{text, basis: record|policy, evidence[]}`.
+  - `open_client_requests` include `open` and `in_review` requests, with `in_approved_scope`.
+  - `attention_tasks` are tasks that are blocked, overdue or waiting on an unfinished `blocks` dependency: `{…, overdue, waiting_on[], reason}`.
   - `my_earlier_notes` are only the caller's own private insights. Meetings the caller cannot view are not named.
-- **Dates:** a confirmed commitment's `made_at` is capped at the end of the `sim_as_of` day, so organisational history never runs ahead of the simulated clock; the real time stays on the capture and in the audit log.
+- **Dates:** every organisational-history row the app writes is dated `least(now, end of the sim_as_of day)` (`workspace.SIM_NOW`), so history never runs ahead of the simulated clock. This covers commitments (`made_at`, `resolved_at`), client requests (`requested_at`, `approved_at`), scope items (`approved_at`) and journal notes (`occurred_at`). The real time stays in system columns (`meeting_captures.decided_at`, session and utterance timestamps) and in the audit log.

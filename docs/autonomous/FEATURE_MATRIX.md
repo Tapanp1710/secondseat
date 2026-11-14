@@ -31,18 +31,21 @@
 | Projects, tasks, dependencies | IMPLEMENTED, TESTED (local) | Acyclic dependencies; assignee must be a project member |
 | Clients and client requests; approved scope | IMPLEMENTED, TESTED (local) | Append-only scope with supersession; disclosure approvals |
 | Personal work journal / work history | IMPLEMENTED, TESTED (local) | Append-only, idempotent, privacy and epistemic status |
-| Personal commitment tracking | PARTIALLY_IMPLEMENTED | `ss.commitments` has an owner but no per-user scoping or employee view |
-| Weekly summary / handover / meeting prep | PARTIALLY_IMPLEMENTED | Weekly summary and handover done; meeting prep pending |
+| Personal commitment tracking | IMPLEMENTED, TESTED (local) | Meeting follow-through; owner-only completion (0013); reassignment follows the current owner |
+| Weekly summary / handover / meeting prep | IMPLEMENTED, TESTED (local) | Prep cites a record for every item; policy points labelled |
 | Employee workspace UI | IMPLEMENTED, TESTED (local) | `/me` |
 | Manager console (team, projects, risks, follow-through) | IMPLEMENTED, TESTED (local) | Team = reporting line; health and bottleneck rules; approval queue; summary with evidence |
 | Private employee conversations hidden from managers | IMPLEMENTED for assistant conversations (owner-only, 404 for others) | Needs to extend to new data |
 | Meeting sessions: live transcript, utterances, speakers | IMPLEMENTED, TESTED (local) | 0012; append-only utterances; idempotent events; identity verified / claimed / unverified |
 | Meeting classification (internal / client / confidential / off) and consent | IMPLEMENTED, TESTED (local) | Chosen explicitly at start; consent required; no automatic detection |
-| Internal meeting participation with an intervention policy | IMPLEMENTED, TESTED (local) | Speaks only for direct questions and verified corrections; text output (no TTS into the meeting) |
+| Internal meeting participation with an intervention policy | IMPLEMENTED, TESTED (local) | Speaks only for direct questions and verified corrections, and only if everyone in the room may see it (ADR-006); text output (no TTS into the meeting) |
 | Client-meeting private copilot notifications | IMPLEMENTED, TESTED (local) | CORRECTION / WARNING / INSIGHT / SUGGESTED_RESPONSE, private; shared view empty |
 | Real meeting provider integration (Google Meet etc.) | BLOCKED (live), PARTIALLY_IMPLEMENTED (offline v2 import) | ADR-004: Media API needs preview enrolment of all participants |
-| Cross-meeting memory: supersession, contradiction | IMPLEMENTED, TESTED (local) | Date contradictions across meetings (private, inferred, evidence); history limited to meetings the organiser could see; confidential excluded. Follow-through and prep endpoints |
+| Cross-meeting memory: supersession, contradiction | IMPLEMENTED, TESTED (local); dates only | Unresolved (inferred, 0.6) vs superseded by approved scope (verified); ambiguity and duplicates handled; only meetings the organiser could see; confidential and off excluded; access re-checked per utterance (ADR-007) |
 | Permission engine for actions (authority ≠ confidence), approvals | IMPLEMENTED for the first action | approve/reject client request; append-only `action_requests`; decide-once trigger |
 | Action orchestration with audit | PARTIALLY_IMPLEMENTED | One action type; more needed with meetings |
 | Prompt-injection defence for transcripts and documents | IMPLEMENTED for transcripts (tested) | Ignored and logged privately; no action or mode change; meeting answers use read-only tools |
-| Streaming STT / diarisation / barge-in | MISSING | Browser STT only |
+| Streaming STT / diarisation / barge-in | MISSING (documented) | Browser STT only; see `docs/VOICE_AND_MEETING_CAPTURE_LIMITATIONS.md` |
+| Employee memory answers (responsible for, overdue, decisions, changes since the last meeting, focus) | IMPLEMENTED, TESTED (local) | `/api/me/*` and assistant `get_my_work`; each line has a basis and evidence |
+| Demo scenarios A–E | IMPLEMENTED, VERIFIED (local) | `scripts/demo_scenarios.py` (64 checks), `docs/DEMO_RUNBOOK.md` |
+| Simulated-clock dating of app writes | IMPLEMENTED, TESTED | ADR-005 |

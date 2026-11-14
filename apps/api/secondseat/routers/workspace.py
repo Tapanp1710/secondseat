@@ -32,6 +32,46 @@ def me_profile(conn: Connection = Depends(get_conn), user: dict = Depends(curren
     return W.profile(conn, p.employee_id)
 
 
+@router.get("/me/responsibilities")
+def me_responsibilities(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.responsibilities(conn, p, p.employee_id)
+
+
+@router.get("/me/overdue-tasks")
+def me_overdue_tasks(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.overdue_tasks(conn, p.employee_id)
+
+
+@router.get("/me/project-decisions")
+def me_project_decisions(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.project_decisions(conn, p, p.employee_id)
+
+
+@router.get("/me/changes-since-last-meeting")
+def me_changes(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.changes_since_last_meeting(conn, p, p.employee_id)
+
+
+@router.get("/me/focus")
+def me_focus(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.focus(conn, p, p.employee_id)
+
+
+class CompleteIn(BaseModel):
+    note: str = Field("", max_length=300)
+
+
+@router.post("/me/commitments/{commitment_id}/complete")
+def me_complete_commitment(commitment_id: int, body: CompleteIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    p = _me(conn, user)
+    return W.complete_commitment(conn, p, user, commitment_id, body.note)
+
+
 @router.get("/me/projects")
 def me_projects(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     p = _me(conn, user)

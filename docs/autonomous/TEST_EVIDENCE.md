@@ -37,3 +37,21 @@
 | Web lint / tsc / Vitest | clean / clean / 40 passed |
 | Web build | succeeds |
 | Playwright (full) | **38 passed** (37 + 1 prep/follow-through) |
+
+## Iteration 4: demo readiness and final regression (local plus CI)
+| Suite | Command | Result |
+|---|---|---|
+| Backend pytest, fresh database (`ss_fresh_check_iter4c`, built by `build_local_demo_db.py`) | `DATABASE_URL=…/ss_fresh_check_iter4c python -m pytest apps/api/tests -q` | **264 passed** |
+| Backend pytest, long-lived test database (`colleague_dev`) | `DATABASE_URL=…/colleague_dev python -m pytest apps/api/tests -q` | **264 passed** |
+| New QA tests | `python -m pytest apps/api/tests/test_iter4_qa.py` | 16 passed |
+| Meeting tests | `python -m pytest apps/api/tests/test_meetings.py` | 19 passed |
+| Web lint / tsc / Vitest | `npm run lint`, `npx tsc --noEmit`, `npx vitest run` | clean / clean / **40 passed** |
+| Web production build | `npm run build` | compiled successfully |
+| Playwright (full) | `E2E_BASE_URL=http://localhost:3106 npx playwright test` | **39 passed** (test API with `LOGIN_RATE_LIMIT_PER_MINUTE=200`, local only) |
+| Demo A–E (default rate limits) | `python scripts/demo_scenarios.py --out docs/autonomous/evidence/demo_run_N.json` | **64/64** on run 1 and run 2 |
+
+**Intermittent-failure investigation:**
+- Earlier Playwright failures were all 429s from `/api/auth/login`, caused by the 10/min default. That cause is deterministic; there
+  was no product defect. With the limit raised on the local test API: 0 × 429 and 39/39.
+- Another failure was a test of mine with a non-unique locator (`getByText('Approved scope')`); fixed with a heading-role locator.
+- A third was a non-idempotent backend test: it approved a fixed request text, so the second run found it already in scope. Fixed with a unique text per run.

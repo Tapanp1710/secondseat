@@ -100,14 +100,44 @@ def test_prompt_injection_in_the_transcript_is_ignored(app):
 def test_internal_meeting_policy_speaks_only_for_questions_and_verified_corrections(app):
     r_ = _login(app, ROHAN)
     s = r_.post("/api/meetings", json={"title": "Stand-up", "mode": "internal", "consent_confirmed": True, "project_id": 3,
-                                       "participants": [{"employee_id": 5}, {"display_name": "Visitor"}]}).json()
+                                       "participants": [{"employee_id": 5}]}).json()
     parts = {x["display_name"]: x["id"] for x in s["participants"]}
     corr = _say(r_, s["id"], parts["Priya Nambiar"], "The warehouse stock confirmation is done.")
     assert any(i["kind"] == "CORRECTION" and i["audience"] == "meeting" for i in corr["insights"])
-    ans = _say(r_, s["id"], parts["Rohan Mehta"], "SecondSeat, what is blocking my work?")
+    ans = _say(r_, s["id"], parts["Rohan Mehta"], "SecondSeat, which supplier is least reliable?")
     assert any(i["kind"] == "ANSWER" and i["audience"] == "meeting" for i in ans["insights"])
     quiet = _say(r_, s["id"], parts["Priya Nambiar"], "I think the colour is a bit off but fine.")
     assert quiet["insights"] == []  # minor remark → silence
+
+
+@seeded
+def test_internal_meeting_never_says_what_someone_in_the_room_may_not_see(app):
+    r_ = _login(app, ROHAN)
+    # personal or team work data: private to the organiser even when everyone is verified
+    s = r_.post("/api/meetings", json={"title": "1:1", "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                       "participants": [{"employee_id": 6}]}).json()
+    parts = {x["display_name"]: x["id"] for x in s["participants"]}
+    ans = _say(r_, s["id"], parts["Rohan Mehta"], "SecondSeat, how is Priya Nambiar doing this week?")
+    a = next(i for i in ans["insights"] if i["kind"] == "ANSWER")
+    assert a["audience"] == "private" and "personal or team work" in a["policy_rule"]
+    assert r_.get(f"/api/meetings/{s['id']}/shared-view").json()["items"] == []
+    assert all(i["audience"] != "meeting" for i in _login(app, KABIR).get(f"/api/meetings/{s['id']}/insights").json()["items"])
+    # a claimed (unverified) attendee: corrections and answers stay private
+    v = r_.post("/api/meetings", json={"title": "With visitor", "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                       "participants": [{"employee_id": 5}, {"display_name": "Visitor"}]}).json()
+    vp = {x["display_name"]: x["id"] for x in v["participants"]}
+    corr = _say(r_, v["id"], vp["Priya Nambiar"], "The warehouse stock confirmation is done.")
+    c = next(i for i in corr["insights"] if i["kind"] == "CORRECTION")
+    assert c["audience"] == "private" and "verified employee" in c["policy_rule"]
+    ans = _say(r_, v["id"], vp["Rohan Mehta"], "SecondSeat, which supplier is least reliable?")
+    assert all(i["audience"] == "private" for i in ans["insights"])
+    # an attendee who may not read the project (Kabir is not on project 3): the task correction stays private
+    k_ = r_.post("/api/meetings", json={"title": "Cross-team", "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                        "participants": [{"employee_id": 6}]}).json()
+    kp = {x["display_name"]: x["id"] for x in k_["participants"]}
+    corr = _say(r_, k_["id"], kp["Rohan Mehta"], "The warehouse stock confirmation is done.")
+    c = next(i for i in corr["insights"] if i["kind"] == "CORRECTION")
+    assert c["audience"] == "private" and "read this project" in c["policy_rule"]
 
 
 @seeded
@@ -272,7 +302,7 @@ def test_meeting_prep_is_permissioned_and_cites_records(app):
     prep = _login(app, PRIYA).get("/api/meetings/prep", params={"project_id": 3, "mode": "client"}).json()
     assert prep["project"]["id"] == 3 and prep["scope"] and all(x["evidence"] for x in prep["scope"])
     assert any(r["id"] == 2 for r in prep["open_client_requests"])
-    assert any("Client meeting" in t for t in prep["talking_points"])
+    assert any("Client meeting" in t["text"] and t["basis"] == "policy" for t in prep["talking_points"])
     for c in prep["open_commitments"]:
         assert c["session_id"] is None or isinstance(c["session_id"], str)
     assert _login(app, KABIR).get("/api/meetings/prep", params={"project_id": 3}).status_code == 404   # not on the project

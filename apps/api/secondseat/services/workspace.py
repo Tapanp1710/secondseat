@@ -21,6 +21,11 @@ IST = timezone(timedelta(hours=5, minutes=30))
 OPEN_TASK = ("todo", "in_progress", "blocked")
 
 
+# Organisational history lives on the simulated clock: a record written by the app is dated now, but never after the end of
+# the sim_as_of day (Asia/Kolkata). Bind :sim_asof to as_of(conn). The real wall-clock time stays in audit/system columns.
+SIM_NOW = "least(clock_timestamp(), (cast(:sim_asof as date) + 1)::timestamp at time zone 'Asia/Kolkata' - interval '1 second')"
+
+
 def as_of(conn: Connection) -> date:
     v = scalar(conn, "select value from ss.org_settings where key = 'sim_as_of'")
     return date.fromisoformat(v) if v else date.today()
@@ -207,12 +212,180 @@ def add_note(conn: Connection, p: Principal, summary: str, privacy: str, project
     key = f"note:user:{p.user_id}:{client_key}"
     r = conn.execute(text("""insert into ss.work_journal(employee_id, event_type, occurred_at, summary, source_type, source_id, evidence,
                                epistemic_status, privacy, project_id, idempotency_key)
-                             values (:e, 'note', clock_timestamp(), :s, 'note', :k, '[]'::jsonb, 'stated', :pv, :pid, :k)
+                             values (:e, 'note', """ + SIM_NOW + """, :s, 'note', :k, '[]'::jsonb, 'stated', :pv, :pid, :k)
                              on conflict (idempotency_key) do nothing returning id"""),
-                     {"e": p.employee_id, "s": summary, "pv": privacy, "pid": project_id, "k": key}).first()
+                     {"e": p.employee_id, "s": summary, "pv": privacy, "pid": project_id, "k": key, "sim_asof": as_of(conn)}).first()
     jid = r[0] if r else scalar(conn, "select id from ss.work_journal where idempotency_key = :k", k=key)
     return {"id": jid, "created": bool(r), "epistemic_status": "stated", "privacy": privacy}
 
 
 def as_json(v) -> str:
     return json.dumps(v, default=str)
+
+
+# ───────── answers for "what am I responsible for / what changed / what should I focus on" ─────────
+# Each returns {"as_of", "title", "lines": [{text, basis, date, evidence}], "note"}. basis is one of:
+#   record     - read from a system record (task, commitment, scope item, request, decision)
+#   stated     - what someone wrote or said (journal note, meeting statement)
+#   observed   - a journal entry derived from a system event
+#   inferred   - a conclusion drawn by a stated rule; never presented as fact
+#   unverified - recorded but not confirmed
+# An ordering produced by a rule is labelled separately ("ordering": {"basis": "rule", ...}).
+
+def _line(text_: str, basis: str, when, evidence: list[dict]) -> dict:
+    return {"text": text_, "basis": basis, "date": _iso(when) if when else None, "evidence": evidence}
+
+
+def _journal_basis(status: str) -> str:
+    return {"observed": "observed", "stated": "stated", "inferred": "inferred", "unverified": "unverified"}.get(status, "unverified")
+
+
+def _readable_projects(conn: Connection, p: Principal, eid: int) -> list[int]:
+    return [pr["id"] for pr in projects(conn, eid) if authorize(conn, p, "read", {"type": "project", "id": pr["id"]}).allowed]
+
+
+def responsibilities(conn: Connection, p: Principal, eid: int) -> dict:
+    a = as_of(conn)
+    lines = []
+    for pr in projects(conn, eid):
+        if pr["status"] in ("active", "planned", "on_hold"):
+            lines.append(_line(f"Project {pr['name']} ({pr['status']}): your role {pr['role'] or 'member'}, {pr['my_open_tasks']} open tasks, "
+                               f"due {pr['due_on'] or 'no date'}", "record", pr["due_on"], [{"table": "projects", "id": pr["id"], "label": pr["name"]}]))
+    for t in tasks(conn, eid, OPEN_TASK):
+        lines.append(_line(f"Task #{t['id']} {t['title']} ({t['project']}): {t['status']}, due {t['due_on'] or 'no date'}", "record", t["due_on"], t["evidence"]))
+    for c in commitments(conn, eid, "open"):
+        lines.append(_line(f"Commitment: {c['description'][:160]}, due {c['due_on']}" + (f" ({c['overdue_days']} days overdue)" if c["overdue_days"] else ""),
+                           "record", c["due_on"], c["evidence"]))
+    for r in client_requests(conn, p, eid):
+        if r["owner_id"] == eid and r["status"] in ("open", "in_review"):
+            lines.append(_line(f"Client request #{r['id']} you own ({r['client']}): {r['description'][:140]} - approval {r['approval_status']}",
+                               "record", r["requested_at"], r["evidence"]))
+    return {"as_of": a.isoformat(), "title": "What you are currently responsible for", "lines": lines,
+            "note": "Projects you are a member of, tasks assigned to you, your open commitments and client requests you own."}
+
+
+def overdue_tasks(conn: Connection, eid: int) -> dict:
+    a = as_of(conn)
+    lines = [_line(f"Task #{t['id']} {t['title']} ({t['project']}): {t['status']}, due {t['due_on']} - "
+                   f"{(a - date.fromisoformat(t['due_on'])).days} days overdue", "record", t["due_on"], t["evidence"])
+             for t in tasks(conn, eid, OPEN_TASK) if t["due_on"] and t["due_on"] < a.isoformat()]
+    return {"as_of": a.isoformat(), "title": "Your overdue tasks", "lines": lines,
+            "note": f"Open tasks whose due date is before {a.isoformat()} (the organisation's date)."}
+
+
+def project_decisions(conn: Connection, p: Principal, eid: int, limit: int = 15) -> dict:
+    """Decisions that affect the employee's projects: current approved scope, client-request approvals/rejections, decisions
+    taken in meetings the employee attended, and decisions they own. Only projects the principal may read."""
+    a = as_of(conn)
+    readable = _readable_projects(conn, p, eid)
+    lines = []
+    for s in rows(conn, """select s.id, s.description, s.approved_at, pr.name project, e.name approver from ss.project_scope_items s
+                           join ss.projects pr on pr.id = s.project_id left join ss.employees e on e.id = s.approved_by
+                           where s.project_id = any(:ps) and not exists (select 1 from ss.project_scope_items n where n.supersedes = s.id)
+                           order by s.approved_at desc""", ps=readable):
+        lines.append(_line(f"Approved scope ({s['project']}): {s['description'][:160]} - approved by {s['approver'] or 'unknown'}",
+                           "record", s["approved_at"], [{"table": "project_scope_items", "id": s["id"], "label": s["description"][:80]}]))
+    for r in rows(conn, """select cr.id, cr.description, cr.approval_status, cr.approved_at, pr.name project from ss.client_requests cr
+                           join ss.projects pr on pr.id = cr.project_id
+                           where cr.project_id = any(:ps) and cr.approval_status in ('approved', 'rejected')
+                           order by cr.approved_at desc nulls last""", ps=readable):
+        lines.append(_line(f"Client request #{r['id']} {r['approval_status']} ({r['project']}): {r['description'][:140]}", "record", r["approved_at"],
+                           [{"table": "client_requests", "id": r["id"], "label": r["description"][:80]}]))
+    for d in rows(conn, """select d.id, d.title, d.decided_at, d.outcome_status from ss.decisions d left join ss.meetings m on m.id = d.meeting_id
+                           where d.owner_id = :e or :e = any(m.attendees) order by d.decided_at desc limit :l""", e=eid, l=limit):
+        lines.append(_line(f"Decision: {d['title']} (outcome {d['outcome_status']})", "record", d["decided_at"],
+                           [{"table": "decisions", "id": d["id"], "label": d["title"]}]))
+    return {"as_of": a.isoformat(), "title": "Decisions that affect your projects", "lines": lines[:40],
+            "note": "Current approved scope and client-request decisions on your projects, and decisions you own or that were taken in meetings you attended."}
+
+
+def changes_since_last_meeting(conn: Connection, p: Principal, eid: int) -> dict:
+    """Changes since the employee's last meeting in the organisation's meeting record (ss.meetings), up to the organisation's
+    date. Live companion sessions are covered by /api/meetings/follow-through."""
+    a = as_of(conn)
+    end = datetime.combine(a + timedelta(days=1), datetime.min.time(), IST)
+    last = one(conn, "select id, held_at, title from ss.meetings where :e = any(attendees) and held_at < :end order by held_at desc limit 1",
+               e=eid, end=end)
+    if not last:
+        return {"as_of": a.isoformat(), "title": "Changes since your last meeting", "lines": [], "since": None,
+                "note": "No meeting you attended is recorded, so there is no reference point."}
+    since = last["held_at"]
+    my_projects = _readable_projects(conn, p, eid)
+    lines = []
+    for t in tasks(conn, eid, None):
+        if t["completed_at"] and t["completed_at"] >= since.isoformat():
+            lines.append(_line(f"Completed task #{t['id']} {t['title']} ({t['project']})", "record", t["completed_at"], t["evidence"]))
+        elif t["created_at"] and t["created_at"] >= since.isoformat():
+            lines.append(_line(f"New task #{t['id']} {t['title']} ({t['project']}), {t['status']}, due {t['due_on'] or 'no date'}", "record",
+                               t["created_at"], t["evidence"]))
+    for r in rows(conn, """select id, description, requested_at, approval_status, approved_at from ss.client_requests where project_id = any(:ps)
+                           and (requested_at >= :s or approved_at >= :s) order by coalesce(approved_at, requested_at)""", ps=my_projects, s=since):
+        decided = r["approved_at"] is not None and r["approved_at"] >= since
+        lines.append(_line(f"Client request #{r['id']} {'decided' if decided else 'raised'}: {r['description'][:140]} - approval {r['approval_status']}",
+                           "record", r["approved_at"] if decided else r["requested_at"],
+                           [{"table": "client_requests", "id": r["id"], "label": r["description"][:80]}]))
+    for s in rows(conn, "select id, description, approved_at from ss.project_scope_items where project_id = any(:ps) and approved_at >= :s",
+                  ps=my_projects, s=since):
+        lines.append(_line(f"Scope approved: {s['description'][:160]}", "record", s["approved_at"],
+                           [{"table": "project_scope_items", "id": s["id"], "label": s["description"][:80]}]))
+    for c in commitments(conn, eid, None):
+        if c["made_at"] >= since.isoformat():
+            lines.append(_line(f"New commitment: {c['description'][:160]}, due {c['due_on']}", "record", c["made_at"], c["evidence"]))
+    for j in journal(conn, p, eid, since=since.astimezone(IST).date()):
+        if j["occurred_at"] >= since.isoformat():
+            lines.append(_line(j["summary"][:200], _journal_basis(j["epistemic_status"]), j["occurred_at"],
+                               j["evidence"] or [{"table": "work_journal", "id": j["id"], "label": "journal entry"}]))
+    lines.sort(key=lambda x: x["date"] or "")
+    return {"as_of": a.isoformat(), "title": f"Changes since your last meeting: {last['title']} ({since.astimezone(IST):%d %b %Y})",
+            "since": {"meeting_id": last["id"], "held_at": since.isoformat(), "title": last["title"],
+                      "evidence": [{"table": "meetings", "id": last["id"], "label": last["title"]}]},
+            "lines": lines, "note": "Your tasks, commitments and journal, plus client requests and scope on your projects, since that meeting."}
+
+
+def focus(conn: Connection, p: Principal, eid: int) -> dict:
+    """A priority list by a stated rule. The items are records; the ordering is the rule, labelled as such."""
+    a = as_of(conn)
+    ranked = []
+    for c in commitments(conn, eid, "open"):
+        if c["overdue_days"]:
+            ranked.append((0, _line(f"Overdue commitment ({c['overdue_days']} days): {c['description'][:160]}", "record", c["due_on"], c["evidence"])))
+    for t in tasks(conn, eid, OPEN_TASK):
+        if t["due_on"] and t["due_on"] < a.isoformat():
+            ranked.append((1, _line(f"Overdue task #{t['id']} {t['title']} (due {t['due_on']})", "record", t["due_on"], t["evidence"])))
+    for b in blockers(conn, eid):
+        ranked.append((2, _line(f"Blocked: #{b['task']['id']} {b['task']['title']} - {b['reason']}", "record", b["task"]["due_on"], b["evidence"])))
+    for x in deadlines(conn, eid, 7):
+        if not x["overdue"]:
+            ranked.append((3, _line(f"Due by {x['due_on']}: {x['kind']} {x['title']}", "record", x["due_on"], x["evidence"])))
+    seen, out = set(), []
+    for _, ln in sorted(ranked, key=lambda z: (z[0], z[1]["date"] or "")):
+        key = (ln["evidence"][0]["table"], ln["evidence"][0]["id"])
+        if key not in seen:
+            seen.add(key)
+            out.append(ln)
+    return {"as_of": a.isoformat(), "title": "What to focus on this week", "lines": out[:12],
+            "ordering": {"basis": "rule", "rule": "overdue commitments, then overdue tasks, then blocked work, then anything due in the next 7 days"},
+            "note": "Each item is a record; the order is a stated rule, not a judgement about importance."}
+
+
+def complete_commitment(conn: Connection, p: Principal, user: dict, commitment_id: int, note: str = "") -> dict:
+    """The owner marks their own open commitment done. Nobody else can (a manager cannot complete a report's commitment).
+    resolved_at is on the simulated clock and never before made_at; the completion is audited."""
+    from ..auth import audit
+    # No SELECT ... FOR UPDATE: row security for UPDATE (status = 'open') would hide closed rows and turn 409 into 404.
+    # The conditional UPDATE below is atomic, so two concurrent completions cannot both succeed.
+    c = one(conn, "select id, owner_id, status from ss.commitments where id = :i", i=commitment_id)
+    if not c or c["owner_id"] != p.employee_id:
+        raise ApiError(404, "not_found", "Commitment not found.")
+    if c["status"] != "open":
+        raise ApiError(409, "conflict", f"This commitment is already {c['status']}.")
+    n = conn.execute(text("update ss.commitments set status = 'done', resolved_at = greatest(made_at, " + SIM_NOW + ") "
+                          "where id = :i and owner_id = :o and status = 'open'"),
+                     {"i": commitment_id, "o": p.employee_id, "sim_asof": as_of(conn)}).rowcount
+    if n != 1:
+        conn.rollback()
+        raise ApiError(409, "conflict", "This commitment was closed by someone else just now.")
+    audit(conn, user["email"], "commitment.completed", f"commitment:{commitment_id}", {"note": (note or "")[:300]})
+    conn.commit()
+    r = one(conn, "select id, description, due_on, status, resolved_at from ss.commitments where id = :i", i=commitment_id)
+    return {**_clean(r), "evidence": [{"table": "commitments", "id": commitment_id, "label": r["description"][:80]}]}

@@ -114,7 +114,43 @@ test.describe('meeting companion', () => {
     await selectByText(page, '[data-testid="prep-project"]', 'Wholesale programme: Coastal Retail Co');
     await page.getByTestId('prep-mode').selectOption('client');
     await expect(prep.getByTestId('talking-points')).toContainText('Client meeting');
-    await expect(prep.getByText('Approved scope')).toBeVisible();
+    await expect(prep.getByRole('heading', { name: 'Approved scope', exact: true })).toBeVisible();
     await expect(prep.getByTestId('evidence-chip').first()).toBeVisible();
+  });
+
+  test('the browser microphone fills a turn attributed to the signed-in organiser only (scripted speech)', async ({ page }) => {
+    // No microphone in CI: SpeechRecognition is replaced by a scripted fake. This proves the wiring, not recognition quality.
+    await page.addInitScript(() => {
+      class FakeRec {
+        lang = 'en-IN'; interimResults = true; continuous = false;
+        onresult: ((e: unknown) => void) | null = null; onerror: ((e: unknown) => void) | null = null; onend: (() => void) | null = null;
+        start() {
+          setTimeout(() => {
+            const r = [{ transcript: 'I will send Coastal the revised pick list by Friday.' }] as unknown as { isFinal: boolean };
+            (r as { isFinal: boolean }).isFinal = true;
+            this.onresult?.({ resultIndex: 0, results: [r] });
+            this.onend?.();
+          }, 100);
+        }
+        stop() { setTimeout(() => this.onend?.(), 20); }
+        abort() { /* noop */ }
+      }
+      (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRec;
+    });
+    await loginAs(page, 'priya.nambiar@demo.secondseat.app');
+    const res = await page.request.post('/api/meetings', {
+      data: { title: `Mic check ${Date.now()}`, mode: 'internal', consent_confirmed: true, project_id: 3, participants: [{ display_name: 'Visitor' }] },
+    });
+    expect(res.ok()).toBeTruthy();
+    const s = await res.json();
+    const me = s.participants.find((x: { employee_id: number | null }) => x.employee_id === 5);
+    await page.goto(`/meetings/${s.id}`);
+    await selectByText(page, '#turn-speaker', 'Visitor');
+    await page.getByTestId('use-mic').click();
+    await expect(page.getByLabel('What was said')).toHaveValue('I will send Coastal the revised pick list by Friday.');
+    await expect(page.locator('#turn-speaker')).toHaveValue(String(me.id)); // the mic is always the organiser's own voice
+    await page.getByTestId('turn-send').click();
+    await expect(page.getByTestId('turn-msg')).toContainText('Recorded');
+    await expect(page.getByTestId('meeting-transcript').getByTestId('transcript-turn').first()).toContainText('Priya');
   });
 });

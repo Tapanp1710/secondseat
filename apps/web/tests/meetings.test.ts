@@ -41,8 +41,8 @@ describe('insight and identity labels', () => {
   });
   it('never upgrades an unknown basis or identity to Verified', () => {
     expect(insightBasisLabel('verified')).toEqual({ label: 'Verified', tone: 'emerald' });
-    expect(insightBasisLabel('inferred').label).toBe('Inferred');
-    expect(insightBasisLabel('???').label).toBe('Inferred');
+    expect(insightBasisLabel('inferred').label).toBe('Inferred, not confirmed');
+    expect(insightBasisLabel('???').label).toBe('Inferred, not confirmed');
     expect(identityLabel('verified').label).toBe('Verified');
     expect(identityLabel('claimed').label).toBe('Claimed');
     expect(identityLabel(null).label).toBe('Unverified');

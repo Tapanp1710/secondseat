@@ -60,7 +60,7 @@ export default function MeetingsPage() {
             </Card>
             <Card title="Follow-through" testId="follow-through-card" actions={<button className="btn-secondary !py-1" onClick={follow.reload}>Refresh</button>}>
               <SectionAsync state={follow} empty="Nothing outstanding from your meetings.">
-                {(d) => <FollowThroughView d={d} />}
+                {(d) => <FollowThroughView d={d} onChanged={follow.reload} />}
               </SectionAsync>
             </Card>
             <PrepCard />

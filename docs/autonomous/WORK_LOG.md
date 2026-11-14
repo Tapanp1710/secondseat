@@ -47,3 +47,35 @@
 - **Preparation:** `GET /api/meetings/prep`.
 - **UI:** follow-through and prep cards on `/meetings`.
 - **Local testing:** Playwright hit the login rate limiter (429) when two full suites ran back to back. The local API was restarted with higher limits for local testing only; the defaults are unchanged.
+
+## 2026-11-15: iteration 4, demo readiness, cross-meeting QA, voice limitations, final regression
+- **Initial checks:**
+  - Branch `feat/org-colleague`, clean tree, level with origin, HEAD `0042673`.
+  - CI run #48 (`0042673`): completed successfully, 2m11s.
+  - CI run #47 (`1e6e018`): completed successfully, 2m24s.
+  - Run #46 (`37e9b4f`) had failed; fixed in `1e6e018`.
+- **A clean demo database was needed.** The long-lived `colleague_dev` test database had accumulated test rows (e.g. "Test request 23",
+  duplicate commitments), which polluted the answers. Added `scripts/build_local_demo_db.py`: local only, creates a new database,
+  never drops anything, and uses the same steps as CI. Built `secondseat_demo`.
+- **Defect found (S3):** approvals, scope items, meeting client requests and journal notes were dated by the wall clock (14–15 Nov),
+  after the organisation's date (10 Nov). Fixed with `workspace.SIM_NOW` (ADR-005), plus a test.
+- **Scenario A:** five `/api/me/*` memory answers and six assistant routes (`get_my_work` sections). Every line has a basis and evidence.
+- **Cross-meeting memory rewrite (ADR-007):**
+  - unresolved (inferred) vs superseded (verified by approved scope);
+  - ambiguity and duplicates handled;
+  - access re-checked per utterance, which fixed S2.
+- **Follow-through and prep:**
+  - `closed` list;
+  - owner-only completion (`POST /api/me/commitments/{id}/complete`, migration **0013**, applied to local databases only);
+  - prep talking points cite records; `in_review` requests counted; dependencies shown.
+- **Security fix S1 (ADR-006):** internal-meeting output goes to the room only if everyone present may see it.
+- **Demo script:** `scripts/demo_scenarios.py`, 64 checks.
+  - An early run found a real defect: the meeting-commitments answer listed client-request captures. It was fixed.
+  - Two subsequent full runs: 64/64 each, at default rate limits.
+- **Tests and docs:**
+  - `test_iter4_qa.py` (16 tests), plus 1 new and 1 corrected test in `test_meetings.py`, and a Playwright scripted-microphone test.
+  - An earlier test assumed meeting output could reach the room regardless of who was present; it was updated to the corrected rule.
+  - New docs: `docs/VOICE_AND_MEETING_CAPTURE_LIMITATIONS.md`, `docs/DEMO_RUNBOOK.md`, `reports/iter4_security_review.md`, ADR-005..007.
+- **Playwright and the login rate limit:** the full local suite exceeds the default login rate limit (deterministic: about 40 logins
+  in about 2 minutes from one IP). Local runs set `LOGIN_RATE_LIMIT_PER_MINUTE=200` on the **test API process only**. The committed
+  default is unchanged; CI does not run Playwright.

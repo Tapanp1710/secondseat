@@ -193,12 +193,18 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
         conn.commit()
         return {"utterance_id": uid, "duplicate": True, "insights": [], "captures": []}
     utt = one(conn, "select * from ss.meeting_utterances where id = :i", i=uid)
+    if s["project_id"] is not None and not authorize(conn, p, "read", {"type": "project", "id": s["project_id"]}).allowed:
+        # Access is checked at retrieval time: if the organiser has lost access to the project since the meeting started,
+        # nothing about the project (scope, tasks, requests, earlier meetings) is used.
+        s = {**s, "project_id": None}
     found_insights, found_captures = analyse(conn, s, utt, part, user)
     stored = []
     for ins in found_insights:
         aud = audience(s["mode"], ins, conf)
         if ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and conf < 0.6:
             ins = {**ins, "kind": "CLARIFY", "title": "Check who said this before correcting", "policy_rule": "low attribution confidence → clarify privately"}
+        elif ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and ins.get("share_reason"):
+            ins = {**ins, "policy_rule": f"{ins['kind'].lower()} kept private: {ins['share_reason']}"}
         iid = conn.execute(text("""insert into ss.meeting_insights(session_id, utterance_id, kind, audience, recipient_user_id, title, detail, evidence,
                                    confidence, basis, suggested_action, policy_rule) values (:s, :u, :k, :a, cast(:r as uuid), :t, :d, cast(:e as jsonb),
                                    :c, :b, :sa, :pr) returning id"""),
@@ -226,6 +232,8 @@ def audience(mode: str, ins: dict, conf: float) -> str:
     a = POLICY.get((mode, ins["kind"], ins["basis"]), "private")
     if a == "meeting" and ins["kind"] == "CORRECTION" and conf < 0.6:
         return "private"
+    if a == "meeting" and not ins.get("share_ok", False):
+        return "private"  # someone in the room may not see this: tell only the organiser
     return a
 
 
@@ -271,7 +279,8 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
         for sc in scope:
             agreed = _dates(sc["description"], a.year)
             if said and agreed and agreed[0] not in said:
-                out.append({"kind": "CORRECTION", "title": f"The agreed date is {agreed[0]:%d %b %Y}, not {said[0]:%d %b %Y}",
+                ok, why = room_may_see(conn, s, project_id=project)
+                out.append({"share_ok": ok, "share_reason": why, "kind": "CORRECTION", "title": f"The agreed date is {agreed[0]:%d %b %Y}, not {said[0]:%d %b %Y}",
                             "detail": f"Approved scope item #{sc['id']} (approved {sc['approved_at']:%d %b %Y}): {sc['description']}",
                             "evidence": [{"table": "project_scope_items", "id": sc["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
                             "confidence": 0.95, "basis": "verified",
@@ -318,7 +327,8 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
             claim = _words(mm.group(1))
             for tk in rows(conn, "select id, title, status from ss.tasks where project_id = :p and status <> 'done'", p=project):
                 if len(claim & _words(tk["title"])) >= 2:
-                    out.append({"kind": "CORRECTION", "title": f"Task #{tk['id']} is recorded as {tk['status']}, not done",
+                    ok, why = room_may_see(conn, s, project_id=project)
+                    out.append({"share_ok": ok, "share_reason": why, "kind": "CORRECTION", "title": f"Task #{tk['id']} is recorded as {tk['status']}, not done",
                                 "detail": f"“{tk['title']}” is {tk['status']} in the project records.",
                                 "evidence": [{"table": "tasks", "id": tk["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
                                 "confidence": 0.85, "basis": "verified", "suggested_action": "Ask the owner to update the task or correct the statement."})
@@ -383,24 +393,53 @@ def _visible_history_sql() -> str:
               order by u.id desc limit 300"""
 
 
+REVISION = re.compile(r"\b(moved|move it|revised|rescheduled|postponed|pushed|brought forward|changed|new date|now)\b", re.I)
+
+
 def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
-    """Private INSIGHT when a statement's date differs from what an earlier meeting said about the same topic. The earlier
-    statement is evidence of what was said, not of what is true, so the basis is 'inferred' and it never interrupts."""
-    said = _dates(utt["text"], a.year)
+    """Cross-meeting memory for dates. Compares a statement with earlier statements on the same project about the same topic
+    (at least two shared topic words). Outcomes:
+
+    * superseded – the new date is in the currently approved scope: the change is explained by an authorised decision, so it is
+      reported as a verified change, not as a discrepancy;
+    * unresolved – otherwise: a private INSIGHT, basis 'inferred', confidence 0.6. SecondSeat never decides which date is
+      authoritative; it cites both statements (speaker, time, meeting) and asks the organiser to confirm.
+
+    Statements that contain more than one date are ambiguous and are never paired. Repeating the same date is not a change."""
+    said = sorted(set(_dates(utt["text"], a.year)))
     topic = _topic(utt["text"])
-    if not said or len(topic) < 2:
-        return []
+    if len(said) != 1 or len(topic) < 2:
+        return []  # no date, several dates (ambiguous) or too little topic to compare
+    new = said[0]
     for h in rows(conn, _visible_history_sql(), p=s["project_id"], uid=utt["id"], org=str(s["organiser_user_id"]),
                   oe=s["organiser_employee_id"]):
-        before = _dates(h["text"], a.year)
+        before = sorted(set(_dates(h["text"], a.year)))
         shared = topic & _topic(h["text"])
-        if before and len(shared) >= 2 and not set(before) & set(said):
-            where = "earlier in this meeting" if h["session_id"] == s["id"] else f"in “{h['title']}” ({h['started_at']:%d %b})"
-            return [{"kind": "INSIGHT", "title": f"Earlier, {h['speaker_label']} said {before[0]:%d %b}, not {said[0]:%d %b}",
-                     "detail": f"{where}: “{h['text'][:300]}”. Topic overlap: {', '.join(sorted(shared)[:5])}. Check which date is current before agreeing.",
-                     "evidence": [{"table": "meeting_utterances", "id": h["id"]}, {"table": "meeting_sessions", "id": str(h["session_id"])},
-                                  {"table": "meeting_utterances", "id": utt["id"]}],
-                     "confidence": 0.7, "basis": "inferred", "suggested_action": "Confirm the current date and record it."}]
+        if len(before) != 1 or len(shared) < 2:
+            continue
+        if before[0] == new:
+            return []  # the latest comparable statement agrees: nothing to report
+        old = before[0]
+        where = "earlier in this meeting" if h["session_id"] == s["id"] else f"in “{h['title']}”"
+        evidence = [{"table": "meeting_utterances", "id": h["id"], "label": f"{h['speaker_label']} said {old:%d %b} ({where}): {h['text'][:120]}"},
+                    {"table": "meeting_sessions", "id": str(h["session_id"]), "label": h["title"]},
+                    {"table": "meeting_utterances", "id": utt["id"], "label": f"{utt['speaker_label']} said {new:%d %b}: {utt['text'][:120]}"}]
+        approved = next((sc for sc in _current_scope(conn, s["project_id"]) if new in _dates(sc["description"], a.year)), None)
+        if approved:
+            return [{"kind": "INSIGHT", "title": f"Date changed from {old:%d %b} to {new:%d %b}: matches approved scope #{approved['id']}",
+                     "detail": f"{h['speaker_label']} said {old:%d %b} {where}. The new date is in the currently approved scope "
+                               f"(#{approved['id']}, approved {approved['approved_at']:%d %b %Y}), so this is a recorded change, not a discrepancy.",
+                     "evidence": evidence + [{"table": "project_scope_items", "id": approved["id"], "label": approved["description"][:120]}],
+                     "confidence": 0.9, "basis": "verified", "policy_rule": "change explained by approved scope → private note"}]
+        announced = bool(REVISION.search(utt["text"]))
+        return [{"kind": "INSIGHT",
+                 "title": (f"Unresolved: date change to {new:%d %b} announced with no approved record (earlier {old:%d %b})" if announced
+                           else f"Unresolved: {h['speaker_label']} said {old:%d %b} earlier; now {new:%d %b}"),
+                 "detail": f"{where}: “{h['text'][:300]}”. Now: “{utt['text'][:300]}”. Shared topic: {', '.join(sorted(shared)[:5])}. "
+                           "No approved scope item records either change. SecondSeat has not decided which date is correct.",
+                 "evidence": evidence, "confidence": 0.6, "basis": "inferred",
+                 "suggested_action": "Confirm which date is current; if it changed, record the change for approval.",
+                 "policy_rule": "unresolved discrepancy between statements → private, inferred, never interrupts"}]
     return []
 
 
@@ -425,8 +464,45 @@ def _answer(conn, s: dict, utt: dict, question: str) -> dict:
     reply = O._compose(question, results) if results else "I don't have records that answer that."
     if s["mode"] == "client":  # never expose private or internal-only content in a client meeting's answer
         reply = reply.split("\n\n")[0]
+    ok, why = room_may_see(conn, s, tools=[n for n, _ in results])
     return {"kind": "ANSWER", "title": f"Answer: {question[:120]}", "detail": reply[:1800], "evidence": ev[:10],
-            "confidence": 0.9 if ev else 0.5, "basis": "verified" if ev else "inferred"}
+            "confidence": 0.9 if ev else 0.5, "basis": "verified" if ev else "inferred", "share_ok": ok, "share_reason": why}
+
+
+PERSONAL_TOOLS = {"get_my_work", "get_colleague_work", "get_team_status"}
+
+
+def _room(conn, s: dict) -> list[Principal] | None:
+    """Principals for everyone in the meeting, or None if anyone is external, claimed or unverified."""
+    out = []
+    for x in rows(conn, "select employee_id, external, identity_status from ss.meeting_participants where session_id = :s", s=s["id"]):
+        if x["external"] or x["identity_status"] != "verified" or x["employee_id"] is None:
+            return None
+        u = one(conn, "select id, role, active from ss.app_users where employee_id = :e order by active desc limit 1", e=x["employee_id"])
+        e_active = scalar(conn, "select active from ss.employees where id = :e", e=x["employee_id"])
+        # an employee without an account is treated as the least privileged role
+        out.append(Principal(user_id=str(u["id"]) if u else "", role=u["role"] if u else "viewer", employee_id=x["employee_id"],
+                             active=bool(e_active) and (u is None or bool(u["active"]))))
+    return out
+
+
+def room_may_see(conn, s: dict, tools: list[str] = (), project_id: int | None = None) -> tuple[bool, str]:
+    """May everyone in this meeting see this? Something is said to the meeting only if every participant could have seen it
+    themselves: all participants are verified internal employees, no personal or team work data is involved, every tool's
+    role requirement is met by the least privileged participant, and everyone may read the project."""
+    from ..assistant import tools as T
+    room = _room(conn, s)
+    if room is None:
+        return False, "not everyone in the meeting is a verified employee"
+    if any(t in PERSONAL_TOOLS for t in tools):
+        return False, "the answer contains personal or team work data"
+    lowest = min(T.ROLE_RANK.get(p.role, 0) for p in room)
+    for t in tools:
+        if t in T.TOOLS and T.ROLE_RANK[T.TOOLS[t].min_role] > lowest:
+            return False, "not everyone in the meeting may see this information"
+    if project_id is not None and not all(p.mapped and authorize(conn, p, "read", {"type": "project", "id": project_id}).allowed for p in room):
+        return False, "not everyone in the meeting may read this project"
+    return True, ""
 
 
 # ───────────────────────── views ─────────────────────────
@@ -489,20 +565,22 @@ def decide_capture(conn: Connection, p: Principal, user: dict, session_id: str, 
                                        select coalesce(max(id), 0) + 1,
                                               -- org history lives on the simulated clock: never date a record after sim_as_of
                                               -- (the true wall-clock time stays on meeting_captures.decided_at and the audit log)
-                                              least(clock_timestamp(), (cast(:asof as date) + 1)::timestamp at time zone 'Asia/Kolkata' - interval '1 second'),
+                                              """ + W.SIM_NOW + """,
                                               :o, (select department from ss.employees where id = :o), :d,
                                               :due, 'open', '[]'::jsonb from ss.commitments returning id"""),
-                               {"o": c["owner_employee_id"], "d": f"[meeting] {c['text'][:400]}", "asof": W.as_of(conn),
+                               {"o": c["owner_employee_id"], "d": f"[meeting] {c['text'][:400]}", "sim_asof": W.as_of(conn),
                                 "due": c["due_on"] or (W.as_of(conn) + timedelta(days=7))}).scalar()
             linked = ("commitments", str(cid))
         elif c["kind"] == "client_request":
             if not s["client_id"] or not s["project_id"]:
                 raise ApiError(422, "invalid_request", "This meeting has no client and project to record the request against.")
+            if not authorize(conn, p, "read", {"type": "project", "id": s["project_id"]}).allowed:
+                raise ApiError(403, "forbidden", "You no longer have access to this meeting's project.")
             rid = conn.execute(text("""insert into ss.client_requests(id, client_id, project_id, description, requested_at, source_type, source_ref, status,
-                                       approval_status, owner_id) select coalesce(max(id), 0) + 1, :c, :p, :d, clock_timestamp(), 'meeting', :ref, 'open',
+                                       approval_status, owner_id) select coalesce(max(id), 0) + 1, :c, :p, :d, """ + W.SIM_NOW + """, 'meeting', :ref, 'open',
                                        'unapproved', :o from ss.client_requests returning id"""),
                                {"c": s["client_id"], "p": s["project_id"], "d": c["text"][:1000], "ref": f"meeting:{s['id']}:utterance:{c['utterance_id']}",
-                                "o": p.employee_id}).scalar()
+                                "o": p.employee_id, "sim_asof": W.as_of(conn)}).scalar()
             linked = ("client_requests", str(rid))
         else:
             linked = ("meeting_utterances", str(c["utterance_id"]))  # decisions stay as a confirmed capture pointing at the source
@@ -547,7 +625,8 @@ def follow_through(conn: Connection, p: Principal) -> dict:
             "pending_captures": [{**{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}, "session_id": str(r["session_id"]),
                                   "evidence": [{"table": "meeting_captures", "id": r["id"]}]} for r in pending],
             "commitments": [c for c in mine if c["status"] == "open"],
-            "overdue": [c for c in mine if c["overdue_days"] > 0]}
+            "overdue": [c for c in mine if c["overdue_days"] > 0],
+            "closed": [c for c in mine if c["status"] != "open"]}
 
 
 def prep(conn: Connection, p: Principal, project_id: int, mode: str = "internal") -> dict:
@@ -558,36 +637,48 @@ def prep(conn: Connection, p: Principal, project_id: int, mode: str = "internal"
     a = W.as_of(conn)
     proj = one(conn, "select id, code, name, status, due_on from ss.projects where id = :p", p=project_id)
     scope = _current_scope(conn, project_id)
-    reqs = rows(conn, """select id, description, requested_at, approval_status from ss.client_requests where project_id = :p
-                         and status = 'open' order by requested_at""", p=project_id)
-    tasks = rows(conn, """select t.id, t.title, t.status, t.due_on, e.name assignee from ss.tasks t left join ss.employees e on e.id = t.assignee_id
-                          where t.project_id = :p and t.status <> 'done' and (t.status = 'blocked' or t.due_on < :a) order by t.due_on""",
-                 p=project_id, a=a)
+    reqs = rows(conn, """select id, description, requested_at, approval_status, status from ss.client_requests where project_id = :p
+                         and status in ('open', 'in_review') order by requested_at""", p=project_id)
+    tasks = []
+    for t in rows(conn, """select t.id, t.title, t.status, t.due_on, e.name assignee from ss.tasks t left join ss.employees e on e.id = t.assignee_id
+                           where t.project_id = :p and t.status not in ('done', 'cancelled') order by t.due_on nulls last, t.id""", p=project_id):
+        waiting = rows(conn, """select d.depends_on_task_id id, t2.title, t2.status from ss.task_dependencies d join ss.tasks t2 on t2.id = d.depends_on_task_id
+                                where d.task_id = :t and d.kind = 'blocks' and t2.status <> 'done' order by 1""", t=t["id"])
+        overdue = t["due_on"] is not None and t["due_on"] < a
+        if t["status"] == "blocked" or waiting or overdue:
+            tasks.append({**t, "overdue": overdue, "waiting_on": waiting,
+                          "reason": "; ".join(x for x in ["blocked" if t["status"] == "blocked" else "", "overdue" if overdue else "",
+                                                          ("waiting on " + ", ".join(f"#{w['id']} {w['title']} ({w['status']})" for w in waiting)) if waiting else ""] if x)})
     commits = _meeting_commitments(conn, "m.project_id = :p and c.status = 'open'", p=project_id)
     for c in commits:  # the commitment is visible project work; the meeting it came from may not be
         if c.pop("organiser_user_id") != p.user_id and not _can_view(conn, p, _session(conn, c["session_id"])):
             c["meeting_title"], c["session_id"] = f"a {c['mode']} meeting you were not given access to", None
-    notes = rows(conn, """select i.id, i.kind, i.title, i.created_at, m.title meeting_title from ss.meeting_insights i
+    notes = rows(conn, """select i.id, i.kind, i.title, i.basis, i.created_at, m.title meeting_title from ss.meeting_insights i
                           join ss.meeting_sessions m on m.id = i.session_id
                           where m.project_id = :p and i.recipient_user_id = cast(:u as uuid) and i.kind in ('WARNING', 'CORRECTION', 'INSIGHT')
                           order by i.id desc limit 10""", p=project_id, u=p.user_id)
-    points = []
+    points = []  # each point cites its record; the client-meeting reminder is a policy, labelled as such
     for c in commits:
         if c["overdue_days"]:
-            points.append(f"Overdue: {c['owner_name']} — {c['description'][:120]} (due {c['due_on']})")
+            points.append({"text": f"Overdue: {c['owner_name']} - {c['description'][:120]} (due {c['due_on']})", "basis": "record", "evidence": c["evidence"]})
     for r in reqs:
         if r["approval_status"] == "unapproved":
-            points.append(f"Awaiting approval: client request #{r['id']}. Don't commit to it" + (" in front of the client." if mode == "client" else "."))
+            points.append({"text": f"Awaiting approval: client request #{r['id']} ({r['description'][:80]}). Don't commit to it"
+                                   + (" in front of the client." if mode == "client" else "."),
+                           "basis": "record", "evidence": [{"table": "client_requests", "id": r["id"]}]})
+    for t in tasks:
+        points.append({"text": f"Task #{t['id']} {t['title']}: {t['reason']}", "basis": "record", "evidence": [{"table": "tasks", "id": t["id"]}]})
     for sc in scope:
-        d = _dates(sc["description"], a.year)
-        if d:
-            points.append(f"Agreed in scope #{sc['id']}: {sc['description'][:120]}")
+        if _dates(sc["description"], a.year):
+            points.append({"text": f"Agreed in scope #{sc['id']}: {sc['description'][:120]}", "basis": "record",
+                           "evidence": [{"table": "project_scope_items", "id": sc["id"]}]})
     if mode == "client":
-        points.append("Client meeting: SecondSeat stays private to you; internal notes and pricing are not to be shared.")
+        points.append({"text": "Client meeting: SecondSeat stays private to you; internal notes, pricing and unapproved requests are not to be shared.",
+                       "basis": "policy", "evidence": []})
     iso = lambda r: {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}
     return {"as_of": a.isoformat(), "project": iso(proj), "mode": mode, "talking_points": points,
             "scope": [{**iso(r), "evidence": [{"table": "project_scope_items", "id": r["id"]}]} for r in scope],
-            "open_client_requests": [{**iso(r), "evidence": [{"table": "client_requests", "id": r["id"]}]} for r in reqs],
+            "open_client_requests": [{**iso(r), "in_approved_scope": r["approval_status"] == "approved", "evidence": [{"table": "client_requests", "id": r["id"]}]} for r in reqs],
             "attention_tasks": [{**iso(r), "evidence": [{"table": "tasks", "id": r["id"]}]} for r in tasks],
             "open_commitments": commits,
             "my_earlier_notes": [{**iso(r), "evidence": [{"table": "meeting_insights", "id": r["id"]}]} for r in notes]}

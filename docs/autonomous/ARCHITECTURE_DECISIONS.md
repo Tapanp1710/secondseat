@@ -39,3 +39,37 @@
     3. the existing **browser companion** (the employee's own microphone via Web Speech). It hears only the local speaker, never the other participants.
   - Live Meet media is **BLOCKED** (preview enrolment). A live Meet REST connection is **UNVERIFIED** and possibly **COST_BLOCKED** (Workspace transcription).
   - Nothing is recorded without an explicit meeting-type choice and consent. Transcript text is untrusted data: it never grants permissions or triggers actions.
+
+## ADR-005: Organisational history is dated on the simulated clock (2026-11-15)
+- **Problem:** the app wrote organisational records (meeting commitments, approvals, scope items, client requests, journal notes)
+  with the wall clock. That put them after the organisation's date of 10 Nov, broke the "no future data" integrity check (CI run 46),
+  and made "overdue" and "changed since" answers inconsistent.
+- **Decision:** every organisational-history write uses `workspace.SIM_NOW`, which is `least(clock_timestamp(), end of the sim_as_of
+  day in Asia/Kolkata)`.
+  - Approvals use `greatest(requested_at, SIM_NOW)`, and completions use `greatest(made_at, SIM_NOW)`, so ordering constraints hold.
+  - System and audit columns keep real time: capture `decided_at`, session and utterance timestamps, `audit_events`.
+- **Consequence:** writes made after the sim day share the end-of-day timestamp, so ordering between them relies on ids, not timestamps.
+
+## ADR-006: Say to a room only what everyone in it may see (2026-11-15)
+- **Problem:** in an internal meeting, an ANSWER or CORRECTION addressed to the room was computed with the organiser's permissions
+  but shown to every participant. A manager's question about a report's work could reach peers. A claimed visitor would see
+  whatever the organiser could see.
+- **Decision:** `meetings.room_may_see()` lets an item go to the room only if all four hold:
+  1. every participant is a verified internal employee;
+  2. no personal or team work tool was used;
+  3. each tool's `min_role` is met by the least-privileged participant (an employee with no account counts as `viewer`);
+  4. every participant may read the meeting's project.
+
+  Otherwise the item goes privately to the organiser, and the reason is recorded in `policy_rule`.
+
+## ADR-007: Contradiction versus supersession in cross-meeting memory (2026-11-15)
+- **What is compared:** dates in statements about the same topic (at least two shared topic words) on the same project, drawn from
+  meetings the organiser could see. Confidential and off meetings are excluded, and project access is checked when the utterance is analysed.
+- **Outcomes:**
+  - **Superseded:** the new date is in the current approved scope. A verified note citing the scope item.
+  - **Unresolved:** any other difference. An inferred note, confidence 0.6, citing both statements. It is never presented as a confirmed fact.
+- **Limits:**
+  - Dates only. Topic matching is by keywords, not meaning.
+  - Statements with several dates are not paired.
+  - An approval recorded outside approved scope (e.g. an email) is not seen.
+- **No model inference is used:** the rules are deterministic, and there is no paid model dependency.
