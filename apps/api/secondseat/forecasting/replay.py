@@ -287,7 +287,10 @@ def revenue_forecasts(ctx: _Context, origin: str) -> list[dict]:
             {"table": "order_items", "label": "Revenue, last 7 days (INR)", "value": round(float(R[-7:].sum()), 2)},
             {"table": "order_items", "label": "Revenue, trailing 28 days (INR)", "value": round(float(R[-28:].sum()), 2)},
             {"table": "model", "label": "Method", "value": "28-day moving average (beat damped ETS in the offline backtest)"},
-            {"table": "model", "label": "80% interval", "value": f"{res['interval']}; ±{(np.exp(res['log_halfwidth']) - 1) * 100:.0f}%"},
+            {"table": "model", "label": "Nominal 80% interval (not a coverage guarantee)",
+             "value": f"{res['interval']}; ±{(np.exp(res['log_halfwidth']) - 1) * 100:.0f}%. In the offline backtest this method's "
+                      "intervals contained the actual 67–70% of the time (9–10 weeks per half), i.e. they under-cover; "
+                      "see the scorecard's measured coverage."},
         ])
     return [row]
 
