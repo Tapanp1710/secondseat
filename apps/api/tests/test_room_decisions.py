@@ -10,7 +10,7 @@ from test_permissions_workspace import PRIYA, ROHAN, _login, seeded
 
 pytestmark = requires_db
 OWNER_URL = os.environ["DATABASE_URL"].replace("ss_api:", "postgres:", 1)
-NAMES = ("Priya", "Kabir", "Farah", "Rohan", "Visitor", "Lakshmi")
+NAMES = ("Priya", "Kabir", "Farah", "Rohan", "Visitor", "Lakshmi", "role", "project")
 
 
 def _m(c, mode="internal", employees=(), guests=(), **extra):
@@ -82,3 +82,15 @@ def test_shared_view_never_contains_restricted_items(app):
     _say(r_, sid, p["Rohan Mehta"], "SecondSeat, which supplier is least reliable?")
     _say(r_, sid, p["Priya Nambiar"], "The warehouse stock confirmation is done.")
     assert r_.get(f"/api/meetings/{sid}/shared-view").json()["items"] == []
+
+
+@seeded
+def test_role_and_project_restrictions_share_one_generic_wording_in_a_small_meeting(app):
+    r_ = _login(app, ROHAN)
+    a, pa = _m(r_, employees=(13,))           # two people: a role restriction would point straight at Farah
+    b, pb = _m(r_, employees=(6,))            # two people: a project restriction would point straight at Kabir
+    role = next(i for i in _say(r_, a, pa["Rohan Mehta"], "SecondSeat, which supplier is least reliable?") if i["kind"] == "ANSWER")
+    proj = next(i for i in _say(r_, b, pb["Rohan Mehta"], "The warehouse stock confirmation is done.") if i["kind"] == "CORRECTION")
+    assert (role["room_decision"], proj["room_decision"]) == ("role", "project_access")   # precise internally
+    assert role["room_explanation"] == proj["room_explanation"] == "Not shared with the room: audience permissions do not allow this response to be shared."
+

@@ -101,3 +101,26 @@ def test_the_api_role_cannot_alter_or_delete_audit_rows():
             with pytest.raises(psycopg.Error):
                 api.execute(sql)
             api.rollback()
+
+
+@seeded
+def test_audit_details_are_readable_only_by_executives(app):
+    from conftest import USERS
+    for who in (PRIYA, ROHAN, USERS["manager"], USERS["analyst"]):
+        assert _login(app, who).get("/api/admin/audit").status_code == 403
+    rows = _login(app, USERS["executive"]).get("/api/admin/audit", params={"limit": 50}).json()["items"]
+    allowed = {"organisation", "outcome", "reason", "mode", "project_id", "client_id", "consent_confirmed", "source", "has_consent_note",
+               "occurred_at", "time_source", "participants", "linked"}
+    meeting_rows = [r for r in rows if str(r.get("action", "")).startswith("meeting.")]
+    assert meeting_rows and all(set(r["detail"]) <= allowed for r in meeting_rows)   # no free-text fields (title, notes, transcript)
+
+
+@seeded
+def test_a_legacy_session_with_unknown_provenance_can_still_be_ended(app):
+    c = _login(app, PRIYA)
+    s = c.post("/api/meetings", json={"title": "Legacy end", "mode": "internal", "consent_confirmed": True}).json()
+    with psycopg.connect(OWNER_URL, autocommit=True) as o:   # the state 0017 classifies: event time, provenance unknown
+        o.execute("update ss.meeting_sessions set occurred_at_source = 'unknown' where id = %s", (s["id"],))
+    assert c.get(f"/api/meetings/{s['id']}").json()["time_source"] == "unknown"
+    assert c.post(f"/api/meetings/{s['id']}/end").status_code == 200
+

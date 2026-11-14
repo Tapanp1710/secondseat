@@ -171,7 +171,7 @@ def _when(occurred, recorded, source: str | None = None) -> dict:
     time_source says where an event time came from: source | session_offset | sim_clock (None for legacy rows)."""
     if occurred is not None:
         return {"occurred_at": occurred.isoformat(), "recorded_at": recorded.isoformat() if recorded else None, "time_basis": "event",
-                "time_source": source}
+                "time_source": source or "unknown"}  # an event time without provenance is never presented as verified
     return {"occurred_at": recorded.isoformat() if recorded else None, "recorded_at": recorded.isoformat() if recorded else None,
             "time_basis": "recorded", "time_source": None}
 
@@ -326,8 +326,9 @@ ROOM_DECISIONS = {  # reason classes only: never which participant caused a rest
     "confidential_mode": "Private to you: confidential meeting.",
     "unverified_participant": "Not said to the room: a participant is not a verified employee.",
     "personal_data": "Private to you: it contains personal or team work information.",
-    "role": "Not said to the room: a participant's role does not allow this information.",
-    "project_access": "Not said to the room: a participant cannot access this project.",
+    # role and project access share one generic wording: in a small meeting a specific reason could reveal one person's access
+    "role": "Not shared with the room: audience permissions do not allow this response to be shared.",
+    "project_access": "Not shared with the room: audience permissions do not allow this response to be shared.",
     "low_confidence": "Private to you: the speaker is uncertain, so check before correcting.",
     "private_by_policy": "Private to you: SecondSeat speaks only for direct questions and verified corrections.",
 }
