@@ -207,3 +207,23 @@ post-release monitoring (natural cron runs, Render logs, ledger integrity) — n
 | Post-release | Smoke 44/44; v1.3 production checks 18/18 (incl. live revenue forecast 2705→2706 with chain verified; conversation privacy; role restrictions; no secrets in frontend). |
 | ChatGPT review cycle 2 | "Meets the verified completion criteria for its initial production release… no remaining release blocker." Next: post-release monitoring. |
 | Costs | None. COST_BLOCKED items: none needed. |
+
+---
+
+# Run 5: post-release stabilisation (14 Nov 2026)
+**Last successful action:** production verification of `7f6b14c` (smoke 44/44, feature checks 20/20). **Next action:** watch
+natural cron runs (first due 15:17 UTC), decide on a data feed or simulation clock (TECHNICAL_ROADMAP item 1).
+
+| Step | Result |
+|---|---|
+| Baseline | main `cde3330` (app `082bcb8`); Render `082bcb8` live, free; Vercel `082bcb8`; Supabase 0001–0007; 1 manual scheduler run |
+| JWT rotation | new 64-hex secret via clipboard → Render; old session 401, new login 200 (SECURITY_HARDENING_REPORT.md) |
+| Demo password | not exposed; public local default rejected in production |
+| Secret scan | git history, tracked files, live HTML: clean |
+| Demand study (subagent, local read-only) | historical average best on dev; model 1.5% better on test with bootstrap CI straddling zero → production switched to the average; ETS kept as challenger |
+| Revenue study | 117 daily origins; MA28 kept; ACI intervals 64%/71% vs 53%/66% |
+| Decision sensitivity | demand ±20%, supplier +7 days, robust/sensitive verdict |
+| Tests | backend 179, Vitest 11, Playwright 28 (+sensitivity assertion), smoke 44/44, npm audit 0 |
+| Release | PR #3 merged as `7f6b14c`; Render + Vercel on `7f6b14c`; production verified |
+| Stability evidence | Render logs: no 5xx/ERROR/tracebacks in the loaded hour; 1 in-process scan; dedup holds (32 alerts, 32 detections); natural cron runs pending |
+| Costs | none |
