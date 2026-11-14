@@ -127,7 +127,11 @@ def test_commitment_capture_needs_a_verified_owner_and_confirmation(app):
     assert r_.post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").status_code == 409
     with psycopg.connect(OWNER_URL) as o:
         row = o.execute("select owner_id, status from ss.commitments where id = %s", (int(done["linked_id"]),)).fetchone()
-    assert row == (5, "open")
+        # never dated after the simulated clock (seed integrity: no future org history)
+        future = o.execute("""select count(*) from ss.commitments where id = %s and made_at >
+                              ((select value from ss.org_settings where key = 'sim_as_of')::date + 1)::timestamp at time zone 'Asia/Kolkata'""",
+                           (int(done["linked_id"]),)).fetchone()[0]
+    assert row == (5, "open") and future == 0
 
 
 @seeded

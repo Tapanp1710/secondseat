@@ -441,9 +441,14 @@ def decide_capture(conn: Connection, p: Principal, user: dict, session_id: str, 
             if c["owner_employee_id"] is None:
                 raise ApiError(422, "unverified_owner", "A commitment needs a verified internal owner; the speaker's identity was not verified.")
             cid = conn.execute(text("""insert into ss.commitments(id, made_at, owner_id, department, description, due_on, status, entities)
-                                       select coalesce(max(id), 0) + 1, clock_timestamp(), :o, (select department from ss.employees where id = :o), :d,
+                                       select coalesce(max(id), 0) + 1,
+                                              -- org history lives on the simulated clock: never date a record after sim_as_of
+                                              -- (the true wall-clock time stays on meeting_captures.decided_at and the audit log)
+                                              least(clock_timestamp(), (cast(:asof as date) + 1)::timestamp at time zone 'Asia/Kolkata' - interval '1 second'),
+                                              :o, (select department from ss.employees where id = :o), :d,
                                               :due, 'open', '[]'::jsonb from ss.commitments returning id"""),
-                               {"o": c["owner_employee_id"], "d": f"[meeting] {c['text'][:400]}", "due": c["due_on"] or (W.as_of(conn) + timedelta(days=7))}).scalar()
+                               {"o": c["owner_employee_id"], "d": f"[meeting] {c['text'][:400]}", "asof": W.as_of(conn),
+                                "due": c["due_on"] or (W.as_of(conn) + timedelta(days=7))}).scalar()
             linked = ("commitments", str(cid))
         elif c["kind"] == "client_request":
             if not s["client_id"] or not s["project_id"]:
