@@ -517,21 +517,50 @@ def _visible_history_sql() -> str:
 REVISION = re.compile(r"\b(moved|move it|revised|rescheduled|postponed|pushed|brought forward|changed|new date|now)\b", re.I)
 
 
+QTY = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d+)\s*(units?|pieces?|pcs|shirts?|kurtas?|cartons?|boxes|box|metres?|meters?|kgs?|sets?|dozens?)\b", re.I)
+QTY_ALT = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+)\s*(?:or|to|and|-|–)\s*$", re.I)
+_UNIT = {"pcs": "piece", "box": "box", "boxes": "box", "meter": "metre", "meters": "metre", "kgs": "kg"}
+_QTY_WORDS = {"unit", "units", "piece", "pieces", "pcs", "shirt", "shirts", "kurta", "kurtas", "carton", "cartons", "box", "boxes",
+              "metre", "metres", "meter", "meters", "kg", "kgs", "set", "sets", "dozen", "dozens"}
+
+
+def _facts(text_: str, a: date) -> dict[str, set]:
+    """Comparable facts in a statement: one 'date' kind and one quantity kind per unit ('qty:unit')."""
+    out: dict[str, set] = {}
+    for d in _dates(text_, a.year):
+        out.setdefault("date", set()).add(d)
+    for m in QTY.finditer(text_ or ""):
+        unit = m.group(2).lower()
+        unit = _UNIT.get(unit, unit[:-1] if unit.endswith("s") and unit not in ("pcs",) else unit)
+        vals = out.setdefault(f"qty:{unit}", set())
+        vals.add(int(m.group(1).replace(",", "")))
+        # "30 or 40 boxes", "30-40 boxes", "30 to 40 boxes": an alternative or range is ambiguous, so record both values
+        alt = QTY_ALT.search((text_ or "")[max(0, m.start() - 24):m.start()])
+        if alt:
+            vals.add(int(alt.group(1).replace(",", "")))
+    return out
+
+
+def _show(kind: str, v) -> str:
+    return f"{v:%d %b}" if kind == "date" else f"{v} {kind.split(':', 1)[1]}{'' if v == 1 else 's'}"
+
+
 def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
-    """Cross-meeting memory for dates. Compares a statement with earlier statements on the same project about the same topic
-    (at least two shared topic words). Outcomes:
+    """Cross-meeting memory for dates and quantities (ADR-007, T5). Compares each fact in a statement (one date; one quantity
+    per unit) with the most recent earlier comparable statement on the same project about the same topic (>= 2 shared topic
+    words) that states exactly one value of the same kind. Classes:
 
-    * superseded – the new date is in the currently approved scope: the change is explained by an authorised decision, so it is
-      reported as a verified change, not as a discrepancy;
-    * unresolved – otherwise: a private INSIGHT, basis 'inferred', confidence 0.6. SecondSeat never decides which date is
-      authoritative; it cites both statements (speaker, time, meeting) and asks the organiser to confirm.
+    * consistent  - same value stated in a different meeting: a private note, basis inferred (agreement is not verification);
+    * superseded  - a different value that is in the currently approved scope: a verified change, not a discrepancy;
+    * unresolved  - a different value with no approved record (a 'revision announced' if the speaker says it changed):
+                    basis inferred, confidence 0.6, both statements cited; SecondSeat never picks the authoritative value.
 
-    Statements that contain more than one date are ambiguous and are never paired. Repeating the same date is not a change."""
-    said = sorted(set(_dates(utt["text"], a.year)))
-    topic = _topic(utt["text"])
-    if len(said) != 1 or len(topic) < 2:
-        return []  # no date, several dates (ambiguous) or too little topic to compare
-    new = said[0]
+    A statement with several values of one kind is ambiguous for that kind and is never paired on it. Repeating a value in
+    the same meeting reports nothing."""
+    topic = _topic(utt["text"]) - _QTY_WORDS
+    now_facts = {k: next(iter(v)) for k, v in _facts(utt["text"], a).items() if len(v) == 1}
+    if not now_facts or len(topic) < 2:
+        return []
     # Statements with event chronology are searched first; recording-only (legacy) statements are a separate, labelled
     # fallback pool. The pools are queried separately so a large event-time history can never crowd out the fallback, and
     # event times and recording times are never ranked against each other on one axis.
@@ -541,37 +570,55 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
                                                  org=str(s["organiser_user_id"]), oe=s["organiser_employee_id"],
                                                  occ=utt["occurred_at"] or utt["spoken_at"], rec=utt["spoken_at"],
                                                  occ_is_event=is_event, pool=pool))
+    pending, out, scope = dict(now_facts), [], None
     for h in history:
-        before = sorted(set(_dates(h["text"], a.year)))
-        shared = topic & _topic(h["text"])
-        if len(before) != 1 or len(shared) < 2:
+        if not pending:
+            break
+        shared = topic & (_topic(h["text"]) - _QTY_WORDS)
+        if len(shared) < 2:
             continue
-        if before[0] == new:
-            return []  # the latest comparable statement agrees: nothing to report
-        old = before[0]
-        where = ("earlier in this meeting" if h["session_id"] == s["id"]
-                 else f"in “{h['title']}” ({h['occurred'].astimezone(C.org_tz(conn)):%d %b})")
-        evidence = [{"table": "meeting_utterances", "id": h["id"], "label": f"{h['speaker_label']} said {old:%d %b} ({where}): {h['text'][:120]}"},
-                    {"table": "meeting_sessions", "id": str(h["session_id"]), "label": h["title"]},
-                    {"table": "meeting_utterances", "id": utt["id"], "label": f"{utt['speaker_label']} said {new:%d %b}: {utt['text'][:120]}"}]
-        approved = next((sc for sc in _current_scope(conn, s["project_id"]) if new in _dates(sc["description"], a.year)), None)
-        if approved:
-            return [{"kind": "INSIGHT", "title": f"Date changed from {old:%d %b} to {new:%d %b}: matches approved scope #{approved['id']}",
-                     "detail": f"{h['speaker_label']} said {old:%d %b} {where}. The new date is in the currently approved scope "
-                               f"(#{approved['id']}, approved {approved['approved_at']:%d %b %Y}), so this is a recorded change, not a discrepancy.",
-                     "evidence": evidence + [{"table": "project_scope_items", "id": approved["id"], "label": approved["description"][:120]}],
-                     "confidence": 0.9, "basis": "verified", "policy_rule": "change explained by approved scope → private note"}]
-        announced = bool(REVISION.search(utt["text"]))
-        return [{"kind": "INSIGHT",
-                 "title": (f"Unresolved: date change to {new:%d %b} announced with no approved record (earlier {old:%d %b})" if announced
-                           else f"Unresolved: {h['speaker_label']} said {old:%d %b} earlier; now {new:%d %b}"),
-                 "detail": f"{where}: “{h['text'][:300]}”. Now: “{utt['text'][:300]}”. Shared topic: {', '.join(sorted(shared)[:5])}. "
-                           "No approved scope item records either change. SecondSeat has not decided which date is correct. "
-                           + _temporal_note(h, utt),
-                 "evidence": evidence, "confidence": 0.6, "basis": "inferred",
-                 "suggested_action": "Confirm which date is current; if it changed, record the change for approval.",
-                 "policy_rule": "unresolved discrepancy between statements → private, inferred, never interrupts"}]
-    return []
+        their = _facts(h["text"], a)
+        for kind in list(pending):
+            vals = their.get(kind) or set()
+            if len(vals) != 1:
+                continue
+            new, old = pending.pop(kind), next(iter(vals))
+            where = ("earlier in this meeting" if h["session_id"] == s["id"]
+                     else f"in “{h['title']}” ({h['occurred'].astimezone(C.org_tz(conn)):%d %b})")
+            evidence = [{"table": "meeting_utterances", "id": h["id"], "label": f"{h['speaker_label']} said {_show(kind, old)} ({where}): {h['text'][:120]}"},
+                        {"table": "meeting_sessions", "id": str(h["session_id"]), "label": h["title"]},
+                        {"table": "meeting_utterances", "id": utt["id"], "label": f"{utt['speaker_label']} said {_show(kind, new)}: {utt['text'][:120]}"}]
+            what = "date" if kind == "date" else "quantity"
+            if new == old:
+                if h["session_id"] != s["id"]:
+                    out.append({"kind": "INSIGHT", "title": f"Consistent: {h['speaker_label']} also said {_show(kind, new)} {where}",
+                                "detail": f"Earlier: “{h['text'][:300]}”. Agreement between statements is not verification. " + _temporal_note(h, utt),
+                                "evidence": evidence, "confidence": 0.6, "basis": "inferred",
+                                "policy_rule": "consistent with an earlier statement → private note"})
+                continue
+            if scope is None:
+                scope = _current_scope(conn, s["project_id"])
+            approved = next((sc for sc in scope if new in (_facts(sc["description"], a).get(kind) or set())), None)
+            if approved:
+                out.append({"kind": "INSIGHT",
+                            "title": f"{what.capitalize()} changed from {_show(kind, old)} to {_show(kind, new)}: matches approved scope #{approved['id']}",
+                            "detail": f"{h['speaker_label']} said {_show(kind, old)} {where}. The new {what} is in the currently approved scope "
+                                      f"(#{approved['id']}, approved {approved['approved_at']:%d %b %Y}), so this is a recorded change, not a discrepancy.",
+                            "evidence": evidence + [{"table": "project_scope_items", "id": approved["id"], "label": approved["description"][:120]}],
+                            "confidence": 0.9, "basis": "verified", "policy_rule": "change explained by approved scope → private note"})
+                continue
+            announced = bool(REVISION.search(utt["text"]))
+            out.append({"kind": "INSIGHT",
+                        "title": (f"Unresolved: {what} change to {_show(kind, new)} announced with no approved record (earlier {_show(kind, old)})"
+                                  if announced else f"Unresolved: {h['speaker_label']} said {_show(kind, old)} earlier; now {_show(kind, new)}"),
+                        "detail": f"{where}: “{h['text'][:300]}”. Now: “{utt['text'][:300]}”. Shared topic: {', '.join(sorted(shared)[:5])}. "
+                                  f"No approved scope item records either {what}. SecondSeat has not decided which {what} is correct. "
+                                  + _temporal_note(h, utt),
+                        "evidence": evidence, "confidence": 0.6, "basis": "inferred",
+                        "suggested_action": f"Confirm which {what} is current; if it changed, record the change for approval.",
+                        "policy_rule": ("announced revision without an approved record → private, inferred, unresolved" if announced
+                                        else "unresolved discrepancy between statements → private, inferred, never interrupts")})
+    return out
 
 
 def _temporal_note(h: dict, utt: dict) -> str:

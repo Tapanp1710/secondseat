@@ -114,3 +114,16 @@
 - **Candidate pools:** event-time and recording-only statements are queried separately (T3 fix).
   - Before this, a 300-row limit over a mixed ordering let a large event-time history silently crowd out the legacy fallback.
   - **Remaining limit:** within a pool, only the 300 most recent statements on the project are compared (keyword topic matching is done in Python).
+
+## ADR-007 addendum: discrepancy classes for dates and quantities (overnight T5)
+- **Facts compared:**
+  - one date;
+  - one quantity per unit (units, pieces/pcs, shirts, kurtas, cartons, boxes, metres, kg, sets, dozens).
+  - A statement with several values of one kind, including an alternative or range ("30 or 40 boxes", "30–40 boxes"), is ambiguous for that kind and is never paired on it.
+  - Different units are different facts.
+- **Classes**, compared against the most recent earlier comparable statement on the same project (at least two shared topic words):
+  - **consistent:** the same value, said in a different meeting. A private note, inferred; agreement is not verification. Silent within the same meeting.
+  - **superseded:** a different value that is in the current approved scope. A verified change citing the scope item.
+  - **unresolved:** any other different value. Inferred, confidence 0.6, both statements cited.
+  - **unresolved, announced revision:** the speaker says the value changed (moved, revised, postponed, …) but there is no approved record.
+- **SecondSeat never picks the authoritative value.** Temporal certainty is stated on each note.

@@ -35,7 +35,9 @@ def _meeting(c, title, mode="internal", project_id=3, participants=(), **extra):
 
 
 def _cross(insights):
-    return [i for i in insights if i["kind"] == "INSIGHT" and any(e["table"] == "meeting_sessions" for e in (i["evidence"] or []))]
+    """Cross-meeting discrepancy or change notes (not 'Consistent:' agreement notes, which T5 added)."""
+    return [i for i in insights if i["kind"] == "INSIGHT" and any(e["table"] == "meeting_sessions" for e in (i["evidence"] or []))
+            and not i["title"].startswith("Consistent:")]
 
 
 def _sim_end(o):
