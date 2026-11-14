@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.engine import Connection
 
 from .. import __version__
@@ -14,7 +14,7 @@ from ..auth import (audit, clear_session, client_key, current_user, issue_sessio
 from ..config import get_settings
 from ..db import get_conn, one, rows, scalar
 from ..errors import ApiError, not_found
-from ..services import decision_room, memory, ops, root_cause, scenarios
+from ..services import alerts, decision_room, memory, memory_notes, ops, root_cause, scenarios
 
 router = APIRouter(prefix="/api")
 ALLOWED_DAYS = (7, 14, 30, 60, 90, 180)
@@ -104,12 +104,13 @@ def overview(conn: Connection = Depends(get_conn), user: dict = Depends(current_
         "prediction_id": str(r["id"]), "domain": r["domain"], "entity": {"type": r["entity_type"], "id": r["entity_id"], "name": r["entity_name"]},
         "summary": (f"{r['predicted_prob']*100:.0f}% probability of stockout between {r['target_start']} and {r['target_end']}" if r["domain"] == "stockout"
                     else f"{r['predicted_prob']*100:.0f}% probability this PO arrives late (target {r['target_end']})" if r["domain"] == "supplier_delay"
+                    else f"Forecast revenue \u20b9{float(r['predicted_value']):,.0f} {r['target_start']}–{r['target_end']}" if r["domain"] == "revenue"
                     else f"Forecast demand {float(r['predicted_value']):.0f} units {r['target_start']}–{r['target_end']}"),
         "target_start": r["target_start"].isoformat(), "target_end": r["target_end"].isoformat(),
         "predicted_value": float(r["predicted_value"]) if r["predicted_value"] is not None else None,
         "predicted_prob": float(r["predicted_prob"]) if r["predicted_prob"] is not None else None,
     } for r in rows(conn, """
-        select p.*, coalesce(pr.name, po.po_no, p.entity_id) entity_name
+        select p.*, coalesce(pr.name, po.po_no, case when p.entity_type = 'organisation' then 'Whole company' end, p.entity_id) entity_name
         from ss.predictions p
         left join ss.products pr on p.entity_type='product' and pr.id::text = p.entity_id
         left join ss.purchase_orders po on p.entity_type='purchase_order' and po.id::text = p.entity_id
@@ -214,8 +215,12 @@ def insights_root_cause(product_id: int, conn: Connection = Depends(get_conn), u
 def memory_search(q: str | None = Query(None, max_length=200), kind: str | None = Query(None, max_length=40),
                   department: str | None = Query(None, max_length=60), date_from: date | None = Query(None, alias="from"),
                   date_to: date | None = Query(None, alias="to"), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                  category: str | None = Query(None, max_length=40),
+                  epistemic_status: Literal["stated", "observed", "inferred", "unverified"] | None = None,
+                  include_stale: bool = False,
                   conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return memory.search_memory(conn, q, kind, department, date_from, date_to, None, limit, offset)
+    return memory.search_memory(conn, q, kind, department, date_from, date_to, None, limit, offset, role=user["role"],
+                                include_stale=include_stale, category=category, epistemic_status=epistemic_status)
 
 
 @router.get("/memory/commitments")
@@ -231,16 +236,201 @@ def memory_decisions(conn: Connection = Depends(get_conn), user: dict = Depends(
 
 @router.get("/memory/facets")
 def memory_facets(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return {"kinds": [r["kind"] for r in rows(conn, "select distinct kind from ss.memory_items order by 1")],
+    return {"kinds": [r["kind"] for r in rows(conn, "select distinct kind from ss.memory_items order by 1")] + ["note"],
+            "categories": list(NOTE_CATEGORIES), "epistemic_statuses": ["stated", "observed", "inferred", "unverified"],
             "departments": [r["department"] for r in rows(conn, "select distinct department from ss.memory_items order by 1")]}
 
 
 @router.get("/memory/{item_id}")
 def memory_item(item_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    d = memory.memory_detail(conn, item_id)
+    d = memory.memory_detail(conn, item_id, user["role"])
     if not d:
         raise not_found("Memory item")
     return d
+
+
+NOTE_CATEGORIES = ("fact", "decision", "preference", "commitment", "responsibility", "event", "lesson", "policy",
+                   "relationship", "pattern", "question")
+
+
+class EvidenceRef(BaseModel):
+    table: str = Field(..., max_length=40)
+    id: str | int
+    label: str | None = Field(None, max_length=200)
+
+
+class EntityRef(BaseModel):
+    type: Literal["product", "supplier", "department", "employee", "customer", "purchase_order"]
+    id: str | int
+    name: str | None = Field(None, max_length=200)
+
+
+class NoteIn(BaseModel):
+    category: Literal[NOTE_CATEGORIES]  # type: ignore[valid-type]
+    epistemic_status: Literal["stated", "observed", "inferred", "unverified"] = "stated"
+    confidence: float = Field(0.5, ge=0, le=1)
+    title: str = Field(..., min_length=3, max_length=200)
+    body: str = Field(..., min_length=1, max_length=4000)
+    department: str | None = Field(None, max_length=60)
+    entities: list[EntityRef] = Field(default_factory=list, max_length=10)
+    evidence: list[EvidenceRef] = Field(default_factory=list, max_length=20)
+    valid_from: date | None = None
+    valid_until: date | None = None
+    min_role: Literal["viewer", "analyst", "manager", "executive"] = "viewer"
+    # Set when the note is saved from an assistant conversation (must be the caller's own).
+    conversation_id: str | None = Field(None, max_length=40)
+
+
+class NoteCorrectIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+    title: str | None = Field(None, min_length=3, max_length=200)
+    body: str | None = Field(None, min_length=1, max_length=4000)
+    epistemic_status: Literal["stated", "observed", "inferred", "unverified"] | None = None
+    confidence: float | None = Field(None, ge=0, le=1)
+    evidence: list[EvidenceRef] | None = Field(None, max_length=20)
+    valid_until: date | None = None
+
+
+class RetractIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+
+
+def _note_data(m: BaseModel) -> dict:
+    d = m.model_dump(exclude_none=True)
+    for k in ("valid_from", "valid_until"):
+        if k in d:
+            d[k] = d[k].isoformat()
+    return d
+
+
+@router.post("/memory/notes")
+def memory_note_create(body: NoteIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
+    limiter.check(f"note:{user['id']}", 30)
+    data = {**_note_data(body), "source": "user"}
+    cid = data.pop("conversation_id", None)
+    if cid:
+        try:
+            import uuid; uuid.UUID(cid)
+        except ValueError:
+            raise not_found("Conversation")
+        c = one(conn, "select user_id from ss.conversations where id = cast(:i as uuid)", i=cid)
+        if not c or str(c["user_id"]) != user["id"]:
+            raise not_found("Conversation")
+        data.update(source="conversation", source_id=cid)
+    d = memory_notes.create_note(conn, user, data)
+    audit(conn, user["email"], "memory.note_create", d["item"]["id"], {"category": body.category, "epistemic_status": body.epistemic_status})
+    conn.commit()
+    return d
+
+
+@router.post("/memory/notes/{note_id}/correct")
+def memory_note_correct(note_id: str, body: NoteCorrectIn, conn: Connection = Depends(get_conn),
+                        user: dict = Depends(require_role("analyst"))):
+    limiter.check(f"note:{user['id']}", 30)
+    changes = _note_data(body)
+    reason = changes.pop("reason")
+    d = memory_notes.correct_note(conn, user, note_id, changes, retract=False, reason=reason)
+    audit(conn, user["email"], "memory.note_correct", d["item"]["id"], {"supersedes": f"note:{note_id}"})
+    conn.commit()
+    return d
+
+
+@router.post("/memory/notes/{note_id}/retract")
+def memory_note_retract(note_id: str, body: RetractIn, conn: Connection = Depends(get_conn),
+                        user: dict = Depends(require_role("analyst"))):
+    limiter.check(f"note:{user['id']}", 30)
+    d = memory_notes.correct_note(conn, user, note_id, {}, retract=True, reason=body.reason)
+    audit(conn, user["email"], "memory.note_retract", d["item"]["id"], {"supersedes": f"note:{note_id}"})
+    conn.commit()
+    return d
+
+
+# ───────────────────────── early-warning alerts ─────────────────────────
+
+def _uuid_or_404(v: str, what: str) -> None:
+    import uuid
+    try:
+        uuid.UUID(v)
+    except ValueError:
+        raise not_found(what)
+
+
+@router.get("/alerts")
+def alerts_list(status: Literal["active", "open", "acknowledged", "resolved", "all"] = "active",
+                min_severity: Literal["low", "medium", "high"] = "medium",
+                domain: str | None = Query(None, max_length=30),
+                conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    alerts.ensure_scanned(conn)
+    return alerts.list_alerts(conn, status, min_severity, domain)
+
+
+@router.post("/alerts/scan")
+def alerts_scan(conn: Connection = Depends(get_conn), user: dict = Depends(require_role("manager"))):
+    res = alerts.scan(conn, actor="secondseat")
+    audit(conn, user["email"], "alerts.scan", None, res)
+    conn.commit()
+    return res
+
+
+@router.post("/internal/alerts/scan")
+def alerts_scan_scheduled(request: Request, conn: Connection = Depends(get_conn)):
+    """For an external scheduler. Disabled (404) unless ALERT_SCAN_TOKEN is set; the token is compared
+    in constant time and never logged. Uses the same idempotent, lock-protected scan as managers."""
+    import hmac
+    token = get_settings().alert_scan_token
+    if not token:
+        raise not_found("Route")
+    limiter.check(f"scan:{client_key(request)}", 12)
+    given = request.headers.get("x-scan-token", "")
+    if not hmac.compare_digest(given.encode(), token.encode()):
+        raise ApiError(401, "unauthenticated", "Invalid scheduler token.")
+    res = alerts.scan(conn, actor="scheduler")
+    audit(conn, "scheduler", "alerts.scan_scheduled", None, res)
+    conn.commit()
+    return res
+
+
+@router.get("/alerts/{alert_id}")
+def alerts_get(alert_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    _uuid_or_404(alert_id, "Alert")
+    a = alerts.get_alert(conn, alert_id)
+    if not a:
+        raise not_found("Alert")
+    return a
+
+
+class AlertActionIn(BaseModel):
+    note: str | None = Field(None, max_length=2000)
+
+
+def _alert_action(alert_id: str, action: str, body: AlertActionIn, conn: Connection, user: dict) -> dict:
+    _uuid_or_404(alert_id, "Alert")
+    a = alerts.transition(conn, alert_id, user["email"], action, (body.note or "").strip() or None)
+    if not a:
+        raise not_found("Alert")
+    audit(conn, user["email"], f"alert.{action}", alert_id, {})
+    conn.commit()
+    return a
+
+
+@router.post("/alerts/{alert_id}/acknowledge")
+def alerts_ack(alert_id: str, body: AlertActionIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
+    return _alert_action(alert_id, "acknowledge", body, conn, user)
+
+
+@router.post("/alerts/{alert_id}/note")
+def alerts_note(alert_id: str, body: AlertActionIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
+    return _alert_action(alert_id, "note", body, conn, user)
+
+
+@router.post("/alerts/{alert_id}/resolve")
+def alerts_resolve(alert_id: str, body: AlertActionIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("manager"))):
+    return _alert_action(alert_id, "resolve", body, conn, user)
+
+
+@router.post("/alerts/{alert_id}/reopen")
+def alerts_reopen(alert_id: str, body: AlertActionIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("manager"))):
+    return _alert_action(alert_id, "reopen", body, conn, user)
 
 
 # ───────────────────────── predictions ─────────────────────────
@@ -248,7 +438,7 @@ def memory_item(item_id: str, conn: Connection = Depends(get_conn), user: dict =
 PRED_COLS = """p.id, p.seq, p.domain, p.entity_type, p.entity_id, p.origin, p.issued_as_of, p.data_cutoff, p.target_start, p.target_end,
                p.model_version, p.predicted_value, p.predicted_prob, p.interval_low, p.interval_high, p.interval_level, p.baselines,
                p.evidence, p.supersedes, p.evaluation_status, p.actual_value, p.actual_outcome, p.metrics, p.hash, p.prev_hash, p.recorded_at,
-               p.evaluated_at, coalesce(pr.name, po.po_no || ' · ' || ppo.name, p.entity_id) entity_name"""
+               p.evaluated_at, coalesce(pr.name, po.po_no || ' · ' || ppo.name, case when p.entity_type = 'organisation' then 'Whole company' end, p.entity_id) entity_name"""
 PRED_FROM = """ss.prediction_status p
                left join ss.products pr on p.entity_type='product' and pr.id::text = p.entity_id
                left join ss.purchase_orders po on p.entity_type='purchase_order' and po.id::text = p.entity_id
@@ -280,7 +470,7 @@ def predictions_verify(conn: Connection = Depends(get_conn), user: dict = Depend
 
 
 @router.get("/predictions")
-def predictions_list(domain: Literal["demand", "stockout", "supplier_delay"] | None = None,
+def predictions_list(domain: Literal["demand", "stockout", "supplier_delay", "revenue"] | None = None,
                      status: Literal["evaluated", "awaiting_outcome", "awaiting_evaluation"] | None = None,
                      entity_id: str | None = Query(None, max_length=40), origin: Literal["historical_replay", "live"] | None = None,
                      limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
@@ -338,7 +528,7 @@ def prediction_challenge(prediction_id: str, body: ChallengeIn, conn: Connection
 
 
 class RunIn(BaseModel):
-    domain: Literal["demand", "stockout", "supplier_delay"] | None = None
+    domain: Literal["demand", "stockout", "supplier_delay", "revenue"] | None = None
 
 
 @router.post("/predictions/run")
@@ -408,17 +598,79 @@ def decisions_outcome(review_id: str, body: OutcomeIn, conn: Connection = Depend
     r = decisions_review_get(review_id, conn, user)
     if not r["final_decision"]:
         raise ApiError(409, "conflict", "Record the management decision before its outcome.")
-    decision_room.record_outcome(conn, review_id, body.outcome)
+    decision_room.record_outcome(conn, review_id, body.outcome, user)
     audit(conn, user["email"], "decision_review.outcome", review_id, {})
     conn.commit()
     return decision_room.get_review(conn, review_id)
 
 
+class ReviewNoteIn(BaseModel):
+    kind: Literal["lesson", "follow_up", "note"]
+    body: str = Field(..., min_length=1, max_length=4000)
+    follow_up_on: date | None = None
+
+
+@router.post("/decisions/reviews/{review_id}/notes")
+def decisions_note(review_id: str, body: ReviewNoteIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("manager"))):
+    decisions_review_get(review_id, conn, user)
+    if body.kind == "follow_up" and not body.follow_up_on:
+        raise ApiError(422, "invalid_request", "follow_up_on is required for a follow-up.")
+    decision_room.add_note(conn, review_id, user, body.kind, body.body.strip(), body.follow_up_on)
+    audit(conn, user["email"], f"decision_review.{body.kind}", review_id, {})
+    conn.commit()
+    return decision_room.get_review(conn, review_id)
+
+
+@router.get("/decisions/follow-ups")
+def decisions_follow_ups(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": decision_room.follow_ups_due(conn)}
+
+
 # ───────────────────────── scenarios ─────────────────────────
 
+ScenarioKind = Literal["order_quantity", "promotion", "supplier_change", "reorder_point", "delivery_commitment",
+                       "demand_supply_shock", "price_change", "order_cancellation", "supplier_outage"]
+
+
+def _small_inputs(v: dict) -> dict:
+    import json as _json
+    if len(_json.dumps(v, default=str)) > 2048:
+        raise ValueError("inputs must be at most 2 KB")
+    return v
+
+
 class ScenarioIn(BaseModel):
-    kind: Literal["order_quantity", "promotion", "supplier_change", "reorder_point", "delivery_commitment"]
+    kind: ScenarioKind
     inputs: dict
+
+    @field_validator("inputs")
+    @classmethod
+    def _cap(cls, v: dict) -> dict:
+        return _small_inputs(v)
+
+
+class ScenarioVariant(BaseModel):
+    label: str | None = Field(None, max_length=60)
+    inputs: dict
+
+    @field_validator("inputs")
+    @classmethod
+    def _cap(cls, v: dict) -> dict:
+        return _small_inputs(v)
+
+
+class ScenarioCompareIn(BaseModel):
+    kind: ScenarioKind
+    variants: list[ScenarioVariant] = Field(..., min_length=2, max_length=4)
+
+
+@router.post("/scenarios/compare")
+def scenarios_compare(body: ScenarioCompareIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
+    for _ in body.variants:   # each variant is a full simulation run
+        limiter.check(f"scenario:{user['id']}", 30)
+    res = scenarios.compare(conn, user, body.kind, [v.model_dump() for v in body.variants])
+    conn.commit()
+    return res
 
 
 @router.post("/scenarios/run")
@@ -447,6 +699,21 @@ def assistant_chat(body: ChatIn, conn: Connection = Depends(get_conn), user: dic
     limiter.check(f"chat:{user['id']}", get_settings().rate_limit_per_minute)
     s = ops.sim(conn)
     return orchestrator.chat(conn, user, body.message.strip(), body.conversation_id, body.channel, s["org_name"], s["sim_as_of"].isoformat())
+
+
+@router.get("/assistant/conversations")
+def assistant_conversations(limit: int = Query(20, ge=1, le=100), conn: Connection = Depends(get_conn),
+                            user: dict = Depends(current_user)):
+    """The caller's own recent conversations (never anyone else's), newest first."""
+    return {"items": [{"id": str(r["id"]), "channel": r["channel"], "created_at": r["created_at"].isoformat(),
+                       "last_at": r["last_at"].isoformat() if r["last_at"] else None, "messages": r["n"],
+                       "title": (r["first"] or "")[:90]}
+                      for r in rows(conn, """
+            select c.id, c.channel, c.created_at, max(m.created_at) last_at, count(m.id) n,
+                   (select content from ss.messages f where f.conversation_id = c.id and f.role = 'user' order by f.id limit 1) first
+            from ss.conversations c left join ss.messages m on m.conversation_id = c.id
+            where c.user_id = cast(:u as uuid) group by c.id having count(m.id) > 0
+            order by max(m.created_at) desc limit :l""", u=user["id"], l=limit)]}
 
 
 @router.get("/assistant/conversations/{conversation_id}")

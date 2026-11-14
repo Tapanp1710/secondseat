@@ -13,7 +13,7 @@
 | RLS | Enabled on every `ss` table; policies admit only `ss_api`/`ss_seeder`; `ss` schema not exposed to PostgREST | `0002_roles_and_security.sql` |
 | Ledger integrity | Trigger-assigned seq/hash/prev_hash/recorded_at under advisory lock; UPDATE/DELETE/TRUNCATE triggers; evaluation-before-target-end rejected; `ss.verify_ledger()` | `0001_core_schema.sql` |
 | Audit | Append-only `ss.audit_events` (logins, failed logins, reviews, final decisions, outcomes, live forecast runs) | `auth.audit` |
-| LLM safety | No SQL tool; nine schema-validated tools; bounded tool rounds/timeouts; tool failures returned as data; the model never executes business actions | `assistant/` |
+| LLM safety | No SQL tool; thirteen schema-validated tools; bounded tool rounds/timeouts; tool failures returned as data; the model never executes business actions | `assistant/` |
 | Passwords for DB roles | Created from locally computed SCRAM-SHA-256 verifiers so plaintext never leaves the operator machine | `scripts/scram_verifier.py` |
 
 ## Tests (apps/api/tests/test_api_security.py)
@@ -32,3 +32,27 @@ Ledger tests (forged seq/hash ignored, update/delete rejected, early evaluation 
 - Demo accounts share one password (stored only as bcrypt hashes) because this is a public demo.
 - Voice uses the browser's Web Speech API in this deployment; on Chrome that sends audio to the browser vendor's
   speech service. No server STT/TTS keys are configured.
+
+## Additions (v1.2)
+| Area | Control |
+|---|---|
+| Tenancy model | **Single tenant per deployment**: one database (or `ss` schema) per organisation. No route accepts an organisation/tenant id, so a client cannot select another tenant; tested in `test_single_tenant_boundary_ignores_client_supplied_org`. Multi-tenant hosting would require an `org_id` column on every table plus RLS keyed on the session — documented as a limitation, not implemented. |
+| New tables | `alerts`, `alert_events`, `memory_notes`, `decision_review_notes`: RLS on, `anon`/`authenticated` revoked, `ss_api` INSERT only (alerts: UPDATE on status/snapshot columns only; identity frozen by trigger; DELETE blocked). |
+| Memory provenance | Notes are append-only; corrections supersede, never overwrite. Citations are verified against a whitelist of tables and must resolve to an existing row (no fabricated references). "Observed" requires evidence. Notes above the caller's role are invisible in search, detail, assistant tools and decision reviews (callers without a user context get viewer visibility). |
+| Decision history | Outcomes are appended to `decision_review_notes`; the latest is mirrored on the review for display. |
+| LLM cost/abuse | Secondary provider only if already configured; circuit breaker (120 s after an error, 15 min after 402/429); identical first-turn questions served from a 10-minute cache (only for read-only tool use); no retries inside a request. |
+| Error leakage | Unhandled exceptions return `{"code":"internal_error","message":"Something went wrong.","request_id"}`; tested. |
+
+Tests added: `test_new_tables_closed_to_supabase_client_roles`, `test_single_tenant_boundary_ignores_client_supplied_org`,
+`test_viewer_cannot_write_notes_or_alerts`, `test_internal_errors_do_not_leak_details`, plus append-only and
+permission tests in `tests/test_intelligence.py`.
+
+## Additions (v1.3)
+- **Conversations are private:** `GET /api/assistant/conversations` lists only the caller's own; linking a memory note to
+  a conversation requires owning it (404 otherwise). Tested.
+- **Local model tier:** `LOCAL_LLM_BASE_URL` points at a self-hosted OpenAI-compatible endpoint chosen by the operator; no
+  key is sent (`Bearer local`). Treat that endpoint as trusted infrastructure: prompts include business data. It is off unless set.
+- **Migration 0007** widens CHECK constraints on `ss.predictions` and `ss.scenario_runs` only; no grants, policies or rows change.
+  The ledger's append-only triggers and hash payload are untouched (domain and entity_type were already hashed as text).
+- **Ledger concurrency:** tests show a second writer blocks on the chain's advisory lock (lock timeout) while the first holds it,
+  and that sequence numbers stay gap-free after rollbacks. Test rows are always rolled back.

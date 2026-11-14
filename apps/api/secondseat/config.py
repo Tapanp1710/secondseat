@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     xai_model: str = Field("grok-4-fast", alias="XAI_MODEL")
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
     gemini_model: str = Field("gemini-3.1-flash-lite", alias="GEMINI_MODEL")
+    # Optional local model with an OpenAI-compatible endpoint (e.g. Ollama at http://localhost:11434/v1).
+    # No key and no cost; used last in the chain, or first when LLM_PROVIDER=local.
+    local_llm_base_url: str | None = Field(None, alias="LOCAL_LLM_BASE_URL")
+    local_llm_model: str = Field("llama3.1:8b", alias="LOCAL_LLM_MODEL")
     llm_timeout_s: float = Field(20.0, alias="LLM_TIMEOUT_S")
     llm_max_tool_rounds: int = Field(4, alias="LLM_MAX_TOOL_ROUNDS")
     llm_total_budget_s: float = Field(35.0, alias="LLM_TOTAL_BUDGET_S")  # whole tool loop, then fall back
@@ -28,6 +32,12 @@ class Settings(BaseSettings):
     # Speech. "browser" means the client uses the Web Speech API fallback.
     stt_provider: str = Field("auto", alias="STT_PROVIDER")
     tts_provider: str = Field("auto", alias="TTS_PROVIDER")
+
+    # Early-warning scheduling. A token enables POST /api/internal/alerts/scan for an external scheduler
+    # (e.g. the GitHub Actions cron); the in-process interval only runs while the instance is awake.
+    alert_scan_token: str | None = Field(None, alias="ALERT_SCAN_TOKEN", min_length=24)
+    alert_scan_interval_s: int = Field(900, alias="ALERT_SCAN_INTERVAL_S")   # 0 disables the in-process loop
+    alert_cooldown_days: int = Field(7, alias="ALERT_COOLDOWN_DAYS", ge=0, le=90)
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")

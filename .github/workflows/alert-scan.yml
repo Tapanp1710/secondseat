@@ -1,0 +1,30 @@
+name: Scheduled early-warning scan
+# Free scheduler for the SecondSeat early-warning scan. It wakes the API (a sleeping free Render
+# instance takes up to ~1 minute) and calls the token-protected scan endpoint. The scan itself is
+# idempotent and lock-protected, so a late, duplicated or overlapping run is harmless.
+# GitHub may delay scheduled runs; this is best-effort, not a hard real-time guarantee.
+# Requires repository secrets SECONDSEAT_API_URL (e.g. https://secondseat-api.onrender.com) and
+# ALERT_SCAN_TOKEN (same value as the API's ALERT_SCAN_TOKEN). Without them the job exits cleanly.
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # every 3 hours (keeps Actions minutes well inside the free allowance)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger scan
+        env:
+          API: ${{ secrets.SECONDSEAT_API_URL }}
+          TOKEN: ${{ secrets.ALERT_SCAN_TOKEN }}
+        run: |
+          if [ -z "$API" ] || [ -z "$TOKEN" ]; then
+            echo "::notice::SECONDSEAT_API_URL / ALERT_SCAN_TOKEN not configured; scheduled scan skipped."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 120 "$API/api/health" > /dev/null
+          curl -fsS --retry 2 --retry-delay 15 --max-time 120 -X POST -H "x-scan-token: $TOKEN" "$API/api/internal/alerts/scan"

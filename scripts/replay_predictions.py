@@ -2,12 +2,16 @@
 
 Usage:
   python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:...@host/db
-      [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--cadence 7] [--live]
+      [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--cadence 7] [--live] [--backfill-domain revenue]
       [--wipe-local-ledger --owner-url postgresql://postgres:...@localhost:54330/postgres]
 
 Defaults: start = sim_start + 21 days (enough history for the 28-day features to be
 meaningful), end = sim_as_of (both from ss.org_settings). Re-running is resumable:
 cutoffs already in the ledger are skipped.
+
+--backfill-domain revenue issues forecasts for a domain added after the original replay at
+every existing replay cutoff (point-in-time snapshots, append-only; nothing is rewritten),
+then evaluates whatever has become due.
 
 --wipe-local-ledger deletes the ledger, which the application can never do. It needs the
 database OWNER (who can disable the append-only triggers) and refuses to run unless the
@@ -28,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "api"))
 
 import sqlalchemy as sa  # noqa: E402
 
-from secondseat.forecasting.replay import issue_live_forecasts, run_historical_replay  # noqa: E402
+from secondseat.forecasting.evaluation import evaluate_due  # noqa: E402
+from secondseat.forecasting.replay import backfill_domain, issue_live_forecasts, run_historical_replay  # noqa: E402
 from secondseat.forecasting.summary import domain_summary  # noqa: E402
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -64,6 +69,7 @@ def main() -> int:
     ap.add_argument("--wipe-local-ledger", action="store_true")
     ap.add_argument("--owner-url")
     ap.add_argument("--json", action="store_true", help="print the full summary JSON")
+    ap.add_argument("--backfill-domain", choices=["revenue"])
     a = ap.parse_args()
     if not a.database_url:
         ap.error("--database-url (or DATABASE_URL) is required")
@@ -86,6 +92,10 @@ def main() -> int:
         print(f"replay {start} .. {end}, cadence {a.cadence}d")
         res = run_historical_replay(conn, start, end, cadence_days=a.cadence, log=print)
         print(json.dumps(res, indent=2))
+        if a.backfill_domain:
+            print("backfill:", json.dumps(backfill_domain(conn, a.backfill_domain, log=print)))
+            print("evaluated:", evaluate_due(conn, end))
+            conn.commit()
         if a.live:
             live = issue_live_forecasts(conn, end)
             conn.commit()

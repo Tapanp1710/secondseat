@@ -237,6 +237,137 @@ def forecast_demand(Y: np.ndarray, active: np.ndarray, dows: np.ndarray, horizon
                              nb_size=estimate_nb_size(Y, active))
 
 
+# ───────────────────────────── revenue ─────────────────────────────
+
+def forecast_revenue(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, alpha_grid=(0.05, 0.1, 0.2, 0.3),
+                     level: float = INTERVAL_LEVEL, origins: int = 12, min_history: int = 28) -> dict:
+    """Company-wide revenue over the next ``horizon`` days.
+
+    Point forecast: DOW-adjusted damped-trend ETS on the daily revenue series, smoothing
+    constant chosen by a rolling-origin backtest strictly inside the history. The 80% interval
+    multiplies the point forecast by empirical quantiles of actual/forecast ratios from that
+    backtest (at least 6 origins), else ±20%.
+    """
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    T = Y.shape[1]
+    best = None
+    for a in alpha_grid:
+        ratios, errs = [], []
+        for k in range(1, origins + 1):
+            t = T - horizon - (k - 1) * 7
+            if t < min_history:
+                break
+            fc = float(damped_ets_forecast(Y[:, :t], act[:, :t], dows[:t], horizon, alpha=a).total[0])
+            A = float(Y[0, t:t + horizon].sum())
+            if fc > 0:
+                ratios.append(A / fc)
+                errs.append(abs(A - fc))
+        mae = float(np.mean(errs)) if errs else np.inf
+        if best is None or mae < best[1]:
+            best = (a, mae, ratios)
+    alpha, _, ratios = best
+    F = float(damped_ets_forecast(Y, act, dows, horizon, alpha=alpha).total[0]) if T else 0.0
+    tail = (1 - level) / 2
+    if len(ratios) >= 6:
+        lo_r, hi_r = float(np.quantile(ratios, tail)), float(np.quantile(ratios, 1 - tail))
+    else:
+        lo_r, hi_r = 0.8, 1.2
+    lo_r, hi_r = min(lo_r, 1.0), max(hi_r, 1.0)
+    return {"total": max(F, 0.0), "low": max(F * lo_r, 0.0), "high": max(F * hi_r, 0.0), "alpha": alpha,
+            "n_backtest": len(ratios), "ratio_q": (lo_r, hi_r)}
+
+
+REVENUE_CANDIDATES = ("damped_ets_a0.1", "damped_ets_a0.3", "moving_average_28d", "moving_average_7d", "seasonal_naive")
+
+
+def _revenue_candidate(name: str, Y: np.ndarray, act: np.ndarray, dows: np.ndarray, horizon: int) -> float:
+    if name.startswith("damped_ets_a"):
+        return float(damped_ets_forecast(Y, act, dows, horizon, alpha=float(name[len("damped_ets_a"):])).total[0])
+    if name == "moving_average_28d":
+        return float(moving_average(Y, act, horizon, 28)[0])
+    if name == "moving_average_7d":
+        return float(moving_average(Y, act, horizon, 7)[0])
+    if name == "seasonal_naive":
+        return float(seasonal_naive(Y, act, horizon)[0])
+    raise ValueError(name)
+
+
+def forecast_revenue_selected(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, origins: int = 56,
+                              min_history: int = 28, level: float = INTERVAL_LEVEL) -> dict:
+    """Revenue v1.1: choose the method, then size the interval, using only pre-cutoff history.
+
+    1. Rolling-origin backtest over the last ``origins`` daily origins inside the history: every
+       candidate (two damped-ETS settings and three simple baselines) forecasts the next ``horizon``
+       days from data before that origin.
+    2. The candidate with the lowest backtest MAE is used — a simple baseline wins whenever it is better.
+    3. Split-conformal interval: the ``level`` quantile (finite-sample corrected) of |log(actual/forecast)|
+       of the chosen method across those origins, applied symmetrically in log space.
+    The evaluation of the issued forecast (after the cutoff) is never used for any of these choices.
+    """
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    T = Y.shape[1]
+    errs = {n: [] for n in REVENUE_CANDIDATES}
+    logr = {n: [] for n in REVENUE_CANDIDATES}
+    for t in range(max(min_history, T - horizon - origins + 1), T - horizon + 1):
+        A = float(Y[0, t:t + horizon].sum())
+        for n in REVENUE_CANDIDATES:
+            f = _revenue_candidate(n, Y[:, :t], act[:, :t], dows[:t], horizon)
+            errs[n].append(abs(A - f))
+            if f > 0 and A > 0:
+                logr[n].append(abs(np.log(A / f)))
+    scores = {n: float(np.mean(e)) for n, e in errs.items() if e}
+    if not scores:
+        F = float(moving_average(Y, act, horizon, 28)[0]) if T else 0.0
+        return {"total": F, "low": F * 0.75, "high": F * 1.25, "method": "moving_average_28d", "backtest_mae": {},
+                "n_backtest": 0, "log_halfwidth": float(np.log(1.25)), "interval": "fallback ±25% (too little history)"}
+    chosen = min(scores, key=scores.get)
+    F = max(_revenue_candidate(chosen, Y, act, dows, horizon), 0.0)
+    s = np.sort(np.array(logr[chosen]))
+    n = s.size
+    if n >= 10:
+        k = min(n - 1, int(np.ceil((n + 1) * level)) - 1)
+        q = float(s[k])
+        how = f"split-conformal on {n} backtest origins"
+    else:
+        q, how = float(np.log(1.25)), "fallback ±25% (too few backtest origins)"
+    return {"total": F, "low": F * float(np.exp(-q)), "high": F * float(np.exp(q)), "method": chosen,
+            "backtest_mae": {k: round(v, 2) for k, v in scores.items()}, "n_backtest": n, "log_halfwidth": q, "interval": how}
+
+
+def forecast_revenue_baseline(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, origins: int = 120,
+                              min_history: int = 28, level: float = INTERVAL_LEVEL) -> dict:
+    """Revenue v1.2 (production): the 28-day moving average, because neither damped ETS (v1.0) nor
+    backtest-based method selection (v1.1) beat it on the development half of the offline backtest
+    (scripts/backtest_revenue.py). The 80% interval is split-conformal: the finite-sample-corrected
+    ``level`` quantile of |log(actual/forecast)| over up to ``origins`` daily pre-cutoff origins."""
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    T = Y.shape[1]
+    s = []
+    for t in range(max(min_history, T - horizon - origins + 1), T - horizon + 1):
+        A, f = float(Y[0, t:t + horizon].sum()), float(moving_average(Y[:, :t], act[:, :t], horizon, 28)[0])
+        if f > 0 and A > 0:
+            s.append(abs(np.log(A / f)))
+    F = max(float(moving_average(Y, act, horizon, 28)[0]), 0.0) if T else 0.0
+    s = np.sort(np.array(s))
+    n = s.size
+    if n >= 10:
+        q = float(s[min(n - 1, int(np.ceil((n + 1) * level)) - 1)])
+        how = f"split-conformal on {n} pre-cutoff backtest origins"
+    else:
+        q, how = float(np.log(1.25)), "fallback ±25% (too few backtest origins)"
+    return {"total": F, "low": F * float(np.exp(-q)), "high": F * float(np.exp(q)), "method": "moving_average_28d",
+            "backtest_mae": {}, "n_backtest": n, "log_halfwidth": q, "interval": how}
+
+
+def revenue_baselines(R: np.ndarray, horizon: int = 7) -> dict:
+    Y = np.asarray(R, float)[None, :]
+    act = np.ones_like(Y, bool)
+    return {name: float(fn(Y, act, horizon)[0]) for name, fn in DEMAND_BASELINES.items()}
+
+
 # ───────────────────────────── stockout ─────────────────────────────
 
 @dataclass

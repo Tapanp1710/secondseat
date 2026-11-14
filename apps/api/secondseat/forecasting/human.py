@@ -41,9 +41,9 @@ def challenge(conn: Connection, user: dict, model_prediction_id: str, *, predict
                        {"mv": mv, "d": p["domain"], "e": p["entity_id"], "s": p["target_start"], "t": p["target_end"]}).first()
     if dup:
         raise ChallengeError("You have already recorded a forecast for this target.")
-    if p["domain"] == "demand":
-        if predicted_value is None or not (0 <= predicted_value <= 1_000_000):
-            raise ChallengeError("Demand challenges need predicted_value (units, ≥ 0).")
+    if p["domain"] in ("demand", "revenue"):
+        if predicted_value is None or not (0 <= predicted_value <= 1_000_000_000):
+            raise ChallengeError("Demand and revenue challenges need predicted_value (units or INR, ≥ 0).")
         predicted_prob = None
     else:
         if predicted_prob is None or not (0 <= predicted_prob <= 1):

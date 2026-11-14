@@ -20,15 +20,15 @@ services:
         value: "true"
       - key: DATABASE_POOL_SIZE
         value: "4"
-      - key: LLM_PROVIDER
-        value: auto
+      - key: LLM_PROVIDER        # no paid LLM: the deterministic planner answers with the same tools
+        value: none
+      - key: ALERT_SCAN_INTERVAL_S
+        value: "900"
       - key: DATABASE_URL        # ss_api role via the Supabase pooler (port 6543)
         sync: false
       - key: JWT_SECRET
         sync: false
       - key: ALLOWED_ORIGINS     # the Vercel URL
         sync: false
-      - key: XAI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
+      - key: ALERT_SCAN_TOKEN    # optional, >= 24 chars; enables the scheduled scan endpoint
         sync: false

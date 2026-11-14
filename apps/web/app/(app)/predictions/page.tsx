@@ -13,6 +13,37 @@ function num(v: number | undefined): string {
   return v === undefined || v === null ? '—' : Number.isInteger(v) ? String(v) : v.toFixed(3);
 }
 
+const VERDICT: Record<string, { text: string; cls: string }> = {
+  model_better: { text: 'Model beats the best simple baseline', cls: 'border-emerald-200 bg-emerald-50 text-emerald-900' },
+  baseline_better: { text: 'A simple baseline beats the model', cls: 'border-red-200 bg-red-50 text-red-900' },
+  no_material_difference: { text: 'No material difference from the best baseline', cls: 'border-amber-200 bg-amber-50 text-amber-900' },
+  insufficient_data: { text: 'Not enough evaluated forecasts to judge', cls: 'border-slate-200 bg-slate-50 text-slate-700' },
+};
+
+function Assessment({ d }: { d: PredictionDomain }) {
+  const a = d.assessment;
+  if (!a) return null;
+  const v = VERDICT[a.verdict] ?? VERDICT.insufficient_data;
+  const skill = a.skill_vs_best_baseline;
+  return (
+    <div className={`mb-3 rounded-md border p-3 text-sm ${v.cls}`} data-testid={`assessment-${d.domain}`} data-verdict={a.verdict}>
+      <p className="font-medium">{v.text}</p>
+      <p className="text-xs opacity-80">
+        On {a.metric.toUpperCase()}{a.best_baseline ? ` vs ${titleCase(a.best_baseline)}` : ''}
+        {skill != null ? ` · skill ${(skill * 100).toFixed(1)}% (positive = model better)` : ''}
+        {d.sample_note ? ` · ${d.sample_note}` : ''}
+      </p>
+      {d.drift && d.drift.status !== 'insufficient_data' && (
+        <p className="mt-1 text-xs" data-testid={`drift-${d.domain}`}>
+          Drift check: skill {d.drift.earlier.skill != null ? `${(d.drift.earlier.skill * 100).toFixed(1)}%` : '—'} (n={d.drift.earlier.n}, to {formatDate(d.drift.earlier.to)})
+          {' → '}{d.drift.later.skill != null ? `${(d.drift.later.skill * 100).toFixed(1)}%` : '—'} (n={d.drift.later.n}) · <strong>{titleCase(d.drift.status)}</strong>
+        </p>
+      )}
+      {d.calibration_error != null && <p className="mt-1 text-xs">Expected calibration error: {(d.calibration_error * 100).toFixed(1)} percentage points.</p>}
+    </div>
+  );
+}
+
 function DomainCard({ d }: { d: PredictionDomain }) {
   const baselineNames = Object.keys(d.baselines);
   const metrics = d.metric_names.length ? d.metric_names : Object.keys(d.model);
@@ -24,6 +55,7 @@ function DomainCard({ d }: { d: PredictionDomain }) {
         <div><dt className="text-xs text-slate-500">Awaiting outcome</dt><dd className="font-semibold">{formatNum(d.awaiting_outcome)}</dd></div>
         <div><dt className="text-xs text-slate-500">Sample size</dt><dd className="font-semibold">n = {formatNum(d.evaluated)}</dd></div>
       </dl>
+      <Assessment d={d} />
       <p className="mb-3 text-xs text-slate-500">
         Evaluation period: {d.evaluation_period ? `${formatDate(d.evaluation_period.from)} – ${formatDate(d.evaluation_period.to)}` : 'no evaluated predictions yet'}
       </p>

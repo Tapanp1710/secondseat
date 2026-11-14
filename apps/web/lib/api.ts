@@ -12,7 +12,7 @@ export type Meta = {
   org: { name: string; tagline?: string; synthetic: boolean; banner: string };
   sim_start: string;
   sim_as_of: string;
-  llm: { provider: string; model: string; configured: boolean };
+  llm: { provider: string; model: string; configured: boolean; chain?: string[] };
   stt: { provider: string };
   tts: { provider: string };
 };
@@ -78,10 +78,31 @@ export type RootCause = {
   method: string;
 };
 
+export type Epistemic = 'stated' | 'observed' | 'inferred' | 'unverified';
 export type MemoryItem = {
   id: number | string; kind: string; occurred_at: string; department: string | null; title: string; description: string;
   entities: unknown; evidence: unknown; outcome: string | null; source_table: string; source_id: string | number;
+  category?: string | null; epistemic_status?: Epistemic | null; confidence?: number | null; author?: string | null;
+  valid_from?: string | null; valid_until?: string | null; supersedes?: string | null; superseded?: boolean; retracted?: boolean;
+  min_role?: Role; source?: string; source_ref?: string | null;
 };
+export type MemoryDetail = {
+  item: MemoryItem; linked: MemoryItem[]; history?: MemoryItem[]; current_id?: string;
+  possible_conflicts?: { id: string; title: string; kind: string; epistemic_status?: string | null }[];
+};
+export type NoteInput = {
+  category: string; epistemic_status: Epistemic; confidence: number; title: string; body: string; department?: string;
+  entities?: { type: string; id: string | number; name?: string }[]; evidence?: { table: string; id: string | number; label?: string }[];
+  valid_from?: string; valid_until?: string; min_role?: Role; conversation_id?: string;
+};
+export type AlertItem = {
+  id: string; dedup_key: string; domain: string; severity: Severity; title: string; description: string; entity: Entity;
+  evidence: Evidence[]; impact: string | null; recommended_response: string | null; confidence: string | null;
+  basis: 'observed' | 'forecast'; status: 'open' | 'acknowledged' | 'resolved'; first_detected_at: string; last_detected_at: string;
+  data_as_of: string; occurrences: number; cooldown_until: string | null; stale: boolean; needs_escalation: boolean;
+  history?: { at: string; actor: string; action: string; note: string | null }[];
+};
+export type AlertList = { as_of: string; items: AlertItem[]; counts: Record<string, number> };
 export type SupplierDetail = {
   supplier: Record<string, unknown> & { name?: string };
   monthly: { month: string; on_time_rate: number; avg_delay_days: number; pos: number }[];
@@ -105,7 +126,14 @@ export type PredictionDomain = {
   evaluation_period: { from: string; to: string } | null; model: Record<string, number>; baselines: Record<string, Record<string, number>>;
   calibration?: { bin_low: number; bin_high: number; mean_predicted: number; observed_rate: number; n: number }[];
   error_trend: { week: string; model: number; best_baseline: number }[];
+  calibration_error?: number | null;
+  best_baseline?: string | null;
+  sample_note?: string;
+  assessment?: { verdict: 'model_better' | 'baseline_better' | 'no_material_difference' | 'insufficient_data'; metric: string;
+                 best_baseline?: string; skill_vs_best_baseline: number | null };
+  drift?: { earlier: DriftHalf; later: DriftHalf; status: 'degrading' | 'improving' | 'stable' | 'insufficient_data' } | null;
 };
+export type DriftHalf = { from: string; to: string; n: number; model: number | null; baseline: number | null; skill: number | null };
 export type TournamentRow = {
   forecaster: string; domain: string; metric: string; forecasts: number; evaluated_head_to_head: number;
   human: number | null; model: number | null; awaiting_outcome: number;
@@ -128,23 +156,49 @@ export type VerifyResult = { verified: boolean; problems: { ledger: string; seq:
 export type Verdict = 'proceed' | 'proceed_with_conditions' | 'advise_against' | 'insufficient_information';
 export type Review = {
   id: number | string; proposal: string;
-  parsed: { intent: string; product?: { id: number | string; sku: string; name: string }; supplier?: { id: number | string; name: string }; quantity?: number; horizon_days?: number };
+  parsed: { intent: string; category?: string; category_label?: string; product?: { id: number | string; sku: string; name: string }; supplier?: { id: number | string; name: string }; quantity?: number; horizon_days?: number };
   verdict: Verdict; recommendation: string; risks: { severity: Severity; title: string; detail: string }[]; alternatives: string[];
-  facts: { label: string; value: string | number; evidence: Evidence }[]; memory: MemoryItem[]; uncertainty: string[]; missing_information: string[];
+  facts: { label: string; value: string | number; evidence: Evidence; basis?: 'record' | 'calculation' | 'simulation' | 'user_claim' }[];
+  memory: MemoryItem[]; uncertainty: string[]; missing_information: string[];
   created_at: string;
   final_decision?: string | null; final_note?: string | null; outcome?: string | null;
+  final_decided_by?: string | null; final_decided_at?: string | null;
+  expected_outcome?: string | null; follow_up_on?: string | null;
+  precedents?: Precedent[];
+  assumptions?: string[];
+  challenges?: Challenge[];
+  options?: DecisionOption[];
+  notes?: { id: number; at: string; author: string; kind: 'outcome' | 'lesson' | 'follow_up' | 'note'; body: string; follow_up_on: string | null }[];
+};
+export type Challenge = {
+  claim: string; verdict: 'supported' | 'partly_supported' | 'not_supported' | 'contradicted' | 'unverifiable';
+  detail: string; evidence: Evidence[];
+};
+export type DecisionOption = { label: string; recommended: boolean } & Record<string, string | number | boolean | null>;
+export type Precedent = {
+  type: 'decision' | 'review'; id: string | number; date: string; title: string; owner?: string; rationale?: string;
+  expected_outcome?: string | null; actual_outcome?: string | null; outcome_status: string; verdict?: string; final_decision?: string | null;
+  memory_id?: string; source_ref?: string;
 };
 
-export type ScenarioKind = 'order_quantity' | 'promotion' | 'supplier_change' | 'reorder_point' | 'delivery_commitment';
+export type ScenarioKind = 'order_quantity' | 'promotion' | 'supplier_change' | 'reorder_point' | 'delivery_commitment' | 'demand_supply_shock'
+  | 'price_change' | 'order_cancellation' | 'supplier_outage';
 export type ScenarioRun = {
   id: number | string; kind: ScenarioKind; hypothetical: true; inputs: Record<string, unknown>; created_at?: string;
   results: {
     summary: string; metrics: { label: string; baseline: number | string; scenario: number | string; unit: string }[];
     series?: { day: number | string; baseline: number; scenario: number }[]; risks: string[]; assumptions: string[];
+    reproducibility?: { engine_version: string; data_as_of: string; fingerprint: string };
   };
+};
+export type ScenarioComparison = {
+  kind: ScenarioKind; hypothetical: true; note: string; selection_rule: string; recommended_index: number | null;
+  variants: { label: string; run_id: string; inputs: Record<string, unknown>; results: ScenarioRun['results'] }[];
+  table: { label: string; unit: string; baseline: number | string; values: (number | string | null)[] }[];
 };
 
 export type ToolCall = { tool: string; args: unknown; summary: string; duration_ms: number };
+export type ConversationSummary = { id: string; channel: 'text' | 'voice'; created_at: string; last_at: string | null; messages: number; title: string };
 export type ChatReply = { conversation_id: string | number; reply: string; tool_calls: ToolCall[]; evidence: Evidence[]; provider: string };
 
 export class ApiError extends Error {
@@ -221,9 +275,18 @@ export const api = {
   supplierDetail: (id: string | number) => json<SupplierDetail>(`/api/ops/suppliers/${id}`),
   fulfilment: (days: number) => json<Fulfilment>(`/api/ops/fulfilment${qs({ days })}`),
   risks: (days: number) => json<{ items: Risk[] }>(`/api/ops/risks${qs({ days })}`),
-  memory: (p: { q?: string; kind?: string; department?: string; from?: string; to?: string; limit?: number; offset?: number }) =>
+  memory: (p: { q?: string; kind?: string; department?: string; from?: string; to?: string; limit?: number; offset?: number;
+                 category?: string; epistemic_status?: string; include_stale?: string }) =>
     json<{ items: MemoryItem[]; total: number }>(`/api/memory${qs(p)}`),
-  memoryItem: (id: string | number) => json<{ item: MemoryItem; linked: MemoryItem[] }>(`/api/memory/${id}`),
+  memoryItem: (id: string | number) => json<MemoryDetail>(`/api/memory/${id}`),
+  createNote: (body: NoteInput) => post<MemoryDetail>('/api/memory/notes', body),
+  correctNote: (id: string, body: Partial<NoteInput> & { reason: string }) => post<MemoryDetail>(`/api/memory/notes/${id}/correct`, body),
+  retractNote: (id: string, reason: string) => post<MemoryDetail>(`/api/memory/notes/${id}/retract`, { reason }),
+  alerts: (p: { status?: string; min_severity?: string; domain?: string }) => json<AlertList>(`/api/alerts${qs(p)}`),
+  alert: (id: string) => json<AlertItem>(`/api/alerts/${id}`),
+  alertAction: (id: string, action: 'acknowledge' | 'resolve' | 'reopen' | 'note', note?: string) =>
+    post<AlertItem>(`/api/alerts/${id}/${action}`, { note }),
+  scanAlerts: () => post<Record<string, number | string>>('/api/alerts/scan'),
   commitments: (status?: string) => json<{ items: Commitment[] }>(`/api/memory/commitments${qs({ status })}`),
   decisions: () => json<{ items: Decision[] }>('/api/memory/decisions'),
   predictionSummary: () => json<PredictionSummary>('/api/predictions/summary'),
@@ -240,10 +303,18 @@ export const api = {
   finalDecision: (id: string | number, final_decision: string, note?: string) =>
     post<Review>(`/api/decisions/reviews/${id}/final`, { final_decision, note }),
   recordOutcome: (id: string | number, outcome: string) => post<Review>(`/api/decisions/reviews/${id}/outcome`, { outcome }),
+  addReviewNote: (id: string | number, kind: 'lesson' | 'follow_up' | 'note', body: string, follow_up_on?: string) =>
+    post<Review>(`/api/decisions/reviews/${id}/notes`, { kind, body, follow_up_on: follow_up_on || undefined }),
+  followUps: () => json<{ items: { id: string; proposal: string; final_decision: string; follow_up_on: string }[] }>('/api/decisions/follow-ups'),
+  compareScenarios: (kind: ScenarioKind, variants: { label?: string; inputs: Record<string, unknown> }[]) =>
+    post<ScenarioComparison>('/api/scenarios/compare', { kind, variants }),
   runScenario: (kind: ScenarioKind, inputs: Record<string, unknown>) => post<ScenarioRun>('/api/scenarios/run', { kind, inputs }),
   scenarios: () => json<{ items: ScenarioRun[] }>('/api/scenarios'),
   chat: (message: string, channel: 'text' | 'voice', conversation_id?: string | number) =>
     post<ChatReply>('/api/assistant/chat', { message, channel, conversation_id }),
+  conversations: () => json<{ items: ConversationSummary[] }>('/api/assistant/conversations'),
+  conversation: (id: string) => json<{ messages: { role: 'user' | 'assistant'; content: string; created_at: string; provider: string | null }[] }>(
+    `/api/assistant/conversations/${encodeURIComponent(id)}`),
   transcribe: async (blob: Blob): Promise<{ text: string }> => {
     const fd = new FormData();
     fd.append('audio', blob, 'speech.webm');

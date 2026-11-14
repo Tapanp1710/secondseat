@@ -16,7 +16,12 @@ from ..config import get_settings
 from ..db import one, rows
 from ..errors import ApiError
 from . import tools as T
-from .providers import get_llm
+from .providers import provider_available, provider_chain, record_failure, record_success
+
+# Write-capable tools: replies that used them are never served from cache.
+_WRITE_TOOLS = {"create_decision_review", "run_hypothetical_scenario", "simulate_demand_supply_shock"}
+_CACHE: dict[tuple, tuple[float, dict]] = {}
+CACHE_TTL_S = 600
 
 SYSTEM = """You are SecondSeat, an AI colleague at {org} (a SIMULATED demo company; all data is synthetic).
 Today in the business simulation is {as_of}.
@@ -55,7 +60,24 @@ def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
             return [("create_decision_review", {"proposal": msg})]
         calls.append(("get_inventory", {"product": msg}))
     if re.search(r"what if|hypothetical|simulate|scenario", t):
+        pct = re.search(r"(increase|rise|grow|jump|drop|fall|decrease|reduce)s?\w*\s+(?:by\s+)?(\d{1,3})\s*%|(\d{1,3})\s*%\s*(more|less|higher|lower)", t)
+        late = re.search(r"(\d{1,2})\s*days?\s*late|late by\s*(\d{1,2})", t)
+        product = re.search(r"shirt|kurta|dress|saree|trouser|top|dupatta|set|sku-", t)
+        if (pct or late) and product:
+            change = 0.0
+            if pct:
+                n = float(pct.group(2) or pct.group(3))
+                down = (pct.group(1) or "") in ("drop", "fall", "decrease", "reduce") or (pct.group(4) or "") in ("less", "lower")
+                change = -n if down else n
+            return [("simulate_demand_supply_shock", {"product": msg, "demand_change_pct": change,
+                                                      "supplier_extra_delay_days": int((late.group(1) or late.group(2))) if late else 0})]
         calls.append(("get_risks", {}))
+    if re.search(r"alert|warning|early warning|what should i (look|worry)|needs? attention", t):
+        calls.append(("get_alerts", {}))
+    if re.search(r"why did we|why we|previous (supplier|decision)|reject|decided to|decision to|what did we decide", t):
+        q = re.sub(r"\b(why|did|we|what|the|a|an|our|previous|decide|decided|decision|to|reject|rejected|was|is)\b", " ", t)
+        q = " ".join(w for w in re.sub(r"[^a-z0-9\s]", " ", q).split() if len(w) > 2)[:120]
+        calls.append(("recall_decisions", {"query": q or "supplier"}))
     if re.search(r"predict|forecast|track record|accura|brier|baseline|ledger", t):
         dom = "supplier_delay" if "supplier" in t or "delay" in t else "stockout" if "stockout" in t or "stock out" in t else "demand" if "demand" in t else None
         calls.append(("get_forecasts", {"domain": dom} if dom else {}))
@@ -100,6 +122,13 @@ def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
             continue
         if name == "create_decision_review":
             parts.append(r["recommendation"])
+            for c in r.get("challenges") or []:
+                if c["verdict"] in ("contradicted", "partly_supported", "not_supported"):
+                    parts.append(f"You said \u201c{c['claim']}\u201d \u2014 the records say otherwise: {c['detail']}"
+                                 if c["verdict"] == "contradicted" else f"On \u201c{c['claim']}\u201d: {c['detail']}")
+            best = next((o for o in r.get("options") or [] if o.get("recommended")), None)
+            if best and len(r.get("options") or []) > 1:
+                parts.append(f"Of the {len(r['options'])} options compared, the strongest on the records is: {best['label']}.")
             if r.get("risks"):
                 parts.append("Key risks: " + "; ".join(f"{x['title']} — {x['detail']}" for x in r["risks"][:3]))
             if r.get("alternatives"):
@@ -181,8 +210,28 @@ def _compose(msg: str, results: list[tuple[str, dict]]) -> str:
                              + (" Consequences: " + " ".join(c["detail"] for c in e["consequences"]) if e["consequences"] else ""))
                 if e["memory"]:
                     parts.append("Recorded at the time: " + " ".join(f"[{m['date']}] {m['title']}." for m in e["memory"][:3]))
-        elif name == "run_hypothetical_scenario":
-            parts.append("Hypothetical: " + r["summary"])
+        elif name in ("run_hypothetical_scenario", "simulate_demand_supply_shock"):
+            if r.get("found") is False:
+                parts.append(r["message"])
+            else:
+                parts.append("Hypothetical (simulated, not a forecast): " + r["summary"]
+                             + (" Assumptions: " + " ".join(r["assumptions"][:2]) if r.get("assumptions") else ""))
+        elif name == "get_alerts":
+            if not r["alerts"]:
+                parts.append("There are no active alerts at this severity.")
+            else:
+                parts.append(f"{r['count']} active alerts. Most important: " + "; ".join(
+                    f"[{x['severity']}{', forecast' if x['basis'] == 'forecast' else ''}] {x['title']} — {x['recommended_response'] or ''}".strip(" —")
+                    for x in r["alerts"][:4]) + ".")
+        elif name == "recall_decisions":
+            if not r["decisions"]:
+                parts.append("I found no recorded decision matching that, so I can't say why it was made. I won't reconstruct a reason that isn't on record.")
+            else:
+                for d in r["decisions"][:2]:
+                    parts.append(f"On {d['date']}, {d['owner']} decided: {d['title']}. Recorded rationale: {d['rationale']}"
+                                 + (f" Alternatives considered: {d['alternatives_considered']}" if d.get("alternatives_considered") else "")
+                                 + (f" Outcome ({d['outcome_status']}): {d['actual_outcome']}" if d.get("actual_outcome") else f" Outcome: {d['outcome_status']}.")
+                                 + f" [source: {d['source_ref']}]")
     return "\n\n".join(parts) if parts else "I don't have records that answer that."
 
 
@@ -205,9 +254,22 @@ def chat(conn: Connection, user: dict, message: str, conversation_id: str | None
     results: list[tuple[str, dict]] = []
     reply: str | None = None
     provider_used = "deterministic"
-    llm = get_llm()
     s = get_settings()
-    if llm:
+    chain = provider_chain()
+    import time as _time
+    key = (user["role"], " ".join(message.lower().split()), as_of, channel)
+    hit = _CACHE.get(key) if not history else None
+    if hit and _time.monotonic() - hit[0] < CACHE_TTL_S:
+        cached = hit[1]
+        traces = [{"tool": "cache", "args": {}, "summary": "served from response cache (same question, same data)", "duration_ms": 0}] + cached["tool_calls"]
+        reply, results, provider_used = cached["reply"], [("cache", {"evidence": cached["evidence"]})], cached["provider"]
+        chain = []
+    for llm in chain:
+        if reply:
+            break
+        if not provider_available(llm):
+            traces.append({"tool": "llm", "args": {}, "summary": f"{llm.name} cooling off after a recent failure; skipped", "duration_ms": 0})
+            continue
         try:
             msgs = [{"role": "system", "content": SYSTEM.format(org=org, as_of=as_of) + f"\nChannel: {channel}. User role: {user['role']}."}]
             msgs += history + [{"role": "user", "content": message}]
@@ -236,8 +298,11 @@ def chat(conn: Connection, user: dict, message: str, conversation_id: str | None
                                  "content": json.dumps(res, default=str)[:12000]})
             if reply:
                 provider_used = f"{llm.name}:{llm.model}"
-        except Exception as e:  # network/provider failure → deterministic path, recorded in the trace
-            traces.append({"tool": "llm", "args": {}, "summary": f"LLM unavailable ({type(e).__name__}); used deterministic planner", "duration_ms": 0})
+                record_success(llm)
+        except Exception as e:  # provider failure → next provider, then the deterministic planner
+            record_failure(llm, e)
+            traces.append({"tool": "llm", "args": {}, "summary": f"{llm.name} unavailable ({type(e).__name__}); used deterministic planner"
+                           if llm is chain[-1] else f"{llm.name} unavailable ({type(e).__name__}); trying next provider", "duration_ms": 0})
             reply = None
     if not reply:
         results_det: list[tuple[str, dict]] = []
@@ -250,6 +315,11 @@ def chat(conn: Connection, user: dict, message: str, conversation_id: str | None
         provider_used = "deterministic"
 
     evidence = _collect_evidence(results)
+    used = {t["tool"] for t in traces}
+    if not history and not (used & _WRITE_TOOLS) and "cache" not in used and provider_used != "deterministic":
+        _CACHE[key] = (_time.monotonic(), {"reply": reply, "tool_calls": traces, "evidence": evidence, "provider": provider_used})
+        if len(_CACHE) > 500:
+            _CACHE.pop(next(iter(_CACHE)))
     conn.execute(text("""insert into ss.messages(conversation_id, role, content, tool_trace, provider)
                          values (cast(:c as uuid), 'assistant', :m, cast(:t as jsonb), :p)"""),
                  {"c": cid, "m": reply, "t": json.dumps(traces, default=str), "p": provider_used})

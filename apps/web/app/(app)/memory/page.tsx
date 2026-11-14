@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import type { MemoryItem } from '@/lib/api';
 import { useAsync, useDebounced } from '@/lib/hooks';
 import { Async, Badge, Card, Pager, PageHeader, Select, TableWrap, Tabs } from '@/components/ui';
-import { MemoryDrawer, MemoryList } from '@/components/MemoryList';
+import { AddNoteForm, MemoryDrawer, MemoryList } from '@/components/MemoryList';
 import { formatDate, titleCase, toText } from '@/lib/format';
 
 type Tab = 'timeline' | 'commitments' | 'decisions';
@@ -17,20 +17,32 @@ function Timeline() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [offset, setOffset] = useState(0);
+  const [eps, setEps] = useState('');
+  const [stale, setStale] = useState(false);
   const [sel, setSel] = useState<MemoryItem | null>(null);
+  const [conflicts, setConflicts] = useState<{ id: string; title: string }[]>([]);
   const dq = useDebounced(q);
   const dd = useDebounced(department);
-  useEffect(() => setOffset(0), [dq, kind, dd, from, to]);
-  const state = useAsync(() => api.memory({ q: dq, kind, department: dd, from, to, limit: LIMIT, offset }), [dq, kind, dd, from, to, offset]);
+  useEffect(() => setOffset(0), [dq, kind, dd, from, to, eps, stale]);
+  const state = useAsync(() => api.memory({ q: dq, kind, department: dd, from, to, limit: LIMIT, offset, epistemic_status: eps,
+                                            include_stale: stale ? 'true' : undefined }), [dq, kind, dd, from, to, offset, eps, stale]);
 
   return (
     <div className="space-y-4">
+      <AddNoteForm onCreated={(m, c) => { setConflicts(c); state.reload(); setSel(m); }} />
+      {conflicts.length > 0 && (
+        <div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="note-conflicts">
+          <p className="font-medium">Related memory about the same entities — check it does not contradict the new note:</p>
+          <ul className="mt-1 list-disc pl-5">{conflicts.map((c) => <li key={c.id}>{c.title}</li>)}</ul>
+          <button className="mt-1 text-xs underline" onClick={() => setConflicts([])}>Dismiss</button>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <label htmlFor="mem-q" className="label">Search memory</label>
           <input id="mem-q" type="search" className="input" placeholder="e.g. Kaveri, discount, delay" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Select label="Kind" value={kind} onChange={setKind} options={[{ value: '', label: 'All kinds' }, ...['decision', 'meeting', 'commitment', 'event'].map((k) => ({ value: k, label: titleCase(k) }))]} />
+        <Select label="Kind" value={kind} onChange={setKind} options={[{ value: '', label: 'All kinds' }, ...['decision', 'meeting', 'commitment', 'event', 'note'].map((k) => ({ value: k, label: k === 'note' ? 'Notes (contributed)' : titleCase(k) }))]} />
         <div>
           <label htmlFor="mem-dept" className="label">Department</label>
           <input id="mem-dept" className="input" placeholder="Any" value={department} onChange={(e) => setDepartment(e.target.value)} />
@@ -39,6 +51,14 @@ function Timeline() {
           <div><label htmlFor="mem-from" className="label">From</label><input id="mem-from" type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
           <div><label htmlFor="mem-to" className="label">To</label><input id="mem-to" type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></div>
         </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="w-56"><Select label="Basis" value={eps} onChange={setEps} options={[{ value: '', label: 'Any basis' },
+          { value: 'observed', label: 'Observed (records)' }, { value: 'stated', label: 'Stated' }, { value: 'inferred', label: 'Inferred' },
+          { value: 'unverified', label: 'Unverified' }]} /></div>
+        <label className="flex items-center gap-2 pb-2 text-sm text-slate-600">
+          <input type="checkbox" checked={stale} onChange={(e) => setStale(e.target.checked)} /> Include expired notes
+        </label>
       </div>
       <Async state={state} isEmpty={(d) => d.items.length === 0}>
         {(d) => (

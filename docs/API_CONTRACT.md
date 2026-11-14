@@ -123,3 +123,83 @@ type ForecastAlert = { prediction_id, domain, entity:{type,id,name}, summary, ta
 - `GET /api/predictions/summary` adds `tournament: [{forecaster, domain, metric, forecasts, evaluated_head_to_head, human, model, awaiting_outcome}]`.
   Human forecasts are excluded from each domain's model metrics.
 - `/api/ops/sales` and `/api/ops/fulfilment`: `days` must be one of 7, 14, 30, 60, 90, 180 (422 otherwise).
+
+## Additions (v1.2)
+### Early warnings (`services/alerts.py`)
+- `GET /api/alerts?status=active|open|acknowledged|resolved|all&min_severity=low|medium|high&domain=` (any role; default
+  `active`, `medium`) → `{as_of, counts:{open,acknowledged,resolved}, items: Alert[]}`. Re-detects at most every 10 min
+  or when `sim_as_of` changes.
+  `Alert = {id, dedup_key, domain, severity, title, description, entity, evidence, impact, recommended_response, confidence,
+  basis:'observed'|'forecast', status, first_detected_at, last_detected_at, data_as_of, occurrences, cooldown_until, stale,
+  needs_escalation}`
+- `GET /api/alerts/{id}` → `Alert & {history:{at, actor, action, note}[]}` (404 for unknown or malformed ids)
+- `POST /api/alerts/{id}/acknowledge` (analyst+, open only), `/note` (analyst+, note required),
+  `/resolve` (manager+, starts a 7-day cooldown), `/reopen` (manager+) — body `{note?}` → Alert. 409 on invalid transitions.
+- `POST /api/alerts/scan` (manager+) → `{as_of, detected, new, reopened, escalated, suppressed, cleared}`
+
+### Organisational memory
+- `GET /api/memory` adds `category`, `epistemic_status=stated|observed|inferred|unverified`, `include_stale` and returns
+  permission-filtered results (notes carry a `min_role`). Items gain `category, epistemic_status, confidence, author,
+  valid_until, supersedes`. Seeded records are `epistemic_status: observed`; kind `note` = contributed memory.
+- `GET /api/memory/note:{uuid}` → `{item, history: MemoryItem[], linked, current_id}` (404 if above the caller's role)
+- `POST /api/memory/notes` (analyst+) `{category, epistemic_status='stated', confidence, title, body, department?, entities?,
+  evidence?: {table,id,label?}[], valid_from?, valid_until?, min_role?}` → detail + `possible_conflicts`.
+  422 if any evidence does not resolve to a real record, if `observed` has no evidence, or `min_role` exceeds the author's;
+  409 for an identical current note.
+- `POST /api/memory/notes/{uuid}/correct` (author or manager+) `{reason, title?, body?, epistemic_status?, confidence?,
+  evidence?, valid_until?}` → the new version (the old one becomes `superseded`; 409 if it already was).
+- `POST /api/memory/notes/{uuid}/retract` `{reason}` → a retraction row that removes the note from current results.
+
+### Decision records
+- Review payloads add `precedents` (earlier `ss.decisions` and reviews on the same product/supplier, from the record),
+  `expected_outcome`, `follow_up_on` (frozen with the analysis) and `notes` (append-only timeline).
+- `POST /api/decisions/reviews/{id}/outcome` may be called repeatedly; every outcome is kept in `notes`.
+- `POST /api/decisions/reviews/{id}/notes` (manager+) `{kind:'lesson'|'follow_up'|'note', body, follow_up_on?}` → Review
+- `GET /api/decisions/follow-ups` → accepted/modified reviews past their follow-up date with no outcome.
+
+### Scenarios
+- New kind `demand_supply_shock` `{product_id, demand_change_pct (-90..300), supplier_extra_delay_days (0..60), days (7..90)}`.
+- Every result carries `reproducibility: {engine_version, data_as_of, fingerprint}`.
+- `POST /api/scenarios/compare` (analyst+) `{kind, variants: {label?, inputs}[2..4]}` → `{variants, table, recommended_index,
+  selection_rule, note, hypothetical:true}`. Each variant is stored as its own hypothetical run.
+- `GET /api/scenarios` items include `results`.
+
+### Predictions summary
+Each domain adds `assessment {verdict: model_better|baseline_better|no_material_difference|insufficient_data, metric,
+best_baseline, skill_vs_best_baseline}`, `drift {earlier, later, status}`, `sample_note`, and for probability domains
+`model.log_loss`, `baselines.*.log_loss` and `calibration_error` (ECE); demand adds `model.mean_interval_width`.
+
+### Meta
+`llm.cooling_off` lists providers currently skipped by the circuit breaker (seconds remaining).
+
+## Additions (v1.3)
+### Decision reviews
+Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `evidence`) add:
+- `assumptions: string[]` — what the analysis itself assumes.
+- `challenges: {claim, verdict: supported|partly_supported|not_supported|contradicted|unverifiable, detail, evidence[]}[]` —
+  premises stated in the proposal (supplier reliability, stock on hand, "we have N units", demand trend, promotion efficacy,
+  claims of certainty) checked against the records. A contradicted premise adds a risk and turns `proceed` into
+  `proceed_with_conditions`.
+- `options: {label, recommended, ...metrics}[]` — order proposals: decline / accept / accept what can be promised / defer
+  until the next receipt, each re-simulated (`units_committed, deliver_by_day, p_shortfall_pct, expected_unmet_units,
+  extra_unmet_units, order_value_inr`); promotions: the proposed discount, half of it and none (`units, gross_profit_inr,
+  skus_at_risk`); supplier switch: keep vs switch (`on_time_pct, p_shortfall_pct`).
+- `parsed.switch_to` when a supplier switch names the new supplier.
+
+### Scenarios (engine `scenarios-1.2.0`)
+- `price_change` `{product_id? | category?, price_change_pct (-50..50, ≠0), days (7..90)}` — sensitivity fitted on past promotions.
+- `order_cancellation` `{product_id, quantity (1..100000), days (7..90)}` — units return to stock on day 1.
+- `supplier_outage` `{supplier_id, outage_days (1..75)}` — no PO from the supplier lands before day N+1; top 15 SKUs simulated.
+- `compare` rules: price change → highest gross profit; cancellation/outage → lowest expected unmet units.
+
+### Predictions
+- Domain `revenue` (entity `organisation`/`company`, shown as "Whole company"): 7-day company revenue in INR with an 80%
+  interval and three baselines; scored with MAE/RMSE/WAPE/coverage like demand. `GET /api/predictions?domain=revenue`,
+  `POST /api/predictions/run {domain:'revenue'}`. Human challenges of a revenue forecast take `predicted_value` (INR).
+
+### Assistant
+- `GET /api/assistant/conversations?limit=20` → `{items: {id, channel, created_at, last_at, messages, title}[]}` — the
+  caller's own conversations only (others' ids are 404 on the detail route).
+- `POST /api/memory/notes` accepts `conversation_id` (must be the caller's own, else 404): the note is stored with
+  `source='conversation'` and `source_id` = that conversation.
+- `GET /api/meta` → `llm.chain`: the provider fallback order, always ending in `deterministic`.

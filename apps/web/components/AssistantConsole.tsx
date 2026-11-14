@@ -1,12 +1,36 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, RotateCcw, Send, Square, Volume2 } from 'lucide-react';
-import { api, ApiError, type ChatReply } from '@/lib/api';
+import { BookmarkPlus, History, Mic, Plus, RotateCcw, Send, Square, Volume2 } from 'lucide-react';
+import { api, ApiError, type ChatReply, type ConversationSummary } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
 import { useAuth } from './AuthProvider';
 import { Badge, EvidenceChips } from './ui';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
-type Msg = { role: 'user' | 'assistant'; text: string; channel: 'text' | 'voice'; reply?: ChatReply };
+type Msg = { role: 'user' | 'assistant'; text: string; channel: 'text' | 'voice'; reply?: ChatReply; provider?: string | null; question?: string };
+
+function RememberButton({ msg, conversationId }: { msg: Msg; conversationId?: string | number }) {
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [info, setInfo] = useState('');
+  async function save() {
+    setState('saving');
+    try {
+      const title = `Assistant: ${(msg.question || msg.text).slice(0, 150)}`.slice(0, 200);
+      const d = await api.createNote({ category: 'fact', epistemic_status: 'inferred', confidence: 0.6, title, body: msg.text.slice(0, 4000),
+        conversation_id: conversationId != null ? String(conversationId) : undefined });
+      setState('saved'); setInfo(`Saved to memory as an inferred note (${d.item.id}). Verify it before relying on it.`);
+    } catch (e) {
+      setState('error'); setInfo(e instanceof ApiError && e.status === 409 ? 'Already in memory.' : e instanceof Error ? e.message : 'Could not save.');
+    }
+  }
+  if (state === 'saved' || state === 'error') return <p className="text-[11px] text-slate-500" role="status">{info}</p>;
+  return (
+    <button type="button" className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 hover:underline disabled:opacity-50"
+      onClick={() => void save()} disabled={state === 'saving'} data-testid="remember">
+      <BookmarkPlus className="h-3 w-3" aria-hidden /> {state === 'saving' ? 'Saving…' : 'Save to memory'}
+    </button>
+  );
+}
 
 // Minimal Web Speech API typings (not in lib.dom for all TS versions).
 interface SpeechRec {
@@ -33,7 +57,15 @@ const stateLabel: Record<VoiceState, string> = {
 };
 
 export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
-  const { meta } = useAuth();
+  const { meta, can } = useAuth();
+  const [convs, setConvs] = useState<ConversationSummary[] | null>(null);
+  const [convErr, setConvErr] = useState<string | null>(null);
+  const [activeConv, setActiveConv] = useState<string | undefined>(undefined);
+  const loadConvs = useCallback(() => {
+    api.conversations().then((d) => { setConvs(d.items); setConvErr(null); })
+      .catch((e) => setConvErr(e instanceof Error ? e.message : 'Could not load conversations.'));
+  }, []);
+  useEffect(() => { loadConvs(); }, [loadConvs]);
   const [state, setState] = useState<VoiceState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -122,13 +154,33 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
     setState('processing');
     try {
       const r = await api.chat(trimmed, channel, convRef.current);
+      const isNew = convRef.current === undefined;
       convRef.current = r.conversation_id;
-      setMsgs((m) => [...m, { role: 'assistant', text: r.reply, channel, reply: r }]);
+      setActiveConv(String(r.conversation_id));
+      setMsgs((m) => [...m, { role: 'assistant', text: r.reply, channel, reply: r, question: trimmed }]);
+      if (isNew) loadConvs();
       if (speakReplies || channel === 'voice') void speak(r.reply); else setState('idle');
     } catch (e) {
       fail(e instanceof Error ? e.message : 'The assistant could not answer.');
     }
-  }, [fail, speak, speakReplies, stopPlayback]);
+  }, [fail, loadConvs, speak, speakReplies, stopPlayback]);
+
+  const openConversation = useCallback(async (id: string) => {
+    stopPlayback(); setError(null); setNotice(null);
+    try {
+      const d = await api.conversation(id);
+      let lastQ = '';
+      setMsgs(d.messages.map((m) => {
+        if (m.role === 'user') lastQ = m.content;
+        return { role: m.role, text: m.content, channel: 'text' as const, provider: m.provider, question: m.role === 'assistant' ? lastQ : undefined };
+      }));
+      convRef.current = id; setActiveConv(id); setState('idle');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not open the conversation.'); }
+  }, [stopPlayback]);
+
+  const newConversation = useCallback(() => {
+    stopPlayback(); convRef.current = undefined; setActiveConv(undefined); setMsgs([]); setError(null); setNotice(null); setState('idle');
+  }, [stopPlayback]);
 
   const finishWithTranscript = useCallback((t: string) => {
     setTranscript(t);
@@ -148,7 +200,16 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
       browserTextRef.current = s;
       setTranscript(s);
     };
-    rec.onerror = (e) => { if (onFinal && e.error !== 'aborted' && e.error !== 'no-speech') fail(`Speech recognition error: ${e.error}`); };
+    rec.onerror = (e) => {
+      if (!onFinal || e.error === 'aborted' || e.error === 'no-speech') return;
+      const msg: Record<string, string> = {
+        'not-allowed': 'Microphone permission was denied. Allow it in the browser’s site settings, or type instead.',
+        'service-not-allowed': 'This browser does not allow speech recognition here. You can type instead.',
+        'audio-capture': 'No microphone was found. You can type instead.',
+        network: 'The browser’s speech service could not be reached. You can type instead.',
+      };
+      fail(msg[e.error] ?? `Speech recognition error: ${e.error}. You can type instead.`);
+    };
     rec.onend = () => { if (onFinal) onFinal(browserTextRef.current); };
     recRef.current = rec;
     try { rec.start(); return true; } catch { return false; }
@@ -287,6 +348,8 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
                       <p className="text-[11px] text-slate-400">via {m.reply.provider}</p>
                     </div>
                   )}
+                  {m.role === 'assistant' && !m.reply && m.provider && <p className="mt-1 text-[11px] text-slate-400">via {m.provider} (earlier session)</p>}
+                  {m.role === 'assistant' && can('analyst') && <div className="mt-1"><RememberButton msg={m} conversationId={convRef.current} /></div>}
                 </div>
               </li>
             ))}
@@ -308,17 +371,43 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
         </section>
       </div>
 
+      <div className="space-y-4">
+      <aside className="card h-fit p-4 text-sm" aria-label="Recent conversations" data-testid="conversations">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold"><History className="h-4 w-4" aria-hidden /> Recent conversations</h2>
+          <button type="button" className="btn-secondary !px-2 !py-1 text-xs" onClick={newConversation} data-testid="new-conversation"><Plus className="h-3.5 w-3.5" aria-hidden /> New</button>
+        </div>
+        {convErr ? <p role="alert" className="text-xs text-red-700">{convErr} <button className="underline" onClick={loadConvs}>Retry</button></p>
+          : convs === null ? <p className="text-xs text-slate-500">Loading…</p>
+          : convs.length === 0 ? <p className="text-xs text-slate-500">No earlier conversations yet.</p>
+          : (
+            <ul className="max-h-64 space-y-1 overflow-y-auto">
+              {convs.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => void openConversation(c.id)} aria-current={activeConv === c.id ? 'true' : undefined}
+                    className={`w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-slate-50 ${activeConv === c.id ? 'bg-indigo-50 text-indigo-900' : 'text-slate-700'}`}>
+                    <span className="line-clamp-2 block font-medium">{c.title || 'Untitled conversation'}</span>
+                    <span className="text-[11px] text-slate-400">{c.channel === 'voice' ? 'Voice · ' : ''}{c.messages} messages{c.last_at ? ` · ${formatDateTime(c.last_at)}` : ''}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        <p className="mt-2 text-[11px] text-slate-500">Only your own conversations are listed. Resuming one gives the assistant its recent context.</p>
+      </aside>
       <aside className="card h-fit p-4 text-sm" aria-label="Active providers">
         <h2 className="mb-2 text-sm font-semibold">Active providers</h2>
         {meta ? (
           <dl className="space-y-2" data-testid="providers">
             <div><dt className="text-xs text-slate-500">LLM</dt><dd>{meta.llm.provider} · {meta.llm.model} {meta.llm.configured ? <Badge tone="emerald">configured</Badge> : <Badge tone="amber">not configured</Badge>}</dd></div>
+            {meta.llm.chain && meta.llm.chain.length > 1 && <div><dt className="text-xs text-slate-500">Fallback order</dt><dd className="text-xs">{meta.llm.chain.join(' → ')}</dd></div>}
             <div><dt className="text-xs text-slate-500">Speech-to-text</dt><dd>{meta.stt.provider}{!serverSttOk.current ? ' (browser fallback in use)' : ''}</dd></div>
             <div><dt className="text-xs text-slate-500">Text-to-speech</dt><dd>{meta.tts.provider}</dd></div>
           </dl>
         ) : <p className="text-slate-500">Provider information unavailable.</p>}
         <p className="mt-3 text-xs text-slate-500">If server speech services are unavailable, the browser&apos;s built-in speech recognition and synthesis (en-IN) are used.</p>
       </aside>
+      </div>
     </div>
   );
 }

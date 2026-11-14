@@ -23,7 +23,9 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app):
     warm_cache()
+    stop = start_alert_loop()
     yield
+    stop()
 
 
 app = FastAPI(lifespan=lifespan, title="SecondSeat API", version=__version__,
@@ -69,6 +71,32 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 
 app.include_router(router)
+
+
+def start_alert_loop():
+    """Re-scan early warnings every ALERT_SCAN_INTERVAL_S while this process is running. On hosts that
+    sleep when idle (Render free) this only runs while awake; the external scheduler covers the rest."""
+    import threading
+    interval = settings.alert_scan_interval_s
+    stop = threading.Event()
+    if interval <= 0:
+        return stop.set
+
+    def loop():
+        from .db import get_engine
+        from .services import alerts
+        while not stop.wait(interval):
+            try:
+                with get_engine().connect() as conn:
+                    res = alerts.scan(conn, actor="scheduler:in-process")
+                    conn.commit()
+                log.info('{"event":"alerts.scan","new":%d,"cleared":%d,"skipped":%s}', res["new"], res["cleared"],
+                         "true" if res.get("skipped") else "false")
+            except Exception:  # never let the loop die; next tick retries
+                log.exception('"scheduled alert scan failed"')
+
+    threading.Thread(target=loop, name="alert-scan", daemon=True).start()
+    return stop.set
 
 
 def warm_cache() -> None:
