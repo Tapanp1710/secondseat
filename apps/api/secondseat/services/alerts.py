@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 from sqlalchemy.engine import Connection
 
-from ..db import one, rows
+from ..db import one, org_scope, rows
 from . import ops
 
 def _cooldown_days() -> int:
@@ -35,7 +35,7 @@ COOLDOWN_DAYS = 7  # default; the effective value comes from ALERT_COOLDOWN_DAYS
 ESCALATE_AFTER = timedelta(hours=24)
 SCAN_INTERVAL_S = 600
 SEV_RANK = {"low": 0, "medium": 1, "high": 2}
-_last_scan: dict = {}
+_last_scan: dict = {}   # {org scope: {"at": monotonic, "as_of": date}} — per organisation database
 LABEL = {"stockout": "Stockout forecasts", "supplier_delay": "Supplier-delay forecasts"}
 
 _RESPONSE = {
@@ -111,6 +111,7 @@ def _signals(conn: Connection) -> list[dict]:
                    count(*) filter (where opened_at >= cast(:a as date) - 6)::float8 recent,
                    count(*) filter (where opened_at < cast(:a as date) - 6)::float8 / 4.0 weekly
             from ss.support_tickets where opened_at >= cast(:a as date) - 34 and opened_at < cast(:a as date) + 1
+              and category <> 'positive_feedback'  -- more praise is not a support problem
             group by category""", a=a):
         if r["recent"] >= 10 and r["recent"] >= 1.5 * max(r["weekly"], 1):
             out.append({"dedup_key": f"support:{r['category']}", "domain": "support",
@@ -235,8 +236,9 @@ def scan(conn: Connection, actor: str = "secondseat") -> dict:
     Concurrency: a transaction-scoped advisory lock means only one scan (user, in-process timer or
     external scheduler, on any instance) reconciles at a time; a concurrent caller returns skipped."""
     from sqlalchemy import text as _t
+    last = _last_scan.setdefault(org_scope(conn), {})
     if not conn.execute(_t("select pg_try_advisory_xact_lock(hashtext('ss.alerts.scan'))")).scalar():
-        _last_scan["at"] = time.monotonic()
+        last["at"] = time.monotonic()
         return {"detected": 0, "new": 0, "reopened": 0, "escalated": 0, "suppressed": 0, "cleared": 0, "skipped": True}
     a = ops.sim(conn)["sim_as_of"]
     now = datetime.now(timezone.utc)
@@ -290,13 +292,14 @@ def scan(conn: Connection, actor: str = "secondseat") -> dict:
         if r["dedup_key"] not in signals:
             conn.execute(_text("update ss.alerts set status='resolved', cooldown_until=null where id=:i"), {"i": r["id"]})
             ev(r["id"], "cleared", note="Signal no longer present in the latest data."); stats["cleared"] += 1
-    _last_scan["at"], _last_scan["as_of"] = time.monotonic(), a
+    last["at"], last["as_of"] = time.monotonic(), a
     return {"as_of": a.isoformat(), **stats}
 
 
 def ensure_scanned(conn: Connection) -> None:
     a = ops.sim(conn)["sim_as_of"]
-    if _last_scan.get("as_of") != a or time.monotonic() - _last_scan.get("at", 0) > SCAN_INTERVAL_S:
+    last = _last_scan.get(org_scope(conn), {})
+    if last.get("as_of") != a or time.monotonic() - last.get("at", 0) > SCAN_INTERVAL_S:
         scan(conn)
         conn.commit()
 

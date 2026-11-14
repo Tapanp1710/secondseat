@@ -35,3 +35,10 @@
 - Frontend: Vercel → secondseat-web → promote the previous production deployment (`358e284` build is still available).
 - Database: 0005–0007 are additive and compatible with the previous API; no rollback needed. Manual recovery script:
   `database/rollback/down_0007_0005.sql` (never run automatically).
+
+## Next release: multi-organisation + WovenWhale (branch feat/wovenwhale-synthetic-env)
+- **Before deploying this branch's API to production:**
+  - apply migrations `0008_business_extensions.sql` and `0009_marketing_spend_scenario.sql` to the production (Saanjh) database as `ss_owner` with `scripts/migrate.py`;
+  - both are additive, and Saanjh simply has empty new tables;
+  - the new business endpoints query these tables, so deploying the code without the migrations would return errors on `/api/business/*`.
+- **Production keeps a single organisation** until an isolated WovenWhale database exists and `DATABASE_URL_WOVENWHALE` is set. See `WOVENWHALE_LIMITATIONS.md`.

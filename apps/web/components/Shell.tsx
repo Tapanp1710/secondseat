@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Activity, BellRing, BookOpen, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck, SlidersHorizontal, Target, X,
+  Activity, ArrowLeftRight, BellRing, BookOpen, Briefcase, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck,
+  SlidersHorizontal, Target, X,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { Loading } from './ui';
@@ -11,6 +12,7 @@ import { formatDate } from '@/lib/format';
 
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
+  { href: '/business', label: 'Business', icon: Briefcase },
   { href: '/operations', label: 'Operations', icon: Activity },
   { href: '/alerts', label: 'Early warnings', icon: BellRing },
   { href: '/memory', label: 'Memory', icon: BookOpen },
@@ -23,7 +25,7 @@ const NAV = [
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { user, meta, loading, signOut } = useAuth();
+  const { user, meta, loading, signOut, switchOrg } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -35,6 +37,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return <div className="mx-auto max-w-md p-8"><Loading label="Checking session…" /></div>;
   }
 
+  const orgs = meta?.orgs ?? [];
+  const currentOrg = meta?.org.key;
+  const otherOrgs = orgs.filter((o) => o.key !== currentOrg);
   const items = NAV.filter((n) => !n.exec || user.role === 'executive');
   const active = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
@@ -81,6 +86,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p className="truncate text-sm font-semibold" data-testid="org-name">{meta?.org.name ?? 'SecondSeat'}</p>
             {meta?.sim_as_of && <p className="text-xs text-slate-500" data-testid="sim-as-of">Simulation as of {formatDate(meta.sim_as_of)}</p>}
           </div>
+          {orgs.length > 1 && otherOrgs.length > 0 && (
+            <div className="flex items-center gap-1.5" data-testid="org-switcher">
+              <span className="sr-only">Current organisation: {meta?.org.name}</span>
+              {otherOrgs.length === 1 ? (
+                <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => void switchOrg(otherOrgs[0].key)}
+                  title={`Sign out and sign in to ${otherOrgs[0].name}`} data-testid="switch-org">
+                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden /> Switch organisation
+                </button>
+              ) : (
+                <>
+                  <label htmlFor="switch-org" className="sr-only">Switch organisation</label>
+                  <select id="switch-org" className="input !w-auto !py-1 text-xs" value="" data-testid="switch-org"
+                    onChange={(e) => { if (e.target.value) void switchOrg(e.target.value); }}>
+                    <option value="">Switch organisation…</option>
+                    {otherOrgs.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                  </select>
+                </>
+              )}
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-3">
             <div className="text-right text-xs leading-tight">
               <p className="font-medium text-slate-800" data-testid="user-name">{user.display_name}</p>

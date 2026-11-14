@@ -29,6 +29,16 @@ jobs:
           python database/seed/generate.py --database-url postgresql://ss_seeder:localdev@localhost:54330/postgres
           SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/postgres DEMO_USER_PASSWORD=LocalDemo-2026! python scripts/create_demo_users.py
           python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@localhost:54330/postgres --live
+      - name: Isolated WovenWhale (Simulated) database
+        env: { PGPASSWORD: localdev }
+        run: |
+          psql -h localhost -p 54330 -U postgres -c "create database wovenwhale"
+          psql -h localhost -p 54330 -U postgres -d wovenwhale -f database/local/00_supabase_shim.sql
+          MIGRATE_DATABASE_URL=postgresql://postgres:localdev@localhost:54330/wovenwhale python scripts/migrate.py
+          python -m database.seed.wovenwhale --database-url postgresql://ss_seeder:localdev@localhost:54330/wovenwhale --reset
+          SEED_DATABASE_URL=postgresql://ss_seeder:localdev@localhost:54330/wovenwhale DEMO_USER_PASSWORD=LocalDemo-2026! python scripts/create_demo_users.py --org wovenwhale
+          python scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@localhost:54330/wovenwhale --live
+          python scripts/validate_dataset.py --database-url postgresql://ss_api:localdev@localhost:54330/wovenwhale
       - run: python -m pytest apps/api/tests -q
   web:
     runs-on: ubuntu-latest

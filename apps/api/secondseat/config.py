@@ -8,7 +8,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=None, extra="ignore")
 
     environment: str = Field("development", alias="APP_ENV")
-    database_url: str = Field(..., alias="DATABASE_URL")          # ss_api role, never the owner
+    database_url: str = Field(..., alias="DATABASE_URL")          # ss_api role, never the owner (org "saanjh")
+    # Optional second, physically isolated organisation (its own database). Unset → only the default org exists.
+    database_url_wovenwhale: str | None = Field(None, alias="DATABASE_URL_WOVENWHALE")
     database_pool_size: int = Field(5, alias="DATABASE_POOL_SIZE")
     jwt_secret: str = Field(..., alias="JWT_SECRET", min_length=32)
     session_hours: int = Field(12, alias="SESSION_HOURS")

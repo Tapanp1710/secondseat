@@ -105,6 +105,9 @@ def _skill(model_v, base_v):
     return 1 - model_v / base_v
 
 
+SMALL_SAMPLE = 50
+
+
 def assessment(dom: str, model: dict, baselines: dict, best: str | None) -> dict:
     """Plain verdict on the primary metric (lower is better for every primary metric used here)."""
     prim = PRIMARY[dom]
@@ -238,6 +241,10 @@ def domain_summary(conn: Connection) -> dict:
         item["drift"] = drift(dom, ev, best)
         item["sample_note"] = (f"{len(ev)} evaluated forecasts between {item['evaluation_period']['from']} and "
                                f"{item['evaluation_period']['to']}" if ev else "No evaluated forecasts yet.")
+        if 0 < len(ev) < SMALL_SAMPLE:
+            # The direction is shown, but with this few evaluated targets it is not evidence either way.
+            item["assessment"]["small_sample"] = True
+            item["sample_note"] += f" — fewer than {SMALL_SAMPLE}; insufficient evidence to judge model vs baseline reliably"
         domains.append(item)
     v = verify(conn)
     return {"domains": domains, "tournament": _tournament(all_rows),

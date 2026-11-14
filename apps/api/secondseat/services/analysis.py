@@ -7,6 +7,7 @@ import re
 from datetime import date, timedelta
 
 import numpy as np
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from ..db import one, rows
@@ -104,10 +105,23 @@ def find_product(conn: Connection, text_: str) -> dict | None:
         p = one(conn, "select id, sku, name, supplier_id from ss.products where lower(sku)=:s", s=m.group(0).replace(" ", "-"))
         if p:
             return p
+    # Any organisation's SKU format: an exact match of a hyphenated token against the catalogue.
+    toks = re.findall(r"\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b", t)
+    if toks:
+        p = one(conn, "select id, sku, name, supplier_id from ss.products where lower(sku) = any(:t) limit 1", t=toks)
+        if p:
+            return p
     best, best_score = None, 0.0
+    catalogue = rows(conn, "select id, sku, name, supplier_id from ss.products")
+    # Words in more than half of this catalogue's product names (e.g. a garment type) do not identify a product.
+    freq: dict[str, int] = {}
+    for p in catalogue:
+        for w in set(re.findall(r"[a-z]{3,}", p["name"].lower())):
+            freq[w] = freq.get(w, 0) + 1
+    common = {w for w, n in freq.items() if n > 0.5 * len(catalogue)}
     words = set(re.findall(r"[a-z]{3,}", t)) - {"the", "can", "accept", "order", "units", "with", "for", "this", "that",
-                                                  "within", "days", "delivery", "another", "wholesale", "should", "shirt", "shirts"}
-    for p in rows(conn, "select id, sku, name, supplier_id from ss.products"):
+                                                  "within", "days", "delivery", "another", "wholesale", "should", "shirt", "shirts"} - common
+    for p in catalogue:
         pw = set(re.findall(r"[a-z]{3,}", p["name"].lower()))
         if not pw:
             continue
@@ -119,10 +133,19 @@ def find_product(conn: Connection, text_: str) -> dict | None:
 
 
 def find_supplier(conn: Connection, text_: str) -> dict | None:
+    """Match against this organisation's own supplier names: full name first, then a distinctive first word or the code."""
     t = text_.lower()
-    for s in rows(conn, "select id, name, code from ss.suppliers"):
+    sups = rows(conn, "select id, name, code from ss.suppliers order by id")
+    for s in sups:
+        if s["name"].lower() in t:
+            return s
+    product_words = {w for (n,) in conn.execute(text("select name from ss.products")).all() for w in re.findall(r"[a-z]{3,}", n.lower())}
+    for s in sups:
         first = s["name"].split()[0].lower()
-        if s["name"].lower() in t or (len(first) > 3 and re.search(rf"\b{re.escape(first)}\b", t)):
+        if first in product_words:  # e.g. a colour such as "Indigo" also names products: not distinctive
+            first = ""
+        code = s["code"].lower()
+        if (first and len(first) > 3 and re.search(rf"\b{re.escape(first)}\b", t)) or (len(code) >= 3 and re.search(rf"\b{re.escape(code)}\b", t)):
             return s
     return None
 

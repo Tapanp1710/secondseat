@@ -14,7 +14,7 @@ from datetime import date, timedelta
 import numpy as np
 from sqlalchemy.engine import Connection
 
-from ..db import rows
+from ..db import org_scope, rows
 from .analysis import daily_demand, project_stock
 from .ops import promotions_performance, sales_window, sim
 
@@ -239,15 +239,15 @@ def order_sensitivity(conn: Connection, product_id: int, qty: int, deliver_by: i
     return {"horizon_days": H, "cases": cases, "robust": robust, "note": note}
 
 
-_CATS = None
+_CATS: dict[str, list[str]] = {}   # per organisation database
 
 
 def find_category(conn: Connection, text_: str) -> str | None:
-    global _CATS
-    if _CATS is None:
-        _CATS = [r["category"] for r in rows(conn, "select distinct category from ss.products")]
+    scope = org_scope(conn)
+    if scope not in _CATS:
+        _CATS[scope] = [r["category"] for r in rows(conn, "select distinct category from ss.products")]
     t = text_.lower()
-    for c in _CATS:
+    for c in _CATS[scope]:
         lc = c.lower()
         forms = {lc, lc[:-1] if lc.endswith("s") else lc, lc[:-2] if lc.endswith("es") else lc}
         if any(re.search(rf"\b{re.escape(f)}\b", t) for f in forms):

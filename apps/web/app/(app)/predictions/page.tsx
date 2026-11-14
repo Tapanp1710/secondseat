@@ -10,7 +10,10 @@ import { CalibrationChart, LineSeries } from '@/components/charts';
 import { formatDate, formatDateTime, formatNum, titleCase } from '@/lib/format';
 
 function num(v: number | undefined): string {
-  return v === undefined || v === null ? '—' : Number.isInteger(v) ? String(v) : v.toFixed(3);
+  if (v === undefined || v === null) return '—';
+  // Large values (e.g. revenue errors in INR) read better grouped and without spurious decimals.
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString('en-IN');
+  return Number.isInteger(v) ? String(v) : v.toFixed(3);
 }
 
 const VERDICT: Record<string, { text: string; cls: string }> = {
@@ -27,7 +30,14 @@ function Assessment({ d }: { d: PredictionDomain }) {
   const skill = a.skill_vs_best_baseline;
   return (
     <div className={`mb-3 rounded-md border p-3 text-sm ${v.cls}`} data-testid={`assessment-${d.domain}`} data-verdict={a.verdict}>
-      <p className="font-medium">{v.text}</p>
+      <p className="font-medium">
+        {v.text}
+        {a.small_sample && (
+          <span className="ml-2 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-medium text-slate-700" data-testid={`small-sample-${d.domain}`}>
+            Insufficient evidence: small sample
+          </span>
+        )}
+      </p>
       <p className="text-xs opacity-80">
         On {a.metric.toUpperCase()}{a.best_baseline ? ` vs ${titleCase(a.best_baseline)}` : ''}
         {skill != null ? ` · skill ${(skill * 100).toFixed(1)}% (positive = model better)` : ''}

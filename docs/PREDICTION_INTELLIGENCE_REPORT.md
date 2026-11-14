@@ -82,3 +82,84 @@ Production data is a fixed synthetic snapshot, with `sim_as_of = 2026-11-10`. Li
 |---|---|
 | demand-hist-avg-1.2, revenue-ma28-aci-1.3, per-version scorecard, decision sensitivity | Merged (`7f6b14c`, PR #3, CI green on `144e46f`), deployed (Render + Vercel production on `7f6b14c`), production verified (smoke 44/44; feature checks 20/20) |
 | New model versions issuing live forecasts in production | **Pending**: live issuance is idempotent per cutoff and the production cutoff (11-10) already has forecasts, so v1.2 demand / v1.3 revenue rows will appear only when `sim_as_of` advances (see "What production cannot yet show"). The scorecard currently shows only `demand-dow-damped-ets-1.1` replay history. |
+
+## Credibility study (WovenWhale + Saanjh, 14 Nov 2026)
+**All data is SYNTHETIC** (two simulated organisations). Script: `scripts/study_forecast_credibility.py` (read-only,
+`SET TRANSACTION READ ONLY`, prints JSON). It replays the ledger's weekly cutoffs (22 per org; 21 for the 14-day
+stockout target) with the production code: every forecast, baseline and candidate is built from
+`build_snapshot(conn, cutoff_for(cutoff))`; outcomes use the evaluator's definitions. The recomputed production
+numbers match the ledger (WovenWhale demand MAE 4.92, stockout Brier 0.089). Nothing was written to the ledger.
+
+**Pre-registered (written in the script before test results were computed).** Split per org and domain: development
+= first ⌊n/2⌋ cutoffs, test = the rest. Best baseline = lowest primary metric in that half. Adopt a candidate only if,
+on **both** orgs, it beats the current model and the best baseline on development and is no more than 2% worse than
+the best baseline on test. Fitted candidates are scored on development by leave-one-cutoff-out. Disclosure: the
+diagnosis that motivated the candidate families used the full ledger history. So test is out-of-sample for fitted
+parameters, but not for the choice of candidate families.
+
+### Stockout (14-day probability): **adopted `stockout-mc-platt-1.2`**
+*Diagnosis.* The Monte Carlo model **ranks risk well** (AUC 0.88 WovenWhale, 0.78 Saanjh) but is **over-confident on
+both orgs**. When it says ≥ 0.7, stock-outs happen 38% (WW) / 55% (Saanjh) of the time. At < 7 days of cover it
+averages 0.52 against an observed 0.21 (WW). In 75% of those high-risk cases a PO was due within 14 days, so
+replenishment arrives in time more often than simulated. Climatology "wins" on WovenWhale for a different reason. It
+predicts about 1% for every SKU while the observed rate is 6.4%, and development has only 14 stock-outs in 400
+forecasts, so a uniformly tiny probability scores well on Brier. Baselines are comparable: the same snapshot, SKUs and
+horizon. The July SH-IKT-001 miss (p = 0.015 at the 1 Jul cutoff: 63 available, 16 days of cover, 40 inbound) followed
+a campaign that tripled demand within a week. Nothing before the cutoff signalled it, and campaign schedules are not
+model features.
+
+| Brier (log loss / ECE) | WW dev (14 events) | WW test (40) | Saanjh dev (50) | Saanjh test (99) |
+|---|---:|---:|---:|---:|
+| current MC 1.1 | 0.090 | 0.088 | 0.100 | 0.200 (0.63 / 0.18) |
+| best baseline (climatology) | 0.034 | 0.089 (0.40 / 0.08) | 0.122 | 0.210 (0.77 / 0.19) |
+| **S1 Platt on logit(p)** | **0.030** (+11%) | **0.062** (+31%; 0.23 / 0.05) | **0.083** (+32%) | **0.153** (+27%; 0.48 / 0.04) |
+| S2 shrink to per-SKU base rate | 0.031 | 0.071 (+19%) | 0.087 | 0.158 (+25%) |
+| S3 logistic days-of-cover | 0.033 | 0.066 (+25%) | 0.090 | 0.164 (+22%) |
+
+All three candidates pass. S1 has the largest development gain, so the rule picks it. **Operationalisation check**
+(added after the decision, not used to choose it): production refits Platt at every cutoff on earlier forecasts whose
+window had ended. With that expanding refit, test skill is +29% (WW) and +25% (Saanjh). Early WovenWhale development
+cutoffs have fewer than 100 pairs, so they fall back to the raw probability (WW development: Brier 0.078, worse than
+climatology). The production ledgers already hold 840 stockout forecasts each, so live forecasts are calibrated from
+the start.
+
+*Implementation.* `models.fit_platt` / `platt_apply`. `features.load_stockout_calibration` is cutoff-bound: only
+forecasts with `data_cutoff ≤ cutoff` and `target_end ≤ cutoff` are used. Each outcome is recomputed from inventory
+snapshots dated on/before the cutoff, never read from `prediction_evaluations`. The raw MC probability is stored as the
+baseline `mc_uncalibrated`, so the ledger keeps scoring it. Older 1.1 rows are unchanged. Tests:
+`apps/api/tests/test_stockout_calibration.py`.
+
+### Demand (7-day per SKU): **no change (`demand-hist-avg-1.2` kept)**
+| MAE | WW dev | WW test | Saanjh dev | Saanjh test |
+|---|---:|---:|---:|---:|
+| current hist-avg | 4.35 | 5.49 | **5.48** | 7.45 |
+| best baseline | 4.25 (MA28) | 4.87 (damped ETS) | 5.68 (ETS) | 7.53 (ETS) |
+| D1 hist-avg excl. stock-out days | 4.35 | 5.48 | 5.50 | 7.49 |
+| D2 MA28 excl. stock-out days | 4.32 | 4.87 | 5.93 | 8.30 |
+| D3 0.25·ETS + 0.75·hist-avg | 4.29 | 5.25 | 5.49 | **7.30** |
+
+*Diagnosis.* WovenWhale's loss is **growth, not censoring or promotions**. The all-history average lags the October
+campaign surge (October MAE 9.09 vs ETS 7.54; high-volume bias +2.1 units). The SKUs with recent stock-out days are the
+fast risers (bias +6.5). Excluding the stock-out days (D1) changes almost nothing because they are few. WovenWhale's
+promotions overlap every target week, so a promo slice is uninformative there. On Saanjh, the average is robust to
+promotion carry-over: promo in the previous week only, 4.94 vs ETS 5.99. On WovenWhale's test half the current model
+is **materially** worse than ETS: the cutoff-bootstrap 95% CI of the MAE gap is +0.09 to +1.34. On Saanjh it is the best
+method. No candidate passes on both orgs, and the rule does not allow a per-org choice. **Open item:** pre-register
+"per-org method chosen on development MAE" and test it on the next block of cutoffs.
+
+### Supplier delay: **no change**. No feature beats the base rate
+The model's AUC is 0.51 (WW) and 0.59 (Saanjh). Brier vs the pooled base rate: development −3.0% / −1.6%, test
++0.8% / +5.5%. P1 (unweighted per-supplier rate) and P2 (logistic on supplier rate, tight promise, lead time, qty)
+both fail the rule. In this synthetic data, PO lateness is essentially unpredictable from pre-cutoff information.
+The honest forecast is the base rate, which is what the model is close to.
+
+### Revenue (7-day company): **no change; insufficient evidence**
+The ledger has 20 non-overlapping weekly targets per org (10 development / 10 test), and their errors are
+autocorrelated. Mean |MA28 error| − |seasonal-naive error| with a 4-week moving-block bootstrap 95% CI: WovenWhale
++22.7k (CI +2.6k to +38.1k; MA28 wins 5 of 20; test half alone −18.8k to +29.6k). Saanjh −118k (CI −162k to +21k;
+MA28 wins 13 of 20). An offline daily-origin study (not ledger rows; overlapping targets, effective n ≈ n/7) gives:
+- **WovenWhale.** Seasonal naive beats MA28 in both halves (dev 65k vs 82k, test 162k vs 196k), but both CIs touch zero.
+- **Saanjh.** MA28 beats seasonal naive in both halves.
+
+The direction is org-specific and the samples are small. By the pre-registered rule MA28 stays, and the "20% worse"
+WovenWhale figure should not be read as established.

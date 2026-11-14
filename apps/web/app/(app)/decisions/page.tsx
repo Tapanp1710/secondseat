@@ -8,20 +8,13 @@ import { useAuth } from '@/components/AuthProvider';
 import { Async, Badge, Card, ErrorBox, EvidenceChips, Loading, PageHeader, SeverityBadge } from '@/components/ui';
 import { MemoryList } from '@/components/MemoryList';
 import { formatDate, formatDateTime, titleCase } from '@/lib/format';
+import { decisionExamples, decisionPlaceholder, orgKeyOf } from '@/lib/orgPrompts';
 
 const BASIS: Record<string, { label: string; tone: 'emerald' | 'indigo' | 'amber' | 'slate' }> = {
   record: { label: 'Record', tone: 'emerald' }, calculation: { label: 'Calculated', tone: 'indigo' },
   simulation: { label: 'Simulated', tone: 'amber' }, user_claim: { label: 'Your figure', tone: 'slate' },
 };
 
-const EXAMPLES = [
-  'Can we accept a wholesale order of 200 units of the Indigo Slub Linen Shirt for delivery within 10 days?',
-  'Should we run a 20% discount on all kurtas for the next 14 days?',
-  'Should we move production of the Indigo Slub Linen Shirt away from Kaveri Weaves?',
-  'Is it safe to promise 3-day delivery on all orders next week?',
-  'Should we hire two more people in Customer Experience?',
-  'Should we spend Rs 5 lakh on an influencer campaign next month?',
-];
 
 const verdictStyle: Record<Verdict, { cls: string; label: string }> = {
   proceed: { cls: 'border-emerald-300 bg-emerald-50 text-emerald-900', label: 'Proceed' },
@@ -288,7 +281,9 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
 
 function Inner() {
   const params = useSearchParams();
-  const { can } = useAuth();
+  const { can, meta } = useAuth();
+  const org = orgKeyOf(meta);
+  const examples = decisionExamples(org);
   const [proposal, setProposal] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -322,10 +317,10 @@ function Inner() {
           <form onSubmit={submit} className="card space-y-3 p-4">
             <div>
               <label htmlFor="proposal" className="label">Proposal</label>
-              <textarea id="proposal" rows={4} className="input" value={proposal} onChange={(e) => setProposal(e.target.value)} placeholder="e.g. Can we accept a wholesale order of 200 units…" />
+              <textarea id="proposal" rows={4} className="input" value={proposal} onChange={(e) => setProposal(e.target.value)} placeholder={decisionPlaceholder(org)} />
             </div>
             <div className="flex flex-wrap gap-1.5" aria-label="Example prompts">
-              {EXAMPLES.map((x) => <button type="button" key={x} onClick={() => setProposal(x)} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-xs text-slate-600 hover:bg-slate-100">{x.length > 70 ? `${x.slice(0, 68)}…` : x}</button>)}
+              {examples.map((x) => <button type="button" key={x} onClick={() => setProposal(x)} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-xs text-slate-600 hover:bg-slate-100">{x.length > 70 ? `${x.slice(0, 68)}…` : x}</button>)}
             </div>
             <div className="flex items-center gap-3">
               <button className="btn-primary" disabled={busy || !proposal.trim() || !can('manager')}><Send className="h-4 w-4" aria-hidden /> {busy ? 'Reviewing…' : 'Review proposal'}</button>

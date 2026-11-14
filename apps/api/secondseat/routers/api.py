@@ -9,14 +9,18 @@ from sqlalchemy.engine import Connection
 from .. import __version__
 from ..assistant import orchestrator
 from ..assistant.providers import llm_info
-from ..auth import (audit, clear_session, client_key, current_user, issue_session, limiter, require_role,
+from .. import orgs
+from ..auth import (audit, clear_session, client_key, current_user, issue_session, limiter, require_role, user_key,
                     verify_password)
 from ..config import get_settings
-from ..db import get_conn, one, rows, scalar
+from ..db import connect, get_conn, one, rows, scalar
 from ..errors import ApiError, not_found
 from ..services import alerts, decision_room, memory, memory_notes, ops, root_cause, scenarios
+from .business import router as business_router
 
 router = APIRouter(prefix="/api")
+# Business routes first: /memory/discussions must be matched before /memory/{item_id}.
+router.include_router(business_router)
 ALLOWED_DAYS = (7, 14, 30, 60, 90, 180)
 
 
@@ -42,7 +46,9 @@ def health(conn: Connection = Depends(get_conn)):
 def meta(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     s = ops.sim(conn)
     stt = get_settings().stt_provider
-    return {"org": {"name": s["org_name"], "tagline": s["org_tagline"], "synthetic": True, "banner": s["banner"]},
+    # The org is the caller's signed session org; there is no client-supplied org on authenticated routes.
+    return {"org": {"key": user["org"], "name": s["org_name"], "tagline": s["org_tagline"], "synthetic": True, "banner": s["banner"]},
+            "orgs": orgs.listing(),
             "sim_start": s["sim_start"].isoformat() if s["sim_start"] else None, "sim_as_of": s["sim_as_of"].isoformat(),
             "llm": llm_info(),
             "stt": {"provider": "browser" if stt in ("auto", "browser") else stt},
@@ -54,19 +60,26 @@ def meta(conn: Connection = Depends(get_conn), user: dict = Depends(current_user
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=200)
+    org: str | None = Field(None, max_length=40, description="Organisation key (default: saanjh)")
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(get_conn)):
+def login(body: LoginIn, request: Request, response: Response):
     limiter.check(f"login:{client_key(request)}", get_settings().login_rate_limit_per_minute)
+    org = orgs.resolve(body.org)  # unknown/unconfigured → 404 before any database is touched
+    with connect(org) as conn:
+        return _login(body, org, request, response, conn)
+
+
+def _login(body: LoginIn, org: str, request: Request, response: Response, conn: Connection) -> dict:
     u = one(conn, "select id, email, display_name, role, password_hash from ss.app_users where lower(email) = lower(:e)", e=body.email)
     if not u or not verify_password(body.password, u["password_hash"]):
         audit(conn, body.email, "auth.login_failed", None, {"ip": client_key(request)}); conn.commit()
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect.")
     user = {"id": str(u["id"]), "email": u["email"], "display_name": u["display_name"], "role": u["role"]}
-    issue_session(response, user)
+    issue_session(response, user, org)
     audit(conn, u["email"], "auth.login", None, {"ip": client_key(request)}); conn.commit()
-    return {"user": user}
+    return {"user": user, "org": org}
 
 
 @router.post("/auth/logout")
@@ -77,14 +90,21 @@ def logout(response: Response):
 
 @router.get("/auth/me")
 def me(user: dict = Depends(current_user)):
-    return {"user": {k: user[k] for k in ("id", "email", "display_name", "role")}}
+    return {"user": {k: user[k] for k in ("id", "email", "display_name", "role")}, "org": user["org"]}
+
+
+@router.get("/auth/orgs")
+def auth_orgs():
+    """Public: the organisations this deployment serves (keys + display names only)."""
+    return {"default": orgs.DEFAULT_ORG, "orgs": orgs.listing()}
 
 
 @router.get("/auth/demo-accounts")
-def demo_accounts(conn: Connection = Depends(get_conn)):
-    return [{"email": r["email"], "role": r["role"], "display_name": r["display_name"]}
-            for r in rows(conn, "select email, role, display_name from ss.app_users where email like '%@demo.secondseat.app' "
-                                "order by case role when 'executive' then 0 when 'manager' then 1 when 'analyst' then 2 else 3 end")]
+def demo_accounts(org: str | None = Query(None, max_length=40)):
+    with connect(orgs.resolve(org)) as conn:
+        return [{"email": r["email"], "role": r["role"], "display_name": r["display_name"]}
+                for r in rows(conn, "select email, role, display_name from ss.app_users where email like '%@demo.secondseat.app' or email like '%.demo.secondseat.app' "
+                                    "order by case role when 'executive' then 0 when 'manager' then 1 when 'analyst' then 2 else 3 end")]
 
 
 # ───────────────────────── overview ─────────────────────────
@@ -305,7 +325,7 @@ def _note_data(m: BaseModel) -> dict:
 
 @router.post("/memory/notes")
 def memory_note_create(body: NoteIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"note:{user['id']}", 30)
+    limiter.check(f"note:{user_key(user)}", 30)
     data = {**_note_data(body), "source": "user"}
     cid = data.pop("conversation_id", None)
     if cid:
@@ -326,7 +346,7 @@ def memory_note_create(body: NoteIn, conn: Connection = Depends(get_conn), user:
 @router.post("/memory/notes/{note_id}/correct")
 def memory_note_correct(note_id: str, body: NoteCorrectIn, conn: Connection = Depends(get_conn),
                         user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"note:{user['id']}", 30)
+    limiter.check(f"note:{user_key(user)}", 30)
     changes = _note_data(body)
     reason = changes.pop("reason")
     d = memory_notes.correct_note(conn, user, note_id, changes, retract=False, reason=reason)
@@ -338,7 +358,7 @@ def memory_note_correct(note_id: str, body: NoteCorrectIn, conn: Connection = De
 @router.post("/memory/notes/{note_id}/retract")
 def memory_note_retract(note_id: str, body: RetractIn, conn: Connection = Depends(get_conn),
                         user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"note:{user['id']}", 30)
+    limiter.check(f"note:{user_key(user)}", 30)
     d = memory_notes.correct_note(conn, user, note_id, {}, retract=True, reason=body.reason)
     audit(conn, user["email"], "memory.note_retract", d["item"]["id"], {"supersedes": f"note:{note_id}"})
     conn.commit()
@@ -373,7 +393,7 @@ def alerts_scan(conn: Connection = Depends(get_conn), user: dict = Depends(requi
 
 
 @router.post("/internal/alerts/scan")
-def alerts_scan_scheduled(request: Request, conn: Connection = Depends(get_conn)):
+def alerts_scan_scheduled(request: Request):
     """For an external scheduler. Disabled (404) unless ALERT_SCAN_TOKEN is set; the token is compared
     in constant time and never logged. Uses the same idempotent, lock-protected scan as managers."""
     import hmac
@@ -384,10 +404,19 @@ def alerts_scan_scheduled(request: Request, conn: Connection = Depends(get_conn)
     given = request.headers.get("x-scan-token", "")
     if not hmac.compare_digest(given.encode(), token.encode()):
         raise ApiError(401, "unauthenticated", "Invalid scheduler token.")
-    res = alerts.scan(conn, actor="scheduler")
-    audit(conn, "scheduler", "alerts.scan_scheduled", None, res)
-    conn.commit()
-    return res
+    # Every configured organisation is scanned in its own database (and audited there). The default org's
+    # result stays at the top level for backward compatibility; `orgs` has one entry per organisation.
+    per_org: dict[str, dict] = {}
+    for key in orgs.available():
+        try:
+            with connect(key) as conn:
+                r = alerts.scan(conn, actor="scheduler")
+                audit(conn, "scheduler", "alerts.scan_scheduled", None, r)
+                conn.commit()
+            per_org[key] = r
+        except Exception as e:  # one unreachable org must not block the others
+            per_org[key] = {"error": type(e).__name__}
+    return {**per_org.get(orgs.DEFAULT_ORG, {}), "orgs": per_org}
 
 
 @router.get("/alerts/{alert_id}")
@@ -515,7 +544,7 @@ def prediction_challenge(prediction_id: str, body: ChallengeIn, conn: Connection
         import uuid; uuid.UUID(prediction_id)
     except ValueError:
         raise not_found("Prediction")
-    limiter.check(f"challenge:{user['id']}", 20)
+    limiter.check(f"challenge:{user_key(user)}", 20)
     try:
         res = human.challenge(conn, user, prediction_id, predicted_value=body.predicted_value,
                               predicted_prob=body.predicted_prob, rationale=body.rationale.strip())
@@ -558,7 +587,7 @@ class OutcomeIn(BaseModel):
 
 @router.post("/decisions/review")
 def decisions_review(body: ReviewIn, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("manager"))):
-    limiter.check(f"review:{user['id']}", 20)
+    limiter.check(f"review:{user_key(user)}", 20)
     res = decision_room.create_review(conn, user, body.proposal.strip())
     audit(conn, user["email"], "decision_review.create", res["id"], {"verdict": res["verdict"]})
     conn.commit()
@@ -667,7 +696,7 @@ class ScenarioCompareIn(BaseModel):
 @router.post("/scenarios/compare")
 def scenarios_compare(body: ScenarioCompareIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
     for _ in body.variants:   # each variant is a full simulation run
-        limiter.check(f"scenario:{user['id']}", 30)
+        limiter.check(f"scenario:{user_key(user)}", 30)
     res = scenarios.compare(conn, user, body.kind, [v.model_dump() for v in body.variants])
     conn.commit()
     return res
@@ -675,7 +704,7 @@ def scenarios_compare(body: ScenarioCompareIn, conn: Connection = Depends(get_co
 
 @router.post("/scenarios/run")
 def scenarios_run(body: ScenarioIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"scenario:{user['id']}", 30)
+    limiter.check(f"scenario:{user_key(user)}", 30)
     res = scenarios.run(conn, user, body.kind, body.inputs)
     conn.commit()
     return res
@@ -696,7 +725,7 @@ class ChatIn(BaseModel):
 
 @router.post("/assistant/chat")
 def assistant_chat(body: ChatIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"chat:{user['id']}", get_settings().rate_limit_per_minute)
+    limiter.check(f"chat:{user_key(user)}", get_settings().rate_limit_per_minute)
     s = ops.sim(conn)
     return orchestrator.chat(conn, user, body.message.strip(), body.conversation_id, body.channel, s["org_name"], s["sim_as_of"].isoformat())
 

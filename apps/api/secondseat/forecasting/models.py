@@ -529,6 +529,52 @@ def stockout_climatology(stockout_days: dict, first_day: dict, last_day: dict, *
     return float(pooled), per
 
 
+PLATT_CLIP = 0.005
+PLATT_MIN_PAIRS = 100
+PLATT_MIN_EVENTS = 5
+
+
+def fit_platt(p_raw, outcome, *, min_pairs: int = PLATT_MIN_PAIRS, min_events: int = PLATT_MIN_EVENTS,
+              l2: float = 1e-3, iters: int = 50) -> tuple[float, float] | None:
+    """Platt recalibration (stockout 1.2): logistic regression of the outcome on logit(p_raw).
+
+    Returns (a, b) so that the recalibrated probability is expit(a + b * logit(p_raw)), or ``None`` when there are
+    fewer than ``min_pairs`` pairs or ``min_events`` events/non-events (then the raw probability is used unchanged).
+    The pairs must be past forecasts whose outcome window ended on/before the cutoff (see
+    ``features.load_stockout_calibration``); this function only sees what it is given.
+    Newton-IRLS on the standardised feature with a tiny ridge on the slope (deterministic, numpy only)."""
+    p = np.clip(np.asarray(p_raw, float), PLATT_CLIP, 1 - PLATT_CLIP)
+    y = np.asarray(outcome, float)
+    if p.size < min_pairs or y.sum() < min_events or (y.size - y.sum()) < min_events:
+        return None
+    x = np.log(p / (1 - p))
+    mu, sd = float(x.mean()), float(x.std())
+    if sd <= 0:
+        return None
+    Z = np.column_stack([np.ones_like(x), (x - mu) / sd])
+    w = np.zeros(2)
+    pen = np.array([0.0, l2])
+    for _ in range(iters):
+        q = 1 / (1 + np.exp(-np.clip(Z @ w, -30, 30)))
+        g = Z.T @ (q - y) + pen * w
+        H = (Z * (q * (1 - q))[:, None]).T @ Z + np.diag(pen) + 1e-9 * np.eye(2)
+        step = np.linalg.solve(H, g)
+        w -= step
+        if np.abs(step).max() < 1e-10:
+            break
+    b = float(w[1] / sd)
+    return float(w[0] - b * mu), b
+
+
+def platt_apply(p_raw, coef: tuple[float, float] | None) -> np.ndarray:
+    """Apply :func:`fit_platt` coefficients; ``None`` returns the raw probabilities unchanged."""
+    p = np.asarray(p_raw, float)
+    if coef is None:
+        return p.copy()
+    pc = np.clip(p, PLATT_CLIP, 1 - PLATT_CLIP)
+    return 1 / (1 + np.exp(-np.clip(coef[0] + coef[1] * np.log(pc / (1 - pc)), -30, 30)))
+
+
 def cover_rule(available: np.ndarray, avg_daily: np.ndarray, horizon: int = 14) -> np.ndarray:
     """Planner rule of thumb: stockout (p=1) iff days of cover < horizon, else 0."""
     cover = np.asarray(available, float) / np.maximum(np.asarray(avg_daily, float), 1e-9)

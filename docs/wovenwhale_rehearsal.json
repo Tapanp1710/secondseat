@@ -1,0 +1,1074 @@
+{
+ "steps": [
+  {
+   "step": 1,
+   "title": "Campaign IG-INF-IKAT-JUL (2026-07-06..2026-07-26) lifts demand for SH-IKT-001",
+   "ok": true,
+   "evidence": {
+    "units_per_day_4w_before": 4.0,
+    "units_per_day_during": 7.0,
+    "orders_attributed_with_sku": 148,
+    "tables": [
+     "marketing_campaigns",
+     "orders",
+     "order_items"
+    ]
+   }
+  },
+  {
+   "step": 2,
+   "title": "Inventory of SH-IKT-001 declines to zero",
+   "ok": true,
+   "evidence": {
+    "first_stockout_day": "2026-07-13",
+    "available_mon_thu": [
+     [
+      "2026-07-06",
+      21
+     ],
+     [
+      "2026-07-09",
+      12
+     ],
+     [
+      "2026-07-13",
+      0
+     ],
+     [
+      "2026-07-16",
+      0
+     ],
+     [
+      "2026-07-20",
+      0
+     ],
+     [
+      "2026-07-23",
+      0
+     ],
+     [
+      "2026-07-27",
+      0
+     ],
+     [
+      "2026-07-30",
+      0
+     ],
+     [
+      "2026-08-03",
+      0
+     ],
+     [
+      "2026-08-06",
+      0
+     ],
+     [
+      "2026-08-10",
+      12
+     ],
+     [
+      "2026-08-13",
+      105
+     ]
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "title": "Supplier delays replenishment",
+   "ok": true,
+   "evidence": {
+    "purchase_orders": [
+     {
+      "po": "PO-0090",
+      "supplier": "Nalgonda Ikat Garment Unit",
+      "ordered": "2026-06-25",
+      "promised": "2026-07-09",
+      "received": "2026-07-07",
+      "days_late": -2
+     },
+     {
+      "po": "PO-0133",
+      "supplier": "Nalgonda Ikat Garment Unit",
+      "ordered": "2026-07-13",
+      "promised": "2026-07-27",
+      "received": "2026-08-10",
+      "days_late": 14
+     },
+     {
+      "po": "PO-0151",
+      "supplier": "Nalgonda Ikat Garment Unit",
+      "ordered": "2026-07-16",
+      "promised": "2026-07-30",
+      "received": "2026-08-11",
+      "days_late": 12
+     },
+     {
+      "po": "PO-0158",
+      "supplier": "Nalgonda Ikat Garment Unit",
+      "ordered": "2026-07-20",
+      "promised": "2026-08-03",
+      "received": "2026-08-17",
+      "days_late": 14
+     }
+    ]
+   }
+  },
+  {
+   "step": 4,
+   "title": "The ledger flags the emerging stockout before it happens",
+   "ok": true,
+   "evidence": {
+    "predictions": [
+     {
+      "id": "a5098443-6cd5-4643-bba0-4f5c21785763",
+      "issued": "2026-06-24",
+      "target": "2026-06-25..2026-07-08",
+      "prob": 0.061,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": false,
+      "brier": 0.00366
+     },
+     {
+      "id": "8e6f3d1c-72b5-4cb6-a5f5-f122fcb451d5",
+      "issued": "2026-07-01",
+      "target": "2026-07-02..2026-07-15",
+      "prob": 0.015,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": true,
+      "brier": 0.970816
+     },
+     {
+      "id": "17189f95-0095-468c-bb65-eb4cbf987600",
+      "issued": "2026-07-08",
+      "target": "2026-07-09..2026-07-22",
+      "prob": 1.0,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": true,
+      "brier": 0.0
+     }
+    ],
+    "note": "An earlier forecast (lower probability) missed the campaign-driven spike; see the Brier scores."
+   }
+  },
+  {
+   "step": 5,
+   "title": "Assistant explains the stockout with evidence and impact",
+   "ok": true,
+   "evidence": {
+    "question": "Why did the Indigo Ikat Band-Collar Shirt run out of stock?",
+    "tools": [
+     "explain_stockout_root_cause",
+     "get_inventory",
+     "search_memory"
+    ],
+    "reply": "Indigo Ikat Band-Collar Shirt was out of stock on 28 days across 1 episodes. The longest ran 2026-07-13 to 2026-08-09 (28 days). Causes, strongest first: (1) Nalgonda Ikat Garment Unit delivered late: 3 purchase order(s) for this SKU arrived after the promised date; worst PO-0133 (88 units) promised 2026-07-27 received 2026-08-10, 14 days late. (2) Demand surged before the stockout: 9.2 units/day in the 14 days before 2026-07-13 vs 3.9/day in the preceding 28 days (+137%). (3) Promotion running into the stockout: First-order welcome 10% (max INR 300, min INR 999) (10% off, 2026-05-13–2026-11-10); Wholesale trade discount (35% off, 2026-05-13–2026-11-10); Creator code: Ikat edit (10% off, 2026-07-06–2026-07-26). Consequences: 36 orders (37 units) placed during the episode were backordered or cancelled. 64 of 94 delivered orders containing this SKU (placed during or just after the episode) arrived after the promised date. 127 support tickets were raised about orders containing this SKU.\n\nRecorded at the time: [2026-07-13] Stockout: Indigo Ikat Band-Collar Shirt (SH-IKT-001). [2026-07-13] Nalgonda Ikat Garment Unit to deliver PO-0133 (88 units of SH-IKT-001) by 27 Jul. [2026-07-15] Indigo Ikat stockout war-room.\n\nIndigo Ikat Band-Collar Shirt (SH-IKT-001): 77 units available (90 on hand, 13 reserved), demand ~7.43/day over 28 days, so about 10.4 days of cover — status at risk. Next receipt PO-0535 (80 units) is promised 2026-11-18.\n\nFrom organisational memory: [2026-07-26, event] Stockout: Indigo Ikat Band-Collar Shirt (SH-IKT-001): SH-IKT-001 reached zero availability on 26 Jul for 15 days. Root cause: Creator campaign demand plus a missed reorder run and a 10-14 day supplier slip. Impact: 48 units of demand lost; backorders accepted for some customers. Outcome: Incident resolved. [2026-07-13, event] Stockout: Indigo Ikat Band-Collar Shirt (SH-IKT-001): SH-IKT-001 reached zero availability on 13 Jul for 11 days. Root cause: Creator campaign demand plus a missed reorder run and a 10-14 day supplier slip. Impact: 159 units of demand lost; backorders accepted for some customers. Outcome: Incident resolved. [2026-09-29, commitment] Lakshmi Subramanian to implement: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works: Lakshmi Subramanian to implement: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works. Owner Lakshmi Subramanian; due 06 Oct 2026. Outcome: Done.",
+    "evidence": [
+     {
+      "table": "purchase_orders",
+      "id": "PO-0133",
+      "label": "PO-0133 14 days late",
+      "value": "2026-08-10"
+     },
+     {
+      "table": "purchase_orders",
+      "id": "PO-0151",
+      "label": "PO-0151 12 days late",
+      "value": "2026-08-11"
+     },
+     {
+      "table": "purchase_orders",
+      "id": "PO-0158",
+      "label": "PO-0158 14 days late",
+      "value": "2026-08-17"
+     },
+     {
+      "table": "order_items",
+      "label": "units/day 2026-06-29–2026-07-12",
+      "value": 9.21
+     },
+     {
+      "table": "order_items",
+      "label": "units/day 2026-06-01–2026-06-28",
+      "value": 3.89
+     },
+     {
+      "table": "promotions",
+      "id": 1,
+      "label": "First-order welcome 10% (max INR 300, min INR 999)",
+      "value": "10%"
+     },
+     {
+      "table": "promotions",
+      "id": 2,
+      "label": "Wholesale trade discount",
+      "value": "35%"
+     },
+     {
+      "table": "promotions",
+      "id": 6,
+      "label": "Creator code: Ikat edit",
+      "value": "10%"
+     },
+     {
+      "table": "orders",
+      "label": "backordered/cancelled orders with this SKU",
+      "value": 36
+     },
+     {
+      "table": "shipments",
+      "label": "late / delivered",
+      "value": "64/94"
+     },
+     {
+      "table": "support_tickets",
+      "label": "tickets linked to affected orders",
+      "value": 127
+     },
+     {
+      "table": "inventory_snapshots",
+      "id": "2026-11-10:1",
+      "label": "Available stock on 2026-11-10",
+      "value": 77
+     }
+    ]
+   }
+  },
+  {
+   "step": 6,
+   "title": "Alternatives considered are on record",
+   "ok": true,
+   "evidence": {
+    "decision_56": {
+     "title": "Expedite the open SH-IKT-001 PO with Nalgonda Ikat Garment Unit; keep the creator campaign live",
+     "outcome_class": "failed",
+     "actual_outcome": "SH-IKT-001 stayed at zero availability until 24 Jul (9 more days); 1 of 1 open PO(s) arrived after their promised date despite the expedite request. 132 units of demand were lost in that period."
+    },
+    "decision_84": {
+     "title": "Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead)",
+     "alternatives": [
+      "Move the hero Ikat SKUs to Sutradhar Apparel Works",
+      "Stay with Nalgonda Ikat Garment Unit and hold 3 extra weeks of stock",
+      "Dual-source"
+     ],
+     "rejected": [
+      {
+       "option": "Stay with Nalgonda Ikat Garment Unit and hold 3 extra weeks of stock",
+       "reason": "Buffer does not fix 10-14 day slips; ties up cash."
+      },
+      {
+       "option": "Dual-source",
+       "reason": "Ikat yardage allocation would be split; neither unit gets volume."
+      }
+     ],
+     "expected_financial_impact_inr": -17262.0
+    }
+   }
+  },
+  {
+   "step": 7,
+   "title": "Assistant compares suppliers on cost, lead time and reliability",
+   "ok": true,
+   "evidence": {
+    "question": "Should we reorder the bestseller or switch suppliers?",
+    "tools": [
+     "get_bestseller_supply",
+     "get_decision_history"
+    ],
+    "reply": "Fact (records): Bestseller: Ivory Ikat Camp-Collar Shirt (SH-IKT-008), 511 units and net sales ₹604,358 in 90 days.\n\nFact (records): Stock: 147 available, 0 inbound, ~6.39/day demand, 23.0 days of cover, status healthy; no open purchase order.\n\nFact (records): Supplier Bengaluru Stitch Lab: on time 88.6% over 90 days (trend stable), 0 open POs overdue, base lead time 10 days.\n\nFact (records): Other suppliers in Ikat Shirts: Sutradhar Apparel Works 90.9% on time; Nalgonda Ikat Garment Unit 70.6% on time.\n\nInference: Stock cover exceeds the lead time plus a week, so there is time to decide before reordering.\n\nInference: The current supplier's record alone does not justify a switch. Management decides.\n\nFact (records): On 2026-10-13, Venkatesh Rao (Head of Procurement) decided: Move Rust Mirror Work Straight Kurta (KU-KRT-005) from Kutch Kurta Works to Coromandel Garment Co. Recommended by Lakshmi Subramanian. Opposed by Gaurav Mehta. Recorded rationale: Kutch Kurta Works delivered 30 of 38 POs on time in the last 90 days (79%). KU-KRT-005 depends on it. Coromandel Garment Co has capacity and a better recent record. Alternatives considered: Move KU-KRT-005 to Coromandel Garment Co; Keep the current supplier with penalties; Dual-source 50/50. Assumptions: The delays are capacity-driven, not raw-material shortages. Evidence cited: id: 103, label: PO-0103 promised 16 Jul, received 16 Jul, table: purchase_orders; id: 104, label: PO-0104 promised 16 Jul, received 14 Jul, table: purchase_orders; id: 122, label: PO-0122 promised 23… Expected: At least 85% of the SKU's POs on time over the next two months. Outcome: pending. [source: decision-log/WW-DEC-0155]\n\nStatement (not a fact; verified): Lakshmi Subramanian (proposes) said “Proposal: Move KU-KRT-005 to Coromandel Garment Co. Kutch Kurta Works delivered 30 of 38 POs on time in the last 90 days (79%). KU-KRT-005 depends on it.”.\n\nStatement (not a fact; unverified): Gaurav Mehta (opposes) said “I am not convinced. New unit's fit and finish untested at volume. I'd expect us to miss the target: At least 85% of the SKU's POs on time over the next two months.”.\n\nFact (records): On 2026-09-29, Venkatesh Rao (Head of Procurement) decided: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works. Recommended by Lakshmi Subramanian. Opposed by Gaurav Mehta. Recorded rationale: Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it. Sutradhar Apparel Works has capacity and a better recent record. Alternatives considered: Move SH-IKT-006 to Sutradhar Apparel Works; Keep the current supplier with penalties; Dual-source 50/50. Assumptions: The delays are capacity-driven, not raw-material shortages. Evidence cited: id: 72, label: PO-0072 promised 02 Jul, received 30 Jun, table: purchase_orders; id: 73, label: PO-0073 promised 02 Jul, received 02 Jul, table: purchase_orders; id: 90, label: PO-0090 promised 09 Ju… Expected: At least 85% of the SKU's POs on time over the next two months. Outcome: pending. [source: decision-log/WW-DEC-0138]\n\nStatement (not a fact; verified): Lakshmi Subramanian (proposes) said “Proposal: Move SH-IKT-006 to Sutradhar Apparel Works. Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it.”.\n\nStatement (not a fact; unverified): Gaurav Mehta (opposes) said “I am not convinced. New unit's fit and finish untested at volume. I'd expect us to miss the target: At least 85% of the SKU's POs on time over the next two months.”.\n\nFact (records): On 2026-09-01, Venkatesh Rao (Head of Procurement) decided: Move Ivory Ikat Relaxed Half-Sleeve Shirt (SH-IKT-004) from Nalgonda Ikat Garment Unit to Bengaluru Stitch Lab. Recommended by Lakshmi Subramanian. Opposed by Gaurav Mehta. Recorded rationale: Nalgonda Ikat Garment Unit delivered 29 of 39 POs on time in the last 90 days (74%). SH-IKT-004 depends on it. Bengaluru Stitch Lab has capacity and a better recent record. Alternatives considered: Move SH-IKT-004 to Bengaluru Stitch Lab; Keep the current supplier with penalties; Dual-source 50/50. Assumptions: The delays are capacity-driven, not raw-material shortages. Evidence cited: id: 20, label: PO-0020 promised 15 Jun, received 15 Jun, table: purchase_orders; id: 21, label: PO-0021 promised 15 Jun, received 13 Jun, table: purchase_orders; id: 30, label: PO-0030 promised 18 Ju… Expected: At least 85% of the SKU's POs on time over the next two months. Actual outcome (success): SH-IKT-004: on-time PO rate 80% (5 POs) before vs 100% (5 POs) after. Variance: text: SH-IKT-004: on-time PO rate 80% (5 POs) before vs 100% (5 POs) after, unit: share, actual: 1.0, before: 0.8, metric: on-time PO rate, expected: 0.85. Lessons: The approach worked as expected; reuse it for similar cases. [source: decision-log/WW-DEC-0103]\n\nStatement (not a fact; verified): Lakshmi Subramanian (proposes) said “Proposal: Move SH-IKT-004 to Bengaluru Stitch Lab. Nalgonda Ikat Garment Unit delivered 29 of 39 POs on time in the last 90 days (74%). SH-IKT-004 depends on it.”.\n\nStatement (not a fact; contradicted): Gaurav Mehta (opposes) said “I am not convinced. New unit's fit and finish untested at volume. I'd expect us to miss the target: At least 85% of the SKU's POs on time over the next two months.”.",
+    "evidence": [
+     {
+      "table": "products",
+      "id": 8,
+      "label": "Ivory Ikat Camp-Collar Shirt"
+     },
+     {
+      "table": "inventory_snapshots",
+      "label": "Latest stock for SH-IKT-008"
+     },
+     {
+      "table": "purchase_orders",
+      "label": "Supplier on-time record, last 90 days"
+     },
+     {
+      "table": "decisions",
+      "id": 155,
+      "label": "Move Rust Mirror Work Straight Kurta (KU-KRT-005) from Kutch Kurta Works to Coromandel Garment Co"
+     },
+     {
+      "table": "decisions",
+      "id": 138,
+      "label": "Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works"
+     },
+     {
+      "table": "decisions",
+      "id": 103,
+      "label": "Move Ivory Ikat Relaxed Half-Sleeve Shirt (SH-IKT-004) from Nalgonda Ikat Garment Unit to Bengaluru Stitch Lab"
+     },
+     {
+      "table": "discussions",
+      "id": 2410,
+      "label": "Lakshmi Subramanian (proposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2412,
+      "label": "Gaurav Mehta (opposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2431,
+      "label": "Venkatesh Rao (concludes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2141,
+      "label": "Lakshmi Subramanian (proposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2143,
+      "label": "Gaurav Mehta (opposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2153,
+      "label": "Venkatesh Rao (concludes)"
+     }
+    ]
+   }
+  },
+  {
+   "step": 8,
+   "title": "Management records a decision against a reviewed recommendation",
+   "ok": true,
+   "evidence": {
+    "review_id": "6a42dda3-a3e2-4415-8162-fea2a3a13344",
+    "verdict": "proceed_with_conditions",
+    "recommendation": "I would advise against accepting the full 120 units within 10 days. Only 77 units are available, regular demand is ~7.4/day (~74 over 10 days), and the next receipt (PO-0535, 80 units) is promised for 2026-11-18 by a supplier that has been on time 90.9% of the time recently. Accepting it raises the ",
+    "final_status": 200,
+    "final": {
+     "id": "6a42dda3-a3e2-4415-8162-fea2a3a13344",
+     "created_at": "2026-11-14T18:52:37.846162+00:00",
+     "created_by": "Aravind Krishnamurthy (COO)",
+     "proposal": "Can we accept a wholesale order of 120 units of the Indigo Ikat Band-Collar Shirt within 10 days?",
+     "parsed": {
+      "intent": "accept_order",
+      "product": {
+       "id": 1,
+       "sku": "SH-IKT-001",
+       "name": "Indigo Ikat Band-Collar Shirt"
+      },
+      "category": "inventory_and_orders",
+      "quantity": 120,
+      "supplier": null,
+      "horizon_days": 10,
+      "category_label": "Inventory and orders"
+     },
+     "verdict": "proceed_with_conditions",
+     "recommendation": "I would advise against accepting the full 120 units within 10 days. Only 77 units are available, regular demand is ~7.4/day (~74 over 10 days), and the next receipt (PO-0535, 80 units) is promised for 2026-11-18 by a supplier that has been on time 90.9% of the time recently. Accepting it raises the probability of stocking out to 100% (expected unmet 84 units). About 82 units can be promised with reasonable confidence.",
+     "risks": [
+      {
+       "title": "Stockout risk",
+       "detail": "100% chance of running out within 10 days; ~84 units of demand would go unmet on average.",
+       "severity": "high"
+      },
+      {
+       "title": "Existing customer commitments",
+       "detail": "10 orders (10 units) for this SKU are already backordered and would compete for incoming stock.",
+       "severity": "medium"
+      },
+      {
+       "title": "Precedent: Expedite the open SH-IKT-001 PO with Nalgonda Ikat Garment Unit; keep the creator campaign live (2026-07-15)",
+       "detail": "A previous decision on the same product had a negative outcome: SH-IKT-001 stayed at zero availability until 24 Jul (9 more days); 1 of 1 open PO(s) arrived after their promised date despite the expedite request. 132 units of demand were lost in that period..",
+       "severity": "medium"
+      }
+     ],
+     "facts": [
+      {
+       "basis": "record",
+       "label": "Available stock (as of 2026-11-10)",
+       "value": 77,
+       "evidence": {
+        "id": "2026-11-10:1",
+        "label": "SH-IKT-001 available on 2026-11-10",
+        "table": "inventory_snapshots",
+        "value": 77
+       }
+      },
+      {
+       "basis": "record",
+       "label": "On hand / reserved for open orders",
+       "value": "90 / 13",
+       "evidence": {
+        "id": "2026-11-10:1",
+        "label": "on_hand / reserved",
+        "table": "inventory_snapshots",
+        "value": "90/13"
+       }
+      },
+      {
+       "basis": "record",
+       "label": "Average daily demand (last 28 days)",
+       "value": 7.4,
+       "evidence": {
+        "label": "units of SH-IKT-001 ordered per day, 28d",
+        "table": "order_items",
+        "value": 7.43
+       }
+      },
+      {
+       "basis": "calculation",
+       "label": "Expected regular demand over 10 days",
+       "value": 74,
+       "evidence": {
+        "label": "28-day rate × horizon",
+        "table": "order_items",
+        "value": 74
+       }
+      },
+      {
+       "basis": "record",
+       "label": "Open purchase order PO-0535",
+       "value": "80 units promised 2026-11-18",
+       "evidence": {
+        "id": "PO-0535",
+        "label": "PO-0535 promised",
+        "table": "purchase_orders",
+        "value": "2026-11-18"
+       }
+      },
+      {
+       "basis": "record",
+       "label": "Sutradhar Apparel Works on-time delivery (90 days)",
+       "value": "90.9%",
+       "evidence": {
+        "label": "Sutradhar Apparel Works POs due in last 90 days delivered on time",
+        "table": "purchase_orders",
+        "value": 90.9
+       }
+      },
+      {
+       "basis": "record",
+       "label": "Sutradhar Apparel Works average delay per due PO (90 days)",
+       "value": "0.1 days",
+       "evidence": {
+        "label": "average days late",
+        "table": "purchase_orders",
+        "value": 0.1
+       }
+      },
+      {
+       "basis": "record",
+       "label": "Existing backordered orders for this SKU",
+       "value": "10 orders / 10 units",
+       "evidence": {
+        "label": "status = backordered",
+        "table": "orders",
+        "value": 10
+       }
+      },
+      {
+       "basis": "simulation",
+       "label": "Probability of any stock shortfall within 10 days — current plan",
+       "value": "1%",
+       "evidence": {
+        "label": "Monte Carlo: bootstrapped 56-day demand × supplier's empirical delays",
+        "table": "inventory_snapshots",
+        "value": 0.008
+       }
+      },
+      {
+       "basis": "simulation",
+       "label": "… if the 120-unit order is accepted",
+       "value": "100% (expected unmet 84 units)",
+       "evidence": {
+        "label": "same simulation including the proposed order",
+        "table": "inventory_snapshots",
+        "value": 1.0
+       }
+      },
+      {
+       "basis": "calculation",
+       "label": "Units free to promise within 10 days (available + expected arrivals − regular demand)",
+       "value": 82,
+       "evidence": {
+        "label": "expected arrivals using mean supplier delay 0.1d",
+        "table": "purchase_orders",
+        "value": 80
+       }
+      }
+     ],
+     "alternatives": [
+      "Accept 82 units now and schedule the remaining 38 after the next receipt is physically received.",
+      "Offer a delivery date after PO-0535 lands (promised 2026-11-18; add ~0 days for this supplier's recent delays).",
+      "Ask the supplier to confirm a dispatch date in writing before committing to the customer.",
+      "Explore expedited production with Raghurajpur Pattachitra Tailors (100.0% on time over 90 days) for the wholesale quantity."
+     ],
+     "uncertainty": [
+      "Accepting 120 units as proposed: shortfall probability ranges 100%–100% across these cases; the conclusion does not change within this range.",
+      "Daily demand varies (28-day standard deviation 3.2 units/day); the simulation resamples the last 56 days.",
+      "Supplier delay is drawn from 11 recent purchase orders (mean 0.1 days, 80th percentile 0 days).",
+      "Upcoming festival or promotion effects beyond recent history are not modelled."
+     ],
+     "missing_information": [],
+     "memory": [
+      {
+       "id": "decision:84",
+       "kind": "decision",
+       "occurred_at": "2026-08-12T10:02:00+00:00",
+       "department": "Procurement",
+       "title": "Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead)",
+       "description": "SH-IKT-001 was out of stock 26 of the last 42 days; 266 units of demand lost. Nalgonda Ikat Garment Unit delivered 25 of 34 POs on time in the last 90 days. Sutradhar Apparel Works quotes a 9-day lead and has a strong on-time record; the 9% higher unit cost is less than the margin lost to stockouts. Chosen: Move the hero Ikat SKUs to Sutradhar Apparel Works. Alternatives: Stay with Nalgonda Ikat Garment Unit and hold 3 extra weeks of stock; Dual-source. Expected: At least 85% of hero POs on time and no extended stockouts over the next ten weeks.",
+       "entities": [
+        {
+         "id": 1,
+         "name": "Indigo Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 1,
+         "name": "Nalgonda Ikat Garment Unit",
+         "type": "supplier"
+        },
+        {
+         "id": 2,
+         "name": "Sutradhar Apparel Works",
+         "type": "supplier"
+        },
+        {
+         "id": 32,
+         "name": "Venkatesh Rao",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": "1:2026-08-11",
+         "label": "SH-IKT-001 on 11 Aug: 116 available",
+         "table": "inventory_snapshots"
+        },
+        {
+         "id": 33,
+         "label": "IG-INF-IKAT-JUL",
+         "table": "marketing_campaigns"
+        },
+        {
+         "id": 133,
+         "label": "PO-0133 promised 27 Jul",
+         "table": "purchase_orders"
+        },
+        {
+         "id": 151,
+         "label": "PO-0151 promised 30 Jul",
+         "table": "purchase_orders"
+        },
+        {
+         "id": 158,
+         "label": "PO-0158 promised 03 Aug",
+         "table": "purchase_orders"
+        }
+       ],
+       "outcome": "[success] SH-IKT-001/SH-IKT-002 (new unit) vs Nalgonda Ikat Garment Unit: on-time PO rate 74% (34 POs) before vs 100% (6 POs) after. Stockout days for SH-IKT-001: 26 in the 42 days before vs 0 in the 70 days after. Unit cost INR 547 -> INR 600.",
+       "source_table": "decisions",
+       "source_id": "84"
+      },
+      {
+       "id": "commitment:173",
+       "kind": "commitment",
+       "occurred_at": "2026-08-12T10:02:00+00:00",
+       "department": "Procurement",
+       "title": "Lakshmi Subramanian to implement: Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost",
+       "description": "Lakshmi Subramanian to implement: Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead). Owner Lakshmi Subramanian; due 19 Aug 2026.",
+       "entities": [
+        {
+         "id": 1,
+         "name": "Indigo Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 1,
+         "name": "Nalgonda Ikat Garment Unit",
+         "type": "supplier"
+        },
+        {
+         "id": 33,
+         "name": "Lakshmi Subramanian",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": 84,
+         "label": "Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead)",
+         "table": "decisions"
+        }
+       ],
+       "outcome": "Done.",
+       "source_table": "commitments",
+       "source_id": "173"
+      },
+      {
+       "id": "supplier_commitment:334",
+       "kind": "supplier_commitment",
+       "occurred_at": "2026-10-26T06:30:00+00:00",
+       "department": "Procurement",
+       "title": "Sutradhar Apparel Works to deliver PO-0451 (55 units of SH-IKT-001) by 04 Nov",
+       "description": "Sutradhar Apparel Works to deliver PO-0451 (55 units of SH-IKT-001) by 04 Nov. Owner Fatima Qureshi; due 04 Nov 2026.",
+       "entities": [
+        {
+         "id": 2,
+         "name": "Sutradhar Apparel Works",
+         "type": "supplier"
+        },
+        {
+         "id": 1,
+         "name": "Indigo Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 35,
+         "name": "Fatima Qureshi",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": 451,
+         "label": "PO-0451",
+         "table": "purchase_orders"
+        }
+       ],
+       "outcome": "Missed.",
+       "source_table": "commitments",
+       "source_id": "334"
+      },
+      {
+       "id": "decision:138",
+       "kind": "decision",
+       "occurred_at": "2026-09-29T05:45:00+00:00",
+       "department": "Procurement",
+       "title": "Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works",
+       "description": "Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it. Sutradhar Apparel Works has capacity and a better recent record. Chosen: Move SH-IKT-006 to Sutradhar Apparel Works. Alternatives: Keep the current supplier with penalties; Dual-source 50/50. Expected: At least 85% of the SKU's POs on time over the next two months.",
+       "entities": [
+        {
+         "id": 6,
+         "name": "Sand Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 2,
+         "name": "Sutradhar Apparel Works",
+         "type": "supplier"
+        },
+        {
+         "id": 1,
+         "name": "Nalgonda Ikat Garment Unit",
+         "type": "supplier"
+        },
+        {
+         "id": 32,
+         "name": "Venkatesh Rao",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": 72,
+         "label": "PO-0072 promised 02 Jul, received 30 Jun",
+         "table": "purchase_orders"
+        },
+        {
+         "id": 73,
+         "label": "PO-0073 promised 02 Jul, received 02 Jul",
+         "table": "purchase_orders"
+        },
+        {
+         "id": 90,
+         "label": "PO-0090 promised 09 Jul, received 07 Jul",
+         "table": "purchase_orders"
+        },
+        {
+         "id": 91,
+         "label": "PO-0091 promised 09 Jul, received 08 Jul",
+         "table": "purchase_orders"
+        }
+       ],
+       "outcome": "[pending] Outcome not yet measurable.",
+       "source_table": "decisions",
+       "source_id": "138"
+      },
+      {
+       "id": "commitment:276",
+       "kind": "commitment",
+       "occurred_at": "2026-09-29T05:45:00+00:00",
+       "department": "Procurement",
+       "title": "Lakshmi Subramanian to implement: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works",
+       "description": "Lakshmi Subramanian to implement: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works. Owner Lakshmi Subramanian; due 06 Oct 2026.",
+       "entities": [
+        {
+         "id": 6,
+         "name": "Sand Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 2,
+         "name": "Sutradhar Apparel Works",
+         "type": "supplier"
+        },
+        {
+         "id": 33,
+         "name": "Lakshmi Subramanian",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": 138,
+         "label": "Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works",
+         "table": "decisions"
+        }
+       ],
+       "outcome": "Done.",
+       "source_table": "commitments",
+       "source_id": "276"
+      },
+      {
+       "id": "supplier_commitment:272",
+       "kind": "supplier_commitment",
+       "occurred_at": "2026-09-24T06:30:00+00:00",
+       "department": "Procurement",
+       "title": "Sutradhar Apparel Works to deliver PO-0335 (50 units of SH-IKT-001) by 03 Oct",
+       "description": "Sutradhar Apparel Works to deliver PO-0335 (50 units of SH-IKT-001) by 03 Oct. Owner Fatima Qureshi; due 03 Oct 2026.",
+       "entities": [
+        {
+         "id": 2,
+         "name": "Sutradhar Apparel Works",
+         "type": "supplier"
+        },
+        {
+         "id": 1,
+         "name": "Indigo Ikat Band-Collar Shirt",
+         "type": "product"
+        },
+        {
+         "id": 35,
+         "name": "Fatima Qureshi",
+         "type": "employee"
+        }
+       ],
+       "evidence": [
+        {
+         "id": 335,
+         "label": "PO-0335",
+         "table": "purchase_orders"
+        }
+       ],
+       "outcome": "Done.",
+       "source_table": "commitments",
+       "source_id": "272"
+      }
+     ],
+     "as_of": "2026-11-10",
+     "precedents": [
+      {
+       "id": 138,
+       "date": "2026-09-29",
+       "type": "decision",
+       "owner": "Venkatesh Rao",
+       "title": "Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works",
+       "memory_id": "decision:138",
+       "rationale": "Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it. Sutradhar Apparel Works has capacity and a better recent record.",
+       "source_ref": "decision-log/WW-DEC-0138",
+       "alternatives": "Move SH-IKT-006 to Sutradhar Apparel Works; Keep the current supplier with penalties; Dual-source 50/50",
+       "actual_outcome": null,
+       "outcome_status": "pending",
+       "expected_outcome": "At least 85% of the SKU's POs on time over the next two months."
+      },
+      {
+       "id": 84,
+       "date": "2026-08-12",
+       "type": "decision",
+       "owner": "Venkatesh Rao",
+       "title": "Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead)",
+       "memory_id": "decision:84",
+       "rationale": "SH-IKT-001 was out of stock 26 of the last 42 days; 266 units of demand lost. Nalgonda Ikat Garment Unit delivered 25 of 34 POs on time in the last 90 days. Sutradhar Apparel Works quotes a 9-day lead and has a strong on-time record; the 9% higher unit cost is less than the margin lost to stockouts.",
+       "source_ref": "decision-log/WW-DEC-0084",
+       "alternatives": "Move the hero Ikat SKUs to Sutradhar Apparel Works; Stay with Nalgonda Ikat Garment Unit and hold 3 extra weeks of stock; Dual-source",
+       "actual_outcome": "SH-IKT-001/SH-IKT-002 (new unit) vs Nalgonda Ikat Garment Unit: on-time PO rate 74% (34 POs) before vs 100% (6 POs) after. Stockout days for SH-IKT-001: 26 in the 42 days before vs 0 in the 70 days after. Unit cost INR 547 -> INR 600.",
+       "outcome_status": "positive",
+       "expected_outcome": "At least 85% of hero POs on time and no extended stockouts over the next ten weeks."
+      },
+      {
+       "id": 56,
+       "date": "2026-07-15",
+       "type": "decision",
+       "owner": "Suresh Raman",
+       "title": "Expedite the open SH-IKT-001 PO with Nalgonda Ikat Garment Unit; keep the creator campaign live",
+       "memory_id": "decision:56",
+       "rationale": "SH-IKT-001 has been at zero availability since 13 Jul while the creator campaign drives traffic; 58 units of demand lost so far; the July reorder run for this SKU was missed while the planner was on leave. Nalgonda Ikat Garment Unit says the open PO can be expedited; pausing the campaign would waste the creator's fixed fee.",
+       "source_ref": "decision-log/WW-DEC-0056",
+       "alternatives": "Expedite the open PO and keep the campaign live; Pause the campaign until stock lands; Air-freight a partial lot from an alternate unit",
+       "actual_outcome": "SH-IKT-001 stayed at zero availability until 24 Jul (9 more days); 1 of 1 open PO(s) arrived after their promised date despite the expedite request. 132 units of demand were lost in that period.",
+       "outcome_status": "negative",
+       "expected_outcome": "Back in stock within 7 days."
+      }
+     ],
+     "expected_outcome": "If accepted as proposed: ~100% probability of a stock shortfall within 10 days and ~84 units of expected unmet demand (current plan: 1%, 0 units).",
+     "follow_up_on": "2026-11-20",
+     "notes": [],
+     "assumptions": [
+      "Regular demand continues at the pattern of the last 56 days (resampled day by day, weekday mix kept).",
+      "Open purchase orders arrive at their promised date plus a delay drawn from this supplier's last 120 days (11 POs).",
+      "Existing reservations for open customer orders are honoured before new commitments.",
+      "No external events (festivals, competitor actions, logistics disruptions) beyond what history contains."
+     ],
+     "challenges": [],
+     "options": [
+      {
+       "label": "Decline the order",
+       "score": 0.0,
+       "recommended": true,
+       "horizon_days": 21,
+       "deliver_by_day": null,
+       "order_value_inr": 0.0,
+       "p_shortfall_pct": 0.8,
+       "units_committed": 0,
+       "extra_unmet_units": 0.0,
+       "expected_unmet_units": 0.0
+      },
+      {
+       "label": "Accept all 120 units within 10 days",
+       "score": -47.2,
+       "recommended": false,
+       "horizon_days": 21,
+       "deliver_by_day": 10,
+       "order_value_inr": 155880.0,
+       "p_shortfall_pct": 100.0,
+       "units_committed": 120,
+       "extra_unmet_units": 83.6,
+       "expected_unmet_units": 83.6
+      },
+      {
+       "label": "Accept 82 units now (what can be promised with confidence)",
+       "score": -9.2,
+       "recommended": false,
+       "horizon_days": 21,
+       "deliver_by_day": 10,
+       "order_value_inr": 106518.0,
+       "p_shortfall_pct": 99.9,
+       "units_committed": 82,
+       "extra_unmet_units": 45.6,
+       "expected_unmet_units": 45.6
+      }
+     ],
+     "sensitivity": {
+      "note": "Accepting 120 units as proposed: shortfall probability ranges 100%–100% across these cases; the conclusion does not change within this range.",
+      "cases": [
+       {
+        "case": "Demand 20% lower",
+        "p_shortfall_pct": 100.0,
+        "extra_unmet_units": 59.5
+       },
+       {
+        "case": "As recorded",
+        "p_shortfall_pct": 100.0,
+        "extra_unmet_units": 83.6
+       },
+       {
+        "case": "Demand 20% higher",
+        "p_shortfall_pct": 100.0,
+        "extra_unmet_units": 105.0
+       },
+       {
+        "case": "Supplier 7 days later than usual",
+        "p_shortfall_pct": 100.0,
+        "extra_unmet_units": 116.8
+       }
+      ],
+      "robust": true,
+      "horizon_days": 21
+     },
+     "final_decision": "modified",
+     "final_note": "Accept 40 units now; the rest after the next receipt.",
+     "final_decided_by": "Aravind Krishnamurthy (COO)",
+     "final_decided_at": "2026-11-14T18:52:38.212766+00:00",
+     "outcome": null,
+     "outcome_recorded_at": null
+    }
+   }
+  },
+  {
+   "step": 9,
+   "title": "Business history advances to actual outcomes (isolated, rolled back)",
+   "ok": true,
+   "evidence": {
+    "advanced": {
+     "from": "2026-11-10",
+     "to": "2026-11-24"
+    },
+    "evaluations_written": 169,
+    "live_scored_by_domain": {
+     "demand": 60,
+     "revenue": 1,
+     "stockout": 40,
+     "supplier_delay": 68
+    },
+    "ledger_verified": true,
+    "scan_after_advance": {
+     "as_of": "2026-11-24",
+     "detected": 18,
+     "new": 9,
+     "reopened": 0,
+     "escalated": 2,
+     "suppressed": 0,
+     "cleared": 7
+    },
+    "rolled_back_cleanly": true,
+    "error": null
+   }
+  },
+  {
+   "step": 10,
+   "title": "Original predictions evaluated against what happened",
+   "ok": true,
+   "evidence": {
+    "evaluated": [
+     {
+      "id": "a5098443-6cd5-4643-bba0-4f5c21785763",
+      "issued": "2026-06-24",
+      "target": "2026-06-25..2026-07-08",
+      "prob": 0.061,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": false,
+      "brier": 0.00366
+     },
+     {
+      "id": "8e6f3d1c-72b5-4cb6-a5f5-f122fcb451d5",
+      "issued": "2026-07-01",
+      "target": "2026-07-02..2026-07-15",
+      "prob": 0.015,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": true,
+      "brier": 0.970816
+     },
+     {
+      "id": "17189f95-0095-468c-bb65-eb4cbf987600",
+      "issued": "2026-07-08",
+      "target": "2026-07-09..2026-07-22",
+      "prob": 1.0,
+      "model": "stockout-mc-platt-1.2",
+      "actual_stockout": true,
+      "brier": 0.0
+     }
+    ],
+    "ledger_verify": {
+     "verified": true,
+     "problems": [],
+     "verified_at": "2026-11-14T18:52:43.785632+00:00",
+     "predictions": 2795,
+     "evaluations": 2618
+    }
+   }
+  },
+  {
+   "step": 11,
+   "title": "The lesson is recorded in organisational memory",
+   "ok": true,
+   "evidence": {
+    "memory_items": [
+     {
+      "id": "decision:56",
+      "kind": "decision",
+      "title": "Expedite the open SH-IKT-001 PO with Nalgonda Ikat Garment Unit; keep the creator campaign live",
+      "outcome": "[failed] SH-IKT-001 stayed at zero availability until 24 Jul (9 more days); 1 of 1 open PO(s) arrived after their promised date despite the expedite request. 132 units of demand were lost in that period."
+     },
+     {
+      "id": "decision:84",
+      "kind": "decision",
+      "title": "Move the Indigo Ikat bestsellers from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works (+9% unit cost, 9-day lead)",
+      "outcome": "[success] SH-IKT-001/SH-IKT-002 (new unit) vs Nalgonda Ikat Garment Unit: on-time PO rate 74% (34 POs) before vs 100% (6 POs) after. Stockout days for SH-IKT-001: 26 in the 42 days before vs 0 in the 70 days after. Unit cost INR 547 -> INR 600."
+     }
+    ],
+    "lessons_learned_84": "The approach worked as expected; reuse it for similar cases. Paying more per unit for a reliable, faster supplier beat holding buffer stock."
+   }
+  },
+  {
+   "step": 12,
+   "title": "Assistant brings the recorded lesson into a later question",
+   "ok": true,
+   "evidence": {
+    "question": "What did we learn from the Indigo Ikat Band-Collar Shirt stockout and supplier switch?",
+    "tools": [
+     "get_decision_history",
+     "get_marketing_performance"
+    ],
+    "reply": "Fact (records): On 2026-09-29, Venkatesh Rao (Head of Procurement) decided: Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works. Recommended by Lakshmi Subramanian. Opposed by Gaurav Mehta. Recorded rationale: Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it. Sutradhar Apparel Works has capacity and a better recent record. Alternatives considered: Move SH-IKT-006 to Sutradhar Apparel Works; Keep the current supplier with penalties; Dual-source 50/50. Assumptions: The delays are capacity-driven, not raw-material shortages. Evidence cited: id: 72, label: PO-0072 promised 02 Jul, received 30 Jun, table: purchase_orders; id: 73, label: PO-0073 promised 02 Jul, received 02 Jul, table: purchase_orders; id: 90, label: PO-0090 promised 09 Ju… Expected: At least 85% of the SKU's POs on time over the next two months. Outcome: pending. [source: decision-log/WW-DEC-0138]\n\nStatement (not a fact; verified): Lakshmi Subramanian (proposes) said “Proposal: Move SH-IKT-006 to Sutradhar Apparel Works. Nalgonda Ikat Garment Unit delivered 24 of 34 POs on time in the last 90 days (71%). SH-IKT-006 depends on it.”.\n\nStatement (not a fact; unverified): Gaurav Mehta (opposes) said “I am not convinced. New unit's fit and finish untested at volume. I'd expect us to miss the target: At least 85% of the SKU's POs on time over the next two months.”.\n\nFact (records): On 2026-09-28, Suresh Raman (Inventory Manager) decided: Raise safety stock and reorder quantity for Indigo Ikat Relaxed Half-Sleeve Shirt (SH-IKT-007). Recommended by Neha Gupta. Opposed by Shalini Menon. Recorded rationale: SH-IKT-007 was out of stock on 0 of the last 28 days; demand 1.0 units/day; supplier Nalgonda Ikat Garment Unit. Stockouts are losing demand; a larger buffer is cheaper than lost sales. Alternatives considered: Raise reorder quantity 35% and safety stock by 3 days; Expedite current PO only; Move to another supplier; Do nothing. Assumptions: Supplier lead times stay at their recent average. Evidence cited: id: 7:2026-09-27, label: SH-IKT-007 on 27 Sep: 4 available, table: inventory_snapshots; id: 7, label: SH-IKT-007, table: products; id: 231, label: PO-0231, table: purchase_orders; id: 310, label: PO-… Expected: Stockout days in the next six weeks at most half of the previous six weeks. Outcome: pending. [source: decision-log/WW-DEC-0136]\n\nStatement (not a fact; verified): Neha Gupta (proposes) said “Proposal: Raise reorder quantity 35% and safety stock by 3 days. SH-IKT-007 was out of stock on 0 of the last 28 days; demand 1.0 units/day; supplier Nalgonda Ikat Garment Unit.”.\n\nStatement (not a fact; unverified): Shalini Menon (opposes) said “I am not convinced. Working capital up I'd expect us to miss the target: Stockout days in the next six weeks at most half of the previous six weeks.”.\n\nFact (records): On 2026-09-21, Ritika Banerjee (Chief Executive Officer & Co-founder) decided: Discontinue Teal Ikat Band-Collar Shirt (SH-IKT-010) and clear remaining stock at 30% off. Recommended by Ritu Malhotra. Opposed by Ayesha Khan. Recorded rationale: SH-IKT-010: 23 units sold in 56 days; 9 units on hand. Slow movers consume photography, listing and warehouse effort. Alternatives considered: Archive and clear at 30% off; Keep listed without reordering; Donate / write off. Assumptions: Clearance price moves the stock. Evidence cited: id: 10:2026-09-20, label: SH-IKT-010 on 20 Sep: 8 available, table: inventory_snapshots. Expected: Clear at least half the remaining stock within five weeks. Actual outcome (success): Sold 21 of 9 units on hand at the decision (233%) within 35 days at clearance prices. Variance: text: Sold 21 of 9 units on hand at the decision (233%) within 35 days at clearance prices, unit: share, actual: 2.3333, metric: sell-through, expected: 0.6. Lessons: The approach worked as expected; reuse it for similar cases. [source: decision-log/WW-DEC-0129]\n\nStatement (not a fact; verified): Ritu Malhotra (proposes) said “Proposal: Archive and clear at 30% off. SH-IKT-010: 23 units sold in 56 days; 9 units on hand.”.\n\nStatement (not a fact; contradicted): Ayesha Khan (opposes) said “I am not convinced. Some loyal buyers liked the design. I'd expect us to miss the target: Clear at least half the remaining stock within five weeks.”.\n\nFact (records): 95 campaigns: spend ₹3,121,455, 3849 attributed orders, attributed net sales ₹7,705,698 (attributed (last-touch), not accounting revenue), ROAS 2.47, CAC ₹2,703.\n\nFact (records): By channel: paid_search spend ₹962,406, ROAS 1.74, CAC ₹3,865; instagram spend ₹804,582, ROAS 1.54, CAC ₹3,708; influencer spend ₹507,945, ROAS 2.28, CAC ₹2,419; marketplace spend ₹362,536, ROAS 3.81, CAC ₹1,804.\n\nFact (records): ROAS below 1.5: Search: men's kurtas (generic) - May 2026, Instagram prospecting - Jun 2026, Instagram prospecting - Jul 2026, Search: men's kurtas (generic) - Jul 2026.\n\nFact (records): High traffic but low conversion: Instagram prospecting - Jul 2026, Reels: festive teaser (broad reach).\n\nFact (records): Rising CAC (second half vs first half of the campaign): Search: brand terms - May 2026, Retargeting: app users - May 2026, Retargeting: web visitors - May 2026, Instagram prospecting - Jun 2026.",
+    "evidence": [
+     {
+      "table": "decisions",
+      "id": 138,
+      "label": "Move Sand Ikat Band-Collar Shirt (SH-IKT-006) from Nalgonda Ikat Garment Unit to Sutradhar Apparel Works"
+     },
+     {
+      "table": "decisions",
+      "id": 136,
+      "label": "Raise safety stock and reorder quantity for Indigo Ikat Relaxed Half-Sleeve Shirt (SH-IKT-007)"
+     },
+     {
+      "table": "decisions",
+      "id": 129,
+      "label": "Discontinue Teal Ikat Band-Collar Shirt (SH-IKT-010) and clear remaining stock at 30% off"
+     },
+     {
+      "table": "decisions",
+      "id": 59,
+      "label": "Raise safety stock and reorder quantity for Sand Ikat Band-Collar Shirt (SH-IKT-006)"
+     },
+     {
+      "table": "discussions",
+      "id": 2141,
+      "label": "Lakshmi Subramanian (proposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2143,
+      "label": "Gaurav Mehta (opposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2153,
+      "label": "Venkatesh Rao (concludes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2120,
+      "label": "Neha Gupta (proposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2122,
+      "label": "Shalini Menon (opposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2132,
+      "label": "Suresh Raman (concludes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2029,
+      "label": "Ritu Malhotra (proposes)"
+     },
+     {
+      "table": "discussions",
+      "id": 2031,
+      "label": "Ayesha Khan (opposes)"
+     }
+    ]
+   }
+  }
+ ],
+ "passed": 12,
+ "total": 12
+}
