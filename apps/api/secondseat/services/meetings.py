@@ -70,18 +70,40 @@ def _dates(s: str, year: int) -> list[date]:
 
 # ───────────────────────── sessions and access ─────────────────────────
 
+def meeting_audit(conn: Connection, user: dict, action: str, meeting_id, outcome: str, commit: bool = True, **detail) -> None:
+    """Meeting lifecycle audit (S13). Records who, which organisation and meeting, what, the outcome and a reason code.
+    Never the transcript, the consent note text or other personal content; audit_events.at is the real time."""
+    from ..auth import audit
+    org = scalar(conn, "select value from ss.org_settings where key = 'org_name'")
+    audit(conn, user["email"], action, f"meeting:{meeting_id}" if meeting_id else "meeting:none",
+          {"organisation": org, "outcome": outcome, **{k: (str(v) if v is not None and not isinstance(v, (bool, int, float)) else v)
+                                                        for k, v in detail.items()}})
+    if commit:
+        conn.commit()
+
+
 def create_session(conn: Connection, p: Principal, user: dict, body: dict) -> dict:
     mode = body["mode"]
+    ctx = {"mode": mode, "project_id": body.get("project_id"), "client_id": body.get("client_id"),
+           "consent_confirmed": bool(body.get("consent_confirmed")), "source": body.get("source", "transcript")}
+
+    def refuse(status: int, code: str, message: str, outcome: str = "rejected"):
+        meeting_audit(conn, user, "meeting.create_" + outcome, None, outcome, reason=code, **ctx)
+        raise ApiError(status, code, message)
+
     if mode != "off" and not body.get("consent_confirmed"):
-        raise ApiError(422, "consent_required", "Confirm that participants have been told and have agreed before SecondSeat processes this meeting.")
+        refuse(422, "consent_required", "Confirm that participants have been told and have agreed before SecondSeat processes this meeting.")
     if mode == "client" and not body.get("client_id"):
-        raise ApiError(422, "invalid_request", "A client meeting needs the client.")
+        refuse(422, "invalid_request", "A client meeting needs the client.")
     if body.get("project_id") is not None and not authorize(conn, p, "read", {"type": "project", "id": body["project_id"]}).allowed:
-        raise ApiError(403, "forbidden", "You cannot attach a meeting to a project you cannot read.")
+        refuse(403, "forbidden", "You cannot attach a meeting to a project you cannot read.", "denied")
     if body.get("client_id") is not None and body.get("project_id") is not None and one(
             conn, "select 1 from ss.client_projects where client_id = :c and project_id = :p", c=body["client_id"], p=body["project_id"]) is None:
-        raise ApiError(422, "invalid_request", "That client is not linked to that project.")
-    occurred, occurred_src = event_time(conn, body.get("occurred_at"), None, "The meeting")
+        refuse(422, "invalid_request", "That client is not linked to that project.")
+    try:
+        occurred, occurred_src = event_time(conn, body.get("occurred_at"), None, "The meeting")
+    except ApiError as e:
+        refuse(e.status_code, e.detail["code"], e.detail["message"])
     sid = conn.execute(text("""insert into ss.meeting_sessions(title, mode, organiser_user_id, organiser_employee_id, project_id, client_id, source,
                                consent_confirmed, consent_note, occurred_at, occurred_at_source)
                                values (:t, :m, cast(:u as uuid), :e, :p, :c, :s, :cc, :cn, :o, :os) returning id"""),
@@ -93,6 +115,9 @@ def create_session(conn: Connection, p: Principal, user: dict, body: dict) -> di
     _add_participant(conn, sid, (me or {}).get("name") or user.get("display_name") or "Organiser", p.employee_id, False, "verified" if p.employee_id else "claimed")
     for x in body.get("participants") or []:
         _add_participant_from_input(conn, sid, x)
+    meeting_audit(conn, user, "meeting.created", sid, "ok", commit=False, **ctx, has_consent_note=bool(body.get("consent_note")),
+                  occurred_at=occurred.isoformat(), time_source=occurred_src,
+                  participants=len(body.get("participants") or []) + 1)
     conn.commit()
     return get_session(conn, p, str(sid))
 
@@ -195,27 +220,41 @@ def list_sessions(conn: Connection, p: Principal) -> list[dict]:
     return out
 
 
-def end_session(conn: Connection, p: Principal, session_id: str) -> dict:
+def end_session(conn: Connection, p: Principal, session_id: str, user: dict | None = None) -> dict:
     s = _session(conn, session_id)
     if str(s["organiser_user_id"]) != p.user_id:
+        if user:
+            meeting_audit(conn, user, "meeting.end_denied", s["id"], "denied", reason="not_organiser")
         raise ApiError(403, "forbidden", "Only the organiser can end the meeting.")
-    conn.execute(text("update ss.meeting_sessions set status = 'ended', ended_at = clock_timestamp() where id = :i and status = 'active'"), {"i": s["id"]})
+    n = conn.execute(text("update ss.meeting_sessions set status = 'ended', ended_at = clock_timestamp() where id = :i and status = 'active'"),
+                     {"i": s["id"]}).rowcount
+    if user:
+        meeting_audit(conn, user, "meeting.ended", s["id"], "ok" if n else "already_ended", commit=False, mode=s["mode"])
     conn.commit()
     return get_session(conn, p, session_id)
 
 
 # ───────────────────────── utterances → analyser → policy ─────────────────────────
 
+def check_capture_allowed(conn: Connection, p: Principal, user: dict, s: dict, audit_commit: bool = True) -> None:
+    """Capture is rejected (and the rejection audited, without any transcript text) when the caller is not the organiser,
+    SecondSeat is off for the meeting, or the meeting has ended."""
+    if str(s["organiser_user_id"]) != p.user_id:
+        meeting_audit(conn, user, "meeting.capture_rejected", s["id"], "denied", audit_commit, reason="not_organiser")
+        raise ApiError(403, "forbidden", "Only the organiser's companion can add to this meeting's transcript.")
+    if s["mode"] == "off":
+        meeting_audit(conn, user, "meeting.capture_rejected", s["id"], "rejected", audit_commit, reason="capture_off")
+        raise ApiError(409, "not_active", "SecondSeat is switched off for this meeting; nothing is recorded.")
+    if s["status"] != "active":
+        meeting_audit(conn, user, "meeting.capture_rejected", s["id"], "rejected", audit_commit, reason="meeting_ended")
+        raise ApiError(409, "not_active", "This meeting has ended.")
+
+
 def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, participant_id: int | None, speaker_label: str | None,
                   text_: str, client_key: str, attribution_confidence: float | None = None, source_ref: str | None = None,
                   occurred_at: datetime | None = None, commit: bool = True) -> dict:
     s = _session(conn, session_id)
-    if str(s["organiser_user_id"]) != p.user_id:
-        raise ApiError(403, "forbidden", "Only the organiser's companion can add to this meeting's transcript.")
-    if s["mode"] == "off":
-        raise ApiError(409, "not_active", "SecondSeat is switched off for this meeting; nothing is recorded.")
-    if s["status"] != "active":
-        raise ApiError(409, "not_active", "This meeting has ended.")
+    check_capture_allowed(conn, p, user, s, audit_commit=commit)
     part = None
     if participant_id is not None:
         part = one(conn, "select * from ss.meeting_participants where id = :i and session_id = :s", i=participant_id, s=s["id"])
@@ -249,12 +288,12 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
         elif ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and ins.get("share_reason"):
             ins = {**ins, "policy_rule": f"{ins['kind'].lower()} kept private: {ins['share_reason']}"}
         iid = conn.execute(text("""insert into ss.meeting_insights(session_id, utterance_id, kind, audience, recipient_user_id, title, detail, evidence,
-                                   confidence, basis, suggested_action, policy_rule) values (:s, :u, :k, :a, cast(:r as uuid), :t, :d, cast(:e as jsonb),
-                                   :c, :b, :sa, :pr) returning id"""),
+                                   confidence, basis, suggested_action, policy_rule, room_decision) values (:s, :u, :k, :a, cast(:r as uuid), :t, :d,
+                                   cast(:e as jsonb), :c, :b, :sa, :pr, :rd) returning id"""),
                            {"s": s["id"], "u": uid, "k": ins["kind"], "a": aud, "r": None if aud == "meeting" else str(s["organiser_user_id"]),
                             "t": ins["title"][:200], "d": ins["detail"][:2000], "e": json.dumps(ins.get("evidence") or []),
                             "c": ins["confidence"], "b": ins["basis"], "sa": ins.get("suggested_action"),
-                            "pr": ins.get("policy_rule") or _rule_text(s["mode"], ins, aud)}).scalar()
+                            "pr": ins.get("policy_rule") or _rule_text(s["mode"], ins, aud), "rd": room_decision(s["mode"], ins, aud)}).scalar()
         stored.append(iid)
     caps = []
     if s["mode"] in ("internal", "client"):
@@ -279,6 +318,33 @@ def audience(mode: str, ins: dict, conf: float) -> str:
     if a == "meeting" and not ins.get("share_ok", False):
         return "private"  # someone in the room may not see this: tell only the organiser
     return a
+
+
+ROOM_DECISIONS = {  # reason classes only: never which participant caused a restriction
+    "room": "Said to the room: everyone present may see this.",
+    "client_mode": "Private to you: client meeting. Nothing is shown to the client.",
+    "confidential_mode": "Private to you: confidential meeting.",
+    "unverified_participant": "Not said to the room: a participant is not a verified employee.",
+    "personal_data": "Private to you: it contains personal or team work information.",
+    "role": "Not said to the room: a participant's role does not allow this information.",
+    "project_access": "Not said to the room: a participant cannot access this project.",
+    "low_confidence": "Private to you: the speaker is uncertain, so check before correcting.",
+    "private_by_policy": "Private to you: SecondSeat speaks only for direct questions and verified corrections.",
+}
+
+
+def room_decision(mode: str, ins: dict, aud: str) -> str:
+    if aud == "meeting":
+        return "room"
+    if mode == "client":
+        return "client_mode"
+    if mode == "confidential":
+        return "confidential_mode"
+    if ins["kind"] == "CLARIFY":
+        return "low_confidence"
+    if ins["kind"] in ("CORRECTION", "ANSWER") and ins.get("share_code") not in (None, "room"):
+        return ins["share_code"]
+    return "private_by_policy"
 
 
 def _rule_text(mode: str, ins: dict, aud: str) -> str:
@@ -323,8 +389,8 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
         for sc in scope:
             agreed = _dates(sc["description"], a.year)
             if said and agreed and agreed[0] not in said:
-                ok, why = room_may_see(conn, s, project_id=project)
-                out.append({"share_ok": ok, "share_reason": why, "kind": "CORRECTION", "title": f"The agreed date is {agreed[0]:%d %b %Y}, not {said[0]:%d %b %Y}",
+                ok, why, code = room_may_see(conn, s, project_id=project)
+                out.append({"share_ok": ok, "share_reason": why, "share_code": code, "kind": "CORRECTION", "title": f"The agreed date is {agreed[0]:%d %b %Y}, not {said[0]:%d %b %Y}",
                             "detail": f"Approved scope item #{sc['id']} (approved {sc['approved_at']:%d %b %Y}): {sc['description']}",
                             "evidence": [{"table": "project_scope_items", "id": sc["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
                             "confidence": 0.95, "basis": "verified",
@@ -371,8 +437,8 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
             claim = _words(mm.group(1))
             for tk in rows(conn, "select id, title, status from ss.tasks where project_id = :p and status <> 'done'", p=project):
                 if len(claim & _words(tk["title"])) >= 2:
-                    ok, why = room_may_see(conn, s, project_id=project)
-                    out.append({"share_ok": ok, "share_reason": why, "kind": "CORRECTION", "title": f"Task #{tk['id']} is recorded as {tk['status']}, not done",
+                    ok, why, code = room_may_see(conn, s, project_id=project)
+                    out.append({"share_ok": ok, "share_reason": why, "share_code": code, "kind": "CORRECTION", "title": f"Task #{tk['id']} is recorded as {tk['status']}, not done",
                                 "detail": f"“{tk['title']}” is {tk['status']} in the project records.",
                                 "evidence": [{"table": "tasks", "id": tk["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
                                 "confidence": 0.85, "basis": "verified", "suggested_action": "Ask the owner to update the task or correct the statement."})
@@ -441,11 +507,11 @@ def _visible_history_sql() -> str:
                 and (m.organiser_user_id = cast(:org as uuid)
                      or (m.mode = 'internal' and exists (select 1 from ss.meeting_participants mp where mp.session_id = m.id
                                                          and mp.employee_id = :oe and mp.identity_status = 'verified')))
-              -- statements with event chronology first (when the current one has it); recording-only (legacy) statements are a
-              -- labelled fallback. Event times and recording times are never ranked against each other on one axis.
-              order by case when cast(:occ_is_event as boolean) then (u.occurred_at is not null) else true end desc,
-                       case when cast(:occ_is_event as boolean) then u.occurred_at end desc nulls last,
-                       u.spoken_at desc, u.id desc limit 300"""
+                -- candidate pool: 'event' (event chronology), 'recorded' (legacy, recording time only) or 'all'
+                and case cast(:pool as text) when 'event' then u.occurred_at is not null
+                                             when 'recorded' then u.occurred_at is null else true end
+              order by case when cast(:pool as text) = 'event' then u.occurred_at end desc nulls last, u.spoken_at desc, u.id desc
+              limit 300"""
 
 
 REVISION = re.compile(r"\b(moved|move it|revised|rescheduled|postponed|pushed|brought forward|changed|new date|now)\b", re.I)
@@ -466,9 +532,16 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
     if len(said) != 1 or len(topic) < 2:
         return []  # no date, several dates (ambiguous) or too little topic to compare
     new = said[0]
-    for h in rows(conn, _visible_history_sql(), p=s["project_id"], uid=utt["id"], org=str(s["organiser_user_id"]),
-                  oe=s["organiser_employee_id"], occ=utt["occurred_at"] or utt["spoken_at"], rec=utt["spoken_at"],
-                  occ_is_event=utt["occurred_at"] is not None):
+    # Statements with event chronology are searched first; recording-only (legacy) statements are a separate, labelled
+    # fallback pool. The pools are queried separately so a large event-time history can never crowd out the fallback, and
+    # event times and recording times are never ranked against each other on one axis.
+    is_event = utt["occurred_at"] is not None
+    pools = ("event", "recorded") if is_event else ("all",)
+    history = (h for pool in pools for h in rows(conn, _visible_history_sql(), p=s["project_id"], uid=utt["id"],
+                                                 org=str(s["organiser_user_id"]), oe=s["organiser_employee_id"],
+                                                 occ=utt["occurred_at"] or utt["spoken_at"], rec=utt["spoken_at"],
+                                                 occ_is_event=is_event, pool=pool))
+    for h in history:
         before = sorted(set(_dates(h["text"], a.year)))
         shared = topic & _topic(h["text"])
         if len(before) != 1 or len(shared) < 2:
@@ -534,9 +607,9 @@ def _answer(conn, s: dict, utt: dict, question: str) -> dict:
     reply = O._compose(question, results) if results else "I don't have records that answer that."
     if s["mode"] == "client":  # never expose private or internal-only content in a client meeting's answer
         reply = reply.split("\n\n")[0]
-    ok, why = room_may_see(conn, s, tools=[n for n, _ in results])
+    ok, why, code = room_may_see(conn, s, tools=[n for n, _ in results])
     return {"kind": "ANSWER", "title": f"Answer: {question[:120]}", "detail": reply[:1800], "evidence": ev[:10],
-            "confidence": 0.9 if ev else 0.5, "basis": "verified" if ev else "inferred", "share_ok": ok, "share_reason": why}
+            "confidence": 0.9 if ev else 0.5, "basis": "verified" if ev else "inferred", "share_ok": ok, "share_reason": why, "share_code": code}
 
 
 PERSONAL_TOOLS = {"get_my_work", "get_colleague_work", "get_team_status"}
@@ -550,29 +623,31 @@ def _room(conn, s: dict) -> list[Principal] | None:
             return None
         u = one(conn, "select id, role, active from ss.app_users where employee_id = :e order by active desc limit 1", e=x["employee_id"])
         e_active = scalar(conn, "select active from ss.employees where id = :e", e=x["employee_id"])
+        if not e_active or (u is not None and not u["active"]):
+            return None  # a deactivated employee or account is no longer a verified colleague in the room
         # an employee without an account is treated as the least privileged role
         out.append(Principal(user_id=str(u["id"]) if u else "", role=u["role"] if u else "viewer", employee_id=x["employee_id"],
                              active=bool(e_active) and (u is None or bool(u["active"]))))
     return out
 
 
-def room_may_see(conn, s: dict, tools: list[str] = (), project_id: int | None = None) -> tuple[bool, str]:
+def room_may_see(conn, s: dict, tools: list[str] = (), project_id: int | None = None) -> tuple[bool, str, str]:
     """May everyone in this meeting see this? Something is said to the meeting only if every participant could have seen it
     themselves: all participants are verified internal employees, no personal or team work data is involved, every tool's
     role requirement is met by the least privileged participant, and everyone may read the project."""
     from ..assistant import tools as T
     room = _room(conn, s)
     if room is None:
-        return False, "not everyone in the meeting is a verified employee"
+        return False, "not everyone in the meeting is a verified employee", "unverified_participant"
     if any(t in PERSONAL_TOOLS for t in tools):
-        return False, "the answer contains personal or team work data"
+        return False, "the answer contains personal or team work data", "personal_data"
     lowest = min(T.ROLE_RANK.get(p.role, 0) for p in room)
     for t in tools:
         if t in T.TOOLS and T.ROLE_RANK[T.TOOLS[t].min_role] > lowest:
-            return False, "not everyone in the meeting may see this information"
+            return False, "not everyone in the meeting may see this information", "role"
     if project_id is not None and not all(p.mapped and authorize(conn, p, "read", {"type": "project", "id": project_id}).allowed for p in room):
-        return False, "not everyone in the meeting may read this project"
-    return True, ""
+        return False, "not everyone in the meeting may read this project", "project_access"
+    return True, "", "room"
 
 
 # ───────────────────────── views ─────────────────────────
@@ -583,7 +658,8 @@ def insights_for(conn: Connection, p: Principal, session_id: str) -> list[dict]:
     if not _can_view(conn, p, s):
         raise ApiError(404, "not_found", "Meeting not found.")
     return [{**{k: (v.isoformat() if hasattr(v, "isoformat") else (float(v) if k == "confidence" else v)) for k, v in r.items()},
-             "recipient_user_id": str(r["recipient_user_id"]) if r["recipient_user_id"] else None}
+             "recipient_user_id": str(r["recipient_user_id"]) if r["recipient_user_id"] else None,
+             "room_explanation": ROOM_DECISIONS.get(r["room_decision"]) if r["room_decision"] else None}
             for r in rows(conn, """select i.*, u.speaker_label, u.text utterance, coalesce(u.occurred_at, i.created_at) occurred_at,
                                           case when u.occurred_at is null then 'recorded' else 'event' end time_basis
                                    from ss.meeting_insights i left join ss.meeting_utterances u on u.id = i.utterance_id

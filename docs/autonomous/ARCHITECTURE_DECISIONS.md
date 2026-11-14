@@ -111,3 +111,6 @@
       in another process would have duplicated utterances.
   - **Negative elapsed time** for the derived default is rejected.
   - **Session end:** turns can't be added after a meeting ends (409), so no event-time end bound is needed yet.
+- **Candidate pools:** event-time and recording-only statements are queried separately (T3 fix).
+  - Before this, a 300-row limit over a mixed ordering let a large event-time history silently crowd out the legacy fallback.
+  - **Remaining limit:** within a pool, only the 300 most recent statements on the project are compared (keyword topic matching is done in Python).

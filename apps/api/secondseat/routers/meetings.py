@@ -121,7 +121,7 @@ def discard(session_id: str, capture_id: int, conn: Connection = Depends(get_con
 
 @router.post("/{session_id}/end")
 def end(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return M.end_session(conn, _p(conn, user), session_id)
+    return M.end_session(conn, _p(conn, user), session_id, user)
 
 
 @router.post("/{session_id}/import-meet-transcript")
@@ -133,8 +133,9 @@ def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(
     if not s["is_organiser"]:
         raise ApiError(403, "forbidden", "Only the organiser can import a transcript.")
     by_name = {x["display_name"].lower(): x["id"] for x in s["participants"]}
-    turns = M.parse_meet_transcript(body.transcript)
     raw = M._session(conn, session_id)
+    M.check_capture_allowed(conn, p, user, raw)  # off or ended: rejected and audited before anything is parsed
+    turns = M.parse_meet_transcript(body.transcript)
     # 1. Validate every entry first. A bad entry imports nothing; the error names entries, never their text.
     bad = []
     for u in turns:

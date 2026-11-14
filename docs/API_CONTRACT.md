@@ -303,6 +303,19 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - `open_client_requests` include `open` and `in_review` requests, with `in_approved_scope`.
   - `attention_tasks` are tasks that are blocked, overdue or waiting on an unfinished `blocks` dependency: `{…, overdue, waiting_on[], reason}`.
   - `my_earlier_notes` are only the caller's own private insights. Meetings the caller cannot view are not named.
+- **Room decisions (ADR-006, T3):** every insight has `room_decision` and `room_explanation`.
+  - `room_decision` is one of `room`, `client_mode`, `confidential_mode`, `unverified_participant`, `personal_data`, `role`,
+    `project_access`, `low_confidence` or `private_by_policy`.
+  - The explanation names a reason class only, never which participant caused it.
+  - A deactivated employee or account counts as not verified. An employee without an account counts as the lowest role.
+- **Lifecycle audit (S13):** `audit_events` records each meeting event with organisation, outcome and reason, but never transcript or consent-note text. The actions are:
+  - `meeting.created`;
+  - `meeting.create_rejected` and `meeting.create_denied`;
+  - `meeting.capture_rejected` (not_organiser / capture_off / meeting_ended);
+  - `meeting.ended` and `meeting.end_denied`;
+  - plus the existing `meeting.capture_confirmed` and `meeting.capture_discarded`.
+
+  Mode and consent cannot be changed after creation; there is no endpoint for it.
 - **Event time vs recorded time (ADR-008):**
   - Sessions, list items and transcript turns carry `occurred_at`, `recorded_at`, `time_basis: event|recorded` and (sessions) `timezone`.
   - `POST /api/meetings` and `POST /api/meetings/{id}/utterances` accept an optional `occurred_at` (RFC 3339 with offset) for late ingestion.

@@ -293,6 +293,9 @@ export function InsightView({ i }: { i: MeetingInsight | MeetingSharedItem }) {
           {full.utterance && (
             <p className="mt-1 break-words text-xs text-slate-500">In response to {full.speaker_label ?? 'someone'}: “{full.utterance}”</p>
           )}
+          {full.room_explanation && (
+            <p className="mt-1 break-words text-xs font-medium text-slate-600" data-testid="room-explanation" data-decision={full.room_decision ?? ''}>{full.room_explanation}</p>
+          )}
           {full.policy_rule && <p className="mt-1 break-words text-[11px] text-slate-500" data-testid="policy-rule">Policy: {full.policy_rule}</p>}
         </>
       )}

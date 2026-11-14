@@ -63,6 +63,7 @@ test.describe('meeting companion', () => {
     await expect(priv.locator('[data-testid="insight"][data-kind="WARNING"]').first()).toBeVisible();
     await expect(priv.getByTestId('evidence-chip').first()).toBeVisible();
     await expect(priv.getByTestId('policy-rule').first()).toBeVisible();
+    await expect(priv.getByTestId('room-explanation').first()).toContainText('client meeting');
     const shared = page.getByTestId('shared-card');
     await expect(shared.getByTestId('empty')).toBeVisible();
     await expect(shared.getByTestId('insight')).toHaveCount(0);

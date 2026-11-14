@@ -316,6 +316,7 @@ export type MeetingInsight = {
   id: number; kind: InsightKind; audience: 'meeting' | 'private'; title: string; detail: string; evidence: MeetingEvidence[] | null;
   confidence: number; basis: InsightBasis; suggested_action: string | null; policy_rule: string | null; created_at: string;
   speaker_label: string | null; utterance: string | null;
+  room_decision?: string | null; room_explanation?: string | null; occurred_at?: string | null; time_basis?: string;
 };
 export type MeetingSharedItem = { kind: InsightKind; title: string; detail: string; basis: InsightBasis };
 export type MeetingTurn = {
