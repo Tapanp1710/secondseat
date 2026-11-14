@@ -61,7 +61,7 @@
 | O1: audit + temporal design | O1r: approve with corrections (import atomicity and idempotency, provenance, ordering, DST and other tests) → all implemented (`9b0338a`) |
 | O2: temporal + audit + room evidence | O2r: approve; unknown provenance, generic role wording, audit access → all implemented (`52b5dfe`) |
 | O3: discrepancies, reassignment, voice, migrations | O3r: approve direction; EVIDENCE not notifications, project-aware reassignment and acknowledgement, migration CI check → all implemented (`55644d4`) |
-| O4: final status | Recorded in the log after sending |
+| O4: final status | O4r: no critical or high blocker; PR preparation allowed, production approval blocked on R1, the combined migration order with PR #6, a recovery plan and production validation. No PR was opened by Claude (owner decision) |
 
 **Deferred ChatGPT findings, with reasons:**
 - Correction, forecast, period and scope classification for quantities: needs structured context; documented as a limit.
