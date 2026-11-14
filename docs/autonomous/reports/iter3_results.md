@@ -1,0 +1,47 @@
+SECONDSEAT, ITERATION 3 RESULTS: MEETING COMPANION (from Claude Code). Not yet reviewed by ChatGPT; the channel has not replied since iteration 1.
+
+- **Research (ADR-004):**
+  - The Meet Media API (live media) is a Developer Preview that needs enrolment of the project, the principal and every participant, with restricted scopes, so it is BLOCKED.
+  - Meet REST v2 transcripts arrive after the meeting and need Workspace transcription, so a live connection is UNVERIFIED and possibly COST_BLOCKED.
+  - Implemented: a provider-agnostic pipeline with a transcript source, an offline Meet v2 transcript import, and a browser microphone that captures the employee's own speech only.
+- **Migration 0012** (additive, depends on 0010): meeting_sessions (a mode/consent check), meeting_participants (verified, claimed or unverified identity), meeting_utterances (append-only, idempotency key), meeting_insights (append-only; audience meeting/private with a recipient; evidence; confidence; basis; policy_rule) and meeting_captures (proposed → confirmed or discarded by the organiser).
+- **Analyser** (deterministic):
+  - Direct questions are answered with the organiser's own permissions and read-only tools only.
+  - Delivery dates that contradict the approved scope get a CORRECTION.
+  - A client request outside the approved scope gets a WARNING, a SUGGESTED_RESPONSE and a proposed client_request capture.
+  - A request the client raised before gets an INSIGHT.
+  - Pricing talk in client meetings gets a WARNING (manager approval).
+  - "X is done" against a task that isn't done gets a CORRECTION.
+  - Relevant past decisions get a private INSIGHT.
+  - "I will ... by <date>" becomes a commitment capture (owner only when the identity is verified); "we decided" becomes a decision capture.
+  - Instruction-like text gets INJECTION_IGNORED and nothing else.
+- **Intervention policy:**
+  - Internal: answers and verified corrections go to the meeting; anything with attribution confidence below 0.6 goes privately instead.
+  - Everything else, and every insight in client or confidential meetings, is private to the organiser. The client-visible view is always empty.
+- **Access:**
+  - organiser always;
+  - verified internal participants only in internal meetings;
+  - managers never by rank;
+  - confidential meetings organiser only;
+  - captures can only be confirmed by the organiser.
+  A confirmed commitment becomes ss.commitments (needs a verified owner); a confirmed client request becomes an unapproved ss.client_requests row.
+- **Tests:** 14 new, all passing:
+  - consent and off mode;
+  - unmapped accounts;
+  - private out-of-scope warning with evidence;
+  - private date correction;
+  - pricing warning;
+  - three injection attempts: no action, no approval change, no mode change;
+  - internal policy: speaks only for the question and the verified correction, and stays silent on a minor remark;
+  - commitment needs a verified owner and confirmation;
+  - confirmed client request is recorded unapproved;
+  - invalid speaker 422; duplicate event returns the same utterance with no re-analysis;
+  - managers and peers get 404 on a client meeting; a participant never sees the organiser's private insights;
+  - confidential is restricted;
+  - Meet import maps speakers without auto-verifying;
+  - the parser is pure and ordered.
+- **Totals:** backend 243 passed; web Vitest 40; Playwright 37 (including a client-meeting UI run). Production untouched.
+- **Remaining:**
+  - SecondSeat "speaks" as text in the shared panel, not TTS into the call.
+  - Meeting type is chosen manually; there is no automatic detection.
+  - Cross-meeting memory and contradiction detection aren't done yet.

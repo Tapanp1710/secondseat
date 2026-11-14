@@ -237,7 +237,7 @@ export type MeBlocker = {
 export type MeDeadline = { kind: 'task' | 'commitment' | 'project' | string; id: Id; title: string; due_on: string; project: string | null; overdue: boolean; evidence: Evidence[] };
 export type ClientRequest = {
   id: Id; client: string; project: string; description: string; requested_at: string; source_type: string | null; status: string;
-  approval_status: string; in_approved_scope: boolean; evidence: Evidence[];
+  approval_status: string; in_approved_scope: boolean; evidence: Evidence[]; client_id?: Id; project_id?: Id;
 };
 export type WeeklyItem = { text: string; basis: WeeklyBasis; evidence: Evidence[] };
 export type WeeklySummary = {
@@ -286,6 +286,43 @@ export type TeamSummary = {
   as_of: string; lines: { text: string; basis: TeamBasis; evidence: Evidence[] }[]; rules: Record<string, string>; not_included: string;
 };
 export type TeamDecision = { request_id: Id; decision: 'approved' | 'rejected'; scope_item_id: Id | null; authority: string; note: string };
+
+// ── Meeting companion (/api/meetings/*) ──
+export type MeetingMode = 'internal' | 'client' | 'confidential' | 'off';
+export type MeetingSource = 'transcript' | 'browser_companion' | 'meet_transcript_import';
+export type IdentityStatus = 'verified' | 'claimed' | 'unverified';
+export type InsightKind = 'ANSWER' | 'CORRECTION' | 'WARNING' | 'INSIGHT' | 'SUGGESTED_RESPONSE' | 'CLARIFY' | 'INJECTION_IGNORED';
+export type InsightBasis = 'verified' | 'inferred';
+export type CaptureKind = 'commitment' | 'decision' | 'client_request';
+export type CaptureStatus = 'proposed' | 'confirmed' | 'discarded';
+export type MeetingEvidence = { table: string; id?: Id | null; label?: string };
+export type MeetingParticipantIn = { display_name?: string; employee_id?: number; external: boolean };
+export type MeetingParticipant = { id: number; display_name: string; employee_id: number | null; external: boolean; identity_status: IdentityStatus };
+export type MeetingSessionIn = {
+  title: string; mode: MeetingMode; consent_confirmed: boolean; consent_note?: string; project_id?: number; client_id?: number;
+  source?: MeetingSource; participants: MeetingParticipantIn[];
+};
+export type MeetingSession = {
+  id: string; title: string; mode: MeetingMode; status: 'active' | 'ended' | string; source: MeetingSource | string;
+  project_id: number | null; client_id: number | null; consent_confirmed: boolean; started_at: string; ended_at: string | null;
+  is_organiser: boolean; participants: MeetingParticipant[]; utterances: number;
+};
+export type MeetingListItem = { id: string; title: string; mode: MeetingMode; status: string; started_at: string; is_organiser: boolean };
+export type MeetingInsight = {
+  id: number; kind: InsightKind; audience: 'meeting' | 'private'; title: string; detail: string; evidence: MeetingEvidence[] | null;
+  confidence: number; basis: InsightBasis; suggested_action: string | null; policy_rule: string | null; created_at: string;
+  speaker_label: string | null; utterance: string | null;
+};
+export type MeetingSharedItem = { kind: InsightKind; title: string; detail: string; basis: InsightBasis };
+export type MeetingTurn = {
+  id: number; speaker_label: string; text: string; spoken_at: string; attribution_confidence: number;
+  identity_status: IdentityStatus | null; external: boolean | null;
+};
+export type MeetingCapture = {
+  id: number; kind: CaptureKind; text: string; owner_employee_id: number | null; owner_name: string | null; due_on: string | null;
+  status: CaptureStatus; linked_table: string | null; linked_id: string | null;
+};
+export type UtteranceResult = { utterance_id: number; duplicate: boolean; insights: MeetingInsight[]; captures: MeetingCapture[] };
 
 export class ApiError extends Error {
   status: number;
@@ -431,6 +468,20 @@ export const api = {
   teamSummary: () => json<TeamSummary>('/api/team/summary'),
   teamDecideClientRequest: (id: Id, decision: 'approve' | 'reject', reason: string) =>
     post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
+  meetings: () => json<{ items: MeetingListItem[] }>('/api/meetings'),
+  startMeeting: (body: MeetingSessionIn) => post<MeetingSession>('/api/meetings', body),
+  meeting: (id: string) => json<MeetingSession>(`/api/meetings/${encodeURIComponent(id)}`),
+  meetingSay: (id: string, body: { text: string; participant_id?: number; speaker_label?: string; client_key: string }) =>
+    post<UtteranceResult>(`/api/meetings/${encodeURIComponent(id)}/utterances`, body),
+  meetingInsights: (id: string) => json<{ items: MeetingInsight[] }>(`/api/meetings/${encodeURIComponent(id)}/insights`),
+  meetingSharedView: (id: string) => json<{ items: MeetingSharedItem[]; note: string }>(`/api/meetings/${encodeURIComponent(id)}/shared-view`),
+  meetingTranscript: (id: string) => json<{ items: MeetingTurn[] }>(`/api/meetings/${encodeURIComponent(id)}/transcript`),
+  meetingCaptures: (id: string) => json<{ items: MeetingCapture[] }>(`/api/meetings/${encodeURIComponent(id)}/captures`),
+  meetingDecideCapture: (id: string, captureId: number, decision: 'confirm' | 'discard') =>
+    post<MeetingCapture>(`/api/meetings/${encodeURIComponent(id)}/captures/${captureId}/${decision}`),
+  endMeeting: (id: string) => post<MeetingSession>(`/api/meetings/${encodeURIComponent(id)}/end`),
+  importMeetTranscript: (id: string, transcript: Record<string, unknown>) =>
+    post<{ imported: number; insights: number; captures: number }>(`/api/meetings/${encodeURIComponent(id)}/import-meet-transcript`, { transcript }),
   adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
   adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
 };

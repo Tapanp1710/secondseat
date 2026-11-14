@@ -250,3 +250,26 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - **Recording:** every attempt (executed / denied / conflict) is written to the append-only `ss.action_requests` and to `audit_events`.
   - **Effect:** approval appends a scope item and **does not** disclose anything to the client.
 - **Assistant tool:** `get_team_status` (refuses when the caller has no team).
+
+## Meeting companion (`/api/meetings/*`, migration 0012)
+- **Access and identity:**
+  - Requires an account linked to an active employee.
+  - Visible to the organiser and, for internal meetings only, to verified internal participants.
+  - Never visible to a manager by rank, or to anyone else (404).
+- **Starting a meeting:** `POST /api/meetings {title, mode: internal|client|confidential|off, consent_confirmed, consent_note?, project_id?, client_id?, source?, participants: [{display_name?, employee_id?, external}]}`
+  - Consent is required unless the mode is `off`; a client meeting requires `client_id`.
+  - Participant identity is `verified` only when the organiser picks a directory employee; a typed name is `claimed`; guests are `claimed` or `unverified`.
+- **Adding a turn:** `POST /api/meetings/{id}/utterances {text, participant_id?, speaker_label?, client_key}` → `{utterance_id, duplicate, insights[], captures[]}`
+  - Organiser only; 409 if the mode is off or the meeting has ended; 422 for an unknown speaker.
+  - Idempotent per `client_key`: a duplicate event returns `duplicate: true` and nothing is re-analysed.
+- **Reading a meeting:** `GET /api/meetings`, `/{id}`, `/{id}/insights` (meeting-audience items plus the caller's private ones), `/{id}/shared-view` (what the meeting is told; always empty for client and confidential meetings), `/{id}/transcript` (confidential: organiser only), `/{id}/captures` (organiser).
+- **Captures:** `POST /api/meetings/{id}/captures/{cid}/confirm|discard` (organiser only).
+  - A confirmed commitment becomes a row in `ss.commitments`; it needs a verified internal owner (else 422).
+  - A confirmed client request becomes an **unapproved** `ss.client_requests` row.
+  - Already decided: 409.
+- **Other:** `POST /api/meetings/{id}/end`; `POST /api/meetings/{id}/import-meet-transcript {transcript}` (offline Google Meet REST v2 export, organiser only).
+- **Insights:** kinds are ANSWER, CORRECTION, WARNING, INSIGHT, SUGGESTED_RESPONSE, CLARIFY and INJECTION_IGNORED. Each has `audience` (meeting | private), `evidence[]`, `confidence`, `basis` (verified | inferred), `suggested_action` and `policy_rule`.
+- **Intervention policy:**
+  - Internal: an answer, or a verified correction from a confidently attributed speaker, goes to the meeting; everything else is private to the organiser.
+  - Client and confidential: always private.
+  - Instruction-like transcript text is INJECTION_IGNORED: it never changes modes, approvals or permissions.

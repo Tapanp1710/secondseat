@@ -27,3 +27,15 @@
 - **Privacy classes:** private (owner only, never managers or executives) < team < project < organisation.
 - **CLIENT_SAFE is an action (`disclose`), not a class.** It requires readability, a client–project link and an `ss.disclosure_approvals` row for that exact item and client.
 - **Identity mapping:** `app_users.employee_id` stays nullable, with a unique partial index. Inactive accounts or employees are treated as unmapped.
+
+## ADR-004: Meeting integration approach (2026-11-15)
+- **Research** (web, 15 Nov 2026):
+  - **Google Meet Media API** (real-time audio/video) is a *Developer Preview*. The Cloud project, the OAuth principal and **every participant** must be enrolled; the scopes are restricted (security assessment possible); and it streams only the 3 most relevant participants. Sources: developers.google.com/workspace/meet/media-api, recall.ai/blog/what-is-the-google-meet-media-api.
+  - **Meet REST API v2** exposes `conferenceRecords/{id}/participants` and `transcripts/{id}/entries` (participant, text, startTime, endTime per speaker turn) **after** a meeting. This requires Google Workspace transcription and OAuth. Source: developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords.transcripts.entries.
+- **Decision:**
+  - A provider-agnostic `MeetingSource` feeds utterances into one pipeline (store → analyse → intervention policy → captures). The sources are:
+    1. a **transcript source** (typed or pasted turns), for demos and tests;
+    2. an **offline Meet v2 transcript adapter**, which maps entries and participants to utterances and speakers;
+    3. the existing **browser companion** (the employee's own microphone via Web Speech). It hears only the local speaker, never the other participants.
+  - Live Meet media is **BLOCKED** (preview enrolment). A live Meet REST connection is **UNVERIFIED** and possibly **COST_BLOCKED** (Workspace transcription).
+  - Nothing is recorded without an explicit meeting-type choice and consent. Transcript text is untrusted data: it never grants permissions or triggers actions.

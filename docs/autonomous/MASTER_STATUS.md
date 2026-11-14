@@ -10,8 +10,8 @@
 | 2 Product architecture | IMPLEMENTED (reviewed) | ChatGPT review in iteration 0; `ARCHITECTURE_DECISIONS.md` |
 | 3 Employee workspace | IMPLEMENTED, TESTED (local) | Permission engine, migration 0010, seed, `/api/me/*`, assistant tools, `/me` UI |
 | 4 Manager console | IMPLEMENTED, TESTED (local); scope pending ChatGPT review | `/api/team/*`, `/team` UI, approve/reject client request (0011) |
-| 5 Meeting integration | MISSING | Provider research pending |
-| 6 Meeting modes | MISSING | |
+| 5 Meeting integration | PARTIALLY_IMPLEMENTED (local) | Provider-agnostic pipeline; transcript source; offline Meet v2 import; browser mic (own speech). Live Meet media BLOCKED (ADR-004) |
+| 6 Meeting modes | IMPLEMENTED, TESTED (local) | Internal / client / confidential / off; consent; intervention policy; private client insights; captures need confirmation |
 | 7 Cross-meeting memory | MISSING | |
 | 8 Follow-through | MISSING | |
 | 9 Real-time voice | MISSING | Browser STT/TTS only |
@@ -19,4 +19,4 @@
 | 11 Demonstration scenarios A–E | MISSING | |
 | 12 Final QA | MISSING | |
 
-**Overall completion estimate against the directive's definition of done:** about 33% (after iteration 2). The platform foundations (auth, memory, decisions, ledger, assistant) exist. Every capability that is specific to employees, managers and meetings is missing.
+**Overall completion estimate against the directive's definition of done:** about 45% (after iteration 3). The platform foundations (auth, memory, decisions, ledger, assistant) exist. Every capability that is specific to employees, managers and meetings is missing.

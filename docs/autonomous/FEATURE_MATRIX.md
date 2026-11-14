@@ -36,13 +36,13 @@
 | Employee workspace UI | IMPLEMENTED, TESTED (local) | `/me` |
 | Manager console (team, projects, risks, follow-through) | IMPLEMENTED, TESTED (local) | Team = reporting line; health and bottleneck rules; approval queue; summary with evidence |
 | Private employee conversations hidden from managers | IMPLEMENTED for assistant conversations (owner-only, 404 for others) | Needs to extend to new data |
-| Meeting sessions: live transcript, utterances, speakers | MISSING | `ss.meetings` holds only historical summaries |
-| Meeting classification (internal / client / confidential / off) and consent | MISSING | |
-| Internal meeting participation with an intervention policy | MISSING | |
-| Client-meeting private copilot notifications | MISSING | |
-| Real meeting provider integration (Google Meet etc.) | MISSING; research needed | Likely limited; must avoid paid or deprecated APIs |
+| Meeting sessions: live transcript, utterances, speakers | IMPLEMENTED, TESTED (local) | 0012; append-only utterances; idempotent events; identity verified / claimed / unverified |
+| Meeting classification (internal / client / confidential / off) and consent | IMPLEMENTED, TESTED (local) | Chosen explicitly at start; consent required; no automatic detection |
+| Internal meeting participation with an intervention policy | IMPLEMENTED, TESTED (local) | Speaks only for direct questions and verified corrections; text output (no TTS into the meeting) |
+| Client-meeting private copilot notifications | IMPLEMENTED, TESTED (local) | CORRECTION / WARNING / INSIGHT / SUGGESTED_RESPONSE, private; shared view empty |
+| Real meeting provider integration (Google Meet etc.) | BLOCKED (live), PARTIALLY_IMPLEMENTED (offline v2 import) | ADR-004: Media API needs preview enrolment of all participants |
 | Cross-meeting memory: supersession, contradiction | PARTIALLY_IMPLEMENTED | Notes support supersession and correction; no contradiction detection across meetings |
 | Permission engine for actions (authority ≠ confidence), approvals | IMPLEMENTED for the first action | approve/reject client request; append-only `action_requests`; decide-once trigger |
 | Action orchestration with audit | PARTIALLY_IMPLEMENTED | One action type; more needed with meetings |
-| Prompt-injection defence for transcripts and documents | PARTIALLY_IMPLEMENTED | Tools are approved and validated; transcripts aren't ingested yet |
+| Prompt-injection defence for transcripts and documents | IMPLEMENTED for transcripts (tested) | Ignored and logged privately; no action or mode change; meeting answers use read-only tools |
 | Streaming STT / diarisation / barge-in | MISSING | Browser STT only |

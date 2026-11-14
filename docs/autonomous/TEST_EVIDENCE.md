@@ -21,3 +21,11 @@
 | Web lint / tsc / Vitest | clean / clean / 26 passed |
 | Web build | succeeds |
 | Playwright (full, re-run by the lead) | **34 passed** (31 + 3 `/team`) |
+
+## Iteration 3 (meeting companion; local)
+| Suite | Result |
+|---|---|
+| Backend pytest (full, colleague_dev with 0012) | **243 passed**, 0 failed (229 + 14 in `test_meetings.py`) |
+| Web lint / tsc / Vitest | clean / clean / 40 passed |
+| Web build | succeeds |
+| Playwright (full, re-run by the lead) | **37 passed** (34 + 3 meetings) |
