@@ -79,3 +79,23 @@
 - **Playwright and the login rate limit:** the full local suite exceeds the default login rate limit (deterministic: about 40 logins
   in about 2 minutes from one IP). Local runs set `LOGIN_RATE_LIMIT_PER_MINUTE=200` on the **test API process only**. The committed
   default is unchanged; CI does not run Playwright.
+
+## 2026-11-15 overnight programme (326a70c → 55644d4, CI #52–#59 green)
+- **Commits, in order:**
+  1. Temporal integrity (ADR-008, 0014).
+  2. ChatGPT O1r corrections (0015; atomic and idempotent import; mixed evidence).
+  3. Meeting lifecycle audit (S13).
+  4. Room-decision explanations (0016).
+  5. Discrepancy classes.
+  6. O2r corrections (0017).
+  7. Reassignment (0018).
+  8. Migration assessment (subagent; verified).
+  9. O3r and independent security-review fixes (0019; migration-number CI check).
+- **Bugs found and fixed:**
+  - per-process `hash()` import keys;
+  - a NOT VALID constraint blocking the end of legacy meetings;
+  - starvation of the legacy pool under the 300-row limit;
+  - a quantity regex that missed "30 or 40";
+  - a stale-owner race;
+  - planted history from other organisers' meetings.
+- **Final results:** backend 310/310 on both a fresh and the long-lived database; Vitest 44; Playwright 39; demo 64/64 ×2; build OK.

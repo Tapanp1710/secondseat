@@ -16,15 +16,19 @@
 | 7 Cross-meeting memory | IMPLEMENTED, TESTED (local); dates only | Unresolved (inferred) vs superseded (verified by approved scope), ADR-007; isolation and revocation tested |
 | 8 Follow-through | IMPLEMENTED, TESTED (local) | Pending captures, overdue against the simulated clock, owner-only completion (0013), reassignment, closed |
 | 9 Real-time voice | NOT IMPLEMENTED (documented) | Browser STT/TTS only; no remote-participant audio; no device test recorded |
-| 10 Security and reliability | REVIEWED; 3 defects fixed | `reports/iter4_security_review.md` |
+| 10 Security and reliability | REVIEWED twice; no critical or high findings open | `reports/iter4_security_review.md`, `reports/overnight_security_review.md` |
 | 11 Demonstration scenarios A–E | IMPLEMENTED, VERIFIED (local) | `scripts/demo_scenarios.py` 64/64 checks on two runs; `docs/DEMO_RUNBOOK.md` |
-| 12 Final QA | DONE for this iteration (local plus CI) | Backend 264, Vitest 40, Playwright 39, lint, tsc and build clean |
+| 12 Final QA | DONE overnight (local plus CI #59) | Backend 310 (fresh and long-lived databases), Vitest 44, Playwright 39, demo 64/64 ×2, lint, tsc and build clean |
 
-**Overall completion estimate against the directive's definition of done:** about 70%.
+**Overnight update (15 Nov 2026, `55644d4`, CI #59 green):**
+- **Added:** temporal integrity, the meeting audit, room explanations, discrepancy classes, reassignment with acknowledgement, the migration assessment and CI check, and security fixes.
+- **Status classes:** see `reports/overnight_execution_results.md`.
+
+**Overall completion estimate against the directive's definition of done:** about 75%. This is not a measured figure, and production readiness is not established.
 
 The remaining gaps:
 - live meeting audio and any supported meeting integration (BLOCKED / COST_BLOCKED);
-- semantic contradiction detection beyond dates;
+- discrepancy detection beyond deterministic dates and quantities (no period, scope or forecast context);
 - a physical-device voice test;
-- production rollout, which needs explicit authorisation for migrations 0010–0013, a merge and a deploy;
-- an external review of iterations 1–4 (ChatGPT channel; see `KNOWN_BLOCKERS.md`).
+- production rollout, which needs explicit authorisation for migrations 0010–0019 (plus the R1 duplicate check), a merge and a deploy;
+- ChatGPT reviews are engineering reviews only (O1r–O3r accepted), not production approval.

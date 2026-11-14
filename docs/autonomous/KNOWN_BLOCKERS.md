@@ -11,3 +11,5 @@
 | Live meeting audio (remote participants, tab or system audio) and diarisation | NOT IMPLEMENTED / BLOCKED (Meet Media API preview) / COST_BLOCKED (hosted vendors, Workspace transcription) | Demos use typed transcripts and the offline Meet v2 import | `docs/VOICE_AND_MEETING_CAPTURE_LIMITATIONS.md` §12 lists the requirements |
 | Physical-device voice test not recorded | UNVERIFIED | Voice claims are limited to scripted-speech tests | `docs/VOICE_DEVICE_TEST.md` procedure |
 | Migrations 0010–0013 not applied to production | BLOCKED (needs explicit authorisation) | New features run only locally and in CI | Apply after review; 0013 is independent of PR #6's 0008/0009 (no shared objects) |
+| Production duplicate check for `app_users.employee_id` before 0010 (risk R1) | OWNER_APPROVAL_REQUIRED | 0010 cannot be applied to production safely without it | Read-only query by the owner |
+| Manager UI for reassignment | NOT BLOCKED (deferred) | Reassignment is API-only on the manager side | Next iteration |

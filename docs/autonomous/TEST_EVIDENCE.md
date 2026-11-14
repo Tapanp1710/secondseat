@@ -55,3 +55,14 @@
   was no product defect. With the limit raised on the local test API: 0 × 429 and 39/39.
 - Another failure was a test of mine with a non-unique locator (`getByText('Approved scope')`); fixed with a heading-role locator.
 - A third was a non-idempotent backend test: it approved a fixed request text, so the second run found it already in scope. Fixed with a unique text per run.
+
+## Overnight final regression (current code at 55644d4)
+| Suite | Result |
+|---|---|
+| Backend, fresh database `ss_fresh_check_overnight2` | **310 passed** |
+| Backend, `colleague_dev` | **310 passed** |
+| Web lint / tsc / Vitest / build | clean / clean / **44** / OK |
+| Playwright | **39 passed** (local test API with a raised login limit only) |
+| Demo A–E ×2 (default limits) | **64/64, 64/64** |
+| Migration orders A/B/C + runner (disposable) | pass |
+| CI | #52–#59 all completed successfully |
