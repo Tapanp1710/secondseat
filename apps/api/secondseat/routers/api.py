@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.engine import Connection
 
 from .. import __version__
@@ -326,6 +326,7 @@ def memory_note_create(body: NoteIn, conn: Connection = Depends(get_conn), user:
 @router.post("/memory/notes/{note_id}/correct")
 def memory_note_correct(note_id: str, body: NoteCorrectIn, conn: Connection = Depends(get_conn),
                         user: dict = Depends(require_role("analyst"))):
+    limiter.check(f"note:{user['id']}", 30)
     changes = _note_data(body)
     reason = changes.pop("reason")
     d = memory_notes.correct_note(conn, user, note_id, changes, retract=False, reason=reason)
@@ -337,6 +338,7 @@ def memory_note_correct(note_id: str, body: NoteCorrectIn, conn: Connection = De
 @router.post("/memory/notes/{note_id}/retract")
 def memory_note_retract(note_id: str, body: RetractIn, conn: Connection = Depends(get_conn),
                         user: dict = Depends(require_role("analyst"))):
+    limiter.check(f"note:{user['id']}", 30)
     d = memory_notes.correct_note(conn, user, note_id, {}, retract=True, reason=body.reason)
     audit(conn, user["email"], "memory.note_retract", d["item"]["id"], {"supersedes": f"note:{note_id}"})
     conn.commit()
@@ -630,14 +632,31 @@ ScenarioKind = Literal["order_quantity", "promotion", "supplier_change", "reorde
                        "demand_supply_shock", "price_change", "order_cancellation", "supplier_outage"]
 
 
+def _small_inputs(v: dict) -> dict:
+    import json as _json
+    if len(_json.dumps(v, default=str)) > 2048:
+        raise ValueError("inputs must be at most 2 KB")
+    return v
+
+
 class ScenarioIn(BaseModel):
     kind: ScenarioKind
     inputs: dict
+
+    @field_validator("inputs")
+    @classmethod
+    def _cap(cls, v: dict) -> dict:
+        return _small_inputs(v)
 
 
 class ScenarioVariant(BaseModel):
     label: str | None = Field(None, max_length=60)
     inputs: dict
+
+    @field_validator("inputs")
+    @classmethod
+    def _cap(cls, v: dict) -> dict:
+        return _small_inputs(v)
 
 
 class ScenarioCompareIn(BaseModel):
@@ -647,7 +666,8 @@ class ScenarioCompareIn(BaseModel):
 
 @router.post("/scenarios/compare")
 def scenarios_compare(body: ScenarioCompareIn, conn: Connection = Depends(get_conn), user: dict = Depends(require_role("analyst"))):
-    limiter.check(f"scenario:{user['id']}", 30)
+    for _ in body.variants:   # each variant is a full simulation run
+        limiter.check(f"scenario:{user['id']}", 30)
     res = scenarios.compare(conn, user, body.kind, [v.model_dump() for v in body.variants])
     conn.commit()
     return res

@@ -123,10 +123,14 @@ def create_note(conn: Connection, user: dict, data: dict, supersedes: str | None
         raise ApiError(422, "invalid_request", "An 'observed' note must cite at least one record as evidence.")
     h = content_hash(data["title"], data["body"])
     if not retract:
-        dup = one(conn, """select n.id from ss.memory_notes n where n.content_hash = :h and not n.retracted
-                           and not exists (select 1 from ss.memory_notes s where s.supersedes = n.id)""", h=h)
+        dup = one(conn, """select n.id, n.min_role = any(cast(:roles as text[])) visible from ss.memory_notes n
+                           where n.content_hash = :h and not n.retracted
+                             and not exists (select 1 from ss.memory_notes s where s.supersedes = n.id)""",
+                  h=h, roles=list(_roles(user["role"])))
         if dup:
-            raise ApiError(409, "duplicate", f"An identical current note already exists (note:{dup['id']}).")
+            # Never reveal the id (or existence detail) of a note above the caller's role.
+            raise ApiError(409, "duplicate", f"An identical current note already exists (note:{dup['id']})." if dup["visible"]
+                           else "An identical note already exists.")
     try:
         r = one(conn, """insert into ss.memory_notes(author_id, category, epistemic_status, confidence, title, body, department,
                              entities, evidence, source, source_id, valid_from, valid_until, min_role, supersedes, retracted, content_hash)

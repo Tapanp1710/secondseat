@@ -196,3 +196,20 @@ def test_internal_errors_do_not_leak_details(client_for, monkeypatch):
     r = c.get("/api/ops/risks")
     assert r.status_code == 500 and "hunter2" not in r.text and "secret-host" not in r.text
     assert r.json()["error"]["code"] == "internal_error"
+
+
+def test_duplicate_check_does_not_reveal_restricted_notes(client_for):
+    import uuid
+    title, body = f"Board-only note {uuid.uuid4().hex[:8]}", "Confidential pricing direction for next quarter."
+    ex = client_for("executive").post("/api/memory/notes", json={"category": "fact", "epistemic_status": "stated", "confidence": 0.5,
+                                                                "title": title, "body": body, "min_role": "executive"})
+    assert ex.status_code == 200, ex.text
+    r = client_for("analyst").post("/api/memory/notes", json={"category": "fact", "epistemic_status": "stated", "confidence": 0.5,
+                                                              "title": title, "body": body})
+    assert r.status_code == 409
+    assert "note:" not in r.text, "the id of a note above the caller's role must not leak"
+
+
+def test_scenario_inputs_are_size_capped(client_for):
+    r = client_for("analyst").post("/api/scenarios/run", json={"kind": "delivery_commitment", "inputs": {"days": 3, "pad": "x" * 3000}})
+    assert r.status_code == 422

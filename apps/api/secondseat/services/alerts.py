@@ -236,6 +236,7 @@ def scan(conn: Connection, actor: str = "secondseat") -> dict:
     external scheduler, on any instance) reconciles at a time; a concurrent caller returns skipped."""
     from sqlalchemy import text as _t
     if not conn.execute(_t("select pg_try_advisory_xact_lock(hashtext('ss.alerts.scan'))")).scalar():
+        _last_scan["at"] = time.monotonic()
         return {"detected": 0, "new": 0, "reopened": 0, "escalated": 0, "suppressed": 0, "cleared": 0, "skipped": True}
     a = ops.sim(conn)["sim_as_of"]
     now = datetime.now(timezone.utc)
