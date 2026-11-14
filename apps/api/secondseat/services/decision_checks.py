@@ -215,6 +215,30 @@ def order_options(conn: Connection, product_id: int, qty: int, horizon: int, fea
     return out
 
 
+SENSITIVITY_CASES = (("Demand 20% lower", 0.8, 0), ("As recorded", 1.0, 0), ("Demand 20% higher", 1.2, 0),
+                     ("Supplier 7 days later than usual", 1.0, 7))
+
+
+def order_sensitivity(conn: Connection, product_id: int, qty: int, deliver_by: int, horizon: int) -> dict:
+    """Re-run the proposal as stated under plausible errors in its own assumptions (same seed, same horizon),
+    so the reader can see whether the conclusion survives them."""
+    H = min(90, max(horizon, 21, deliver_by + 7))
+    cases = []
+    for label, mult, late in SENSITIVITY_CASES:
+        base = project_stock(conn, product_id, H, demand_multiplier=mult, extra_delay_days=late)
+        r = project_stock(conn, product_id, H, extra_commit=qty, commit_by_day=deliver_by, demand_multiplier=mult,
+                          extra_delay_days=late)
+        cases.append({"case": label, "p_shortfall_pct": round(r["p_any_shortfall"] * 100, 1),
+                      "extra_unmet_units": round(r["expected_unmet_units"] - base["expected_unmet_units"], 1)})
+    ps = [c["p_shortfall_pct"] for c in cases]
+    lo, hi = min(ps), max(ps)
+    robust = hi <= 20 or lo > 20
+    note = (f"Accepting {qty} units as proposed: shortfall probability ranges {lo:.0f}%–{hi:.0f}% across these cases; "
+            + ("the conclusion does not change within this range." if robust else
+               "the conclusion depends on these assumptions — the 20% risk threshold is crossed within this range."))
+    return {"horizon_days": H, "cases": cases, "robust": robust, "note": note}
+
+
 _CATS = None
 
 

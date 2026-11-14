@@ -100,6 +100,25 @@ function Options({ items }: { items: DecisionOption[] }) {
   );
 }
 
+function Sensitivity({ s }: { s: NonNullable<Review['sensitivity']> }) {
+  return (
+    <Card title="Sensitivity: does the conclusion survive its assumptions?" testId="sensitivity">
+      <p className="mb-2 text-sm"><Badge tone={s.robust ? 'emerald' : 'amber'}>{s.robust ? 'Robust' : 'Sensitive'}</Badge> <span className="text-slate-700">{s.note}</span></p>
+      <div className="overflow-x-auto">
+        <table className="min-w-full text-sm">
+          <thead><tr><th className="th">Case (simulated)</th><th className="th text-right">Shortfall prob. %</th><th className="th text-right">Extra unmet units</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {s.cases.map((c) => (
+              <tr key={c.case}><td className="td">{c.case}</td><td className="td text-right tabular-nums">{c.p_shortfall_pct}</td><td className="td text-right tabular-nums">{c.extra_unmet_units}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Same fixed-seed simulation over {s.horizon_days} days; the proposal as stated in every case.</p>
+    </Card>
+  );
+}
+
 function Precedents({ items }: { items: Precedent[] }) {
   if (!items.length) return null;
   return (
@@ -222,6 +241,7 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
       )}
       <Challenges items={review.challenges ?? []} />
       <Options items={review.options ?? []} />
+      {review.sensitivity && <Sensitivity s={review.sensitivity} />}
       <BulletList title="Alternatives" items={review.alternatives} />
       <Precedents items={review.precedents ?? []} />
       {review.memory.length > 0 && <Card title="Relevant organisational memory"><MemoryList items={review.memory} /></Card>}

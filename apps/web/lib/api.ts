@@ -128,6 +128,8 @@ export type PredictionDomain = {
   error_trend: { week: string; model: number; best_baseline: number }[];
   calibration_error?: number | null;
   best_baseline?: string | null;
+  by_model_version?: { model_version: string; evaluated: number; metric: string; model: number | null; best_baseline: string | null;
+    baseline: number | null; from: string; to: string }[];
   sample_note?: string;
   assessment?: { verdict: 'model_better' | 'baseline_better' | 'no_material_difference' | 'insufficient_data'; metric: string;
                  best_baseline?: string; skill_vs_best_baseline: number | null };
@@ -168,6 +170,7 @@ export type Review = {
   assumptions?: string[];
   challenges?: Challenge[];
   options?: DecisionOption[];
+  sensitivity?: { horizon_days: number; robust: boolean; note: string; cases: { case: string; p_shortfall_pct: number; extra_unmet_units: number }[] } | null;
   notes?: { id: number; at: string; author: string; kind: 'outcome' | 'lesson' | 'follow_up' | 'note'; body: string; follow_up_on: string | null }[];
 };
 export type Challenge = {

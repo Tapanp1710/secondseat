@@ -15,7 +15,8 @@ from sqlalchemy.engine import Connection
 from ..db import one, rows
 from . import scenarios as _scn
 from .decision_domains import LABEL as DOMAIN_LABEL, analyse_domain, classify
-from .decision_checks import assumptions_for, challenge_claims, find_category, find_suppliers, order_options, parse_pct
+from .decision_checks import (assumptions_for, challenge_claims, find_category, find_suppliers, order_options, order_sensitivity,
+                              parse_pct)
 from .analysis import find_product, find_supplier, parse_horizon, parse_quantity, project_stock
 from .memory import search_memory
 from .ops import sim, suppliers
@@ -95,6 +96,7 @@ def analyse(conn: Connection, proposal: str) -> dict:
     missing: list[str] = []
     memory_items: list[dict] = []
     options: list[dict] = []
+    sensitivity: dict | None = None
     item, need_units, prof = None, None, None
     verdict, recommendation = "insufficient_information", ""
 
@@ -232,6 +234,8 @@ def analyse(conn: Connection, proposal: str) -> dict:
                 alternatives.append(f"Offer a delivery date after {nr['po_no']} lands (promised {nr['promised_on']}; add ~{exp_delay:.0f} days for this supplier's recent delays).")
             alternatives.append("Ask the supplier to confirm a dispatch date in writing before committing to the customer.")
             options = order_options(conn, product["id"], q, h, feasible, nr, prof["p80_delay"], a, float(item.get("list_price") or 0))
+            sensitivity = order_sensitivity(conn, product["id"], q, h, h)
+            uncertainty.append(sensitivity["note"])
             alt_sup = [s for s in suppliers(conn) if s["supplier_id"] != (supplier or {}).get("id") and (s["on_time_rate_90d"] or 0) >= 85]
             if alt_sup:
                 s0 = sorted(alt_sup, key=lambda s: -(s["on_time_rate_90d"] or 0))[0]
@@ -325,7 +329,7 @@ def analyse(conn: Connection, proposal: str) -> dict:
     follow_up_on = (a + timedelta(days=(horizon or 14))).isoformat() if (product or supplier) else None
 
     return {"precedents": prec, "expected_outcome": expected, "follow_up_on": follow_up_on,
-            "assumptions": assumptions, "challenges": challenges, "options": options,
+            "assumptions": assumptions, "challenges": challenges, "options": options, "sensitivity": sensitivity,
             "parsed": parsed, "verdict": verdict, "recommendation": recommendation, "risks": risks,
             "alternatives": alternatives, "facts": facts, "memory": memory_items[:8], "uncertainty": uncertainty,
             "missing_information": missing, "as_of": a.isoformat()}
@@ -419,7 +423,8 @@ def create_review(conn: Connection, user: dict, proposal: str) -> dict:
     evidence = {"facts": res["facts"], "memory": [m["id"] for m in res["memory"]], "uncertainty": res["uncertainty"],
                 "missing_information": res["missing_information"], "alternatives": res["alternatives"], "as_of": res["as_of"],
                 "precedents": res["precedents"], "expected_outcome": res["expected_outcome"], "follow_up_on": res["follow_up_on"],
-                "assumptions": res["assumptions"], "challenges": res["challenges"], "options": res["options"]}
+                "assumptions": res["assumptions"], "challenges": res["challenges"], "options": res["options"],
+                "sensitivity": res["sensitivity"]}
     r = one(conn, """insert into ss.decision_reviews(created_by, proposal, parsed, evidence, risks, recommendation, verdict)
                      values (cast(:u as uuid), :p, cast(:parsed as jsonb), cast(:ev as jsonb), cast(:risks as jsonb), :rec, :v)
                      returning id, created_at""",
@@ -448,6 +453,7 @@ def get_review(conn: Connection, review_id: str) -> dict | None:
         "precedents": ev.get("precedents", []), "expected_outcome": ev.get("expected_outcome"),
         "follow_up_on": ev.get("follow_up_on"), "notes": notes(conn, review_id),
         "assumptions": ev.get("assumptions", []), "challenges": ev.get("challenges", []), "options": ev.get("options", []),
+        "sensitivity": ev.get("sensitivity"),
         "final_decision": r["final_decision"], "final_note": r["final_note"], "final_decided_by": r["final_by_name"],
         "final_decided_at": r["final_decided_at"].isoformat() if r["final_decided_at"] else None,
         "outcome": r["outcome"], "outcome_recorded_at": r["outcome_recorded_at"].isoformat() if r["outcome_recorded_at"] else None,

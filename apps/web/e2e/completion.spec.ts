@@ -18,6 +18,7 @@ test.describe('decision intelligence and accountability', () => {
     await expect(opts).toBeVisible();
     await expect(opts.locator('[data-recommended="true"]')).toHaveCount(1);
     await expect(page.getByText('Assumptions this analysis makes')).toBeVisible();
+    await expect(page.getByTestId('sensitivity')).toContainText('Demand 20% higher');
   });
 
   test('an executive records a human forecast against a live model forecast', async ({ page }) => {

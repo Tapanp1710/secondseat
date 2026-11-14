@@ -21,7 +21,7 @@ from .evaluation import evaluate_due
 from .features import HERO_SKU, Snapshot, build_snapshot, cutoff_date, cutoff_for
 from .ledger import record_predictions
 from .models import (DEMAND_BASELINES, INTERVAL_LEVEL, InboundPO, PORecord, ReorderPolicy, cover_rule,
-                     damped_ets_forecast, forecast_revenue_baseline, revenue_baselines,
+                     damped_ets_forecast, forecast_demand_hist_avg, forecast_revenue_baseline, revenue_baselines,
                      fit_supplier_delay, forecast_demand, stockout_climatology, stockout_probability)
 
 DOMAINS = ("demand", "stockout", "supplier_delay", "revenue")
@@ -113,8 +113,14 @@ def demand_forecasts(ctx: _Context, origin: str) -> list[dict]:
     chosen = ctx.demand_targets
     if not chosen:
         return []
-    res = ctx.demand
-    base = {name: fn(dh.units, dh.active, DEMAND_HORIZON) for name, fn in DEMAND_BASELINES.items()}
+    challenger = ctx.demand          # damped-ETS 1.1: kept for the stockout domain and as a recorded challenger
+    pool = np.zeros(len(dh.product_ids), bool)
+    pool[chosen] = True
+    res = forecast_demand_hist_avg(dh.units, dh.active, DEMAND_HORIZON, pool=pool)
+    # The production method is the historical average, so it is not also listed as a baseline; the retired
+    # model is, so the ledger keeps measuring whether the switch was right.
+    base = {name: fn(dh.units, dh.active, DEMAND_HORIZON) for name, fn in DEMAND_BASELINES.items() if name != "historical_average"}
+    base["damped_ets_challenger"] = challenger.total
     start, end = ctx.cd + timedelta(days=1), ctx.cd + timedelta(days=DEMAND_HORIZON)
     rows = []
     for i in chosen:
@@ -123,7 +129,7 @@ def demand_forecasts(ctx: _Context, origin: str) -> list[dict]:
         inv = snap.inventory.latest.get(pid)
         row = _base_row(snap, origin, "demand", "product", pid, start, end)
         row.update(
-            predicted_value=_r(res.total[i], 3), interval_low=_r(res.low[i], 3), interval_high=_r(res.high[i], 3),
+            predicted_value=_r(res["total"][i], 3), interval_low=_r(res["low"][i], 3), interval_high=_r(res["high"][i], 3),
             interval_level=INTERVAL_LEVEL,
             baselines={k: {"value": _r(v[i], 3)} for k, v in base.items()},
             evidence=[
@@ -133,9 +139,9 @@ def demand_forecasts(ctx: _Context, origin: str) -> list[dict]:
                 {"table": "order_items", "label": "Revenue, trailing 28 days (INR)", "value": round(float(ctx.rev28[i]), 2)},
                 {"table": "inventory_snapshots", "label": "Available at cutoff",
                  "value": None if inv is None else int(inv["available"])},
-                {"table": "model", "label": "Smoothing alpha (chosen by pre-cutoff backtest)", "value": res.alpha},
-                {"table": "model", "label": "Interval residual quantiles q10/q90 (n)",
-                 "value": f"{res.q_low:.2f}/{res.q_high:.2f} (n={res.n_residuals})"},
+                {"table": "model", "label": "Method", "value": "historical average of active days (beat damped ETS on chronological validation)"},
+                {"table": "model", "label": "Nominal 80% interval: residual quantiles q10/q90 (n). Measured coverage in validation ~77%",
+                 "value": f"{res['q_low']:.2f}/{res['q_high']:.2f} (n={res['n_residuals']})"},
             ])
         rows.append(row)
     return rows
@@ -289,7 +295,8 @@ def revenue_forecasts(ctx: _Context, origin: str) -> list[dict]:
             {"table": "model", "label": "Method", "value": "28-day moving average (beat damped ETS in the offline backtest)"},
             {"table": "model", "label": "Nominal 80% interval (not a coverage guarantee)",
              "value": f"{res['interval']}; ±{(np.exp(res['log_halfwidth']) - 1) * 100:.0f}%. In the offline backtest this method's "
-                      "intervals contained the actual 67–70% of the time (9–10 weeks per half), i.e. they under-cover; "
+                      "adaptive-conformal intervals contained the actual 64% / 71% of the time (dev / test, 117 daily origins), "
+                      "i.e. they under-cover; "
                       "see the scorecard's measured coverage."},
         ])
     return [row]

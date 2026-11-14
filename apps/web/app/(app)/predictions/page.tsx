@@ -56,6 +56,22 @@ function DomainCard({ d }: { d: PredictionDomain }) {
         <div><dt className="text-xs text-slate-500">Sample size</dt><dd className="font-semibold">n = {formatNum(d.evaluated)}</dd></div>
       </dl>
       <Assessment d={d} />
+      {d.by_model_version && d.by_model_version.length > 1 && (
+        <div className="mb-3 overflow-x-auto" data-testid={`versions-${d.domain}`}>
+          <p className="mb-1 text-xs font-medium text-slate-600">By model version (each scored against the same best baseline; earlier versions are never rewritten)</p>
+          <table className="min-w-full text-xs">
+            <thead><tr><th className="th">Version</th><th className="th text-right">Evaluated</th><th className="th text-right">Model {d.by_model_version[0].metric.toUpperCase()}</th>
+              <th className="th text-right">{titleCase(d.by_model_version[0].best_baseline ?? 'baseline')}</th><th className="th">Targets</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {d.by_model_version.map((v) => (
+                <tr key={v.model_version}><td className="td font-mono">{v.model_version}</td><td className="td text-right">{formatNum(v.evaluated)}</td>
+                  <td className="td text-right tabular-nums">{v.model ?? '—'}</td><td className="td text-right tabular-nums">{v.baseline ?? '—'}</td>
+                  <td className="td whitespace-nowrap">{formatDate(v.from)} – {formatDate(v.to)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <p className="mb-3 text-xs text-slate-500">
         Evaluation period: {d.evaluation_period ? `${formatDate(d.evaluation_period.from)} – ${formatDate(d.evaluation_period.to)}` : 'no evaluated predictions yet'}
       </p>
