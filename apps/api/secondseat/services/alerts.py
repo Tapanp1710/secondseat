@@ -26,7 +26,12 @@ from sqlalchemy.engine import Connection
 from ..db import one, rows
 from . import ops
 
-COOLDOWN_DAYS = 7
+def _cooldown_days() -> int:
+    from ..config import get_settings
+    return get_settings().alert_cooldown_days
+
+
+COOLDOWN_DAYS = 7  # default; the effective value comes from ALERT_COOLDOWN_DAYS
 ESCALATE_AFTER = timedelta(hours=24)
 SCAN_INTERVAL_S = 600
 SEV_RANK = {"low": 0, "medium": 1, "high": 2}
@@ -225,7 +230,13 @@ def carrier_late_signal(carrier: str, n_recent: int, late_recent: int, n_prior: 
 
 
 def scan(conn: Connection, actor: str = "secondseat") -> dict:
-    """Detect signals and reconcile them with stored alerts. Idempotent for unchanged data."""
+    """Detect signals and reconcile them with stored alerts. Idempotent for unchanged data.
+
+    Concurrency: a transaction-scoped advisory lock means only one scan (user, in-process timer or
+    external scheduler, on any instance) reconciles at a time; a concurrent caller returns skipped."""
+    from sqlalchemy import text as _t
+    if not conn.execute(_t("select pg_try_advisory_xact_lock(hashtext('ss.alerts.scan'))")).scalar():
+        return {"detected": 0, "new": 0, "reopened": 0, "escalated": 0, "suppressed": 0, "cleared": 0, "skipped": True}
     a = ops.sim(conn)["sim_as_of"]
     now = datetime.now(timezone.utc)
     signals = {s["dedup_key"]: s for s in _signals(conn)}
@@ -343,7 +354,7 @@ def transition(conn: Connection, alert_id: str, actor: str, action: str, note: s
         if r["status"] == "resolved":
             raise ApiError(409, "conflict", "Alert is already resolved.")
         conn.execute(_text("update ss.alerts set status='resolved', cooldown_until=clock_timestamp() + make_interval(days => :d) where id=:i"),
-                     {"i": r["id"], "d": COOLDOWN_DAYS})
+                     {"i": r["id"], "d": _cooldown_days()})
         name = "resolved"
     elif action == "reopen":
         if r["status"] != "resolved":

@@ -52,3 +52,13 @@ def client_for(app):
             assert r.status_code == 200, r.text
         return c
     return make
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty per-user rate-limit windows (limits stay enforced inside a test;
+    test_login_rate_limit still exercises them). Without this, the order of tests decides whether
+    the 20-reviews-per-minute limit trips."""
+    from secondseat.auth import limiter
+    limiter.hits.clear()
+    yield

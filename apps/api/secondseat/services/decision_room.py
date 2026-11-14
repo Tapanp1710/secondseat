@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection
 
 from ..db import one, rows
 from . import scenarios as _scn
+from .decision_domains import LABEL as DOMAIN_LABEL, analyse_domain, classify
 from .decision_checks import assumptions_for, challenge_claims, find_category, find_suppliers, order_options, parse_pct
 from .analysis import find_product, find_supplier, parse_horizon, parse_quantity, project_stock
 from .memory import search_memory
@@ -111,7 +112,21 @@ def analyse(conn: Connection, proposal: str) -> dict:
         special = _switch_review(conn, product, switch_to)
     else:
         special = None
-    if special:
+    domain_cat, domain = None, None
+    if not special:
+        domain_cat = classify(proposal)
+        if domain_cat and not (intent in ("accept_order", "replenish") and product and qty) \
+                and not (domain_cat == "vendor_selection" and switch_to):
+            domain = analyse_domain(conn, domain_cat, proposal)
+    parsed["category"] = (domain_cat if domain else {"accept_order": "inventory_and_orders", "promotion": "promotion",
+                                                     "supplier_change": "supplier_change", "replenish": "procurement"}.get(intent, "general"))
+    parsed["category_label"] = DOMAIN_LABEL.get(parsed["category"], parsed["category"].replace("_", " ").capitalize())
+    if domain:
+        verdict, recommendation = domain["verdict"], domain["recommendation"]
+        facts += domain["facts"]; risks += domain["risks"]; alternatives += domain["alternatives"]
+        uncertainty += domain["uncertainty"]; options = domain["options"]; missing += domain["missing"]
+        memory_items = domain["memory"]
+    elif special:
         verdict, recommendation = special["verdict"], special["recommendation"]
         facts += special["facts"]; risks += special["risks"]; alternatives += special["alternatives"]
         uncertainty += special["uncertainty"]; options = special["options"]
@@ -265,14 +280,20 @@ def analyse(conn: Connection, proposal: str) -> dict:
             risks.append({"severity": "high", "title": "Delivery reliability", "detail": recommendation})
             alternatives += ["Dual-source the highest-revenue SKUs.", "Add a contractual late-delivery penalty and weekly dispatch confirmations."]
         memory_items = search_memory(conn, entity=("supplier", supplier["id"]), limit=8)["items"] or search_memory(conn, q=supplier["name"].split()[0], limit=8)["items"]
-    else:
-        missing.append("I could not identify a specific product or supplier in the proposal. Name the SKU/product or supplier so I can retrieve its records.")
+    elif not domain:
+        missing.append("I could not identify the kind of decision, or a product or supplier, in the proposal. Name the SKU, supplier, "
+                       "department, category or amount so I can retrieve the relevant records.")
         recommendation = "I don't have enough specifics to assess this proposal against the records. " + missing[-1]
         memory_items = search_memory(conn, q=proposal[:120], limit=5)["items"]
 
     if intent == "promotion":
         uncertainty.append("For promotions, use the Scenario Simulator to estimate uplift from past promotions' measured results.")
 
+    for f in facts:  # every fact says where it came from
+        if "basis" not in f:
+            lab = (f["label"] + " " + str((f.get("evidence") or {}).get("label", ""))).lower()
+            f["basis"] = ("simulation" if any(k in lab for k in ("probability", "monte carlo", "simulation", "\u2192", "expected unmet"))
+                          else "calculation" if any(k in lab for k in ("free to promise", "× horizon", "rate × horizon")) else "record")
     challenges = challenge_claims(conn, proposal, sup_stats=sup_stats, item=item, need_units=need_units,
                                   product_id=product["id"] if product else None, risks=risks)
     contradicted = [c for c in challenges if c["verdict"] == "contradicted"]
@@ -293,7 +314,7 @@ def analyse(conn: Connection, proposal: str) -> dict:
                           "detail": "A previous decision on the same " + ("product" if product else "supplier")
                                     + " had a negative outcome: " + (p["actual_outcome"] or "see the decision record") + "."})
     expected = special.get("expected") if special else None
-    if special:
+    if special or domain:
         pass
     elif product and qty:
         expected = (f"If accepted as proposed: ~{with_order['p_any_shortfall']*100:.0f}% probability of a stock shortfall within "

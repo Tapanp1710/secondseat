@@ -370,6 +370,24 @@ def alerts_scan(conn: Connection = Depends(get_conn), user: dict = Depends(requi
     return res
 
 
+@router.post("/internal/alerts/scan")
+def alerts_scan_scheduled(request: Request, conn: Connection = Depends(get_conn)):
+    """For an external scheduler. Disabled (404) unless ALERT_SCAN_TOKEN is set; the token is compared
+    in constant time and never logged. Uses the same idempotent, lock-protected scan as managers."""
+    import hmac
+    token = get_settings().alert_scan_token
+    if not token:
+        raise not_found("Route")
+    limiter.check(f"scan:{client_key(request)}", 12)
+    given = request.headers.get("x-scan-token", "")
+    if not hmac.compare_digest(given.encode(), token.encode()):
+        raise ApiError(401, "unauthenticated", "Invalid scheduler token.")
+    res = alerts.scan(conn, actor="scheduler")
+    audit(conn, "scheduler", "alerts.scan_scheduled", None, res)
+    conn.commit()
+    return res
+
+
 @router.get("/alerts/{alert_id}")
 def alerts_get(alert_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     _uuid_or_404(alert_id, "Alert")

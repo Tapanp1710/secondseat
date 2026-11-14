@@ -15,6 +15,6 @@ MODEL_VERSIONS = {
     "demand": "demand-dow-damped-ets-1.1",
     "stockout": "stockout-mc-nb-1.1",
     "supplier_delay": "supdelay-beta-recency-1.0",
-    "revenue": "revenue-dow-damped-ets-1.0",
+    "revenue": "revenue-ma28-conformal-1.2",   # earlier 1.0 (damped ETS) rows stay in the ledger unchanged
 }
 EVALUATOR_VERSION = "evaluator-1.0"

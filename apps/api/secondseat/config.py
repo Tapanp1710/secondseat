@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     stt_provider: str = Field("auto", alias="STT_PROVIDER")
     tts_provider: str = Field("auto", alias="TTS_PROVIDER")
 
+    # Early-warning scheduling. A token enables POST /api/internal/alerts/scan for an external scheduler
+    # (e.g. the GitHub Actions cron); the in-process interval only runs while the instance is awake.
+    alert_scan_token: str | None = Field(None, alias="ALERT_SCAN_TOKEN", min_length=24)
+    alert_scan_interval_s: int = Field(900, alias="ALERT_SCAN_INTERVAL_S")   # 0 disables the in-process loop
+    alert_cooldown_days: int = Field(7, alias="ALERT_COOLDOWN_DAYS", ge=0, le=90)
+
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")
 

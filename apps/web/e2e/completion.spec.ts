@@ -161,3 +161,30 @@ test.describe('audit history', () => {
     await expect(page.getByTestId('audit')).toContainText('auth.login');
   });
 });
+
+test.describe('responsive layout', () => {
+  for (const [name, width, height] of [['phone', 390, 844], ['tablet', 820, 1180]] as const) {
+    test(`key pages have no horizontal overflow on a ${name} viewport`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await login(page, 'executive');
+      for (const path of ['/', '/alerts', '/decisions', '/memory', '/predictions', '/scenarios', '/assistant', '/operations', '/admin']) {
+        await page.goto(path);
+        await page.waitForLoadState('networkidle');
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${path} overflows by ${overflow}px at ${width}px`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
+test.describe('general decisions', () => {
+  test('a hiring decision cites records, labels their basis and lists what is missing', async ({ page }) => {
+    await login(page, 'manager');
+    await page.goto('/decisions');
+    await page.getByLabel('Proposal').fill('Should we hire two more people in Customer Experience?');
+    await page.getByRole('button', { name: 'Review proposal' }).click();
+    await expect(page.getByTestId('decision-category')).toContainText('Hiring', { timeout: 45_000 });
+    await expect(page.locator('[data-basis="record"]').first()).toBeVisible();
+    await expect(page.getByText('Missing information')).toBeVisible();
+  });
+});

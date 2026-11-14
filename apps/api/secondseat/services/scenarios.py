@@ -279,11 +279,12 @@ def price_change(conn: Connection, inputs: dict) -> dict:
     s_price = price * (1 + chg / 100)
     base_rev, scen_rev = units * price * days, s_units * s_price * days
     base_gp, scen_gp = (price - ucost) * units * days, (s_price - ucost) * s_units * days
-    lo_units = units * (1 + (unit_change - resid) / 100)
-    hi_units = units * (1 + (unit_change + resid) / 100)
+    lo_pct, hi_pct = max(unit_change - resid, -100.0), unit_change + resid   # units cannot fall below zero
+    lo_units = units * (1 + lo_pct / 100)
+    hi_units = units * (1 + hi_pct / 100)
     return {
         "summary": (f"A {chg:+.0f}% price change on {scope} over {days} days: estimated units {unit_change:+.0f}% "
-                    f"(plausible range {unit_change - resid:+.0f}% to {unit_change + resid:+.0f}%), revenue \u20b9{base_rev:,.0f} \u2192 "
+                    f"(plausible range {lo_pct:+.0f}% to {hi_pct:+.0f}%), revenue \u20b9{base_rev:,.0f} \u2192 "
                     f"\u20b9{scen_rev:,.0f}, gross profit \u20b9{base_gp:,.0f} \u2192 \u20b9{scen_gp:,.0f}."),
         "metrics": [_m("Units sold", units * days, s_units * days, "units"), _m("Revenue", base_rev, scen_rev, "INR"),
                     _m("Gross profit", base_gp, scen_gp, "INR"),

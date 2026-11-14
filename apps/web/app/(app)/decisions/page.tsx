@@ -9,11 +9,18 @@ import { Async, Badge, Card, ErrorBox, EvidenceChips, Loading, PageHeader, Sever
 import { MemoryList } from '@/components/MemoryList';
 import { formatDate, formatDateTime, titleCase } from '@/lib/format';
 
+const BASIS: Record<string, { label: string; tone: 'emerald' | 'indigo' | 'amber' | 'slate' }> = {
+  record: { label: 'Record', tone: 'emerald' }, calculation: { label: 'Calculated', tone: 'indigo' },
+  simulation: { label: 'Simulated', tone: 'amber' }, user_claim: { label: 'Your figure', tone: 'slate' },
+};
+
 const EXAMPLES = [
   'Can we accept a wholesale order of 200 units of the Indigo Slub Linen Shirt for delivery within 10 days?',
   'Should we run a 20% discount on all kurtas for the next 14 days?',
   'Should we move production of the Indigo Slub Linen Shirt away from Kaveri Weaves?',
   'Is it safe to promise 3-day delivery on all orders next week?',
+  'Should we hire two more people in Customer Experience?',
+  'Should we spend Rs 5 lakh on an influencer campaign next month?',
 ];
 
 const verdictStyle: Record<Verdict, { cls: string; label: string }> = {
@@ -60,6 +67,10 @@ const OPTION_COLS: { key: string; label: string; fmt?: (v: number) => string }[]
   { key: 'p_shortfall_pct', label: 'Shortfall prob. %' }, { key: 'extra_unmet_units', label: 'Extra unmet units' },
   { key: 'gross_profit_inr', label: 'Gross profit ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
   { key: 'skus_at_risk', label: 'SKUs at risk' },
+  { key: 'price_change_pct', label: 'Price change %' }, { key: 'avg_delay_days', label: 'Avg delay (days)' },
+  { key: 'spend_inr', label: 'Spend ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
+  { key: 'breakeven_revenue_inr', label: 'Break-even revenue ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
+  { key: 'cash_inr', label: 'Cash ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
   { key: 'order_value_inr', label: 'Order value ₹', fmt: (v) => Math.round(v).toLocaleString('en-IN') },
 ];
 
@@ -185,6 +196,7 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
       <div role="status" data-testid="verdict" data-verdict={review.verdict} className={`rounded-lg border-2 p-4 ${v.cls}`}>
         <p className="text-xs font-semibold uppercase tracking-wide opacity-70">Verdict</p>
         <p className="text-xl font-semibold" data-testid="verdict-label">{v.label}</p>
+        {review.parsed?.category_label && <p className="text-xs opacity-70" data-testid="decision-category">Decision type: {review.parsed.category_label}</p>}
         <p className="mt-2 text-sm">{review.recommendation}</p>
       </div>
 
@@ -192,7 +204,9 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
         <Card title="Facts">
           <ul className="space-y-2.5 text-sm">
             {review.facts.map((f, i) => (
-              <li key={i}><span className="text-slate-500">{f.label}: </span><span className="font-medium">{String(f.value)}</span><EvidenceChips evidence={f.evidence} /></li>
+              <li key={i} data-basis={f.basis}>
+                {f.basis && <span className="mr-1.5 align-middle"><Badge tone={BASIS[f.basis]?.tone ?? 'slate'}>{BASIS[f.basis]?.label ?? f.basis}</Badge></span>}
+                <span className="text-slate-500">{f.label}: </span><span className="font-medium">{String(f.value)}</span><EvidenceChips evidence={f.evidence} /></li>
             ))}
           </ul>
         </Card>

@@ -156,9 +156,10 @@ export type VerifyResult = { verified: boolean; problems: { ledger: string; seq:
 export type Verdict = 'proceed' | 'proceed_with_conditions' | 'advise_against' | 'insufficient_information';
 export type Review = {
   id: number | string; proposal: string;
-  parsed: { intent: string; product?: { id: number | string; sku: string; name: string }; supplier?: { id: number | string; name: string }; quantity?: number; horizon_days?: number };
+  parsed: { intent: string; category?: string; category_label?: string; product?: { id: number | string; sku: string; name: string }; supplier?: { id: number | string; name: string }; quantity?: number; horizon_days?: number };
   verdict: Verdict; recommendation: string; risks: { severity: Severity; title: string; detail: string }[]; alternatives: string[];
-  facts: { label: string; value: string | number; evidence: Evidence }[]; memory: MemoryItem[]; uncertainty: string[]; missing_information: string[];
+  facts: { label: string; value: string | number; evidence: Evidence; basis?: 'record' | 'calculation' | 'simulation' | 'user_claim' }[];
+  memory: MemoryItem[]; uncertainty: string[]; missing_information: string[];
   created_at: string;
   final_decision?: string | null; final_note?: string | null; outcome?: string | null;
   final_decided_by?: string | null; final_decided_at?: string | null;

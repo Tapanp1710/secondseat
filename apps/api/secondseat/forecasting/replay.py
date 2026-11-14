@@ -21,7 +21,7 @@ from .evaluation import evaluate_due
 from .features import HERO_SKU, Snapshot, build_snapshot, cutoff_date, cutoff_for
 from .ledger import record_predictions
 from .models import (DEMAND_BASELINES, INTERVAL_LEVEL, InboundPO, PORecord, ReorderPolicy, cover_rule,
-                     damped_ets_forecast, forecast_revenue, revenue_baselines,
+                     damped_ets_forecast, forecast_revenue_baseline, revenue_baselines,
                      fit_supplier_delay, forecast_demand, stockout_climatology, stockout_probability)
 
 DOMAINS = ("demand", "stockout", "supplier_delay", "revenue")
@@ -275,7 +275,7 @@ def revenue_forecasts(ctx: _Context, origin: str) -> list[dict]:
     R = dh.revenue.sum(0)
     if R.size < 35 or R[-28:].sum() <= 0:
         return []
-    res = forecast_revenue(R, dh.dows, DEMAND_HORIZON)
+    res = forecast_revenue_baseline(R, dh.dows, DEMAND_HORIZON)
     base = revenue_baselines(R, DEMAND_HORIZON)
     start, end = ctx.cd + timedelta(days=1), ctx.cd + timedelta(days=DEMAND_HORIZON)
     row = _base_row(snap, origin, "revenue", "organisation", "company", start, end)
@@ -286,9 +286,8 @@ def revenue_forecasts(ctx: _Context, origin: str) -> list[dict]:
         evidence=[
             {"table": "order_items", "label": "Revenue, last 7 days (INR)", "value": round(float(R[-7:].sum()), 2)},
             {"table": "order_items", "label": "Revenue, trailing 28 days (INR)", "value": round(float(R[-28:].sum()), 2)},
-            {"table": "model", "label": "Smoothing alpha (chosen by pre-cutoff backtest)", "value": res["alpha"]},
-            {"table": "model", "label": "Interval actual/forecast ratio q10/q90 (backtest origins)",
-             "value": f"{res['ratio_q'][0]:.2f}/{res['ratio_q'][1]:.2f} (n={res['n_backtest']})"},
+            {"table": "model", "label": "Method", "value": "28-day moving average (beat damped ETS in the offline backtest)"},
+            {"table": "model", "label": "80% interval", "value": f"{res['interval']}; ±{(np.exp(res['log_halfwidth']) - 1) * 100:.0f}%"},
         ])
     return [row]
 
