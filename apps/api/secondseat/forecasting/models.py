@@ -237,6 +237,41 @@ def forecast_demand(Y: np.ndarray, active: np.ndarray, dows: np.ndarray, horizon
                              nb_size=estimate_nb_size(Y, active))
 
 
+def forecast_demand_hist_avg(Y: np.ndarray, active: np.ndarray, horizon: int = 7, *, level: float = INTERVAL_LEVEL,
+                             origins: int = 6, step: int = 7, min_history: int = 21,
+                             pool: np.ndarray | None = None) -> dict:
+    """Demand v1.2 (production): mean daily units over all active history x horizon.
+
+    Chosen because it beat the damped-ETS model and other simple methods on the development half of a
+    walk-forward study, and nothing beat it materially on the held-out half. 80% interval from pooled
+    standardised residuals (A-F)/sqrt(F+1) of this same method at ``origins`` weekly pre-cutoff origins
+    (products active through the window with >= 14 active days, restricted to ``pool``)."""
+    Y = np.asarray(Y, float)
+    active = np.asarray(active, bool)
+    T = Y.shape[1]
+    res = []
+    for k in range(1, origins + 1):
+        t = T - horizon - (k - 1) * step
+        if t < min_history:
+            break
+        f = historical_average(Y[:, :t], active[:, :t], horizon)
+        ok = active[:, t:t + horizon].all(1) & (active[:, :t].sum(1) >= 14)
+        if pool is not None:
+            ok &= pool
+        res.append((Y[:, t:t + horizon].sum(1)[ok] - f[ok]) / np.sqrt(f[ok] + 1.0))
+    r = np.concatenate(res) if res else np.zeros(0)
+    tail = (1 - level) / 2
+    if r.size >= 30:
+        ql, qh = float(np.quantile(r, tail)), float(np.quantile(r, 1 - tail))
+    else:
+        ql, qh = -_Z80 * 1.2, _Z80 * 1.2
+    F = historical_average(Y, active, horizon)
+    s = np.sqrt(F + 1.0)
+    low = np.maximum(F + ql * s, 0.0)
+    high = np.maximum(F + qh * s, low)
+    return {"total": F, "low": low, "high": high, "q_low": ql, "q_high": qh, "n_residuals": int(r.size)}
+
+
 # ───────────────────────────── revenue ─────────────────────────────
 
 def forecast_revenue(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, alpha_grid=(0.05, 0.1, 0.2, 0.3),
@@ -337,29 +372,47 @@ def forecast_revenue_selected(R: np.ndarray, dows: np.ndarray, horizon: int = 7,
 
 
 def forecast_revenue_baseline(R: np.ndarray, dows: np.ndarray, horizon: int = 7, *, origins: int = 120,
-                              min_history: int = 28, level: float = INTERVAL_LEVEL) -> dict:
-    """Revenue v1.2 (production): the 28-day moving average, because neither damped ETS (v1.0) nor
-    backtest-based method selection (v1.1) beat it on the development half of the offline backtest
-    (scripts/backtest_revenue.py). The 80% interval is split-conformal: the finite-sample-corrected
-    ``level`` quantile of |log(actual/forecast)| over up to ``origins`` daily pre-cutoff origins."""
+                              min_history: int = 28, level: float = INTERVAL_LEVEL, gamma: float = 0.05) -> dict:
+    """Revenue v1.3 (production): the 28-day moving average (no alternative beat it reliably on chronological
+    validation; scripts/evaluate_revenue_models.py) with an adaptive conformal 80% interval. v1.2 used a static
+    split-conformal interval, which covered 53% / 66% (dev / test) on daily origins; ACI covered 64% / 71%.
+    Both are below the nominal 80%, and the forecast evidence says so."""
     Y = np.asarray(R, float)[None, :]
     act = np.ones_like(Y, bool)
     T = Y.shape[1]
-    s = []
-    for t in range(max(min_history, T - horizon - origins + 1), T - horizon + 1):
-        A, f = float(Y[0, t:t + horizon].sum()), float(moving_average(Y[:, :t], act[:, :t], horizon, 28)[0])
-        if f > 0 and A > 0:
-            s.append(abs(np.log(A / f)))
     F = max(float(moving_average(Y, act, horizon, 28)[0]), 0.0) if T else 0.0
-    s = np.sort(np.array(s))
-    n = s.size
-    if n >= 10:
-        q = float(s[min(n - 1, int(np.ceil((n + 1) * level)) - 1)])
-        how = f"split-conformal on {n} pre-cutoff backtest origins"
-    else:
-        q, how = float(np.log(1.25)), "fallback ±25% (too few backtest origins)"
+    q, n, alpha = aci_log_halfwidth(
+        [(float(Y[0, t:t + horizon].sum()), float(moving_average(Y[:, :t], act[:, :t], horizon, 28)[0]))
+         for t in range(max(min_history, T - horizon - origins + 1), T - horizon + 1)], level=level, gamma=gamma)
+    how = (f"adaptive conformal on {n} pre-cutoff origins (effective level {1 - alpha:.0%})" if n >= 10
+           else "fallback ±25% (too few backtest origins)")
     return {"total": F, "low": F * float(np.exp(-q)), "high": F * float(np.exp(q)), "method": "moving_average_28d",
             "backtest_mae": {}, "n_backtest": n, "log_halfwidth": q, "interval": how}
+
+
+def aci_log_halfwidth(pairs: list[tuple[float, float]], *, level: float = INTERVAL_LEVEL, gamma: float = 0.05) -> tuple[float, int, float]:
+    """Adaptive conformal inference (Gibbs & Candes, 2021) on |log(actual/forecast)| scores.
+
+    ``pairs`` are (actual, forecast) for consecutive pre-cutoff origins, oldest first. Walking forward, the
+    miscoverage level alpha is raised after a hit and lowered after a miss (alpha += gamma*(target - miss)),
+    so the interval widens after a run of misses (a shift in the series) and narrows when it over-covers.
+    Returns (log half-width, number of scores, final alpha). Uses only data before the cutoff."""
+    target = 1 - level
+    alpha = target
+    scores: list[float] = []
+    for a, f in pairs:
+        if f <= 0 or a <= 0:
+            continue
+        s = abs(float(np.log(a / f)))
+        if len(scores) >= 10:
+            qq = float(np.quantile(scores, min(1.0, max(0.0, 1 - alpha))))
+            alpha += gamma * (target - (1.0 if s > qq else 0.0))
+        scores.append(s)
+    if len(scores) < 10:
+        return float(np.log(1.25)), len(scores), alpha
+    if alpha <= 0:
+        return float(max(scores)) * 1.25, len(scores), alpha
+    return float(np.quantile(scores, min(1.0, 1 - alpha))), len(scores), alpha
 
 
 def revenue_baselines(R: np.ndarray, horizon: int = 7) -> dict:

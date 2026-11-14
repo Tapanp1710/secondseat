@@ -203,3 +203,12 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
 - `POST /api/memory/notes` accepts `conversation_id` (must be the caller's own, else 404): the note is stored with
   `source='conversation'` and `source_id` = that conversation.
 - `GET /api/meta` → `llm.chain`: the provider fallback order, always ending in `deterministic`.
+
+## Additions (v1.4)
+- Decision reviews for order proposals add `sensitivity: {horizon_days, robust, note, cases: {case, p_shortfall_pct,
+  extra_unmet_units}[]}` — the proposal re-simulated with demand −20% / as recorded / +20% and the supplier 7 days later
+  (frozen with the review; `null` for other decision types).
+- `GET /api/predictions/summary` domains add `by_model_version: {model_version, evaluated, metric, model, best_baseline,
+  baseline, from, to}[]` so a model switch is scored per version.
+- Model versions: demand `demand-hist-avg-1.2` (baselines now include `damped_ets_challenger`; `historical_average` is
+  the model itself), revenue `revenue-ma28-aci-1.3`.

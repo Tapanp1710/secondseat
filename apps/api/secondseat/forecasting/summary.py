@@ -223,6 +223,17 @@ def domain_summary(conn: Connection) -> dict:
         if dom in ("demand", "revenue") and ev:
             w = [r["hi"] - r["lo"] for r in ev if r["hi"] is not None and r["lo"] is not None]
             item["model"]["mean_interval_width"] = _clean(np.mean(w)) if w else None
+        by_ver = defaultdict(list)
+        for r in ev:
+            by_ver[r["model_version"]].append(r)
+        item["by_model_version"] = []
+        for mv, rs_v in sorted(by_ver.items(), key=lambda kv: min(r["target_end"] for r in kv[1])):
+            mm = fn([r["metrics"] for r in rs_v])
+            bb = fn([r["metrics"] for r in rs_v], best) if best else {}
+            item["by_model_version"].append({
+                "model_version": mv, "evaluated": len(rs_v), "metric": prim,
+                "model": _clean(mm.get(prim)), "best_baseline": best, "baseline": _clean(bb.get(prim)) if bb else None,
+                "from": min(r["target_end"] for r in rs_v), "to": max(r["target_end"] for r in rs_v)})
         item["assessment"] = assessment(dom, item["model"], item["baselines"], best)
         item["drift"] = drift(dom, ev, best)
         item["sample_note"] = (f"{len(ev)} evaluated forecasts between {item['evaluation_period']['from']} and "

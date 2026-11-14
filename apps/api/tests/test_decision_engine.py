@@ -89,3 +89,24 @@ def test_assistant_surfaces_contradicted_premise(client_for):
     assert r.status_code == 200
     reply = r.json()["reply"]
     assert "records say otherwise" in reply
+
+
+def test_order_review_reports_sensitivity_and_freezes_it(client_for):
+    c = client_for("manager")
+    r = _review(c, "Can we accept a wholesale order of 200 units of the Indigo Slub Linen Shirt within 10 days?")
+    s = r["sensitivity"]
+    assert [x["case"] for x in s["cases"]] == ["Demand 20% lower", "As recorded", "Demand 20% higher", "Supplier 7 days later than usual"]
+    p = {x["case"]: x["p_shortfall_pct"] for x in s["cases"]}
+    assert p["Demand 20% lower"] <= p["As recorded"] <= p["Demand 20% higher"], "more demand cannot reduce shortfall risk"
+    assert isinstance(s["robust"], bool) and s["note"] in r["uncertainty"]
+    assert c.get(f"/api/decisions/reviews/{r['id']}").json()["sensitivity"] == s
+
+
+def test_inferred_note_cannot_be_promoted_to_observed_without_evidence(client_for):
+    import uuid
+    a = client_for("analyst")
+    n = a.post("/api/memory/notes", json={"category": "fact", "epistemic_status": "inferred", "confidence": 0.6,
+                                          "title": f"Assistant inference {uuid.uuid4().hex[:6]}", "body": "Kaveri is the least reliable supplier."}).json()
+    nid = n["item"]["id"].split(":", 1)[1]
+    r = a.post(f"/api/memory/notes/{nid}/correct", json={"reason": "promote", "epistemic_status": "observed"})
+    assert r.status_code == 422, "an AI-generated inference must not become an observed fact without cited records"
