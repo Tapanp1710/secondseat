@@ -1,5 +1,5 @@
 # Next action
-1. Get an external review of iterations 1–4 (ChatGPT channel; reports in `reports/`). Address its findings.
+1. Send `reports/iter4_chatgpt_message.txt` to the ChatGPT conversation. Claude's attempt is unconfirmed (frozen renderer). Then address the review.
 2. Recommended iteration 5 (no new broad features):
    - audit meeting creation and mode/consent (security finding S13);
    - surface the room-permission reason in the UI;
