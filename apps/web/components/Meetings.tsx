@@ -30,7 +30,7 @@ export function IdentityBadge({ status }: { status: string | null | undefined })
   return <span data-testid="identity-badge"><Badge tone={b.tone}>{b.label}</Badge></span>;
 }
 
-function MeetingEvidenceChips({ evidence }: { evidence: MeetingEvidence[] | null | undefined }) {
+export function MeetingEvidenceChips({ evidence }: { evidence: MeetingEvidence[] | null | undefined }) {
   const list = (evidence ?? []).filter((e) => e && typeof e.table === 'string');
   if (!list.length) return null;
   return (

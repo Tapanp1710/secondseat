@@ -322,6 +322,24 @@ export type MeetingCapture = {
   id: number; kind: CaptureKind; text: string; owner_employee_id: number | null; owner_name: string | null; due_on: string | null;
   status: CaptureStatus; linked_table: string | null; linked_id: string | null;
 };
+export type MeetingCommitment = {
+  commitment_id: number; description: string; due_on: string; status: string; overdue_days: number; owner_id: number; owner_name: string;
+  session_id: string | null; meeting_title: string; mode: MeetingMode; evidence: MeetingEvidence[];
+};
+export type PendingCapture = {
+  id: number; kind: CaptureKind; text: string; due_on: string | null; owner_employee_id: number | null; session_id: string; title: string;
+  evidence: MeetingEvidence[];
+};
+export type FollowThrough = { as_of: string; pending_captures: PendingCapture[]; commitments: MeetingCommitment[]; overdue: MeetingCommitment[] };
+export type MeetingPrep = {
+  as_of: string; mode: 'internal' | 'client'; talking_points: string[];
+  project: { id: number; code: string; name: string; status: string; due_on: string | null };
+  scope: { id: number; description: string; approved_at: string; evidence: MeetingEvidence[] }[];
+  open_client_requests: { id: number; description: string; requested_at: string; approval_status: string; evidence: MeetingEvidence[] }[];
+  attention_tasks: { id: number; title: string; status: string; due_on: string | null; assignee: string | null; evidence: MeetingEvidence[] }[];
+  open_commitments: MeetingCommitment[];
+  my_earlier_notes: { id: number; kind: InsightKind; title: string; created_at: string; meeting_title: string; evidence: MeetingEvidence[] }[];
+};
 export type UtteranceResult = { utterance_id: number; duplicate: boolean; insights: MeetingInsight[]; captures: MeetingCapture[] };
 
 export class ApiError extends Error {
@@ -469,6 +487,9 @@ export const api = {
   teamDecideClientRequest: (id: Id, decision: 'approve' | 'reject', reason: string) =>
     post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
   meetings: () => json<{ items: MeetingListItem[] }>('/api/meetings'),
+  meetingFollowThrough: () => json<FollowThrough>('/api/meetings/follow-through'),
+  meetingPrep: (projectId: number, mode: 'internal' | 'client') =>
+    json<MeetingPrep>(`/api/meetings/prep?project_id=${encodeURIComponent(String(projectId))}&mode=${mode}`),
   startMeeting: (body: MeetingSessionIn) => post<MeetingSession>('/api/meetings', body),
   meeting: (id: string) => json<MeetingSession>(`/api/meetings/${encodeURIComponent(id)}`),
   meetingSay: (id: string, body: { text: string; participant_id?: number; speaker_label?: string; client_key: string }) =>

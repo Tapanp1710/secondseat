@@ -210,3 +210,70 @@ def test_meet_parser_is_pure_and_ordered():
                                  "entries": [{"participant": "p1", "text": "two", "startTime": "2"}, {"participant": "p1", "text": "one", "startTime": "1"},
                                              {"participant": "p9", "text": " ", "startTime": "3"}]})
     assert [x["text"] for x in out] == ["one", "two"] and out[0]["signed_in"] is True
+
+
+# ───────── cross-meeting memory, follow-through and preparation ─────────
+
+VIKRAM = "vikram.sethi@demo.secondseat.app"
+
+
+def _internal(c, title, participants=()):
+    s = c.post("/api/meetings", json={"title": title, "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                      "participants": [{"employee_id": e} for e in participants]}).json()
+    return s["id"], {x["display_name"]: x["id"] for x in s["participants"]}
+
+
+@seeded
+def test_cross_meeting_memory_flags_a_changed_date_privately_with_evidence(app):
+    c = _login(app, PRIYA)
+    first, p1 = _internal(c, "Coastal prep")
+    _say(c, first, p1["Priya Nambiar"], "The Coastal pick list dispatch is planned for 20 Nov.")
+    sid, _, me = _client_meeting(c)
+    r = _say(c, sid, me, "Coastal pick list dispatch will be on 24 Nov.")
+    ins = [i for i in r["insights"] if i["kind"] == "INSIGHT" and "20 Nov" in i["title"]]
+    assert ins and ins[0]["audience"] == "private" and ins[0]["basis"] == "inferred"
+    assert {e["table"] for e in ins[0]["evidence"]} >= {"meeting_utterances", "meeting_sessions"}
+    assert c.get(f"/api/meetings/{sid}/shared-view").json()["items"] == []
+
+
+@seeded
+def test_cross_meeting_memory_never_draws_on_confidential_or_other_peoples_meetings(app):
+    c = _login(app, PRIYA)
+    conf = c.post("/api/meetings", json={"title": "Comp review", "mode": "confidential", "consent_confirmed": True, "project_id": 3}).json()
+    me_conf = conf["participants"][0]["id"]
+    _say(c, conf["id"], me_conf, "Coastal sample courier handover is on 2 Dec.")
+    v = _login(app, VIKRAM)
+    vs = v.post("/api/meetings", json={"title": "Owner call", "mode": "client", "consent_confirmed": True, "project_id": 3, "client_id": 1}).json()
+    _say(v, vs["id"], vs["participants"][0]["id"], "Coastal sample courier handover is on 9 Dec.")
+    sid, p = _internal(c, "Courier check")
+    r = _say(c, sid, p["Priya Nambiar"], "Coastal sample courier handover is on 5 Dec.")
+    titles = " ".join(i["title"] for i in r["insights"])
+    assert "02 Dec" not in titles and "09 Dec" not in titles
+
+
+@seeded
+def test_follow_through_tracks_pending_captures_and_overdue_meeting_commitments(app):
+    r_ = _login(app, ROHAN)
+    sid, p = _internal(r_, "Weekly sync", participants=(5,))
+    cap = _say(r_, sid, p["Priya Nambiar"], "I'll send the Coastal size breakdown by 2 Nov.")["captures"][0]
+    assert any(x["id"] == cap["id"] for x in r_.get("/api/meetings/follow-through").json()["pending_captures"])
+    done = r_.post(f"/api/meetings/{sid}/captures/{cap['id']}/confirm").json()
+    pri = _login(app, PRIYA).get("/api/meetings/follow-through").json()
+    mine = next(x for x in pri["overdue"] if x["commitment_id"] == int(done["linked_id"]))
+    assert mine["overdue_days"] >= 8 and mine["meeting_title"] == "Weekly sync" and mine["evidence"][0]["table"] == "commitments"
+    assert not any(x["id"] == cap["id"] for x in r_.get("/api/meetings/follow-through").json()["pending_captures"])
+    kab = _login(app, KABIR).get("/api/meetings/follow-through").json()
+    assert all(x["commitment_id"] != int(done["linked_id"]) for x in kab["commitments"])
+
+
+@seeded
+def test_meeting_prep_is_permissioned_and_cites_records(app):
+    from conftest import USERS
+    prep = _login(app, PRIYA).get("/api/meetings/prep", params={"project_id": 3, "mode": "client"}).json()
+    assert prep["project"]["id"] == 3 and prep["scope"] and all(x["evidence"] for x in prep["scope"])
+    assert any(r["id"] == 2 for r in prep["open_client_requests"])
+    assert any("Client meeting" in t for t in prep["talking_points"])
+    for c in prep["open_commitments"]:
+        assert c["session_id"] is None or isinstance(c["session_id"], str)
+    assert _login(app, KABIR).get("/api/meetings/prep", params={"project_id": 3}).status_code == 404   # not on the project
+    assert _login(app, USERS["analyst"]).get("/api/meetings/prep", params={"project_id": 3}).status_code == 403

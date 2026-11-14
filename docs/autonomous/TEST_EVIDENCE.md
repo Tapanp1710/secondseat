@@ -29,3 +29,11 @@
 | Web lint / tsc / Vitest | clean / clean / 40 passed |
 | Web build | succeeds |
 | Playwright (full, re-run by the lead) | **37 passed** (34 + 3 meetings) |
+
+## Iteration 4 (cross-meeting memory, follow-through, prep; local)
+| Suite | Result |
+|---|---|
+| Backend pytest (full, colleague_dev) | **247 passed** (243 + 4 new in `test_meetings.py`) |
+| Web lint / tsc / Vitest | clean / clean / 40 passed |
+| Web build | succeeds |
+| Playwright (full) | **38 passed** (37 + 1 prep/follow-through) |

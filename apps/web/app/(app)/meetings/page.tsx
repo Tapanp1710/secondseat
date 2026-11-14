@@ -7,6 +7,7 @@ import { meetingErrorKind } from '@/lib/meetings';
 import { Card, ErrorBox, Loading, PageHeader } from '@/components/ui';
 import { PermissionDenied, SectionAsync, UnlinkedAccount } from '@/components/Workspace';
 import { MeetingList, StartMeeting } from '@/components/Meetings';
+import { FollowThroughView, MeetingPrepCard } from '@/components/MeetingFollowThrough';
 
 function StartCard({ onCancel }: { onCancel: () => void }) {
   const projects = useAsync(() => api.meProjects(), []);
@@ -27,8 +28,16 @@ function StartCard({ onCancel }: { onCancel: () => void }) {
   );
 }
 
+function PrepCard() {
+  const projects = useAsync(() => api.meProjects(), []);
+  if (projects.loading && !projects.data) return <Card title="Prepare for a meeting"><Loading /></Card>;
+  if (projects.error) return <Card title="Prepare for a meeting"><ErrorBox error={projects.error} onRetry={projects.reload} /></Card>;
+  return <MeetingPrepCard projects={projects.data?.items ?? []} />;
+}
+
 export default function MeetingsPage() {
   const list = useAsync(() => api.meetings(), []);
+  const follow = useAsync(() => api.meetingFollowThrough(), []);
   const [starting, setStarting] = useState(false);
   const kind = list.error ? meetingErrorKind(list.error) : null;
   const linked = !kind || kind === 'other' || kind === 'not_found';
@@ -49,6 +58,12 @@ export default function MeetingsPage() {
                 {(d) => <MeetingList items={d.items} />}
               </SectionAsync>
             </Card>
+            <Card title="Follow-through" testId="follow-through-card" actions={<button className="btn-secondary !py-1" onClick={follow.reload}>Refresh</button>}>
+              <SectionAsync state={follow} empty="Nothing outstanding from your meetings.">
+                {(d) => <FollowThroughView d={d} />}
+              </SectionAsync>
+            </Card>
+            <PrepCard />
           </div>
         )}
     </div>

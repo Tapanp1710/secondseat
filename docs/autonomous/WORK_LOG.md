@@ -39,3 +39,11 @@
 - **Services and routes:** `services/meetings.py` (analyser, intervention policy, Meet adapter) and `routers/meetings.py`.
 - **UI:** `/meetings` and `/meetings/[id]` (frontend agent; the lead re-ran Playwright).
 - **Housekeeping:** stopped my own stale dev-server processes on ports 3102 and 3104 (left over because stopping a background shell on Windows doesn't kill the `npx`/`next` child). Port 3100 was not touched.
+
+## 2026-11-15: CI fix and iteration 4 (cross-meeting memory and follow-through), pending ChatGPT review
+- **CI run 46 failure:** `test_seed_integrity::test_no_future_data`. A confirmed meeting commitment was stamped with the wall clock, after `sim_as_of`. Fixed in 1e6e018 by capping `made_at` at the end of the sim day, with a regression assertion. The test was not weakened.
+- **Cross-meeting memory:** a private INSIGHT when a date contradicts an earlier meeting on the same project. History comes only from meetings the organiser could see; confidential and off meetings are excluded.
+- **Follow-through:** `GET /api/meetings/follow-through`.
+- **Preparation:** `GET /api/meetings/prep`.
+- **UI:** follow-through and prep cards on `/meetings`.
+- **Local testing:** Playwright hit the login rate limiter (429) when two full suites ran back to back. The local API was restarted with higher limits for local testing only; the defaults are unchanged.

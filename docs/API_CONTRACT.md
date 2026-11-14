@@ -273,3 +273,13 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - Internal: an answer, or a verified correction from a confidently attributed speaker, goes to the meeting; everything else is private to the organiser.
   - Client and confidential: always private.
   - Instruction-like transcript text is INJECTION_IGNORED: it never changes modes, approvals or permissions.
+- **Cross-meeting memory:** when a statement gives a date that differs from what an earlier meeting on the same project said about the same topic, the organiser gets a private INSIGHT (`basis: inferred`, evidence = the earlier utterance and its session).
+  - History is drawn only from meetings the organiser could already see: meetings they organised, or internal meetings where they were a verified participant.
+  - Confidential and off meetings never feed other meetings.
+- **Follow-through:** `GET /api/meetings/follow-through` → `{as_of, pending_captures[], commitments[], overdue[]}`.
+  - `pending_captures`: proposed captures in meetings the caller organised.
+  - `commitments`: open commitments the caller made in meetings (confirmed captures), with `overdue_days` against the simulated clock. The source meeting's title and id are shown only if the caller may view that meeting.
+- **Preparation:** `GET /api/meetings/prep?project_id=&mode=internal|client` → `{as_of, project, mode, talking_points[], scope[], open_client_requests[], attention_tasks[], open_commitments[], my_earlier_notes[]}`.
+  - 404 if the caller cannot read the project. Every item carries evidence.
+  - `my_earlier_notes` are only the caller's own private insights. Meetings the caller cannot view are not named.
+- **Dates:** a confirmed commitment's `made_at` is capped at the end of the `sim_as_of` day, so organisational history never runs ahead of the simulated clock; the real time stays on the capture and in the audit log.

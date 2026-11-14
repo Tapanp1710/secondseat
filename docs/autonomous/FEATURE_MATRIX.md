@@ -41,7 +41,7 @@
 | Internal meeting participation with an intervention policy | IMPLEMENTED, TESTED (local) | Speaks only for direct questions and verified corrections; text output (no TTS into the meeting) |
 | Client-meeting private copilot notifications | IMPLEMENTED, TESTED (local) | CORRECTION / WARNING / INSIGHT / SUGGESTED_RESPONSE, private; shared view empty |
 | Real meeting provider integration (Google Meet etc.) | BLOCKED (live), PARTIALLY_IMPLEMENTED (offline v2 import) | ADR-004: Media API needs preview enrolment of all participants |
-| Cross-meeting memory: supersession, contradiction | PARTIALLY_IMPLEMENTED | Notes support supersession and correction; no contradiction detection across meetings |
+| Cross-meeting memory: supersession, contradiction | IMPLEMENTED, TESTED (local) | Date contradictions across meetings (private, inferred, evidence); history limited to meetings the organiser could see; confidential excluded. Follow-through and prep endpoints |
 | Permission engine for actions (authority ≠ confidence), approvals | IMPLEMENTED for the first action | approve/reject client request; append-only `action_requests`; decide-once trigger |
 | Action orchestration with audit | PARTIALLY_IMPLEMENTED | One action type; more needed with meetings |
 | Prompt-injection defence for transcripts and documents | IMPLEMENTED for transcripts (tested) | Ignored and logged privately; no action or mode change; meeting answers use read-only tools |

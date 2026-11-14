@@ -104,4 +104,17 @@ test.describe('meeting companion', () => {
     await expect(page.getByTestId('me-unlinked')).toContainText("isn't linked to an employee record");
     await expect(page.getByTestId('start-meeting-open')).toHaveCount(0);
   });
+
+  test('meeting prep and follow-through are on the meetings page', async ({ page }) => {
+    await loginAs(page, 'priya.nambiar@demo.secondseat.app');
+    await page.goto('/meetings');
+    await expect(page.getByTestId('follow-through-card')).toBeVisible();
+    const prep = page.getByTestId('meeting-prep-card');
+    await expect(prep).toBeVisible();
+    await selectByText(page, '[data-testid="prep-project"]', 'Wholesale programme: Coastal Retail Co');
+    await page.getByTestId('prep-mode').selectOption('client');
+    await expect(prep.getByTestId('talking-points')).toContainText('Client meeting');
+    await expect(prep.getByText('Approved scope')).toBeVisible();
+    await expect(prep.getByTestId('evidence-chip').first()).toBeVisible();
+  });
 });

@@ -60,6 +60,16 @@ def list_(conn: Connection = Depends(get_conn), user: dict = Depends(current_use
     return {"items": M.list_sessions(conn, _p(conn, user))}
 
 
+@router.get("/follow-through")
+def follow_through(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return M.follow_through(conn, _p(conn, user))
+
+
+@router.get("/prep")
+def prep(project_id: int, mode: Literal["internal", "client"] = "internal", conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return M.prep(conn, _p(conn, user), project_id, mode)
+
+
 @router.get("/{session_id}")
 def get(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return M.get_session(conn, _p(conn, user), session_id)

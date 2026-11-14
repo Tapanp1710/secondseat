@@ -334,7 +334,11 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
                             "evidence": [{"table": "decisions", "id": d["id"]}], "confidence": 0.7, "basis": "verified"})
                 break
 
-    # 8. Captures: commitments by a verified internal speaker; decisions.
+    # 8. Cross-meeting memory: an earlier meeting on this project said a different date for the same thing.
+    if project:
+        out += _cross_meeting(conn, s, utt, a)
+
+    # 9. Captures: commitments by a verified internal speaker; decisions.
     if not external and COMMIT.search(t):
         owner = part["employee_id"] if part and part["identity_status"] == "verified" else None
         due = _due(t, a)
@@ -357,6 +361,47 @@ def _due(t: str, a: date) -> date | None:
     if "end of" in low and "week" in low:
         return a + timedelta(days=(4 - a.weekday()) % 7)
     return None
+
+
+_DATE_WORDS = set(MONTHS) | {"january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+                             "monday", "tuesday", "wednesday", "thursday", "friday", "planned", "said", "think", "now", "then"}
+
+
+def _topic(s: str) -> set[str]:
+    return {w for w in _words(s) if not w.isdigit() and w not in _DATE_WORDS and not re.fullmatch(r"\d+(st|nd|rd|th)", w)}
+
+
+def _visible_history_sql() -> str:
+    """Earlier utterances the organiser of the current meeting could already see: meetings they organised, or internal
+    meetings where they were a verified participant. Confidential and off meetings never feed other meetings."""
+    return """select u.id, u.text, u.speaker_label, u.spoken_at, m.id session_id, m.title, m.mode, m.started_at
+              from ss.meeting_utterances u join ss.meeting_sessions m on m.id = u.session_id
+              where m.project_id = :p and m.mode in ('internal', 'client') and u.id < :uid
+                and (m.organiser_user_id = cast(:org as uuid)
+                     or (m.mode = 'internal' and exists (select 1 from ss.meeting_participants mp where mp.session_id = m.id
+                                                         and mp.employee_id = :oe and mp.identity_status = 'verified')))
+              order by u.id desc limit 300"""
+
+
+def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
+    """Private INSIGHT when a statement's date differs from what an earlier meeting said about the same topic. The earlier
+    statement is evidence of what was said, not of what is true, so the basis is 'inferred' and it never interrupts."""
+    said = _dates(utt["text"], a.year)
+    topic = _topic(utt["text"])
+    if not said or len(topic) < 2:
+        return []
+    for h in rows(conn, _visible_history_sql(), p=s["project_id"], uid=utt["id"], org=str(s["organiser_user_id"]),
+                  oe=s["organiser_employee_id"]):
+        before = _dates(h["text"], a.year)
+        shared = topic & _topic(h["text"])
+        if before and len(shared) >= 2 and not set(before) & set(said):
+            where = "earlier in this meeting" if h["session_id"] == s["id"] else f"in “{h['title']}” ({h['started_at']:%d %b})"
+            return [{"kind": "INSIGHT", "title": f"Earlier, {h['speaker_label']} said {before[0]:%d %b}, not {said[0]:%d %b}",
+                     "detail": f"{where}: “{h['text'][:300]}”. Topic overlap: {', '.join(sorted(shared)[:5])}. Check which date is current before agreeing.",
+                     "evidence": [{"table": "meeting_utterances", "id": h["id"]}, {"table": "meeting_sessions", "id": str(h["session_id"])},
+                                  {"table": "meeting_utterances", "id": utt["id"]}],
+                     "confidence": 0.7, "basis": "inferred", "suggested_action": "Confirm the current date and record it."}]
+    return []
 
 
 def _current_scope(conn, project) -> list[dict]:
@@ -467,6 +512,85 @@ def decide_capture(conn: Connection, p: Principal, user: dict, session_id: str, 
     audit(conn, user["email"], "meeting.capture_" + ("confirmed" if confirm else "discarded"), f"meeting_capture:{capture_id}", {"linked": linked})
     conn.commit()
     return next(x for x in captures(conn, p, session_id) if x["id"] == capture_id)
+
+
+# ───────────────────────── follow-through and preparation ─────────────────────────
+
+def _meeting_commitments(conn, where: str, **params) -> list[dict]:
+    a = W.as_of(conn)
+    out = []
+    for r in rows(conn, f"""select c.id, c.description, c.due_on, c.status, c.owner_id, e.name owner_name, mc.id capture_id,
+                                   m.id session_id, m.title, m.mode, m.organiser_user_id
+                            from ss.meeting_captures mc join ss.commitments c on mc.linked_table = 'commitments' and c.id::text = mc.linked_id
+                            join ss.meeting_sessions m on m.id = mc.session_id join ss.employees e on e.id = c.owner_id
+                            where mc.status = 'confirmed' and {where} order by c.due_on, c.id""", **params):
+        overdue = max(0, (a - r["due_on"]).days) if r["status"] == "open" else 0
+        out.append({"commitment_id": r["id"], "description": r["description"].removeprefix("[meeting] "), "due_on": r["due_on"].isoformat(),
+                    "status": r["status"], "overdue_days": overdue, "owner_id": r["owner_id"], "owner_name": r["owner_name"],
+                    "session_id": str(r["session_id"]), "meeting_title": r["title"], "mode": r["mode"], "organiser_user_id": str(r["organiser_user_id"]),
+                    "evidence": [{"table": "commitments", "id": r["id"]}, {"table": "meeting_captures", "id": r["capture_id"]}]})
+    return out
+
+
+def follow_through(conn: Connection, p: Principal) -> dict:
+    """What the caller still owes from meetings: captures awaiting their confirmation (meetings they organised) and
+    commitments they made in meetings, with overdue flags. A meeting's title is shown only if the caller may view it."""
+    pending = rows(conn, """select mc.id, mc.kind, mc.text, mc.due_on, mc.owner_employee_id, m.id session_id, m.title
+                            from ss.meeting_captures mc join ss.meeting_sessions m on m.id = mc.session_id
+                            where mc.status = 'proposed' and m.organiser_user_id = cast(:u as uuid) order by mc.id""", u=p.user_id)
+    mine = _meeting_commitments(conn, "c.owner_id = :e", e=p.employee_id) if p.employee_id else []
+    for c in mine:
+        if c["organiser_user_id"] != p.user_id and not _can_view(conn, p, _session(conn, c["session_id"])):
+            c["meeting_title"], c["session_id"] = "a meeting you were not given access to", None
+        c.pop("organiser_user_id")
+    return {"as_of": W.as_of(conn).isoformat(),
+            "pending_captures": [{**{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}, "session_id": str(r["session_id"]),
+                                  "evidence": [{"table": "meeting_captures", "id": r["id"]}]} for r in pending],
+            "commitments": [c for c in mine if c["status"] == "open"],
+            "overdue": [c for c in mine if c["overdue_days"] > 0]}
+
+
+def prep(conn: Connection, p: Principal, project_id: int, mode: str = "internal") -> dict:
+    """A briefing before a meeting on a project: approved scope, open client requests, blocked or overdue tasks, open
+    meeting commitments, and the caller's own earlier private notes. Everything is read with the caller's permissions."""
+    if not authorize(conn, p, "read", {"type": "project", "id": project_id}).allowed:
+        raise ApiError(404, "not_found", "Project not found.")
+    a = W.as_of(conn)
+    proj = one(conn, "select id, code, name, status, due_on from ss.projects where id = :p", p=project_id)
+    scope = _current_scope(conn, project_id)
+    reqs = rows(conn, """select id, description, requested_at, approval_status from ss.client_requests where project_id = :p
+                         and status = 'open' order by requested_at""", p=project_id)
+    tasks = rows(conn, """select t.id, t.title, t.status, t.due_on, e.name assignee from ss.tasks t left join ss.employees e on e.id = t.assignee_id
+                          where t.project_id = :p and t.status <> 'done' and (t.status = 'blocked' or t.due_on < :a) order by t.due_on""",
+                 p=project_id, a=a)
+    commits = _meeting_commitments(conn, "m.project_id = :p and c.status = 'open'", p=project_id)
+    for c in commits:  # the commitment is visible project work; the meeting it came from may not be
+        if c.pop("organiser_user_id") != p.user_id and not _can_view(conn, p, _session(conn, c["session_id"])):
+            c["meeting_title"], c["session_id"] = f"a {c['mode']} meeting you were not given access to", None
+    notes = rows(conn, """select i.id, i.kind, i.title, i.created_at, m.title meeting_title from ss.meeting_insights i
+                          join ss.meeting_sessions m on m.id = i.session_id
+                          where m.project_id = :p and i.recipient_user_id = cast(:u as uuid) and i.kind in ('WARNING', 'CORRECTION', 'INSIGHT')
+                          order by i.id desc limit 10""", p=project_id, u=p.user_id)
+    points = []
+    for c in commits:
+        if c["overdue_days"]:
+            points.append(f"Overdue: {c['owner_name']} — {c['description'][:120]} (due {c['due_on']})")
+    for r in reqs:
+        if r["approval_status"] == "unapproved":
+            points.append(f"Awaiting approval: client request #{r['id']}. Don't commit to it" + (" in front of the client." if mode == "client" else "."))
+    for sc in scope:
+        d = _dates(sc["description"], a.year)
+        if d:
+            points.append(f"Agreed in scope #{sc['id']}: {sc['description'][:120]}")
+    if mode == "client":
+        points.append("Client meeting: SecondSeat stays private to you; internal notes and pricing are not to be shared.")
+    iso = lambda r: {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}
+    return {"as_of": a.isoformat(), "project": iso(proj), "mode": mode, "talking_points": points,
+            "scope": [{**iso(r), "evidence": [{"table": "project_scope_items", "id": r["id"]}]} for r in scope],
+            "open_client_requests": [{**iso(r), "evidence": [{"table": "client_requests", "id": r["id"]}]} for r in reqs],
+            "attention_tasks": [{**iso(r), "evidence": [{"table": "tasks", "id": r["id"]}]} for r in tasks],
+            "open_commitments": commits,
+            "my_earlier_notes": [{**iso(r), "evidence": [{"table": "meeting_insights", "id": r["id"]}]} for r in notes]}
 
 
 # ───────────────────────── offline Google Meet REST v2 transcript import ─────────────────────────
