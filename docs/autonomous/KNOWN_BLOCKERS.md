@@ -7,3 +7,4 @@
 | Paid LLM, STT/TTS and meeting-bot services | COST_BLOCKED | No hosted speech or LLM | Browser Web Speech API; deterministic planner |
 | Production migrations / merge / deploy need explicit authorisation | BLOCKED (by directive) | New features stay local | Local verification only |
 | Google Meet live media access: to be researched (the Meet Media API may require enrolment or Workspace) | UNVERIFIED | Possibly no free real-time audio | A browser-tab or microphone companion with explicit consent; provider-agnostic interface |
+| ChatGPT reviewer channel: no replies since the iteration 1 report (2 attempts; the follow-up did not persist). The account sidebar shows "Update payment". | BLOCKED (external; billing must not be touched) | No external architectural review of iterations 1–2 | Reports saved in `docs/autonomous/reports/`; continue only with work in the approved order; resubmit when the channel works |
