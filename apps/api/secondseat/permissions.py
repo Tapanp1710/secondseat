@@ -179,6 +179,19 @@ def authorize(conn: Connection, p: Principal, action: str, resource: dict) -> De
             return Decision(True, "own conversation", "SELF")
         return Decision(False, "conversations are private to their owner")
 
+    if kind == "commitment" and action == "reassign":
+        # Authority = the reporting line only. The current owner and the new owner must both report to the caller (directly
+        # or transitively), or the new owner is the caller. Confidence, content and requests are never inputs.
+        owner, new_owner = resource.get("owner_id"), resource.get("new_owner_id")
+        if owner is None or new_owner is None:
+            return Decision(False, "unknown commitment or new owner")
+        line = reports_of(conn, p)
+        if owner not in line:
+            return Decision(False, "the commitment's owner is not in your reporting line")
+        if new_owner != p.employee_id and new_owner not in line:
+            return Decision(False, "the new owner is not in your reporting line")
+        return Decision(True, "owner and new owner are in your reporting line", "MANAGER_OF")
+
     if kind == "team" and action == "read":
         # The manager console: only people with someone in their reporting line (or executives).
         if reports_of(conn, p) or p.executive:

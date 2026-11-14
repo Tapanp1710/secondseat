@@ -260,6 +260,13 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - **Effect:** approval appends a scope item and **does not** disclose anything to the client.
 - **Assistant tool:** `get_team_status` (refuses when the caller has no team).
 
+- **Reassigning a commitment (T7, migration 0018):** `POST /api/team/commitments/{id}/reassign {new_owner_id, reason}` → `{commitment_id, previous_owner_id, owner_id, authority, evidence}`.
+  - **Authority:** the current owner and the new owner must both be in the caller's reporting line (directly or transitively), or the new owner is the caller.
+  - **Responses:** 403 if not authorised; 404 for an unknown commitment; 422 if the reason is missing or the new owner is invalid or inactive; 409 if the commitment isn't open.
+  - **Records:** every attempt is an append-only `action_requests` row (executed / denied / conflict) plus an audit event.
+  - **Database rule:** the API role may change only `owner_id` and `department`, and only on open commitments.
+  - API only; there is no UI yet.
+
 ## Meeting companion (`/api/meetings/*`, migration 0012)
 - **Access and identity:**
   - Requires an account linked to an active employee.

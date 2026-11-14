@@ -57,3 +57,14 @@ def approve_request(request_id: int, body: DecisionIn, conn: Connection = Depend
 @router.post("/client-requests/{request_id}/reject")
 def reject_request(request_id: int, body: DecisionIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return T.decide_client_request(conn, principal_for(conn, user), user, request_id, False, body.reason)
+
+
+class ReassignIn(BaseModel):
+    new_owner_id: int
+    reason: str = Field(..., max_length=500)
+
+
+@router.post("/commitments/{commitment_id}/reassign")
+def reassign(commitment_id: int, body: ReassignIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return T.reassign_commitment(conn, principal_for(conn, user), user, commitment_id, body.new_owner_id, body.reason)
+

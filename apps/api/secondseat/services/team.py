@@ -212,3 +212,47 @@ def decide_client_request(conn: Connection, p: Principal, user: dict, request_id
     conn.commit()
     return {"request_id": request_id, "decision": "approved" if approve else "rejected", "scope_item_id": sid, "authority": d.scope,
             "note": "Approval adds an approved scope item. It does not disclose anything to the client; disclosure needs a separate approval."}
+
+
+def reassign_commitment(conn: Connection, p: Principal, user: dict, commitment_id: int, new_owner_id: int, reason: str) -> dict:
+    """Reassign an open commitment within the caller's reporting line (T7). Authority comes only from the permission engine;
+    every attempt is an append-only ss.action_requests row plus an audit event. A reason is required."""
+    from ..auth import audit
+    c = one(conn, "select id, owner_id, status, description from ss.commitments where id = :i", i=commitment_id)
+    target = one(conn, "select id, department, active from ss.employees where id = :e", e=new_owner_id)
+    d = authorize(conn, p, "reassign", {"type": "commitment", "owner_id": c["owner_id"] if c else None,
+                                        "new_owner_id": new_owner_id if target else None})
+
+    def record(outcome: str, why: str, evidence=None):
+        conn.execute(text("""insert into ss.action_requests(action, actor_user_id, actor_employee_id, resource_table, resource_id, outcome, reason,
+                             evidence) values ('reassign_commitment', cast(:u as uuid), :e, 'commitments', :r, :o, :why, cast(:ev as jsonb))"""),
+                     {"u": p.user_id, "e": p.employee_id, "r": str(commitment_id), "o": outcome, "why": why[:500], "ev": json.dumps(evidence or [])})
+        audit(conn, user["email"], "action.reassign_commitment", f"commitment:{commitment_id}",
+              {"outcome": outcome, "reason": why[:200], "new_owner_id": new_owner_id})
+
+    if not p.mapped:
+        raise ApiError(403, "unmapped_account", "Your account is not linked to an employee record.")
+    if not c or not d.allowed:
+        record("denied", d.reason if c else "no such commitment")
+        conn.commit()
+        raise ApiError(404 if not c else 403, "not_found" if not c else "forbidden", "Commitment not found." if not c else d.reason)
+    if not (reason or "").strip():
+        raise ApiError(422, "reason_required", "Say why the commitment is being reassigned.")
+    if not target["active"]:
+        record("denied", "the new owner is not an active employee")
+        conn.commit()
+        raise ApiError(422, "invalid_owner", "The new owner is not an active employee.")
+    if c["owner_id"] == new_owner_id:
+        raise ApiError(422, "invalid_owner", "That person already owns this commitment.")
+    n = conn.execute(text("""update ss.commitments set owner_id = :o, department = :d where id = :i and status = 'open'"""),
+                     {"o": new_owner_id, "d": target["department"], "i": commitment_id}).rowcount
+    if n != 1:
+        conn.rollback()
+        record("conflict", f"commitment is {c['status']}")
+        conn.commit()
+        raise ApiError(409, "conflict", f"Only an open commitment can be reassigned (this one is {c['status']}).")
+    ev = [{"table": "commitments", "id": commitment_id}, {"table": "employees", "id": c["owner_id"]}, {"table": "employees", "id": new_owner_id}]
+    record("executed", reason.strip(), ev)
+    conn.commit()
+    return {"commitment_id": commitment_id, "previous_owner_id": c["owner_id"], "owner_id": new_owner_id, "authority": d.reason,
+            "evidence": ev}
