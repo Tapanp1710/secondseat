@@ -237,3 +237,16 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
 - **Assistant tools:**
   - `get_my_work{section}` (weekly / handover / blockers / commitments / tasks / deadlines / journal / client_requests);
   - `get_colleague_work{person}`, which refuses without revealing anything when the permission engine denies access.
+
+## Manager console (`/api/team/*`) and authorised actions (migration 0011)
+- **Team** = the caller's reporting line, transitive; executives see everyone. Without anyone reporting to them, the caller gets **403** `forbidden`. Private journal entries and private conversations are never read.
+- `GET /api/team/overview` → `{as_of, scope, people: [{employee: {id, name, title, department, direct_report}, open_tasks, blocked_tasks, overdue_tasks, due_within_7_days, open_commitments, overdue_commitments, blocking_others[], bottleneck, evidence[]}], rules}`
+- `GET /api/team/projects` → `{as_of, items: [{project, tasks: {total, done, open, overdue, blocked}, health: red|amber|green, blocked_tasks[], overdue_tasks[], waiting_on_blocked[], pending_client_requests[], evidence[]}], rules: {health}}`
+- `GET /api/team/risks` → `{as_of, items: [{severity, title, detail, evidence[]}], rules}`
+- `GET /api/team/approvals` → `{client_requests: [{…, you_can_decide, why, evidence}], decision_reviews_without_final_decision[]}` (the reviews list is for executives only)
+- `GET /api/team/summary` → `{as_of, lines: [{text, basis: "verified"|"inference (stated rule)", evidence[]}], rules, not_included}`
+- `POST /api/team/client-requests/{id}/approve|reject {reason}` → `{request_id, decision, scope_item_id, authority, note}`
+  - **Authority:** a manager who owns the project, a manager above the owner in the reporting line, or an executive. Otherwise **403**; already decided **409**.
+  - **Recording:** every attempt (executed / denied / conflict) is written to the append-only `ss.action_requests` and to `audit_events`.
+  - **Effect:** approval appends a scope item and **does not** disclose anything to the client.
+- **Assistant tool:** `get_team_status` (refuses when the caller has no team).

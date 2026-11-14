@@ -32,7 +32,8 @@ TEAMS = [(1, "Merchandising", "Merchandising", 4, [4, 5, 6, 7]), (2, "Supply Cha
 ACCOUNTS = [("priya.nambiar@demo.secondseat.app", "Priya Nambiar (Merchandiser)", "analyst", 5),
             ("rohan.mehta@demo.secondseat.app", "Rohan Mehta (Head of Merchandising)", "manager", 4),
             ("kabir.ahluwalia@demo.secondseat.app", "Kabir Ahluwalia (Merchandiser)", "analyst", 6),
-            ("arjun.pillai@demo.secondseat.app", "Arjun Pillai (Head of Supply Chain)", "manager", 8)]
+            ("arjun.pillai@demo.secondseat.app", "Arjun Pillai (Head of Supply Chain)", "manager", 8),
+            ("vikram.sethi@demo.secondseat.app", "Vikram Sethi (COO)", "manager", 2)]
 
 
 def d(s: str) -> date:

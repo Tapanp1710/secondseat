@@ -320,6 +320,22 @@ def _colleague_work(conn, user, a: ColleagueWorkArgs):
             "evidence": [e for sec in r["sections"].values() for it in sec for e in it["evidence"]][:25]}
 
 
+def _team_status(conn, user, a: "NoTeamArgs"):
+    """Evidence-backed status of the signed-in manager's team (reporting line). Refuses without a team."""
+    from ..permissions import authorize, principal_for
+    from ..services import team as TM
+    p = principal_for(conn, user)
+    if not authorize(conn, p, "read", {"type": "team"}).allowed:
+        return {"found": False, "message": "Nobody reports to you, so there is no team status to show. Ask about your own work instead."}
+    s, r = TM.summary(conn, p), TM.risks(conn, p)
+    return {"found": True, "summary": s, "risks": r["items"][:6],
+            "evidence": [e for ln in s["lines"] for e in ln["evidence"]][:25]}
+
+
+class NoTeamArgs(BaseModel):
+    pass
+
+
 class Tool(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
     name: str
@@ -331,6 +347,7 @@ class Tool(BaseModel):
 
 TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool(name="get_my_work", description="The signed-in employee's own work: weekly update, handover, blockers, commitments, tasks, deadlines, journal or client requests on their projects (records only, permission-filtered).", args=MyWorkArgs, fn=_my_work, min_role="viewer"),
+    Tool(name="get_team_status", description="The signed-in manager's team: project health, delivery risks, bottlenecks and workload, each with evidence (reporting line only).", args=NoTeamArgs, fn=_team_status, min_role="viewer"),
     Tool(name="get_colleague_work", description="A colleague's weekly work summary, only if the signed-in user may see it (themselves, someone in their reporting line, or an executive). Private entries are never included.", args=ColleagueWorkArgs, fn=_colleague_work, min_role="viewer"),
     Tool(name="get_business_metrics", description="Revenue, orders, AOV, gross margin, returns-adjusted revenue, growth, category mix and fulfilment KPIs for the last N days.", args=MetricsArgs, fn=_metrics),
     Tool(name="search_memory", description="Search organisational memory (decisions with rationale and outcomes, meetings, commitments, operational events, escalations).", args=MemoryArgs, fn=_memory),

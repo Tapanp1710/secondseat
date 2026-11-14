@@ -34,7 +34,7 @@
 | Personal commitment tracking | PARTIALLY_IMPLEMENTED | `ss.commitments` has an owner but no per-user scoping or employee view |
 | Weekly summary / handover / meeting prep | PARTIALLY_IMPLEMENTED | Weekly summary and handover done; meeting prep pending |
 | Employee workspace UI | IMPLEMENTED, TESTED (local) | `/me` |
-| Manager console (team, projects, risks, follow-through) | PARTIALLY_IMPLEMENTED | An org-wide overview exists; nothing is team-scoped |
+| Manager console (team, projects, risks, follow-through) | IMPLEMENTED, TESTED (local) | Team = reporting line; health and bottleneck rules; approval queue; summary with evidence |
 | Private employee conversations hidden from managers | IMPLEMENTED for assistant conversations (owner-only, 404 for others) | Needs to extend to new data |
 | Meeting sessions: live transcript, utterances, speakers | MISSING | `ss.meetings` holds only historical summaries |
 | Meeting classification (internal / client / confidential / off) and consent | MISSING | |
@@ -42,7 +42,7 @@
 | Client-meeting private copilot notifications | MISSING | |
 | Real meeting provider integration (Google Meet etc.) | MISSING; research needed | Likely limited; must avoid paid or deprecated APIs |
 | Cross-meeting memory: supersession, contradiction | PARTIALLY_IMPLEMENTED | Notes support supersession and correction; no contradiction detection across meetings |
-| Permission engine for actions (authority ≠ confidence), approvals | PARTIALLY_IMPLEMENTED | Read and disclose policies done; action approvals pending |
-| Action orchestration with audit | MISSING | |
+| Permission engine for actions (authority ≠ confidence), approvals | IMPLEMENTED for the first action | approve/reject client request; append-only `action_requests`; decide-once trigger |
+| Action orchestration with audit | PARTIALLY_IMPLEMENTED | One action type; more needed with meetings |
 | Prompt-injection defence for transcripts and documents | PARTIALLY_IMPLEMENTED | Tools are approved and validated; transcripts aren't ingested yet |
 | Streaming STT / diarisation / barge-in | MISSING | Browser STT only |

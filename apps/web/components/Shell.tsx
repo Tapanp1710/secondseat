@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Activity, BellRing, BookOpen, Briefcase, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck, SlidersHorizontal, Target, X,
+  Activity, BellRing, BookOpen, Briefcase, Gavel, LayoutDashboard, LogOut, MessageSquare, Menu, Mic, ShieldCheck, SlidersHorizontal, Target, Users, X,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { Loading } from './ui';
@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/format';
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
   { href: '/me', label: 'My work', icon: Briefcase },
+  { href: '/team', label: 'My team', icon: Users },
   { href: '/operations', label: 'Operations', icon: Activity },
   { href: '/alerts', label: 'Early warnings', icon: BellRing },
   { href: '/memory', label: 'Memory', icon: BookOpen },

@@ -253,6 +253,40 @@ export type Handover = {
 };
 export type JournalNoteInput = { summary: string; privacy: WorkPrivacy; project_id: number | null; client_key: string };
 
+// ── Manager console (/api/team/*) ──
+export type TeamBasis = 'verified' | 'inference (stated rule)';
+export type Health = 'red' | 'amber' | 'green';
+export type TeamPerson = {
+  employee: { id: Id; name: string; title: string | null; department: string | null; direct_report: boolean };
+  open_tasks: number; blocked_tasks: number; overdue_tasks: number; due_within_7_days: number;
+  open_commitments: number; overdue_commitments: number; blocking_others: { task_id: Id; title: string }[];
+  bottleneck: boolean; evidence: Evidence[];
+};
+export type TeamOverview = { as_of: string; scope: string; people: TeamPerson[]; rules: { bottleneck: string } };
+export type TeamTaskRef = { id: Id; title: string; assignee: string | null; due_on?: string };
+export type TeamProject = {
+  project: { id: Id; code: string; name: string; status: string; starts_on: string | null; due_on: string | null; owner: string | null; days_to_due: number | null };
+  tasks: { total: number; done: number; open: number; overdue: number; blocked: number };
+  health: Health; blocked_tasks: TeamTaskRef[]; overdue_tasks: TeamTaskRef[];
+  waiting_on_blocked: { task_id: Id; depends_on_task_id: Id }[];
+  pending_client_requests: { id: Id; description: string }[]; evidence: Evidence[];
+};
+export type TeamProjects = { as_of: string; items: TeamProject[]; rules: { health: string } };
+export type TeamRisk = { severity: Severity; title: string; detail: string; evidence: Evidence[] };
+export type TeamRisks = { as_of: string; items: TeamRisk[]; rules: Record<string, string> };
+export type TeamClientRequest = {
+  id: Id; description: string; requested_at: string; source_type: string | null; source_ref: string | null; status: string;
+  client: string; project: string; project_id: Id; you_can_decide: boolean; why: string; evidence: Evidence[];
+};
+export type TeamApprovals = {
+  client_requests: TeamClientRequest[];
+  decision_reviews_without_final_decision: { id: string; created_at: string; proposal: string; author: string }[];
+};
+export type TeamSummary = {
+  as_of: string; lines: { text: string; basis: TeamBasis; evidence: Evidence[] }[]; rules: Record<string, string>; not_included: string;
+};
+export type TeamDecision = { request_id: Id; decision: 'approved' | 'rejected'; scope_item_id: Id | null; authority: string; note: string };
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -390,6 +424,13 @@ export const api = {
   meClientRequests: () => json<{ items: ClientRequest[] }>('/api/me/client-requests'),
   meWeeklySummary: () => json<WeeklySummary>('/api/me/weekly-summary'),
   meHandover: () => json<Handover>('/api/me/handover'),
+  teamOverview: () => json<TeamOverview>('/api/team/overview'),
+  teamProjects: () => json<TeamProjects>('/api/team/projects'),
+  teamRisks: () => json<TeamRisks>('/api/team/risks'),
+  teamApprovals: () => json<TeamApprovals>('/api/team/approvals'),
+  teamSummary: () => json<TeamSummary>('/api/team/summary'),
+  teamDecideClientRequest: (id: Id, decision: 'approve' | 'reject', reason: string) =>
+    post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
   adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
   adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
 };

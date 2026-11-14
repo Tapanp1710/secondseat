@@ -66,6 +66,8 @@ def _plan(msg: str, role: str = "analyst") -> list[tuple[str, dict]]:
                "weekly" if re.search(r"weekly|last week|this week|work update|what did i (work|do)|status update|what have i", t) else None)
         if sec:
             return [("get_my_work", {"section": sec})]
+    if re.search(r"\b(my|our) team\b|team'?s (project )?status|team status|delivery risk|who is (overloaded|a bottleneck)|bottleneck", t):
+        return [("get_team_status", {})]
     m = re.search(r"(?i:how is|what is|what's|show me)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)(?:'s)?\s+(?i:doing|working on|work|weekly|progress)", msg)
     if m:
         return [("get_colleague_work", {"person": m.group(1)})]
@@ -130,10 +132,17 @@ def _fmt_inr(v) -> str:
 
 def _compose_work(name: str, r: dict) -> list[str] | None:
     """Labelled answers for the workspace tools. Every line comes from a record; labels say how it is known."""
-    if name not in ("get_my_work", "get_colleague_work"):
+    if name not in ("get_my_work", "get_colleague_work", "get_team_status"):
         return None
     if not r.get("found"):
         return [r.get("message", "No records.")]
+    if name == "get_team_status":
+        out = [f"Team status as of {r['summary']['as_of']} (your reporting line; private notes and conversations excluded):"]
+        for ln in r["summary"]["lines"]:
+            lab = "Fact (records)" if ln["basis"] == "verified" else "Inference (stated rule)"
+            out.append(f"{lab}: {ln['text']}")
+        out.append(f"Rules: health — {r['summary']['rules']['health']}")
+        return out
     res = r["result"]
     label = {"verified": "Fact (records)", "recorded statement": "Recorded statement", "inference": "Inference", "unverified": "Unverified"}
     out = []

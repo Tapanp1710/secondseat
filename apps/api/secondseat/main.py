@@ -14,6 +14,7 @@ from . import __version__
 from .config import get_settings
 from .routers.api import router
 from .routers.workspace import router as workspace_router
+from .routers.team import router as team_router
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":%(message)s}')
 log = logging.getLogger("secondseat")
@@ -73,6 +74,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 app.include_router(router)
 app.include_router(workspace_router)
+app.include_router(team_router)
 
 
 def start_alert_loop():

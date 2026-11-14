@@ -1,3 +1,3 @@
 # Next action
-1. Report iteration 1 results to ChatGPT (`reports/iter1_results.md`) and receive the iteration 2 prompt.
-2. Expected next work (pending review): the manager console (team-scoped, using the same permission engine), then meeting intelligence.
+1. Confirm ChatGPT received the iteration 1 report and follow-up; submit the iteration 2 report (`reports/iter2_results.md`).
+2. Next in the approved order: meeting intelligence. Research the supported Google Meet APIs first, then a provider-agnostic MeetingSource with a transcript-based source; meeting classification and consent; internal vs client modes with private insights; prompt-injection handling.

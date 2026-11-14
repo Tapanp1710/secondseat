@@ -179,6 +179,29 @@ def authorize(conn: Connection, p: Principal, action: str, resource: dict) -> De
             return Decision(True, "own conversation", "SELF")
         return Decision(False, "conversations are private to their owner")
 
+    if kind == "team" and action == "read":
+        # The manager console: only people with someone in their reporting line (or executives).
+        if reports_of(conn, p) or p.executive:
+            return Decision(True, "you manage a team", "MANAGER_OF")
+        return Decision(False, "nobody reports to you, so there is no team view for you")
+
+    if kind == "client_request" and action in ("approve_client_request", "reject_client_request"):
+        # Authority to change approved scope: a manager who owns the project, or is above its owner in the reporting
+        # line, or an executive. Evidence or confidence attached to the request never matters here.
+        r = one(conn, """select cr.approval_status, p.owner_id from ss.client_requests cr join ss.projects p on p.id = cr.project_id
+                         where cr.id = :i""", i=resource.get("id"))
+        if r is None:
+            return Decision(False, "no such client request in this organisation")
+        if ROLE_RANK.get(p.role, -1) < ROLE_RANK["manager"]:
+            return Decision(False, "approving scope requires the manager role or higher")
+        if p.executive:
+            return Decision(True, "executives may decide client scope", "ORGANISATION")
+        if r["owner_id"] == p.employee_id:
+            return Decision(True, "you own the project", "SELF")
+        if r["owner_id"] in reports_of(conn, p):
+            return Decision(True, "the project owner reports to you", "MANAGER_OF")
+        return Decision(False, "only the project owner, their management line or an executive may decide scope")
+
     if action == "disclose":
         client_id, table, sid = resource.get("client_id"), resource.get("source_table"), resource.get("source_id")
         project = resource.get("project_id")

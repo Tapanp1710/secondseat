@@ -13,3 +13,11 @@
 | Web build | succeeds |
 | Playwright (full suite, local API on colleague_dev) | **31 passed** (28 existing + 3 `/me`) |
 | Production | not touched; nothing deployed |
+
+## Iteration 2 (manager console and first authorised action; local)
+| Suite | Result |
+|---|---|
+| Backend pytest (full, colleague_dev with 0011) | **229 passed**, 0 failed (218 + 11 in `test_team_console.py`) |
+| Web lint / tsc / Vitest | clean / clean / 26 passed |
+| Web build | succeeds |
+| Playwright (full, re-run by the lead) | **34 passed** (31 + 3 `/team`) |
