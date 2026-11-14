@@ -142,3 +142,47 @@ Decision review with option simulation 0.27 s; promotion review 0.12 s; supplier
 ## Deferred (by directive)
 Render service, Supabase migrations 0005–0007, production verification, pull request, pushing this run's commits.
 
+---
+
+# Run 3 — release (14 Nov 2026)
+Started at `55c3594` (3 commits ahead of origin, clean tree).
+
+## Product work
+| Work | Status | Commit |
+|---|---|---|
+| Decision categories: hiring, marketing spend, retention, expansion, product launch, pricing, cost control, vendor selection; every fact labelled record / calculation / simulation / user claim; missing data stated | Tested locally + CI | `9965f67` |
+| Revenue forecaster: offline chronological backtest (`scripts/backtest_revenue.py`, read-only). v1.0 damped ETS and v1.1 backtest-selected method both lost to the 28-day moving average → production v1.2 = that baseline + split-conformal interval. Earlier ledger rows untouched. | Tested locally + CI | `9965f67` |
+| Scheduled early warnings: token-gated `POST /api/internal/alerts/scan`, advisory-lock concurrency (skip, never duplicate), in-process 15-min loop while awake, GitHub Actions cron (3-hourly, no-op until secrets exist), configurable cooldown | Tested locally + CI | `9965f67` |
+| Price-change range clamped at −100% units; phone overflow fixed (cards `min-w-0`) | Tested locally + CI | `9965f67` |
+| CI also runs `tsc` and Vitest, and on `feat/**` pushes | CI green | `9965f67` |
+| README capability matrix; manual rollback script; runbook for Render Account A; `render.yaml` pins `LLM_PROVIDER=none` | Docs | `9316680`, this commit |
+
+## Revenue backtest (19 weekly cutoffs; development = first 9, test = last 10)
+| | dev MAE | dev 80% cov. | test MAE | test 80% cov. |
+|---|---:|---:|---:|---:|
+| v1.0 damped ETS | ₹4.09 L | 78% | ₹9.29 L | 30% |
+| v1.1 backtest-selected | ₹4.24 L | 67% | ₹9.68 L | 40% |
+| **v1.2 MA28 + conformal (production)** | **₹3.86 L** | 67% | **₹8.10 L** | 70% |
+| seasonal naive | ₹4.57 L | — | ₹9.59 L | — |
+Coverage stays below the nominal 80% on small samples (9–10 cutoffs); reported as such.
+
+## Tests (this run)
+Backend 171 passed · Vitest 11 · tsc/lint/build clean · Playwright 28 (incl. phone 390px and tablet 820px) ·
+GitHub Actions on PR #1: api ✅ web ✅ secrets ✅ (head `9965f67`).
+
+## Production database (Supabase `ybioomxfgbqxbteuukyw`)
+- Before: migrations 0001–0004; 2,705 predictions, 2,568 evaluations, 2 reviews, 2 scenario runs; new tables absent;
+  constraints as in 0001; `ss_api` already had USAGE on both existing sequences.
+- Applied 0005, 0006, 0007 with `scripts/migrate.py` as `ss_owner` (checksums recorded: 3c89d659…, d4f915d4…, 5a2fe78f…).
+- After: same row counts; 4 new tables owned by `ss_owner` with RLS; 0 tables without RLS; `anon`/`authenticated` cannot
+  read them; `ss_api` can insert but not delete notes; `verify_ledger()` → 0 problems; Supabase security advisor → 0 findings.
+- Recovery: migrations are additive and compatible with the API on `main`; `database/rollback/down_0007_0005.sql` (manual).
+
+## Release status
+- Branch `feat/autonomous-completion` pushed; PR https://github.com/Tapanp1710/secondseat/pull/1 open, checks green.
+- **Not merged:** the backend cannot be deployed until Render Account A is connected (OAuth link issued; not completed).
+  Merging would publish a frontend that still has no API to talk to, and the release cannot be verified in production.
+- Vercel: project `secondseat-web`, `API_ORIGIN=https://secondseat-api.onrender.com` (production + preview), same-origin
+  rewrite proxy, no WebSockets used. Production frontend `/login` 200; `/api/health` 404 (no backend yet).
+- Render: no action taken; Account B not used.
+

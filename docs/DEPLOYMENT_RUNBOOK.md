@@ -41,19 +41,32 @@ tables, or RLS on existing tables; do **not** re-run the seed or the full replay
 Optionally add revenue forecasts to the existing replay history (append-only, point-in-time):
 `python scripts/replay_predictions.py --database-url <ss_api url> --backfill-domain revenue --live`.
 
-## 3. Render
-**Prerequisite (owner):** Render's GitHub App must be allowed to read the private repo
-(GitHub → Settings → Applications → Installed GitHub Apps → Render → Configure → Repository access → add
-`Tapanp1710/secondseat`). Without it `create_web_service` fails with "repository URL is invalid or unfetchable".
-The Render MCP tool has no root-directory field, so use build `pip install -r apps/api/requirements.txt` and start
-`cd apps/api && uvicorn …`. Secrets: run `python scripts/render_env.py` locally and paste `DATABASE_URL` and
-`JWT_SECRET` into the service's Environment tab.
+## 3. Render (Account A only — the older, GitHub-connected account)
+Use **only Account A**. Before any change, confirm the workspace owner (`list_workspaces` via the Render MCP, or the
+dashboard's account menu). Account A may hold unrelated services: touch only `secondseat-api`.
 
-Create from `render.yaml` (Blueprint) or a web service: root `apps/api`, build `pip install -r requirements.txt`,
-start `uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`,
-health `/api/health`. Env: `DATABASE_URL` (ss_api, pooler 6543), `JWT_SECRET` (48+ random chars),
-`ALLOWED_ORIGINS` (Vercel URL), `APP_ENV=production`, `COOKIE_SECURE=true`, optionally `XAI_API_KEY` / `GEMINI_API_KEY`.
-Check: `curl https://<service>.onrender.com/api/health` → `{"status":"ok","database":"ok"}`.
+1. Create a **free** web service from this repo, branch `main` (or apply `render.yaml` as a Blueprint):
+   root `apps/api`, build `pip install -r requirements.txt`, start
+   `uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`,
+   health check `/api/health`, region Singapore, name `secondseat-api` (the Vercel proxy already points at
+   `https://secondseat-api.onrender.com`; if the name is taken, update Vercel's `API_ORIGIN` to the actual URL).
+2. Environment (secrets only in Render's Environment tab; run `python scripts/render_env.py` locally to print the two
+   secret values for pasting — never commit or share them):
+   `DATABASE_URL` (ss_api via the transaction pooler, port 6543), `JWT_SECRET` (48+ random chars),
+   `ALLOWED_ORIGINS=https://secondseat-web.vercel.app`, `APP_ENV=production`, `COOKIE_SECURE=true`,
+   `LLM_PROVIDER=none`, `PYTHON_VERSION=3.11.9`, `DATABASE_POOL_SIZE=4`, optional `ALERT_SCAN_TOKEN` (24+ chars).
+   Do **not** add `GEMINI_API_KEY` or `XAI_API_KEY`.
+3. Verify: `curl https://secondseat-api.onrender.com/api/health` → `{"status":"ok","database":"ok"}`, then
+   `SMOKE_BASE_URL=https://secondseat-web.vercel.app DEMO_USER_PASSWORD=… python scripts/smoke_api.py`.
+4. Optional scheduler: add repository secrets `SECONDSEAT_API_URL` and `ALERT_SCAN_TOKEN` (same value as on Render) in
+   GitHub → Settings → Secrets and variables → Actions. Until then the `Scheduled early-warning scan` workflow exits cleanly.
+
+Free-plan limits: the instance sleeps after ~15 minutes idle and takes up to ~1 minute to wake; the in-process alert
+loop only runs while awake. No paid instance is required or used.
+
+**Rollback:** redeploy the previous Render deploy from the dashboard (Deploys → Rollback) and, on Vercel, promote the
+previous production deployment. Database migrations 0005–0007 are additive and compatible with the previous API, so no
+database rollback is needed; `database/rollback/down_0007_0005.sql` exists for manual recovery only.
 
 ## 4. Vercel (done: project `secondseat-web`, https://secondseat-web.vercel.app)
 New project from the GitHub repo, root directory `apps/web`, **framework Next.js must be set explicitly** (otherwise a
