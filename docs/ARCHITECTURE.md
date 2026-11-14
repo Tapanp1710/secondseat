@@ -64,6 +64,18 @@ Browser ──► Vercel (Next.js 15, apps/web)
 | `apps/web/` | Next.js dashboard, voice console, Playwright e2e |
 | `docs/API_CONTRACT.md` | the contract both sides were built against |
 
+## Decision intelligence (v1.3)
+`services/decision_room.py` parses the proposal, then `services/decision_checks.py`:
+1. **Challenges premises** in the proposal against records (supplier on-time rate, available stock, stated stock figures,
+   14-vs-42-day demand trend, promotion history, claims of certainty) → supported / contradicted / unverifiable, with evidence.
+2. **States its own assumptions.**
+3. **Compares options** with the same fixed-seed simulation (order: decline / accept / partial / defer; promotion:
+   proposed vs half vs none via `scenarios.promotion`; supplier switch via `scenarios.supplier_change`).
+All numbers come from SQL + Monte Carlo; the LLM (if any) may only phrase the answer.
+
+Provider chain: `providers.provider_chain()` = configured primary → already-configured secondary → optional local
+OpenAI-compatible model → deterministic planner; each step behind the circuit breaker.
+
 ## The loop, by component (v1.2)
 | Stage | Component | Records it writes |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Database schema (`ss`)
 
-Source of truth: `database/migrations/0001`–`0006` (0003 pins function search_path, 0004 indexes FKs, 0005 adds alerts/notes, 0006 widens the scenario kind check).
+Source of truth: `database/migrations/0001`–`0007` (0003 pins function search_path, 0004 indexes FKs, 0005 adds alerts/notes, 0006 widens the scenario kind check, 0007 adds the `revenue` prediction domain, the `organisation` entity type and three scenario kinds — CHECK constraints only).
 
 | Group | Tables | Notes |
 |---|---|---|

@@ -34,9 +34,12 @@ python scripts/replay_predictions.py --database-url <ss_api url as postgresql+ps
 ```
 Verify: `select * from ss.verify_ledger();` returns no rows; row counts match docs/SYNTHETIC_DATA_PROVENANCE.md.
 
-**Upgrading an existing database to v1.2** (production has 0001–0004): run only `scripts/migrate.py` as `ss_owner`.
-It applies `0005_alerts_notes_memory.sql` (new tables only) and `0006_scenario_shock_kind.sql` (widens one CHECK).
-Neither touches existing rows; do **not** re-run the seed or replay. Then re-run the Supabase security advisor.
+**Upgrading an existing database to v1.3** (production has 0001–0004): run only `scripts/migrate.py` as `ss_owner`.
+It applies `0005_alerts_notes_memory.sql` (new tables only), `0006_scenario_shock_kind.sql` (widens one CHECK) and
+`0007_revenue_forecasts_and_scenarios.sql` (widens three CHECKs). None of them touches existing rows, grants on existing
+tables, or RLS on existing tables; do **not** re-run the seed or the full replay. Then re-run the Supabase security advisor.
+Optionally add revenue forecasts to the existing replay history (append-only, point-in-time):
+`python scripts/replay_predictions.py --database-url <ss_api url> --backfill-domain revenue --live`.
 
 ## 3. Render
 **Prerequisite (owner):** Render's GitHub App must be allowed to read the private repo

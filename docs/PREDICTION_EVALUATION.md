@@ -220,3 +220,26 @@ directly comparable to the table above (slightly different data), and kept here 
 - **Drift**: evaluated forecasts are split at the median target date; skill in the later half vs the earlier half
   (±5 points → `degrading` / `improving`, else `stable`). Requires ≥ 40 evaluations.
 - Every domain shows `sample_note` (n and evaluation window). Human forecasts remain excluded from model metrics.
+
+## 8. Revenue domain (v1.3)
+**What:** company-wide revenue (sum of order line totals, all orders placed whatever their later status — the same
+definition the demand domain uses for units) over the 7 days after the cutoff, IST calendar days. One forecast per cutoff.
+**Model (`revenue-dow-damped-ets-1.0`):** day-of-week adjusted damped-trend ETS on the daily revenue series; the smoothing
+constant is chosen by a rolling-origin backtest inside the pre-cutoff history. The 80% interval multiplies the point
+forecast by the 10th/90th percentiles of actual/forecast ratios from that backtest (≥ 6 origins, else ±20%).
+**Baselines:** seasonal naive, 28-day moving average, historical average (the demand baselines on the revenue series).
+**Backfill:** added after the original replay, so `--backfill-domain revenue` issued forecasts at the 20 existing replay
+cutoffs from point-in-time snapshots (2 earliest cutoffs had < 35 days of history and were skipped). `recorded_at` is the real
+insertion time, so the ledger shows these were written later than their `issued_as_of`.
+
+**Result (local synthetic replay, 20 evaluated, targets ending 2026-06-26 … 2026-11-06):**
+
+| | MAE (₹) | RMSE (₹) | WAPE | 80% coverage |
+|---|---:|---:|---:|---:|
+| Model | 6.64 L | 8.98 L | 16.1% | 55% |
+| 28-day moving average | **5.92 L** | **8.20 L** | **14.4%** | — |
+| Historical average | 6.77 L | 10.04 L | 16.5% | — |
+| Seasonal naive | 7.10 L | 9.16 L | 17.3% | — |
+
+The model is **worse than the 28-day moving average** and its interval under-covers (55% vs 80% nominal); the scorecard
+reports `baseline_better`. Twenty forecasts is a small sample. The model was not tuned on these results.

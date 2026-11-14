@@ -171,3 +171,35 @@ best_baseline, skill_vs_best_baseline}`, `drift {earlier, later, status}`, `samp
 
 ### Meta
 `llm.cooling_off` lists providers currently skipped by the circuit breaker (seconds remaining).
+
+## Additions (v1.3)
+### Decision reviews
+Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `evidence`) add:
+- `assumptions: string[]` — what the analysis itself assumes.
+- `challenges: {claim, verdict: supported|partly_supported|not_supported|contradicted|unverifiable, detail, evidence[]}[]` —
+  premises stated in the proposal (supplier reliability, stock on hand, "we have N units", demand trend, promotion efficacy,
+  claims of certainty) checked against the records. A contradicted premise adds a risk and turns `proceed` into
+  `proceed_with_conditions`.
+- `options: {label, recommended, ...metrics}[]` — order proposals: decline / accept / accept what can be promised / defer
+  until the next receipt, each re-simulated (`units_committed, deliver_by_day, p_shortfall_pct, expected_unmet_units,
+  extra_unmet_units, order_value_inr`); promotions: the proposed discount, half of it and none (`units, gross_profit_inr,
+  skus_at_risk`); supplier switch: keep vs switch (`on_time_pct, p_shortfall_pct`).
+- `parsed.switch_to` when a supplier switch names the new supplier.
+
+### Scenarios (engine `scenarios-1.2.0`)
+- `price_change` `{product_id? | category?, price_change_pct (-50..50, ≠0), days (7..90)}` — sensitivity fitted on past promotions.
+- `order_cancellation` `{product_id, quantity (1..100000), days (7..90)}` — units return to stock on day 1.
+- `supplier_outage` `{supplier_id, outage_days (1..75)}` — no PO from the supplier lands before day N+1; top 15 SKUs simulated.
+- `compare` rules: price change → highest gross profit; cancellation/outage → lowest expected unmet units.
+
+### Predictions
+- Domain `revenue` (entity `organisation`/`company`, shown as "Whole company"): 7-day company revenue in INR with an 80%
+  interval and three baselines; scored with MAE/RMSE/WAPE/coverage like demand. `GET /api/predictions?domain=revenue`,
+  `POST /api/predictions/run {domain:'revenue'}`. Human challenges of a revenue forecast take `predicted_value` (INR).
+
+### Assistant
+- `GET /api/assistant/conversations?limit=20` → `{items: {id, channel, created_at, last_at, messages, title}[]}` — the
+  caller's own conversations only (others' ids are 404 on the detail route).
+- `POST /api/memory/notes` accepts `conversation_id` (must be the caller's own, else 404): the note is stored with
+  `source='conversation'` and `source_id` = that conversation.
+- `GET /api/meta` → `llm.chain`: the provider fallback order, always ending in `deterministic`.

@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { useAuth } from '@/components/AuthProvider';
@@ -30,6 +31,8 @@ export default function AdminPage() {
   const isExec = user?.role === 'executive';
   const audit = useAsync(() => api.adminAudit(100), [], isExec);
   const tools = useAsync(() => api.adminToolCalls(100), [], isExec);
+  const [q, setQ] = useState('');
+  const match = (r: Record<string, unknown>) => !q.trim() || Object.values(r).some((v) => toText(v).toLowerCase().includes(q.trim().toLowerCase()));
   if (!isExec) {
     return (<><PageHeader title="Admin" /><p role="alert" className="rounded-md border border-slate-200 bg-white p-4 text-sm">Admin pages are restricted to executives.</p></>);
   }
@@ -37,8 +40,10 @@ export default function AdminPage() {
     <>
       <PageHeader title="Admin" subtitle="Audit events and assistant tool-call trace (latest 100)" />
       <div className="space-y-5">
-        <Card title="Audit events" testId="audit"><Async state={audit} isEmpty={(d) => d.items.length === 0}>{(d) => <GenericTable rows={d.items} />}</Async></Card>
-        <Card title="Tool calls" testId="tool-calls"><Async state={tools} isEmpty={(d) => d.items.length === 0}>{(d) => <GenericTable rows={d.items} />}</Async></Card>
+        <div className="max-w-sm"><label htmlFor="audit-filter" className="label">Filter (actor, action, target, tool…)</label>
+          <input id="audit-filter" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. decision_review or asha" /></div>
+        <Card title="Audit events" testId="audit"><Async state={audit} isEmpty={(d) => d.items.filter(match).length === 0}>{(d) => <GenericTable rows={d.items.filter(match)} />}</Async></Card>
+        <Card title="Tool calls" testId="tool-calls"><Async state={tools} isEmpty={(d) => d.items.filter(match).length === 0}>{(d) => <GenericTable rows={d.items.filter(match)} />}</Async></Card>
       </div>
     </>
   );

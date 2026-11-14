@@ -85,5 +85,50 @@ trace audit, browser speech in/out. Gaps: no local-model (free) tier in the chai
 8. E2E: human forecast, voice fallback, audit history, new features.
 9. Docs and final re-score.
 
-## Progress
-See the bottom of this file ("Final scorecard") and `docs/AUTONOMOUS_COMPLETION_LOG.md` (run 2).
+## Migration safety assessment (Phase 6)
+| | 0005 | 0006 | 0007 |
+|---|---|---|---|
+| Needed for the local product | yes (alerts, notes, review notes) | yes (shock scenario) | yes (revenue forecasts, 3 scenario kinds) |
+| Applied to hosted Supabase | **no**: `ss_admin.schema_migrations` lists 0001–0004 only (read-only query, 14 Nov) | no | no |
+| Changes existing rows | no | no | no |
+| Changes RLS on existing tables | no (RLS + policies on the 4 new tables only) | no | no |
+| Grants | new tables only, plus `usage on all sequences in schema ss` to `ss_api` (identity sequences it already uses) | none | none |
+| Backward-compatible | yes (old API ignores new tables) | yes (wider CHECK) | yes (wider CHECKs; existing rows satisfy them) |
+| External config needed | none | none | none (`LOCAL_LLM_*` optional) |
+
+Decision: **not applied to Supabase in this run** (deployment deferred). Order and command: DEPLOYMENT_RUNBOOK §2.
+
+## Final scorecard (end of this run)
+
+| Area | Weight | Initial | Final | Evidence for the change |
+|---|---:|---:|---:|---|
+| Core application stability | 10% | 85 | 88 | All suites green; stale-process diagnosis and verification procedure in README |
+| Backend and API functionality | 10% | 82 | 88 | conversations list, conversation-linked notes, revenue domain, 3 scenario kinds, decision fields |
+| Frontend and user experience | 10% | 78 | 85 | challenges/options/assumptions UI, conversation history + remember, new scenario forms, audit filter |
+| Database and data integrity | 10% | 85 | 88 | 0007 (CHECK only), ledger concurrency tests, gap-free check |
+| Authentication and security | 10% | 82 | 85 | conversation privacy tests, provenance check on notes, migration review |
+| Decision Intelligence Engine | 15% | 62 | 80 | premise challenges, explicit assumptions, simulated option comparison, promotion and supplier-switch analyses |
+| Organisational memory | 10% | 78 | 83 | answers saved as inferred notes with conversation provenance; resume across sessions |
+| Predictions and accountability | 10% | 72 | 80 | revenue domain (honestly `baseline_better`), concurrency verified |
+| Operational intelligence | 5% | 75 | 82 | revenue-drop and carrier-bottleneck rules (unit-tested, no false positives on current data) |
+| Scenario simulation | 5% | 72 | 85 | price change, cancellation, supplier outage; reproducible; compare rules |
+| AI orchestration and voice | 5% | 70 | 78 | local model tier, chain in meta, voice e2e with scripted browser speech incl. permission denial |
+| **Product completion** | | **76.4%** | **84.0%** | |
+
+**Deployment readiness: 35% → 38%** (migrations reviewed and documented as safe; nothing deployed; API host still missing).
+
+### Why not higher
+- Decision parsing is rule-based (regex + entity matching). Proposals outside inventory, orders, promotions and supplier
+  changes (hiring, capex, pricing strategy beyond discounts) get "insufficient information".
+- No fulfilment-specific prediction domain; the new revenue model loses to a 28-day moving average.
+- The local-model tier and real LLMs were not exercised against a live model in this run (fake providers only; no paid calls).
+- Voice is verified with scripted browser speech events, not a real microphone; no mobile-device testing.
+- Memory does not extract facts from conversations automatically (a person chooses "Save to memory").
+- Responsive layouts were not tested at phone width in e2e.
+
+## Ranked backlog (remaining)
+1. Deploy: Render API (needs owner GitHub access), apply 0005–0007 to Supabase, production smoke/e2e.
+2. Broader decision domains and an LLM-assisted parser that still defers all numbers to tools.
+3. Improve or retire the revenue model (it should at least match the 28-day moving average).
+4. Exercise the local-model tier against a real Ollama model; phone-width e2e; real-device voice check.
+5. Background scheduler for alert scans (currently on demand, 10-minute throttle).

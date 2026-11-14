@@ -21,6 +21,14 @@ generated history (15 May – 10 Nov 2026). **All business data is synthetic.**
 | Scenario simulator | Six hypothetical what-ifs (incl. demand/supplier shock), variant comparison, reproducibility fingerprints; isolated from facts | `/scenarios` |
 | Voice & chat | Same tools and evidence for typed or spoken questions; browser speech fallback | `/voice`, `/assistant` |
 
+### Added in v1.3
+- Decision reviews challenge premises stated in the proposal, list their own assumptions and compare options numerically;
+  promotion and supplier-switch proposals get dedicated analyses.
+- Revenue forecasts in the ledger (scored honestly — currently worse than a 28-day moving average).
+- Scenarios: price change, order cancellation, supplier unavailable.
+- Early warnings: revenue below weekly pace, carrier late-delivery rise.
+- Assistant: recent conversations (resume), save an answer to memory, optional free local model (`LOCAL_LLM_BASE_URL`).
+
 ## Run locally
 ```bash
 docker compose up -d                                   # Postgres 17 on :54330 with a Supabase shim
@@ -44,6 +52,17 @@ Demo logins (one per role): `asha.rao@` (executive), `vikram.menon@` (manager), 
 - End-to-end: `cd apps/web && E2E_BASE_URL=http://localhost:3100 E2E_PASSWORD='LocalDemo-2026!' npx playwright test`.
 
 Ports 8000 and 3000 may be held by stale processes on Windows; the commands above use 8010/3100.
+
+### Local verification procedure
+1. `curl localhost:8010/api/health` → `{"status":"ok","database":"ok"}`; `curl -o /dev/null -w "%{http_code}" localhost:3100/login` → 200.
+   If a page returns stale content after a rebuild, an old `next start`/`uvicorn` is still holding the port: stop it and restart.
+2. `python -m pytest apps/api/tests` → all pass.
+3. `cd apps/web && npx tsc --noEmit && npx next lint && npm test`.
+4. `SMOKE_BASE_URL=http://localhost:3100 DEMO_USER_PASSWORD='LocalDemo-2026!' python scripts/smoke_api.py` (through the web proxy).
+5. `cd apps/web && npx next build`, restart `next start -p 3100`, then the Playwright command above.
+6. `GET /api/predictions/verify` → `verified: true` (hash chain intact).
+Tests and e2e journeys write reviews, notes, alert acknowledgements and human forecasts into the local database
+(append-only); they never delete or rewrite data.
 
 ## Known limitations
 - Single tenant per deployment (see docs/SECURITY.md). Synthetic data only; scores are replay results, not real-world validation.

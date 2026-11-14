@@ -157,5 +157,7 @@ test.describe('audit history', () => {
     await expect(page.getByTestId('audit')).toBeVisible();
     await expect(page.getByTestId('audit')).toContainText('auth.login');
     await expect(page.getByTestId('tool-calls')).toBeVisible();
+    await page.getByLabel('Filter (actor, action, target, tool…)').fill('auth.login');
+    await expect(page.getByTestId('audit')).toContainText('auth.login');
   });
 });

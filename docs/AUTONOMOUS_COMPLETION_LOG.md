@@ -96,3 +96,49 @@ predictions).
 5. `SMOKE_BASE_URL=https://secondseat-web.vercel.app python scripts/smoke_api.py`, then
    `E2E_BASE_URL=https://secondseat-web.vercel.app E2E_PASSWORD=… npx playwright test` (note: the intelligence journeys
    write notes/reviews/alert acknowledgements into the hosted DB — run them only if that is acceptable).
+
+---
+
+# Run 2 — full audit and completion (14 Nov 2026)
+Started at `ee05c18` (clean tree). Audit and scores: [SECONDSEAT_COMPLETION_AUDIT.md](SECONDSEAT_COMPLETION_AUDIT.md).
+Product completion **76.4% → 84.0%**; deployment readiness **35% → 38%**. Nothing deployed; hosted Supabase not modified
+(one read-only query confirmed it has 0001–0004).
+
+| # | Work | Status | Commit |
+|---|---|---|---|
+| 1 | Decision engine: premise challenges, assumptions, simulated options, promotion and supplier-switch reviews | Implemented, tested locally | `75242b7` |
+| 2 | Revenue forecast domain + point-in-time backfill (20 evaluated; model worse than 28-day MA, reported) | Implemented, tested locally | `75242b7` |
+| 3 | Scenarios: price change, order cancellation, supplier outage (engine 1.2.0) | Implemented, tested locally | `75242b7` |
+| 4 | Migration 0007 (CHECK widening only), local DB only | Applied locally | `75242b7` |
+| 5 | Ledger concurrency tests (lock blocks a second writer; gap-free after rollback; no rows kept) | Tested locally | `75242b7` |
+| 6 | Conversations list/resume; save answer to memory (inferred, conversation provenance, ownership enforced) | Implemented, tested locally | `9f6b157` |
+| 7 | Provider chain with optional free local model (`LOCAL_LLM_BASE_URL`) | Implemented, tested with fakes | `9f6b157` |
+| 8 | Alerts: revenue below weekly pace, carrier late-delivery rise (pure rules) | Implemented, tested locally | `9f6b157` |
+| 9 | E2E: challenge/options, human forecast, evaluated outcome, revenue scorecard, scenarios, conversations, voice (scripted speech), audit; audit filter | Tested locally | `9f6b157` + docs commit |
+
+## Tests (actual results, this run)
+| Suite | Result |
+|---|---|
+| Backend `python -m pytest apps/api/tests` | **153 passed** (131 at start) |
+| Web unit `npm test` | **11 passed** (9 at start) |
+| `tsc --noEmit`, `next lint`, `next build` | clean / success |
+| Playwright (local :3100 → :8010) | **25 passed** (16 at start) |
+| Smoke through the web proxy | **44/44 passed** |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+
+## Bugs found and fixed this run
+- "We have 500 units … accept 50" parsed 500 as the order quantity; stock statements are now excluded.
+- "Switch … supplier to X" was not recognised as a supplier change; broader intent rule.
+- Promotion duration "for 10 days" was ignored; now parsed.
+- A stale `next start` from the previous session kept serving an old build after a rebuild, failing every login; stopped and
+  restarted (only SecondSeat dev processes were touched). README now has a verification procedure.
+- e2e: `/api/auth/me` returns `{user}`; ambiguous conversation locator; both fixed in the tests.
+- Shell heredocs turned `\b` into backspace characters in patched code; fixed, and patches now go through script files.
+
+## Performance (local, warm)
+Decision review with option simulation 0.27 s; promotion review 0.12 s; supplier switch 0.16 s; supplier-outage scenario
+0.52 s (15 SKUs × 2 × 1,000 runs); price change 0.03 s; conversations 0.01 s; predictions summary 0.21 s.
+
+## Deferred (by directive)
+Render service, Supabase migrations 0005–0007, production verification, pull request, pushing this run's commits.
+

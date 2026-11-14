@@ -46,3 +46,13 @@ Ledger tests (forged seq/hash ignored, update/delete rejected, early evaluation 
 Tests added: `test_new_tables_closed_to_supabase_client_roles`, `test_single_tenant_boundary_ignores_client_supplied_org`,
 `test_viewer_cannot_write_notes_or_alerts`, `test_internal_errors_do_not_leak_details`, plus append-only and
 permission tests in `tests/test_intelligence.py`.
+
+## Additions (v1.3)
+- **Conversations are private:** `GET /api/assistant/conversations` lists only the caller's own; linking a memory note to
+  a conversation requires owning it (404 otherwise). Tested.
+- **Local model tier:** `LOCAL_LLM_BASE_URL` points at a self-hosted OpenAI-compatible endpoint chosen by the operator; no
+  key is sent (`Bearer local`). Treat that endpoint as trusted infrastructure: prompts include business data. It is off unless set.
+- **Migration 0007** widens CHECK constraints on `ss.predictions` and `ss.scenario_runs` only; no grants, policies or rows change.
+  The ledger's append-only triggers and hash payload are untouched (domain and entity_type were already hashed as text).
+- **Ledger concurrency:** tests show a second writer blocks on the chain's advisory lock (lock timeout) while the first holds it,
+  and that sequence numbers stay gap-free after rollbacks. Test rows are always rolled back.
