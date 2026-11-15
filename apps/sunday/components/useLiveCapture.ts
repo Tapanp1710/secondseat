@@ -71,7 +71,14 @@ export function useLiveCapture(biz: string, cid: string | null, onEvents: (evs: 
     } catch (e) {
       await api.liveStop(biz, cid, streamId).catch(() => {});
       setState('error');
-      setError(e instanceof Error ? e.message : 'Microphone unavailable.');
+      const name = (e as { name?: string })?.name;
+      setError(name === 'NotAllowedError' || name === 'SecurityError'
+        ? 'Microphone permission was denied, so nothing is being heard. You can still use the scripted input below.'
+        : name === 'NotFoundError' ? 'No microphone was found. You can still use the scripted input below.'
+        : name === 'NotReadableError' ? 'The microphone is in use by another application.'
+        : name === 'NotSupportedError' || name === 'AbortError'
+          ? 'The browser could not open the microphone (no permission prompt or device available). You can still use the scripted input below.'
+        : e instanceof Error ? e.message : 'Microphone unavailable.');
       return;
     }
     poll.current = setInterval(() => {
