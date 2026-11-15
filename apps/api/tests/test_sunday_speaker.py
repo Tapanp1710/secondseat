@@ -1,6 +1,7 @@
 """Tests for the Sunday speaker verification demo module."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,7 @@ def _voice(f0: float, formants, seconds: float, seed: int) -> bytes:
         fh = h * f0
         gain = sum(np.exp(-0.5 * ((fh - f) / 150.0) ** 2) for f in formants) + 0.02
         x += gain / h ** 0.5 * np.sin(h * phase)
-    x *= 0.6 + 0.4 * np.sin(2 * np.pi * rng.uniform(2, 4) * t) ** 2  # syllable-like AM
+    x *= np.sin(np.pi * rng.uniform(2, 4) * t) ** 2  # syllable-like AM with dips (real speech is not flat)
     x += 0.002 * rng.standard_normal(n)
     x = x / np.max(np.abs(x)) * 0.5
     return (x * 32767).astype("<i2").tobytes()
@@ -48,10 +49,10 @@ B = dict(f0=210.0, formants=(800, 2200, 3300))
 
 
 def test_identical_audio_scores_near_one():
-    seg = _voice(**A, seconds=3.5, seed=1)
+    seg = _voice(**A, seconds=4.5, seed=1)
     prof = speaker.enrol([seg])
     res = speaker.verify(prof, seg)
-    assert res["score"] >= 0.99
+    assert res["score"] >= 0.85  # in-sample; v2 compensates the clip noise floor, so not exactly 1
     assert res["decision"] == "match"
     assert res["method"] == speaker.METHOD == prof["method"]
 
@@ -67,10 +68,12 @@ def test_synthetic_voices_are_separated():
 
 def test_profile_has_no_raw_audio_and_is_plain_data():
     prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2)])
-    assert set(prof) == {"method", "centroid", "spread", "n", "voiced_seconds"}
+    assert {"method", "centroid", "spread", "n", "voiced_seconds", "codebook"} <= set(prof)
     assert prof["n"] == 2 and prof["voiced_seconds"] >= 3.0
     assert all(isinstance(v, float) for v in prof["centroid"])
     assert len(prof["centroid"]) < 500  # features, not samples
+    assert sum(len(r) for r in prof["codebook"]) < 3000
+    json.loads(json.dumps(prof))  # plain JSON data, storable in the DB as-is
 
 
 def test_embedding_deterministic():
@@ -83,7 +86,7 @@ def test_silence_and_short_audio_are_insufficient():
     silence = bytes(SR * 2 * 3)
     assert speaker.embed(silence) is None
     assert speaker.verify(prof, silence)["decision"] == "insufficient_audio"
-    short = _voice(**A, seconds=0.6, seed=5)
+    short = _voice(**A, seconds=0.3, seed=5)  # < MIN_VOICED_SECONDS of voiced audio
     assert speaker.embed(short) is None
     assert speaker.verify(prof, short)["decision"] == "insufficient_audio"
     assert speaker.verify(prof, b"")["decision"] == "insufficient_audio"
@@ -109,6 +112,94 @@ def test_embed_is_fast():
     t0 = time.perf_counter()
     for _ in range(5):
         speaker.embed(seg)
+    assert (time.perf_counter() - t0) / 5 < 0.05
+
+
+# ------------------------------------------------- v2: multi-sample, short, v1
+def test_method_is_versioned_v2():
+    assert speaker.METHOD == "mfcc-vq-v2"
+    assert speaker.enrol([_voice(**A, seconds=4.5, seed=1)])["method"] == speaker.METHOD
+
+
+def test_multi_sample_enrolment_keeps_per_sample_embeddings():
+    prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2, 3)])
+    assert prof["n"] == 3 and len(prof["sample_embeddings"]) == 3
+    assert len(prof["codebook"]) == len(prof["counts"]) <= 32
+    assert prof["spread"] > 0
+
+
+def test_short_utterances_score_like_long_ones():
+    prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2, 3)])
+    for sec, seed in ((1.0, 21), (1.3, 22), (1.8, 23)):
+        same = speaker.verify(prof, _voice(**A, seconds=sec, seed=seed))
+        other = speaker.verify(prof, _voice(**B, seconds=sec, seed=seed + 50))
+        assert same["decision"] in ("match", "uncertain"), (sec, same)
+        assert other["decision"] == "no_match", (sec, other)
+        assert same["score"] > other["score"] + 0.3
+
+
+def test_too_short_is_insufficient_not_a_guess():
+    prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2)])
+    res = speaker.verify(prof, _voice(**B, seconds=0.25, seed=9))
+    assert res["decision"] == "insufficient_audio" and res["score"] == 0.0
+
+
+def test_noisy_clip_is_never_a_match():
+    prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2)])
+    clean = _voice(**A, seconds=2.5, seed=30)
+    x = np.frombuffer(clean, dtype="<i2").astype(float)
+    rng = np.random.default_rng(0)
+    noisy = np.clip(x + rng.standard_normal(len(x)) * np.std(x) * 0.9, -32768, 32767).astype("<i2").tobytes()  # ~1 dB SNR
+    assert speaker.verify(prof, clean)["decision"] == "match"
+    assert speaker.verify(prof, noisy)["decision"] in ("insufficient_audio", "uncertain", "no_match")
+
+
+def test_add_sample_and_merge_refine_a_profile():
+    p1 = speaker.enrol([_voice(**A, seconds=4.5, seed=1)])
+    p2 = speaker.add_sample(p1, _voice(**A, seconds=1.2, seed=2))
+    assert p2["n"] == 2 and p2["voiced_seconds"] > p1["voiced_seconds"]
+    assert p1["n"] == 1  # pure: original untouched
+    assert speaker.verify(p2, _voice(**A, seconds=1.5, seed=3))["decision"] in ("match", "uncertain")
+    assert speaker.verify(p2, _voice(**B, seconds=1.5, seed=4))["decision"] == "no_match"
+    pb = speaker.enrol([_voice(**A, seconds=4.5, seed=7)])
+    m = speaker.merge(p1, pb)
+    assert m["n"] == 2 and m["method"] == speaker.METHOD
+    assert speaker.verify(m, _voice(**A, seconds=2.0, seed=8))["decision"] == "match"
+    with pytest.raises(ValueError):  # a different voice must not silently pollute the profile
+        speaker.add_sample(p1, _voice(**B, seconds=2.0, seed=5))
+    with pytest.raises(ValueError):
+        speaker.add_sample(p1, _voice(**A, seconds=0.2, seed=6))
+
+
+def test_v1_profiles_still_verify():
+    v1 = speaker._v1_enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2, 3)])
+    assert v1["method"] == "mfcc-stats-v1"
+    same = speaker.verify(v1, _voice(**A, seconds=2.5, seed=10))
+    other = speaker.verify(v1, _voice(**B, seconds=2.5, seed=11))
+    assert same["method"] == other["method"] == "mfcc-stats-v1"
+    assert same["decision"] in ("match", "uncertain") and other["decision"] == "no_match"
+    assert speaker.verify(v1, _voice(**A, seconds=0.5, seed=12))["decision"] == "insufficient_audio"
+    with pytest.raises(ValueError):
+        speaker.add_sample(v1, _voice(**A, seconds=2.0, seed=13))  # legacy: re-enrol instead
+    with pytest.raises(ValueError):
+        speaker.verify({"method": "something-else", "centroid": []}, _voice(**A, seconds=2.0, seed=14))
+
+
+def test_enrol_and_verify_deterministic():
+    segs = [_voice(**A, seconds=2.0, seed=s) for s in (1, 2)]
+    assert speaker.enrol(segs) == speaker.enrol(segs)
+    prof = speaker.enrol(segs)
+    probe = _voice(**A, seconds=1.0, seed=3)
+    assert speaker.verify(prof, probe) == speaker.verify(prof, probe)
+
+
+def test_verify_is_fast():
+    prof = speaker.enrol([_voice(**A, seconds=2.0, seed=s) for s in (1, 2)])
+    seg = _voice(**A, seconds=5.0, seed=6)
+    speaker.verify(prof, seg)  # warm tables
+    t0 = time.perf_counter()
+    for _ in range(5):
+        speaker.verify(prof, seg)
     assert (time.perf_counter() - t0) / 5 < 0.05
 
 
@@ -175,9 +266,28 @@ def test_david_enrolled_rejects_zira(tts):
     assert david["score"] > zira["score"]
 
 
+def test_sapi_short_phrases_from_truncated_sentences(tts):
+    """Short clips (first 1.3 s of a sentence) from one long enrolment sentence: never a false match."""
+    prof = speaker.enrol([tts["Zira", 0]])
+    cut = lambda v, i: tts[v, i][: int(1.3 * SR) * 2]
+    for i in range(1, 4):
+        assert speaker.verify(prof, cut("David", i))["decision"] != "match"
+        assert speaker.verify(prof, cut("David", i))["score"] < 0.42
+        assert speaker.verify(prof, cut("Zira", i))["decision"] != "no_match" or speaker.verify(prof, cut("Zira", i))["score"] > 0.3
+
+
+def test_sapi_incremental_enrolment(tts):
+    prof = speaker.enrol([tts["Zira", 0]])
+    for i in (1, 2):
+        prof = speaker.add_sample(prof, tts["Zira", i])
+    assert prof["n"] == 3
+    assert speaker.verify(prof, tts["Zira", 3])["decision"] in ("match", "uncertain")
+    assert speaker.verify(prof, tts["David", 3])["decision"] == "no_match"
+
+
 def test_sapi_embedding_deterministic_and_insufficient_cases(tts):
     assert speaker.embed(tts["Zira", 0]) == speaker.embed(tts["Zira", 0])
     prof = speaker.enrol([tts["Zira", i] for i in range(3)])
-    assert speaker.verify(prof, tts["Zira", 1][: SR])["decision"] == "insufficient_audio"  # 0.5 s
+    assert speaker.verify(prof, tts["Zira", 1][: SR // 2])["decision"] == "insufficient_audio"  # 0.25 s
     with pytest.raises(ValueError):
         speaker.enrol([tts["Zira", 1][: SR * 2 * 2]])  # ~2 s of speech

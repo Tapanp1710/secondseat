@@ -4,23 +4,28 @@
 - **Speech recognition**: real recognition is local Whisper (`faster_whisper`, `tiny.en`), English only. Verified on
   Windows SAPI **synthesized** speech through the live endpoints; never on a real person, real shop noise or a real microphone.
   Hindi/Hinglish speech needs Sarvam (no key yet) or a multilingual model; the extractor itself understands Hinglish text.
-- **Sarvam**: the provider is implemented and tested against a mock HTTP server only. Not verified live (no key). The
-  default model id `saaras:v3` must be confirmed for your account (you mentioned Saaras v4).
+- **Sarvam**: implemented against the documented API (docs.sarvam.ai: `saaras:v4` default, auto-detect / te-IN / en-IN / hi-IN,
+  30 s per request) and tested against a mock HTTP server only. **Not verified live (no key).** Telugu-English code-mix
+  accuracy, rate limits, latency and pricing are unverified. See `docs/sunday/SARVAM.md`.
 - **Development adapter** (`dev_fixture`): returns scripted lines, it does not recognise speech. Labelled everywhere,
   refused in production.
-- **Speaker identification** is demo-grade (MFCC statistics + pitch, pure numpy). Measured: the enrolled voice speaking a
-  short phrase can score 0.39 (below the match threshold), other voices 0.25–0.33. It separates very different voices;
-  similar voices (two men) are not reliably separated. Short phrases ("55.") are too short to score and are "Unknown".
-  It is not authentication; unknown or uncertain speakers never make anything executable.
+- **Speaker identification** (`mfcc-vq-v2`, pure numpy) is still demo-grade. On a **synthetic** evaluation set (two Windows
+  TTS voices with noise/distance degradations, 1,280 trials, reproduced): shopkeeper → shopkeeper 323, → unknown 317,
+  → customer 0; customer → shopkeeper **0**, → unknown 195, → customer 445. Near-voice stress set: 0 false identifications of
+  768, but thresholds were tuned while looking at that set. Under 0.35 s of voice or very noisy audio → Unknown (by design).
+  Through the real pipeline, all 8 synthesized dialogue turns got the right role. **No real people were evaluated; no
+  real-world accuracy is claimed.** See `docs/sunday/SPEAKER_EVAL.md`.
 - **No diarisation**: speaker roles come from the enrolled-voice comparison per speech segment, not from separating
   overlapping voices.
 - Not tested: Safari, Firefox, mobile, Bluetooth headsets, long sessions with real audio.
 
 ## Conversation understanding
-- Deterministic, rule-based extraction (no LLM key). Covers offers, counteroffers, acceptance, rejection, cancellation,
-  quantity changes, multiple products, English and common Hinglish words and number words. It will miss phrasings outside
-  those patterns; several products in one sentence without separators are matched heuristically; "1 kg 500 g" is not summed.
-- Meeting extraction (summary, decisions, action items, open questions) is rule-based and extractive, not generative.
+- Deterministic, rule-based extraction (no LLM key). 184 tests incl. 14 scenarios (`docs/sunday/NEGOTIATION_EVAL.md`):
+  corrections, quantity changes, bundles (split stated as proposed, not agreed), discount asks, unclear prices, overlapping
+  customers, "not available", customers leaving. Turns naming no product attach to the most recent open negotiation;
+  unknown products are reported as unresolved, never invented; "1 kg 500 g" is not summed.
+- Meeting extraction is rule-based (`rule-based-v2`): owners only with evidence, cross-meeting links by shared topic words.
+  An optional local LLM may rewrite the summary only; it is off by default and labelled when used.
 
 ## Business platform
 - Payments, delivery, suppliers, GST invoices: not built (out of scope).

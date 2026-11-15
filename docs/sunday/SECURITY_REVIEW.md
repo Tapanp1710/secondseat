@@ -21,3 +21,16 @@ Verified correct by the reviewer: membership on every route; every query scoped 
 confirm path (lock order, version checks, conditional stock decrement, one order per decision, idempotency by business
 and action); stale/rejected/deferred decisions never change stock; owner-only actions; append-only tables; no transcript
 path executes anything; the Sarvam key is never returned or logged; meeting extractor not vulnerable to ReDoS.
+
+## Overnight sprint (2026-11-16)
+| Area | Finding | Outcome | Test |
+|---|---|---|---|
+| Decisions (High) | Confirm and conversation re-analysis locked rows in opposite orders → deadlock (500); a just-recorded sale could get a second open decision | One lock order (negotiation row, then decision) everywhere; `propose()` checks after locking | `test_sunday_integrity.py` (fails on the old code) |
+| Decisions (Med) | A retry racing its own original got 409 | Idempotency re-checked after the lock | integrity tests |
+| Decisions (Med) | "List price changed → stale" was documented but not implemented | Implemented | integrity tests |
+| Decisions (Med) | Editing a > 48 h decision revived it | Becomes stale | integrity tests |
+| Decisions | Confirm could not be bound to the displayed terms | Optional `expected_*` terms → 409 `terms_mismatch` | `test_confirm_can_be_bound…` |
+| Decisions | Later speech overwrote a human correction (version-guarded, but the correction was lost) | Human edits win; the conversation's suggestion is noted | `test_a_human_correction…` |
+| Isolation | Full matrix: every `/b/{biz}` route × unauthenticated / other business / foreign ids in URL and body / staff vs owner / memory / idempotency keys / secret scan | No product bug found; new routes fail the test until classified | `test_sunday_isolation.py` (227) |
+| Sarvam | Key handling | Never logged, returned or echoed (tested with caplog and error bodies) | `test_sunday_sarvam.py` |
+Remaining open items are unchanged (per-request RLS, composite foreign keys, global live capacity, price-edit audit).

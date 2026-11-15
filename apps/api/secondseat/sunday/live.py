@@ -33,7 +33,8 @@ MANAGER = LiveManager()
 _STREAMS: dict[str, dict] = {}   # stream id → {"business_id", "conversation_id", "user": {...}, "kind"}
 _LOCK = threading.Lock()
 MAX_UPLOAD_SECONDS = 300
-CUSTOMER_MAX_SCORE = 0.30
+MAX_SHOWN_CONFIDENCE = 0.95  # a demo-grade voice match never displays as certainty
+CUSTOMER_MAX_SCORE = 0.25  # speaker v2 evaluation: 0 shopkeepers labelled customer at 0.25 (3 at 0.30); see docs/sunday/SPEAKER_EVAL.md
 
 
 def provider_info() -> dict:
@@ -56,12 +57,12 @@ def role_for(profile: dict | None, pcm: bytes, kind: str) -> tuple[str, float, s
     v = SPK.verify(profile, pcm)
     score = float(v.get("score") or 0.0)
     if v["decision"] == "match":
-        return "shopkeeper", round(score, 2), "Shopkeeper (voice match)"
+        return "shopkeeper", round(min(score, MAX_SHOWN_CONFIDENCE), 2), "Shopkeeper (voice match)"
     # Measured on real (synthesized) speech through the live path: the enrolled voice speaking a SHORT phrase scored 0.39,
     # inside the verifier's no_match band, while other voices scored 0.25-0.33. So only a clearly low score is labelled
     # customer; everything in between is honestly unknown rather than confidently wrong.
     if v["decision"] == "no_match" and score < CUSTOMER_MAX_SCORE:
-        return "customer", round(1 - score, 2), "Customer (not the shopkeeper's voice)"
+        return "customer", round(min(1 - score, MAX_SHOWN_CONFIDENCE), 2), "Customer (not the shopkeeper's voice)"
     return "unknown", round(score, 2), "Unknown (voice match uncertain)"
 
 

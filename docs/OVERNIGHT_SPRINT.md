@@ -22,12 +22,15 @@ Started 2026-11-16 02:44 IST, hard stop 09:00 IST. Branch `hackathon/sunday-auto
 ## Tasks
 | # | Pri | Task | Owner | Status |
 |---|---|---|---|---|
-| 1 | P0 | Sarvam provider readiness (languages, timeouts, retries, validation, mock tests) | A | in progress |
-| 2 | P0 | Speaker ID: short-utterance analysis, evaluation set, calibrated thresholds | B | in progress |
-| 3 | P0 | Negotiation: 14 scenarios incl. corrections, bundles, overlap, not available | C | in progress |
-| 4 | P0 | Decision/transaction integrity review + tests | D | in progress |
-| 5 | P1 | Meeting intelligence: attribution, cross-meeting links, LLM abstraction (optional) | E | in progress |
-| 6 | P1 | UX: orb states, decision review, provider labels | F | in progress |
-| 7 | P0 | Isolation test matrix | G | in progress |
-| 8 | P1 | Business insights (low stock, best/slow sellers, reorder, trends; labelled) | Coordinator | in progress |
-| 9 | P0 | Deterministic fallback demo (recorded synthetic audio, labelled) | Coordinator | pending |
+| 1 | P0 | Sarvam provider readiness (languages, timeouts, retries, validation, mock tests) | A | done: 22 tests; live BLOCKED (no key) |
+| 2 | P0 | Speaker ID: short-utterance analysis, evaluation set, calibrated thresholds | B | done: v2, 0 false IDs on synthetic eval (reproduced) |
+| 3 | P0 | Negotiation: 14 scenarios incl. corrections, bundles, overlap, not available | C | done: 184 tests; real-speech 'do' bug fixed |
+| 4 | P0 | Decision/transaction integrity review + tests | D | done: 4 bugs fixed (1 high), 15 tests |
+| 5 | P1 | Meeting intelligence: attribution, cross-meeting links, LLM abstraction (optional) | E | done: v2, migration 0024 |
+| 6 | P1 | UX: orb states, decision review, provider labels | F | done; browser-verified by coordinator (17/17) |
+| 7 | P0 | Isolation test matrix | G | done: 227 checks, no bug found |
+| 8 | P1 | Business insights (low stock, best/slow sellers, reorder, trends; labelled) | Coordinator | done: 3 tests |
+| 9 | P0 | Deterministic fallback demo (recorded synthetic audio, labelled) | Coordinator | done: validated through real STT |
+
+## Result at ~03:30 IST
+Backend 865 + 33 passed; web 23 unit + 17 browser passed. See docs/PROJECT_STATE.md.

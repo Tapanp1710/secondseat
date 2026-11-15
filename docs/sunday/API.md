@@ -34,8 +34,10 @@ Business isolation is enforced on the server: a caller who is not a member of `{
 - `POST /b/{biz}/conversations` `{kind: "counter"|"meeting", title?, consent: true}` → `Conversation`
 - `GET /b/{biz}/conversations?kind=` → `{items: [Conversation]}`
 - `GET /b/{biz}/conversations/{cid}` → `Conversation & {utterances: [Utterance], transactions: [Txn], decisions: [Decision]}`
-- `POST /b/{biz}/conversations/{cid}/utterances` `{text, speaker_role: "shopkeeper"|"customer"|"unknown", client_key,
-   speaker_confidence?}` → `{utterance, transactions: [Txn], decisions: [Decision], conversation_state}` (typed / scripted input;
+- `POST /b/{biz}/conversations/{cid}/utterances` `{text, speaker_role: "shopkeeper"|"customer"|"unknown"|"participant", client_key,
+   speaker_confidence?, speaker_label?, origin?: "typed"|"demo_script"}` → `{utterance, duplicate, transactions: [Txn], decisions: [Decision],
+   conversation_state, commands, unresolved: [{utterance_id, reason, text}]}` (unresolved = mentions Sunday could not tie to a
+   product, e.g. "woh wala"; never turned into a transaction) (typed / scripted input;
    the live audio path calls the same pipeline)
 - `POST /b/{biz}/conversations/{cid}/end` → `Conversation` (closes open negotiations into pending decisions)
 - `Conversation = {id, kind, title, status: "active"|"ended", state: "IDLE"|"CUSTOMER_SPEAKING"|"SHOPKEEPER_DETECTED"|
@@ -67,6 +69,12 @@ Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
 - `POST /b/{biz}/decisions/{id}/confirm` `{idempotency_key, expected_version}` → `{decision, order}`; executes atomically
    (stock check + decrement, revenue via an order). Replaying the same key returns the same result; a second confirm with a
    new key → 409. Insufficient stock or a changed price → 409 and the decision becomes `stale`.
+- Confirm may also carry `expected_product_id`, `expected_qty_milli`, `expected_unit_price_paise`, `expected_total_paise`
+   (the exact terms the person saw); any mismatch → 409 `terms_mismatch` and nothing changes. A decision whose product's
+   list price changed since it was proposed, or that is older than 48 h, becomes `stale` (`stale_reason` shown) instead of
+   executing. A human edit is never overwritten by later speech; the conversation's different suggestion is added to
+   `uncertainty` instead. Bundle prices ("1 kg potatoes and 2 kg onions for 150") become one decision per product with a
+   proportional split that sums exactly to the bundle price, flagged in `uncertainty`.
 - `POST /b/{biz}/decisions/{id}/reject` `{idempotency_key, reason?}` → `{decision}` (no stock or revenue change)
 - `POST /b/{biz}/decisions/{id}/defer` `{idempotency_key}` → `{decision}` ("Not now")
 - `POST /b/{biz}/decisions/{id}/clarify` `{idempotency_key, note}` → `{decision}` (status `needs_clarification`)
@@ -79,4 +87,10 @@ Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
 - `POST /b/{biz}/conversations/{cid}/analyse` → `MeetingInsights`
 - `GET /b/{biz}/conversations/{cid}/insights` → `MeetingInsights = {summary: [str], decisions: [{text, utterance_id, speaker}],
    action_items: [{text, owner, due, utterance_id, status}], open_questions: [{text, utterance_id}], method}`
-- `GET /b/{biz}/memory?q=` → `{items: [{conversation_id, title, kind: "utterance"|"decision"|"action_item"|"summary", text, at}]}`
+- Insights also return `summary_items` (text, speaker, utterance_id), `related` on decisions and action items (earlier meetings of
+   the same business sharing the topic), `owner_evidence` on action items (`speaker` | `addressed` | `named`; no owner without
+   evidence, never for "Unknown speaker"), `method` (`rule-based-v2` or `llm:<model>` for the summary only) and
+   `decisions_method` (always rule-based). Deadlines are resolved from the meeting's date.
+- `GET /b/{biz}/actions/open` → `{items: [{id, text, owner, owner_evidence, due, overdue, days_overdue, source: {conversation_id,
+   title, utterance_id, speaker, meeting_at}}]}`
+- `GET /b/{biz}/memory?q=` (ranked; items carry `score`, `speaker`, `utterance_id`, `due`) → `{items: [{conversation_id, title, kind: "utterance"|"decision"|"action_item"|"summary", text, at}]}`

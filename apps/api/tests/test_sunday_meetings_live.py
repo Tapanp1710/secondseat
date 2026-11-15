@@ -18,12 +18,12 @@ FIXTURE = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtu
 
 
 def voice(ms, f0=140.0, amp=0.25, seed=0):
-    """A synthetic voiced signal (harmonics with syllable-rate modulation)."""
-    t = np.arange(SR * ms // 1000) / SR
-    rng = np.random.default_rng(seed)
-    x = sum(np.sin(2 * np.pi * f0 * h * t + rng.uniform(0, 6)) / h for h in range(1, 10))
-    x *= (0.55 + 0.45 * np.sin(2 * np.pi * 4 * t))
-    return (x / np.max(np.abs(x)) * amp * 32767).astype("<i2").tobytes()
+    """A synthetic voiced signal shaped like speech: glottal harmonics through formant peaks with syllable dips (the speaker
+    verifier needs a vocal-tract shape; pure harmonics are not voice-like). Low f0 = the 'shopkeeper' voice, high = another."""
+    from test_sunday_speaker import _voice
+    formants = (650, 1150, 2500) if f0 < 180 else (850, 1700, 3100)
+    pcm = np.frombuffer(_voice(f0, formants, ms / 1000, seed), dtype="<i2").astype(np.float64)
+    return (pcm / max(1.0, np.max(np.abs(pcm))) * amp * 32767).astype("<i2").tobytes()
 
 
 def quiet(ms):
