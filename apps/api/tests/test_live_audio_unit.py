@@ -338,3 +338,68 @@ def test_an_abandoned_stream_stops_holding_capacity_quickly():
                      provider=DevFixtureProvider(["x"]), language="en", max_active=1)
     m.stop(st)
     m.stop(other)
+
+
+def test_job_accounting_returns_to_zero_under_concurrent_load():
+    """Finding 4: pending_jobs/queued_bytes are only changed under the stream lock; after heavy concurrent work and stop,
+    both return exactly to zero for every stream (no drift that would keep a stream alive or 'stopping' forever)."""
+    import threading
+    managers = []
+
+    def run():
+        m, st = mk(provider=DevFixtureProvider(["a b c d", "e f g h"]))
+        send(m, st, chunks(utterances(300, *([700, 800] * 12))))
+        m.stop(st)
+        managers.append((m, st))
+    threads = [threading.Thread(target=run) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert len(managers) == 8
+    for m, st in managers:
+        wait_idle(m, st)
+        st.worker.join(10)
+        assert st.pending_jobs == 0 and st.queued_bytes == 0 and not st.worker.is_alive()
+
+
+def test_capacity_is_atomic_under_concurrent_starts():
+    """Finding 11: two organisers starting at the same instant cannot both pass a capacity check of 1."""
+    import threading
+    m = LiveManager(persist=Recorder())
+    ok, refused, barrier = [], [], threading.Barrier(6)
+
+    def go(i):
+        barrier.wait()
+        try:
+            ok.append(m.create(session_id=f"s{i}", user_id="u", user_email="e", source_kind="microphone", speaker_policy="unknown",
+                               provider=DevFixtureProvider(["x"]), language="en", max_active=1))
+        except ApiError:
+            refused.append(i)
+    ts = [threading.Thread(target=go, args=(i,)) for i in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(10)
+    assert len(ok) == 1 and len(refused) == 5
+    m.stop(ok[0])
+
+
+def test_worker_errors_never_log_transcript_text(caplog):
+    """Finding 10: a database error raised while recording a statement carries its parameters (the transcript); only the
+    exception type may reach the log."""
+    import logging
+    secret = "CONFIDENTIAL-PRICING-WORDS-42"
+
+    def boom(st, seg, tr, meta):
+        raise RuntimeError(f"insert failed, parameters: {{'t': '{secret}'}}")
+    m = LiveManager(persist=boom)
+    st = m.create(session_id="s", user_id="u", user_email="e", source_kind="microphone", speaker_policy="unknown",
+                  provider=DevFixtureProvider([secret]), language="en")
+    with caplog.at_level(logging.DEBUG, logger="secondseat.live"):
+        send(m, st, chunks(utterances(500, 1500, 1000)))
+        m.stop(st)
+        wait_idle(m, st)
+    logged = " ".join(r.getMessage() + (r.exc_text or "") + str(r.exc_info or "") for r in caplog.records)
+    assert "RuntimeError" in logged and secret not in logged
+    assert any(e["type"] == "error" and e["code"] == "internal_error" for e in st.events)

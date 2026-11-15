@@ -600,3 +600,87 @@ def test_a_capture_owner_can_only_be_a_verified_internal_participant_at_the_data
     with psycopg.connect(OWNER_URL) as o:
         with pytest.raises(psycopg.errors.RaiseException):
             o.execute("update ss.meeting_captures set owner_employee_id = 8 where id = %s", (cap["id"],))  # Arjun: not in the meeting
+
+
+@seeded
+def test_a_speaker_mapping_cannot_cross_meetings(app, script):
+    """The database does not tie a mapping's participant and statement to one meeting; the API must."""
+    script(["Statement in meeting A."])
+    c = _login(app, ROHAN)
+    a, b = meeting(c), meeting(c, participants=({"employee_id": 6},))
+    stream = start(c, a["id"]).json()["stream_id"]
+    push(c, a["id"], stream, speech(1))
+    evs, _ = settle(c, a["id"], stream, finals=1)
+    uid = next(e for e in evs if e["type"] == "final")["utterance_id"]
+    other_pid = next(x["id"] for x in b["participants"] if x["employee_id"] == 6)
+    own_pid = next(x["id"] for x in a["participants"] if x["employee_id"] == 5)
+    assert c.post(f"/api/meetings/{a['id']}/utterances/{uid}/speaker", json={"participant_id": other_pid}).status_code == 404
+    assert c.post(f"/api/meetings/{b['id']}/utterances/{uid}/speaker", json={"participant_id": other_pid}).status_code == 404
+    with psycopg.connect(OWNER_URL) as o:
+        assert o.execute("select count(*) from ss.meeting_speaker_mappings where utterance_id = %s", (uid,)).fetchone()[0] == 0
+    assert c.post(f"/api/meetings/{a['id']}/utterances/{uid}/speaker", json={"participant_id": own_pid}).status_code == 200
+
+
+@seeded
+def test_the_events_long_poll_holds_no_database_connection(app, script):
+    """Finding 11: a 3 s long-poll must not keep a pooled connection checked out while it waits."""
+    import threading
+    from secondseat.db import get_engine
+    script(["x"])
+    c = _login(app, ROHAN)
+    s = meeting(c)
+    stream = start(c, s["id"]).json()["stream_id"]
+    pool = get_engine().pool
+    base = pool.checkedout()
+    t = threading.Thread(target=lambda: c.get(f"/api/meetings/{s['id']}/live/streams/{stream}/events?after=99999&wait_ms=3000"))
+    t.start()
+    time.sleep(1.5)  # the request is now waiting inside events_after
+    during = pool.checkedout()
+    t.join(10)
+    assert during <= base, f"long-poll held {during - base} connection(s) while waiting"
+    stop(c, s["id"], stream)
+
+
+@seeded
+def test_open_commitment_matching_only_uses_the_organisers_own_meetings(app):
+    """Finding 11: the 'looks like open commitment #n' note may only draw on commitments recorded from meetings the current
+    organiser ran; another organiser's meeting records must not leak through it."""
+    from test_meetings import k
+    text = f"I'll send Coastal the swatch book {uuid.uuid4().hex[:6]} by Friday."
+    r_ = _login(app, ROHAN)
+    a = meeting(r_)
+    priya_a = next(x["id"] for x in a["participants"] if x["employee_id"] == 5)
+    cap = r_.post(f"/api/meetings/{a['id']}/utterances", json={"participant_id": priya_a, "text": text, "client_key": k()}).json()["captures"][0]
+    assert r_.post(f"/api/meetings/{a['id']}/captures/{cap['id']}/confirm").json()["status"] == "confirmed"
+    kab = _login(app, KABIR)  # another organiser, with Priya in the room, hears the same words
+    b = meeting(kab, project_id=None)
+    priya_b = next(x["id"] for x in b["participants"] if x["employee_id"] == 5)
+    ins = kab.post(f"/api/meetings/{b['id']}/utterances", json={"participant_id": priya_b, "text": text, "client_key": k()}).json()["insights"]
+    assert not any("open commitment" in i["title"] for i in ins)
+    c2 = meeting(r_)  # the original organiser, a new meeting: the match is shown, privately, with evidence
+    priya_c = next(x["id"] for x in c2["participants"] if x["employee_id"] == 5)
+    ins = r_.post(f"/api/meetings/{c2['id']}/utterances", json={"participant_id": priya_c, "text": text, "client_key": k()}).json()["insights"]
+    note = next(i for i in ins if "open commitment" in i["title"])
+    assert note["audience"] == "private" and any(e["table"] == "commitments" for e in note["evidence"])
+
+
+@seeded
+def test_mapping_to_a_claimed_participant_never_assigns_ownership_even_with_an_employee_id(app, script):
+    """Ownership needs a VERIFIED internal participant. A claimed participant carrying an employee id (not creatable
+    through the API, but allowed by the schema) must not become the owner through a speaker mapping."""
+    script(["I'll send Coastal the trims list by Friday."])
+    c = _login(app, ROHAN)
+    s = meeting(c)
+    with psycopg.connect(OWNER_URL) as o:
+        claimed = o.execute("""insert into ss.meeting_participants(session_id, display_name, employee_id, external, identity_status)
+                               values (%s, 'Kabir (says so)', 6, false, 'claimed') returning id""", (s["id"],)).fetchone()[0]
+    stream = start(c, s["id"]).json()["stream_id"]
+    push(c, s["id"], stream, speech(1))
+    evs, _ = settle(c, s["id"], stream, finals=1)
+    uid = next(e for e in evs if e["type"] == "final")["utterance_id"]
+    cap = next(e["capture"] for e in evs if e["type"] == "capture")
+    m = c.post(f"/api/meetings/{s['id']}/utterances/{uid}/speaker", json={"participant_id": claimed}).json()
+    assert m["identity_status"] == "claimed"
+    caps = c.get(f"/api/meetings/{s['id']}/captures").json()["items"]
+    assert next(x for x in caps if x["id"] == cap["id"])["owner_employee_id"] is None
+    assert c.post(f"/api/meetings/{s['id']}/captures/{cap['id']}/confirm").status_code == 422

@@ -96,12 +96,15 @@ test.describe('live meeting capture', () => {
     await expect(finals.first()).toContainText('Development transcript');
     await expect(finals.nth(1)).toContainText("I'll send Coastal the revised pick list by Friday.", { timeout: 30_000 });
 
-    // pause: nothing is captured, then resume
+    // pause: nothing is captured, then resume. The pause reaches the server at once but its answer is held for 1.5 s,
+    // so any audio the page still sends in that window arrives at an already paused stream (review finding 2).
+    await page.route('**/live/streams/*/pause', async (r) => { const resp = await r.fetch(); await new Promise((x) => setTimeout(x, 1500)); await r.fulfill({ response: resp }); });
     await live.getByTestId('live-pause').click();
     await expect(status).toHaveAttribute('data-state', 'paused');
     await expect(status).toContainText('Paused: nothing is captured');
     await live.getByTestId('live-resume').click();
     await expect(status).toHaveAttribute('data-state', 'live');
+    await expect(live.getByTestId('live-level')).toBeVisible();  // the microphone was not torn down by a racing chunk
     // after resuming, new speech is still captured and transcribed (the test audio keeps playing)
     const before = await finals.count();
     await expect.poll(() => finals.count(), { timeout: 30_000 }).toBeGreaterThan(before);
