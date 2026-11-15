@@ -1,0 +1,84 @@
+'use client';
+import Link from 'next/link';
+import { useBiz } from '@/components/BizContext';
+import { Card, Empty, ErrorBox, PageTitle, Skeleton, useAsync } from '@/components/ui';
+import { api } from '@/lib/api';
+import { formatPaise, formatPaiseShort, formatQty } from '@/lib/format';
+
+function Stat({ label, value, href }: { label: string; value: React.ReactNode; href?: string }) {
+  const body = (
+    <Card className={href ? 'transition-colors hover:border-glow/50' : ''}>
+      <p className="text-xs uppercase tracking-wider text-fog-500">{label}</p>
+      <p className="mt-2 text-2xl text-fog-100">{value}</p>
+    </Card>
+  );
+  return href ? <Link href={href}>{body}</Link> : body;
+}
+
+function Bars({ data }: { data: { day: string; revenue_paise: number }[] }) {
+  const max = Math.max(1, ...data.map((d) => d.revenue_paise));
+  const w = 100 / Math.max(1, data.length);
+  return (
+    <svg viewBox="0 0 100 48" className="h-44 w-full" role="img" aria-label="Revenue by day">
+      {data.map((d, i) => {
+        const h = (d.revenue_paise / max) * 34;
+        return (
+          <g key={d.day}>
+            <title>{`${d.day}: ${formatPaise(d.revenue_paise)}`}</title>
+            <rect x={i * w + w * 0.18} y={40 - h} width={w * 0.64} height={Math.max(h, 0.4)} rx={1} fill="#7aa2ff" opacity={0.85} />
+            <text x={i * w + w / 2} y={46} textAnchor="middle" fontSize={3.2} fill="#7e869b">{d.day.slice(5)}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export default function Dashboard() {
+  const { id, business } = useBiz();
+  const s = useAsync(() => api.summary(id), [id]);
+  return (
+    <div>
+      <PageTitle title="Dashboard" sub={`${business.name} at a glance`} />
+      {s.error && <ErrorBox message={s.message} onRetry={() => void s.reload()} />}
+      {s.loading && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>}
+      {s.data && (
+        <div className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Revenue today" value={formatPaise(s.data.revenue_today_paise)} />
+            <Stat label="Revenue, 7 days" value={formatPaise(s.data.revenue_7d_paise)} />
+            <Stat label="Orders today" value={s.data.orders_today} />
+            <Stat label="Pending decisions" value={s.data.pending_decisions} href={`/b/${id}/decisions`} />
+          </div>
+          <Card>
+            <h2 className="mb-2 text-sm text-fog-300">Revenue by day</h2>
+            {s.data.revenue_by_day.length ? <Bars data={s.data.revenue_by_day} /> : <Empty title="No sales yet" hint="Revenue appears here after the first order." />}
+          </Card>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <h2 className="mb-3 text-sm text-fog-300">Low stock</h2>
+              {s.data.low_stock.length === 0 ? <p className="text-sm text-fog-500">Nothing is running low.</p> : (
+                <ul className="divide-y divide-ink-700">
+                  {s.data.low_stock.map((p) => (
+                    <li key={p.id} className="flex justify-between py-2 text-sm"><span>{p.name}</span><span className="text-amberx">{formatQty(p.stock_milli, p.unit)} left</span></li>
+                  ))}
+                </ul>
+              )}
+              <Link href={`/b/${id}/inventory`} className="mt-3 inline-block text-xs text-glow-soft hover:underline">Open inventory</Link>
+            </Card>
+            <Card>
+              <h2 className="mb-3 text-sm text-fog-300">Top products</h2>
+              {s.data.top_products.length === 0 ? <p className="text-sm text-fog-500">No sales yet.</p> : (
+                <ul className="divide-y divide-ink-700">
+                  {s.data.top_products.map((p) => (
+                    <li key={p.product_id} className="flex justify-between gap-2 py-2 text-sm"><span>{p.name}</span><span className="text-fog-300">{formatPaiseShort(p.revenue_paise)} · qty {p.qty_milli / 1000}</span></li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

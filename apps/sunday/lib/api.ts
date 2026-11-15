@@ -1,0 +1,193 @@
+// Typed fetchers for the Sunday API (docs/sunday/API.md). Same-origin /api/* via the Next rewrite; cookie auth.
+
+export type User = { id: string | number; email: string; display_name?: string; role?: string };
+export type Business = { id: string; name: string; kind: 'kirana' | 'fashion'; role: 'owner' | 'staff'; tagline: string };
+export type Unit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'pack';
+export type Product = {
+  id: string; sku: string; name: string; category: string; unit: Unit; price_paise: number; stock_milli: number;
+  low_stock_milli: number; low_stock: boolean; aliases: string[]; description: string; image_hint: string;
+};
+export type Summary = {
+  revenue_today_paise: number; revenue_7d_paise: number; orders_today: number; pending_decisions: number;
+  low_stock: Product[];
+  top_products: { product_id: string; name: string; qty_milli: number; revenue_paise: number }[];
+  revenue_by_day: { day: string; revenue_paise: number }[];
+  demo_data: boolean;
+};
+export type OrderLine = { product_id: string; name: string; qty_milli: number; unit: Unit; unit_price_paise: number; line_paise: number };
+export type Order = {
+  id: string; channel: 'storefront' | 'counter'; status: string; total_paise: number; created_at: string;
+  customer_name: string | null; items: OrderLine[]; decision_id: string | null;
+};
+export type Movement = { id: string; product_id: string; name: string; delta_milli: number; reason: string; ref: string | null; actor: string | null; at: string };
+export type SpeakerRole = 'shopkeeper' | 'customer' | 'unknown' | 'participant';
+export type ConvState = 'IDLE' | 'CUSTOMER_SPEAKING' | 'SHOPKEEPER_DETECTED' | 'CONVERSATION_ACTIVE' | 'CONVERSATION_ENDED' | 'UNCERTAIN';
+export type Conversation = {
+  id: string; kind: 'counter' | 'meeting'; title: string; status: 'active' | 'ended'; state: ConvState;
+  started_at: string; ended_at: string | null; source: string;
+};
+export type Utterance = {
+  id: string; speaker_role: SpeakerRole; speaker_label: string; speaker_confidence: number | null; text: string;
+  start_ms: number; end_ms: number; transcript_origin: string; created_at: string;
+};
+export type Offer = { by: 'customer' | 'shopkeeper'; price_paise: number; basis: 'per_unit' | 'total'; utterance_id: string };
+export type Txn = {
+  id: string; state: 'PENDING' | 'NEGOTIATING' | 'AGREED' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'; product_id: string;
+  product_name: string; qty_milli: number; unit: Unit; offers: Offer[]; agreed_price_paise: number | null;
+  price_basis: string | null; confidence: number | null; uncertainty: string[]; evidence: string[];
+};
+export type DecisionStatus = 'pending' | 'deferred' | 'needs_clarification' | 'confirmed' | 'rejected' | 'stale';
+export type DecisionEvent = { id?: string; kind?: string; type?: string; actor?: string | null; at?: string; note?: string | null; [k: string]: unknown };
+export type Decision = {
+  id: string; kind: 'record_sale'; status: DecisionStatus; version: number;
+  proposal: { product_id: string; product_name: string; qty_milli: number; unit: Unit; unit_price_paise: number; total_paise: number };
+  confidence: number | null; uncertainty: string[]; question: string;
+  evidence: { utterance_id: string; speaker_role: SpeakerRole; text: string; start_ms: number }[];
+  conversation_id: string; created_at: string; decided_by: string | null; decided_at: string | null; note: string | null;
+  applied_order_id: string | null; history: DecisionEvent[];
+};
+export type ConversationDetail = Conversation & { utterances: Utterance[]; transactions: Txn[]; decisions: Decision[] };
+export type LiveEvent = { id: number; type: string; [k: string]: unknown };
+export type LiveChunkResult = { ack: number; expected_seq: number; state: string; events: LiveEvent[] };
+export type SpeakerProfile = { enrolled: boolean; samples: number; updated_at: string | null; method: string; thresholds?: unknown };
+export type MeetingInsights = {
+  summary: string[]; decisions: { text: string; utterance_id: string; speaker: string }[];
+  action_items: { text: string; owner: string | null; due: string | null; utterance_id: string; status: string }[];
+  open_questions: { text: string; utterance_id: string }[]; method: string;
+};
+export type MemoryItem = { conversation_id: string; title: string; kind: 'utterance' | 'decision' | 'action_item' | 'summary'; text: string; at: string };
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) { unauthorizedHandler = fn; }
+
+async function parseError(res: Response): Promise<ApiError> {
+  let code = 'error';
+  let message = `Request failed (${res.status})`;
+  try {
+    const body = await res.json();
+    if (body?.error) { code = body.error.code ?? code; message = body.error.message ?? message; }
+    else if (body?.detail) { message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); }
+  } catch { /* non-JSON */ }
+  return new ApiError(res.status, code, message);
+}
+
+async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'include', ...init });
+  } catch {
+    throw new ApiError(0, 'network', 'Cannot reach the Sunday API. Check that the backend is running.');
+  }
+  if (!res.ok) {
+    const err = await parseError(res);
+    if (res.status === 401 && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/me')) unauthorizedHandler?.();
+    throw err;
+  }
+  return res;
+}
+async function json<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await raw(path, init);
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+function post<T>(path: string, body?: unknown): Promise<T> {
+  return json<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+function patch<T>(path: string, body: unknown): Promise<T> {
+  return json<T>(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+function binary<T>(path: string, data: BodyInit): Promise<T> {
+  return json<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data });
+}
+export function qs(params: Record<string, string | number | undefined | null>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+/** Random idempotency key. Create one per user intent and reuse it on retry. */
+export function newKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'k-' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+}
+
+const b = (biz: string) => `/api/sunday/b/${encodeURIComponent(biz)}`;
+const c = (biz: string, cid: string) => `${b(biz)}/conversations/${encodeURIComponent(cid)}`;
+const d = (biz: string, id: string) => `${b(biz)}/decisions/${encodeURIComponent(id)}`;
+
+export const api = {
+  login: (email: string, password: string) => post<{ user: User }>('/api/auth/login', { email, password }),
+  me: () => json<{ user: User }>('/api/auth/me'),
+  logout: () => post<unknown>('/api/auth/logout'),
+  businesses: () => json<{ items: Business[] }>('/api/sunday/businesses'),
+  summary: (biz: string) => json<Summary>(`${b(biz)}/summary`),
+  categories: (biz: string) => json<{ items: { name: string; count: number }[] }>(`${b(biz)}/categories`),
+  products: (biz: string, q?: string, category?: string) => json<{ items: Product[] }>(`${b(biz)}/products${qs({ q, category })}`),
+  patchProduct: (biz: string, id: string, body: { price_paise?: number; low_stock_milli?: number; active?: boolean }) =>
+    patch<Product>(`${b(biz)}/products/${encodeURIComponent(id)}`, body),
+  restock: (biz: string, id: string, qty_milli: number, idempotency_key: string) =>
+    post<Product>(`${b(biz)}/products/${encodeURIComponent(id)}/restock`, { qty_milli, idempotency_key }),
+  createOrder: (biz: string, items: { product_id: string; qty_milli: number }[], idempotency_key: string, customer_name?: string) =>
+    post<Order>(`${b(biz)}/orders`, { items, idempotency_key, customer_name: customer_name || undefined }),
+  orders: (biz: string) => json<{ items: Order[] }>(`${b(biz)}/orders`),
+  movements: (biz: string) => json<{ items: Movement[] }>(`${b(biz)}/inventory/movements`),
+
+  createConversation: (biz: string, kind: 'counter' | 'meeting', title?: string) =>
+    post<Conversation>(`${b(biz)}/conversations`, { kind, title, consent: true }),
+  conversations: (biz: string, kind?: string) => json<{ items: Conversation[] }>(`${b(biz)}/conversations${qs({ kind })}`),
+  conversation: (biz: string, cid: string) => json<ConversationDetail>(c(biz, cid)),
+  utterance: (biz: string, cid: string, body: { text: string; speaker_role: SpeakerRole; client_key: string; speaker_confidence?: number; speaker_label?: string; origin?: 'typed' | 'demo_script' }) =>
+    post<{ utterance: Utterance; transactions: Txn[]; decisions: Decision[]; conversation_state: ConvState }>(`${c(biz, cid)}/utterances`, body),
+  endConversation: (biz: string, cid: string) => post<Conversation>(`${c(biz, cid)}/end`),
+  uploadWav: (biz: string, cid: string, data: ArrayBuffer | Blob) => binary<{ utterances: Utterance[] }>(`${c(biz, cid)}/upload`, data),
+  analyse: (biz: string, cid: string) => post<MeetingInsights>(`${c(biz, cid)}/analyse`),
+  insights: (biz: string, cid: string) => json<MeetingInsights>(`${c(biz, cid)}/insights`),
+
+  liveStart: (biz: string, cid: string) =>
+    post<{ stream_id: string; provider: { provider: string; kind: string; ready: boolean } }>(`${c(biz, cid)}/live`, { consent: true }),
+  liveChunk: (biz: string, cid: string, sid: string, seq: number, offsetMs: number, after: number, pcm: ArrayBuffer) =>
+    binary<LiveChunkResult>(`${c(biz, cid)}/live/${encodeURIComponent(sid)}/chunks${qs({ seq, offset_ms: offsetMs, after })}`, pcm),
+  liveEvents: (biz: string, cid: string, sid: string, after: number, waitMs = 0) =>
+    json<{ events: LiveEvent[]; state: string }>(`${c(biz, cid)}/live/${encodeURIComponent(sid)}/events${qs({ after, wait_ms: waitMs })}`),
+  liveStop: (biz: string, cid: string, sid: string) => post<unknown>(`${c(biz, cid)}/live/${encodeURIComponent(sid)}/stop`),
+
+  speaker: (biz: string) => json<SpeakerProfile>(`${b(biz)}/speaker`),
+  speakerEnrol: (biz: string, pcm: ArrayBuffer) => binary<SpeakerProfile>(`${b(biz)}/speaker/enrol`, pcm),
+
+  decisions: (biz: string, status = 'all') => json<{ items: Decision[] }>(`${b(biz)}/decisions${qs({ status })}`),
+  confirm: (biz: string, id: string, key: string, expected_version: number) =>
+    post<{ decision: Decision; order: Order }>(`${d(biz, id)}/confirm`, { idempotency_key: key, expected_version }),
+  reject: (biz: string, id: string, key: string, reason?: string) =>
+    post<{ decision: Decision }>(`${d(biz, id)}/reject`, { idempotency_key: key, reason }),
+  defer: (biz: string, id: string, key: string) => post<{ decision: Decision }>(`${d(biz, id)}/defer`, { idempotency_key: key }),
+  clarify: (biz: string, id: string, key: string, note: string) =>
+    post<{ decision: Decision }>(`${d(biz, id)}/clarify`, { idempotency_key: key, note }),
+  edit: (biz: string, id: string, key: string, expected_version: number, body: { qty_milli?: number; unit_price_paise?: number }) =>
+    post<{ decision: Decision }>(`${d(biz, id)}/edit`, { idempotency_key: key, expected_version, ...body }),
+
+  memory: (biz: string, q: string) => json<{ items: MemoryItem[] }>(`${b(biz)}/memory${qs({ q })}`),
+};
+
+/** Human message for an ApiError, with friendly text for the decision conflict cases. */
+export function errorText(e: unknown, fallback = 'Something went wrong.'): string {
+  if (e instanceof ApiError) {
+    if (e.status === 409) {
+      const m = e.message.toLowerCase();
+      if (m.includes('stock') || m.includes('stale') || m.includes('price') || m.includes('version')) return `Stale: ${e.message}`;
+      return `Already applied or conflicting: ${e.message}`;
+    }
+    return e.message || fallback;
+  }
+  return e instanceof Error ? e.message : fallback;
+}

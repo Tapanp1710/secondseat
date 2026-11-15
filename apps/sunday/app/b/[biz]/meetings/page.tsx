@@ -1,0 +1,175 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Mic, Square, Upload } from 'lucide-react';
+import { useBiz } from '@/components/BizContext';
+import { TranscriptList } from '@/components/Conversation';
+import { useLiveCapture } from '@/components/useLiveCapture';
+import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
+import { api, errorText, newKey, type ConversationDetail, type MeetingInsights } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+
+function Insights({ ins }: { ins: MeetingInsights }) {
+  return (
+    <div className="space-y-4">
+      <section aria-label="Summary"><h3 className="mb-1 text-sm text-fog-300">Summary</h3>
+        {ins.summary.length ? <ul className="list-inside list-disc text-sm">{ins.summary.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="text-sm text-fog-500">No summary.</p>}</section>
+      <section aria-label="Decisions"><h3 className="mb-1 text-sm text-fog-300">Decisions</h3>
+        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+      <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
+        {ins.action_items.length ? (
+          <ul className="space-y-1 text-sm">{ins.action_items.map((a, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-2">{a.text}
+              <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
+              <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
+            </li>))}</ul>
+        ) : <p className="text-sm text-fog-500">None found.</p>}</section>
+      <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
+        {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+      <p className="text-xs text-fog-600">Method: {ins.method}</p>
+    </div>
+  );
+}
+
+export default function Meetings() {
+  const { id } = useBiz();
+  const list = useAsync(() => api.conversations(id, 'meeting'), [id]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function create() {
+    setCreating(true); setErr('');
+    try {
+      const c = await api.createConversation(id, 'meeting', title.trim() || 'Untitled meeting');
+      setTitle(''); setConsent(false);
+      await list.reload(true);
+      setSel(c.id);
+    } catch (e) { setErr(errorText(e)); }
+    finally { setCreating(false); }
+  }
+
+  return (
+    <div>
+      <PageTitle title="Meetings" sub="Capture a meeting, then analyse it into decisions and action items" />
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <div className="space-y-4">
+          <Card>
+            <h2 className="mb-3 text-sm text-fog-300">New meeting</h2>
+            <div className="space-y-3">
+              <Field label="Title"><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekly production sync" /></Field>
+              <label className="flex items-start gap-2 text-xs text-fog-300"><input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Everyone in this meeting agrees to it being transcribed.</label>
+              <Button variant="primary" className="w-full" disabled={!consent || creating} onClick={() => void create()}>{creating ? 'Creating…' : 'Create meeting'}</Button>
+              {err && <p role="alert" className="text-xs text-redx">{err}</p>}
+            </div>
+          </Card>
+          {list.loading && <SkeletonList rows={3} />}
+          {list.error && <ErrorBox message={list.message} onRetry={() => void list.reload()} />}
+          {list.data && list.data.items.length === 0 && <Empty title="No meetings yet" hint="Create one above to get started." />}
+          <ul className="space-y-2">
+            {list.data?.items.map((m) => (
+              <li key={m.id}>
+                <button onClick={() => setSel(m.id)} aria-current={sel === m.id} className={`w-full rounded-xl border px-4 py-3 text-left text-sm ${sel === m.id ? 'border-glow/60 bg-ink-850' : 'border-ink-700 hover:bg-ink-850'}`}>
+                  <span className="block">{m.title}</span>
+                  <span className="mt-0.5 flex items-center gap-2 text-xs text-fog-500">{formatDateTime(m.started_at)} <Badge tone={m.status === 'active' ? 'green' : 'slate'}>{m.status}</Badge></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>{sel ? <MeetingDetail key={sel} biz={id} cid={sel} onChanged={() => void list.reload(true)} /> : <Empty title="Select a meeting" hint="Pick one from the list, or create a new meeting." />}</div>
+      </div>
+    </div>
+  );
+}
+
+function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onChanged: () => void }) {
+  const [conv, setConv] = useState<ConversationDetail | null>(null);
+  const [ins, setIns] = useState<MeetingInsights | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+  const [lines, setLines] = useState('');
+  const [busy, setBusy] = useState('');
+  const [partial, setPartial] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setConv(await api.conversation(biz, cid));
+      api.insights(biz, cid).then(setIns).catch(() => {}); // none yet is fine
+      setErr('');
+    } catch (e) { setErr(errorText(e)); }
+    finally { setLoading(false); }
+  }, [biz, cid]);
+  useEffect(() => { void load(); }, [load]);
+
+  const active = conv?.status === 'active';
+  const capture = useLiveCapture(biz, active ? cid : null, (evs) => {
+    for (const e of evs) { if (e.type === 'partial') setPartial(String(e.text ?? '')); else if (e.type === 'final') setPartial(''); }
+    void load();
+  });
+
+  async function act(name: string, fn: () => Promise<unknown>) {
+    setBusy(name); setErr('');
+    try { await fn(); await load(); onChanged(); } catch (e) { setErr(errorText(e)); } finally { setBusy(''); }
+  }
+
+  const addLines = () => act('lines', async () => {
+    for (const l of lines.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+      // 'Name: what they said' → a named participant (a typed attribution, not voice identification)
+      const mm = /^([^:]{1,60}):s*(.+)$/.exec(l);
+      await api.utterance(biz, cid, { text: mm ? mm[2] : l, speaker_role: 'participant', speaker_label: mm ? mm[1].trim() : 'Unknown speaker', client_key: `${cid}-${newKey()}` });
+    }
+    setLines('');
+  });
+  const upload = (f: File) => act('upload', async () => { await api.uploadWav(biz, cid, await f.arrayBuffer()); if (fileRef.current) fileRef.current.value = ''; });
+
+  if (loading) return <SkeletonList rows={3} />;
+  if (!conv) return <ErrorBox message={err || 'Meeting not found.'} onRetry={() => void load()} />;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg">{conv.title}</h2>
+        <Badge tone={active ? 'green' : 'slate'}>{conv.status}</Badge>
+      </div>
+      {(err || capture.error) && <ErrorBox message={err || capture.error} onRetry={() => { setErr(''); capture.clearError(); void load(); }} />}
+
+      {active && (
+        <Card>
+          <h3 className="mb-3 text-sm text-fog-300">Add to the meeting</h3>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {!capture.capturing
+                ? <Button variant="primary" disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> Capture from microphone</Button>
+                : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop capture</Button>}
+              {capture.capturing && <span className="text-xs text-fog-500" aria-live="polite">Capturing. Only speech is uploaded.</span>}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-3 py-2 text-sm hover:bg-ink-700 focus-within:outline focus-within:outline-2 focus-within:outline-glow">
+                <Upload size={14} aria-hidden /> {busy === 'upload' ? 'Uploading…' : 'Upload WAV'}
+                <input ref={fileRef} type="file" accept=".wav,audio/wav,audio/x-wav" className="sr-only" disabled={!!busy}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+              </label>
+            </div>
+            <label className="block text-sm">
+              <span className="mb-1 block text-fog-300">Type lines (one per line, for example Asha: Let&apos;s ship on Friday)</span>
+              <textarea className={inputCls} rows={3} value={lines} onChange={(e) => setLines(e.target.value)} />
+            </label>
+            <Button disabled={!lines.trim() || !!busy} onClick={() => void addLines()}>{busy === 'lines' ? 'Adding…' : 'Add typed lines'}</Button>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <h3 className="mb-3 text-sm text-fog-300">Transcript</h3>
+        <TranscriptList items={conv.utterances} partial={partial} showRoleLabels={false} emptyHint="No lines yet. Capture audio, upload a WAV, or type lines above." />
+      </Card>
+
+      <div className="flex flex-wrap gap-3">
+        <Button variant="primary" disabled={!conv.utterances.length || !!busy} onClick={() => void act('analyse', async () => setIns(await api.analyse(biz, cid)))}>{busy === 'analyse' ? 'Analysing…' : 'Analyse'}</Button>
+        {active && <Button variant="danger" disabled={!!busy || capture.capturing} onClick={() => void act('end', () => api.endConversation(biz, cid))}>End meeting</Button>}
+      </div>
+      {ins && <Card><h3 className="mb-3 text-sm text-fog-300">Insights</h3><Insights ins={ins} /></Card>}
+    </div>
+  );
+}

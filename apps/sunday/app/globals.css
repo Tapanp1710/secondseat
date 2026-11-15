@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body { background: #0b0d12; color: #e9ecf3; }
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@keyframes pulse-soft { 0%,100% { opacity: .5 } 50% { opacity: 1 } }
+.skeleton { background: #161a23; border-radius: 8px; animation: pulse-soft 1.6s ease-in-out infinite; }
