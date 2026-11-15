@@ -4,6 +4,13 @@ Status as of 15 Nov 2026, branch `feat/org-colleague`. Every claim below points 
 marked **not implemented** unless a reproducible test exists for it. No paid speech, meeting or bot service is used. Anything that
 would need one is marked **COST_BLOCKED**.
 
+> **Update (branch `feat/live-meeting-intelligence`, depends on PR #7):** live server-side capture now exists for the organiser's
+> microphone and for a browser tab the organiser chooses (Chrome/Edge desktop), transcribed by a pluggable provider: none by
+> default, local open-source faster-whisper, or a clearly labelled development adapter. It was exercised with synthesized
+> speech through Chromium's fake microphone and the real local STT engine; **no physical-device or real-meeting test has
+> been done**. See `docs/LIVE_MEETING_ARCHITECTURE.md`. The rows below describe the PR #7 baseline and remain true for the
+> Web Speech button.
+
 ## 1. Summary
 
 | Capability | State | Evidence |

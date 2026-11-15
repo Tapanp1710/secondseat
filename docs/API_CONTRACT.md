@@ -336,3 +336,62 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - The Meet import maps `startTime` the same way, and imports nothing if any entry is invalid.
   - Transcripts and cross-meeting comparisons are ordered by event time.
 - **Dates:** every organisational-history row the app writes is dated `least(now, end of the sim_as_of day)` (`workspace.SIM_NOW`), so history never runs ahead of the simulated clock. This covers commitments (`made_at`, `resolved_at`), client requests (`requested_at`, `approved_at`), scope items (`approved_at`) and journal notes (`occurred_at`). The real time stays in system columns (`meeting_captures.decided_at`, session and utterance timestamps) and in the audit log.
+
+## Live meeting audio (`/api/meetings/live/*`, `/api/meetings/{id}/live/streams/*`, migration 0020)
+Branch `feat/live-meeting-intelligence`; depends on the meeting companion above (PR #7). Architecture and limits:
+`docs/LIVE_MEETING_ARCHITECTURE.md`.
+- **Transport:** plain HTTP through the same-origin `/api` rewrite (the session cookie stays first-party). WebSockets are not
+  used: the Vercel/Next rewrite does not proxy WebSocket upgrades.
+- **Capabilities:** `GET /api/meetings/live/capabilities` (linked employee) → `{server_transcription: {provider, kind: local_stt|development|null,
+  origin, ready, detail}, audio_format: {encoding: pcm_s16le, sample_rate: 16000, channels: 1}, chunk_ms, max_chunk_bytes, sources[], retention, max_streams}`.
+  `LIVE_STT_PROVIDER` defaults to `none`: `ready: false` and every start is refused.
+- **Start:** `POST /api/meetings/{id}/live/streams {source_kind: microphone|tab_audio, speaker_policy: organiser_only|unknown, capture_consent, language?}`
+  → stream status. Organiser only (403 participant / 404 anyone else). Refusals are audited (`meeting.live_rejected`) and nothing starts:
+  - 409 `capture_off` (mode off), 409 `meeting_ended`, 422 `consent_required` (meeting has no consent);
+  - 422 `capture_consent_required` (the per-capture consent box was not ticked);
+  - 422 `invalid_speaker_policy` (tab audio must be `unknown`);
+  - 503 `stt_unavailable` (no provider, provider not ready, or the development adapter in production), 503 `capacity`;
+  - Starting again from a source the organiser is already capturing in this meeting (a closed tab, a crashed browser, a
+    paused stream) stops and replaces their earlier stream (audited as `meeting.live_stopped`, reason `replaced`).
+  - Capacity counts active streams only; it is checked atomically with registration.
+- **Chunks:** `POST /api/meetings/{id}/live/streams/{sid}/chunks?seq=&offset_ms=&after=`, body `application/octet-stream`
+  (16 kHz mono PCM16, ≤ 64,000 bytes, even length; 415 for any other content type; 413 `chunk_too_large` from the declared
+  length or a capped read). → `{ack: {seq, status: accepted|duplicate|held},
+  expected_seq, state, events[]}` (events newer than `after`). `offset_ms` is the chunk's start on the stream's wall-clock
+  timeline (paused time included). Own rate-limit bucket `LIVE_CHUNKS_PER_MINUTE` (default 360; 500 ms chunks need 120).
+  - A chunk below `expected_seq` or already held → `duplicate` (never reprocessed). A chunk ahead → `held` until the gap fills;
+    after 16 held chunks or 3 s the missing ones are declared lost (`gap` event; no audio is invented). A chunk more than 64
+    ahead (e.g. after a long outage in which the browser dropped its oldest audio) is accepted and everything before it is
+    reported lost; nothing is buffered towards it.
+  - 409 `stream_paused`, 409 `stream_stopped`, 409 `stream_lost` (the API process restarted; the row is closed as `server_restart`).
+  - Someone else's stream, another meeting's stream, or an unknown id → 404.
+- **Events:** `GET .../streams/{sid}/events?after=&wait_ms=` (long-poll ≤ 10 s) → `{events[], ...status}`. Event types:
+  `state`, `partial` (not stored), `final` (`utterance_id`, `speaker`, `attribution_source`, `attribution_confidence`, `start_ms`,
+  `end_ms`, `stt_confidence` (null when the provider gives none), `language`, `origin`, `latency_ms`), `no_speech`, `insight`,
+  `capture`, `gap`, `error`. Events live in process memory (last 500 per stream) and are readable only by the organiser.
+  The long-poll releases its database connection before waiting.
+- **Control:** `POST .../streams/{sid}/pause|resume|stop` → status. Pause and stop transcribe speech already heard, then drop the
+  audio. Resume after the meeting ended → 409 `not_active`. Ending the meeting stops every stream (`meeting_ended`).
+  A stream with no audio for 60 s is paused (`idle`); one left paused for 10 minutes is stopped and its audio dropped
+  (`idle_timeout`). Stops the organiser did not ask for are synced to the row and audited with their reason.
+  Transcription work is bounded per stream (≤ 6 queued finals; partials are skipped while work is waiting). Beyond that,
+  speech is discarded untranscribed and an `error` event `transcription_backlog` says so.
+- **Streams list:** `GET /api/meetings/{id}/live/streams` (organiser) → rows of `ss.meeting_audio_streams` (state, counters,
+  provider, consent, retention; never content) with `running`.
+- **Speaker mapping:** `POST /api/meetings/{id}/utterances/{uid}/speaker {participant_id}` → the transcript row. Organiser only
+  (403 participant / 404 others; denial audited). Appends to `ss.meeting_speaker_mappings` (latest wins). It never changes the
+  participant's identity status. Only a mapping to a verified internal participant sets the owner of a still-proposed
+  commitment capture from that statement. Audited as `meeting.speaker_mapped` (ids and identity status only).
+- **Transcript rows** gain `transcript_origin` (typed | meet_import | live_stt | dev_fixture), `attribution_source`
+  (organiser_selected | device_owner_declared | unknown | meet_import | organiser_confirmed), `stream_id`, `audio_start_ms`,
+  `audio_end_ms`, `stt_confidence`, `language`, `participant_id`, and `original_speaker_label` when mapped.
+- **Insights** gain `epistemic_status` (verified | inferred | unresolved | ignored), `surface` (room | private_alert | private_quiet),
+  `transcript_origin` of the source statement, and `room_decision` may be `cooldown`.
+- **Captures** gain kinds `blocker`, `follow_up`, `commitment_change` (with `related_commitment_id`), and `transcript_origin` of
+  their statement (captures from the development adapter are labelled in the UI). A capture's owner can change only while
+  it is proposed and only to a verified internal participant of the meeting (database trigger). Confirming a blocker or
+  follow-up links it to the statement; confirming a commitment change records it against the commitment and does not alter it.
+  The same capture is never proposed twice in one meeting (same kind, ≥ 80 % word overlap, same due date for commitments).
+  A commitment matching an open commitment of the same owner and due date gets a private note instead of being dropped.
+- **Audit:** `meeting.live_started`, `meeting.live_rejected`, `meeting.live_paused|resumed|stopped` (counters only),
+  `meeting.speaker_mapped`, `meeting.speaker_map_denied`. Never transcript text.

@@ -56,3 +56,18 @@ permission tests in `tests/test_intelligence.py`.
   The ledger's append-only triggers and hash payload are untouched (domain and entity_type were already hashed as text).
 - **Ledger concurrency:** tests show a second writer blocks on the chain's advisory lock (lock timeout) while the first holds it,
   and that sequence numbers stay gap-free after rollbacks. Test rows are always rolled back.
+
+## Live meeting audio (migration 0020, branch `feat/live-meeting-intelligence`)
+| Area | Control |
+|---|---|
+| New tables | `meeting_audio_streams` (state and counters only, never content), `meeting_speaker_mappings` (append-only, `tg_reject_mutation`). RLS on; `anon`/`authenticated` revoked; `ss_api` SELECT + INSERT. |
+| Widened `ss_api` grants | UPDATE on `meeting_audio_streams(state, stop_reason, stopped_at, last_seq, chunks_*, segments_final)` only (no identity, consent, provider or retention columns). UPDATE on `meeting_captures(owner_employee_id)`, guarded by trigger `tg_capture_owner_only_while_proposed`: the owner can change only while the capture is proposed, and only to a verified internal participant of that meeting. Tested in `test_audio_is_never_stored_and_audit_has_no_transcript_text` and `test_unknown_speakers_stay_unknown_until_the_organiser_maps_them`. |
+| Consent | Enforced server-side at stream start: meeting consent, an explicit per-capture consent flag, mode not `off`, meeting active, organiser only. Refusals are audited and start nothing. |
+| Fail closed | `LIVE_STT_PROVIDER` defaults to `none` (503). The development adapter is refused in production. A provider failure stops the stream and discards audio. |
+| Authorisation | Every stream call checks the stream row's meeting and organiser against the caller: anyone else, another meeting's stream id, or an unknown id → 404. Permissions are re-checked when each statement is recorded (account active and linked; organiser, mode, meeting state). |
+| Identity | Live statements are `Unknown speaker` unless the organiser declares a personal microphone (`device_owner_declared`, 0.80). Mappings never change a participant's identity status. No display-name matching, no voice biometrics. |
+| Prompt injection | Live transcripts go through the same analyser: instruction-like text is INJECTION_IGNORED, quiet, and changes nothing. |
+| Retention | Raw audio is memory-only until transcribed (no bytea columns; `audio_retention` constrained). Partials are never stored. In-memory events: ≤ 500 per stream, organiser-only, forgotten 10 min after stop. |
+| Abuse bounds | Own chunk rate limit (`LIVE_CHUNKS_PER_MINUTE`, default 360/min per user), 64 KB max chunk (declared length checked, read capped: 413), octet-stream only, ≤ 16 held chunks, far-ahead chunks never buffered (reported as a gap), ≤ 6 queued transcription jobs per stream, `LIVE_MAX_STREAMS` (default 2) active streams checked atomically, one per source per meeting (a restart replaces the organiser's own stale stream), paused streams stopped after 10 min. The events long-poll holds no database connection while waiting. |
+| Audit | `meeting.live_*` and `meeting.speaker_mapped` hold ids, counts and reason codes, never transcript text. |
+| Tenancy | Unchanged: single tenant per database. The in-process stream registry is keyed by unguessable UUIDs and every access is checked against the database row. |
