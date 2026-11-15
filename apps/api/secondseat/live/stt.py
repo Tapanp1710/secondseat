@@ -152,17 +152,29 @@ class FasterWhisperProvider(TranscriptionProvider):
 
 
 class SarvamProvider(TranscriptionProvider):
-    """Sarvam AI speech-to-text over HTTPS (Indian languages and Hinglish). Only built when LIVE_STT_PROVIDER=sarvam and
-    SARVAM_API_KEY is set; the key stays on the server. Each final segment is sent as a 16 kHz mono WAV. Partials are not
-    sent (fewer billable calls). NOT VERIFIED LIVE in this repository: no key was available; the request format follows
-    Sarvam's documented speech-to-text API (multipart `file`, `model`, `language_code`; header `api-subscription-key`;
-    JSON `transcript`). Confirm the model id (e.g. a Saaras version) for your account before relying on it."""
+    """Sarvam AI speech-to-text, REST endpoint (POST /speech-to-text, multipart, header `api-subscription-key`).
+    Verified against docs.sarvam.ai (see docs/sunday/SARVAM.md); NOT exercised live (no key). Remote and billed per request.
+
+    Rules: only final segments are sent (partials return empty, no billing). Audio must be PCM16 mono 16 kHz and at most
+    MAX_SECONDS (the documented REST limit is 30 s): longer audio is REFUSED with code `audio_too_long`, never truncated.
+    Retries: up to `max_retries` extra attempts for 429/5xx/timeouts with exponential backoff; the stream worker retries a
+    retryable error once more, so worst case is (max_retries+1)*2 HTTP calls per segment. No fallback to another provider."""
     name = "sarvam"
     kind = "remote_stt"
     origin = "sarvam"
+    MAX_SECONDS = 30.0
+    MAX_BODY_ERR_CODES = {"invalid_request_error", "unprocessable_entity_error", "insufficient_quota_error",
+                          "invalid_api_key_error", "authentication_error", "rate_limit_exceeded_error", "model_call_error",
+                          "gateway_timeout_error", "internal_server_error", "billing_service_unavailable_error"}
 
-    def __init__(self, api_key: str, model: str, url: str, language: str, client=None):
+    def __init__(self, api_key: str, model: str, url: str, language: str, client=None, *, mode: str = "",
+                 connect_timeout_s: float = 5.0, read_timeout_s: float = 20.0, max_retries: int = 1,
+                 backoff_s: float = 0.5, sleep=time.sleep):
         self._key, self.model, self.url, self.language = api_key, model, url, language
+        self.mode = (mode or "").strip()
+        self.connect_timeout_s, self.read_timeout_s = connect_timeout_s, read_timeout_s
+        self.max_retries = max(0, min(int(max_retries), 3))
+        self.backoff_s, self._sleep = backoff_s, sleep
         self._client = client
 
     def ready(self) -> tuple[bool, str]:
@@ -170,40 +182,81 @@ class SarvamProvider(TranscriptionProvider):
 
     def describe(self) -> dict:
         d = super().describe()
-        d["detail"] = f"Sarvam {self.model} (remote; billed by Sarvam per request)" if self._key else d["detail"]
+        if self._key:
+            d["detail"] = (f"Sarvam {self.model}, language {self.language or 'unknown'} (remote service; each final segment "
+                           f"is sent to Sarvam and billed per request)")
+        d["remote"], d["billed"] = True, True
         return d
+
+    def _wav(self, pcm: bytes) -> bytes:
+        import io
+        import wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
+        return buf.getvalue()
+
+    def _once(self, wav: bytes, data: dict) -> dict:
+        import httpx
+        if self._client is None:
+            self._client = httpx.Client(timeout=httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s))
+        try:
+            r = self._client.post(self.url, headers={"api-subscription-key": self._key},
+                                  files={"file": ("segment.wav", wav, "audio/wav")}, data=data)
+        except httpx.TimeoutException:
+            raise TranscriptionError("transcription_failed", "Sarvam request timed out", retryable=True)
+        except httpx.HTTPError as e:
+            raise TranscriptionError("transcription_failed", f"Sarvam network error ({type(e).__name__})", retryable=True)
+        sc = r.status_code
+        if sc in (401, 403):
+            raise TranscriptionError("provider_unavailable", "Sarvam rejected the API key")
+        if sc == 429 or sc >= 500:
+            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {sc}", retryable=True)
+        if sc != 200:
+            tag = ""
+            try:
+                c = (r.json().get("error") or {}).get("code")
+                if c in self.MAX_BODY_ERR_CODES:
+                    tag = f" ({c})"
+            except Exception:
+                pass
+            raise TranscriptionError("transcription_failed", f"Sarvam rejected the audio request, HTTP {sc}{tag}")
+        try:
+            j = r.json()
+            if not isinstance(j, dict):
+                raise ValueError
+        except ValueError:
+            raise TranscriptionError("transcription_failed", "Sarvam returned a non-JSON reply", retryable=True)
+        return j
 
     def transcribe(self, pcm: bytes, language: str | None, final: bool, **_: object) -> Transcript:
         if not final:
             return Transcript("", language, None)
-        import io
-        import wave
-        import httpx
-        buf = io.BytesIO()
-        with wave.open(buf, "wb") as w:
-            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
+        if len(pcm) % 2:
+            raise TranscriptionError("transcription_failed", "audio must be PCM16 (even byte count)")
+        seconds = len(pcm) / 2 / SAMPLE_RATE
+        if seconds > self.MAX_SECONDS:
+            raise TranscriptionError("audio_too_long", f"segment is {seconds:.1f}s; Sarvam REST accepts at most "
+                                     f"{self.MAX_SECONDS:.0f}s. Refused, not truncated")
+        if not pcm:
+            return Transcript("", language, None)
+        wav = self._wav(pcm)
+        data = {"model": self.model, "language_code": self.language or "unknown"}
+        if self.mode and self.model == "saaras:v3":   # `mode` is documented for saaras:v3 only
+            data["mode"] = self.mode
         t0 = time.perf_counter()
-        if self._client is None:
-            self._client = httpx.Client(timeout=20)  # one pooled client per provider instance
-        try:
-            client = self._client
-            r = client.post(self.url, headers={"api-subscription-key": self._key},
-                            files={"file": ("segment.wav", buf.getvalue(), "audio/wav")},
-                            data={"model": self.model, "language_code": self.language})
-        except httpx.HTTPError as e:
-            raise TranscriptionError("transcription_failed", type(e).__name__, retryable=True)
-        if r.status_code in (401, 403):
-            raise TranscriptionError("provider_unavailable", "Sarvam rejected the API key")
-        if r.status_code == 429 or r.status_code >= 500:
-            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}", retryable=True)
-        if r.status_code != 200:
-            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}")
-        try:
-            j = r.json()
-        except ValueError:
-            raise TranscriptionError("transcription_failed", "Sarvam returned a non-JSON reply", retryable=True)
-        return Transcript(text=(j.get("transcript") or "").strip(), language=j.get("language_code") or language, confidence=None,
-                          latency_ms=int((time.perf_counter() - t0) * 1000))
+        attempt = 0
+        while True:
+            try:
+                j = self._once(wav, data)
+                break
+            except TranscriptionError as e:
+                if not e.retryable or attempt >= self.max_retries:
+                    raise
+                self._sleep(self.backoff_s * (2 ** attempt))
+                attempt += 1
+        return Transcript(text=(j.get("transcript") or "").strip(), language=j.get("language_code") or language,
+                          confidence=None, latency_ms=int((time.perf_counter() - t0) * 1000))
 
 
 _providers: dict[str, TranscriptionProvider] = {}
@@ -225,7 +278,10 @@ def get_provider(settings) -> TranscriptionProvider | None:
                 if not getattr(settings, "sarvam_api_key", None):
                     return None  # no key: fail closed, never fall back silently to something else
                 _providers[name] = SarvamProvider(settings.sarvam_api_key, settings.sarvam_stt_model, settings.sarvam_stt_url,
-                                                  settings.sarvam_language)
+                                                  settings.sarvam_language, mode=getattr(settings, "sarvam_mode", "") or "",
+                                                  connect_timeout_s=getattr(settings, "sarvam_connect_timeout_s", 5.0),
+                                                  read_timeout_s=getattr(settings, "sarvam_timeout_s", 20.0),
+                                                  max_retries=getattr(settings, "sarvam_max_retries", 1))
             elif name == "faster_whisper":
                 _providers[name] = FasterWhisperProvider(settings.live_stt_model, cpu_threads=settings.live_stt_threads)
             else:

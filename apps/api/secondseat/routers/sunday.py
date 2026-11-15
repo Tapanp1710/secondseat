@@ -50,6 +50,12 @@ def summary(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends
     return core.summary(conn, _m(conn, user, biz))
 
 
+@router.get("/b/{biz}/insights")
+def biz_insights(biz: str, window_days: int = Query(14, ge=7, le=90), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    from ..sunday import insights as I
+    return I.insights(conn, _m(conn, user, biz), window_days)
+
+
 @router.get("/b/{biz}/categories")
 def categories(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return {"items": core.categories(conn, _m(conn, user, biz))}

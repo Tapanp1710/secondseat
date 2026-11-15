@@ -2,3 +2,4 @@ node_modules
 .next
 tsconfig.tsbuildinfo
 test-results
+public/demo/*.wav

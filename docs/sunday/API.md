@@ -2,7 +2,7 @@
 
 All routes are under `/api/sunday`, same FastAPI process and same session cookie as SecondSeat (`POST /api/auth/login`,
 `GET /api/auth/me`, `POST /api/auth/logout`). The browser reaches them through the same-origin `/api` rewrite.
-Errors: `{"error": {"code", "message"}}`. Money is integer **paise** (`*_paise`); quantities are integer **milli-units**
+Errors: `{"error": {"code", "message"}}`. Ids are integers except conversation and stream ids (UUID strings). Money is integer **paise** (`*_paise`); quantities are integer **milli-units**
 (`qty_milli`: 1 kg = 1000, 1 piece = 1000). `{biz}` is a business id: `kirana` or `wovenwhale`.
 Business isolation is enforced on the server: a caller who is not a member of `{biz}` gets 404 for everything under it.
 
@@ -24,6 +24,11 @@ Business isolation is enforced on the server: a caller who is not a member of `{
 - `GET /b/{biz}/orders` → `{items: [Order]}`; `Order = {id, channel: "storefront"|"counter", status, total_paise, created_at,
    customer_name, items: [{product_id, name, qty_milli, unit, unit_price_paise, line_paise}], decision_id}`
 - `GET /b/{biz}/inventory/movements` → `{items: [{id, product_id, name, delta_milli, reason, ref, actor, at}]}`
+
+- `GET /b/{biz}/insights?window_days=14` → `{window_days, label, demo_data, basis: {orders, days_with_sales, revenue_paise, first_at,
+   last_at}, headline: [str], best_sellers, slow_movers, low_stock, reorder: [{product_id, name, unit, stock_milli, daily_rate_milli,
+   suggested_qty_milli, days_of_cover, reason}], inventory_trend: [{day, sold_milli, restocked_milli}], channels, decisions, rules}`.
+   Computed from persisted orders and the stock ledger; `label` says "illustrative" for demo data or short history.
 
 ## Counter conversations (Kirana ambient intelligence)
 - `POST /b/{biz}/conversations` `{kind: "counter"|"meeting", title?, consent: true}` → `Conversation`
@@ -70,7 +75,7 @@ Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
 
 ## Meetings (WovenWhale)
 - Meetings are conversations with `kind: "meeting"`; utterances come from live audio, an uploaded WAV, or typed lines.
-- `POST /b/{biz}/conversations/{cid}/upload` octet-stream WAV (16-bit PCM, any rate ≤ 48 kHz, ≤ 10 min) → `{utterances}`
+- `POST /b/{biz}/conversations/{cid}/upload` octet-stream WAV (16-bit PCM, 8–48 kHz, ≤ 5 min, ≤ 25 MB; the same file again adds nothing) → `{utterances}`
 - `POST /b/{biz}/conversations/{cid}/analyse` → `MeetingInsights`
 - `GET /b/{biz}/conversations/{cid}/insights` → `MeetingInsights = {summary: [str], decisions: [{text, utterance_id, speaker}],
    action_items: [{text, owner, due, utterance_id, status}], open_questions: [{text, utterance_id}], method}`

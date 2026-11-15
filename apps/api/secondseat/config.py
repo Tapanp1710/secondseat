@@ -43,9 +43,13 @@ class Settings(BaseSettings):
     # Sarvam speech-to-text (optional, LIVE_STT_PROVIDER=sarvam). The key is read on the server only and never sent to the
     # browser. Model and URL are configurable: confirm the exact Saaras model id and endpoint for your account.
     sarvam_api_key: str | None = Field(None, alias="SARVAM_API_KEY")
-    sarvam_stt_model: str = Field("saaras:v3", alias="SARVAM_STT_MODEL")
+    sarvam_stt_model: str = Field("saaras:v4", alias="SARVAM_STT_MODEL")  # saaras:v4 (default) or saaras:v3
     sarvam_stt_url: str = Field("https://api.sarvam.ai/speech-to-text", alias="SARVAM_STT_URL")
     sarvam_language: str = Field("unknown", alias="SARVAM_LANGUAGE")  # e.g. hi-IN, en-IN, or unknown for detection
+    sarvam_mode: str = Field("", alias="SARVAM_MODE")  # transcribe|translate|verbatim|translit|codemix; saaras:v3 only; empty = omit
+    sarvam_timeout_s: float = Field(20.0, alias="SARVAM_TIMEOUT_S", gt=0, le=120)
+    sarvam_connect_timeout_s: float = Field(5.0, alias="SARVAM_CONNECT_TIMEOUT_S", gt=0, le=60)
+    sarvam_max_retries: int = Field(1, alias="SARVAM_MAX_RETRIES", ge=0, le=3)
     live_chunks_per_minute: int = Field(360, alias="LIVE_CHUNKS_PER_MINUTE", ge=60, le=2000)  # own bucket; 500 ms chunks = 120/min
 
     # Early-warning scheduling. A token enables POST /api/internal/alerts/scan for an external scheduler

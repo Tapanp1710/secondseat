@@ -12,9 +12,13 @@ from secondseat.live.stt import SarvamProvider, TranscriptionError, get_provider
 PCM = (np.sin(np.arange(16000) / 16000 * 2 * np.pi * 220) * 8000).astype("<i2").tobytes()
 
 
-def provider(handler):
-    return SarvamProvider("test-key-not-real", "saaras:v3", "https://api.sarvam.ai/speech-to-text", "unknown",
-                          client=httpx.Client(transport=httpx.MockTransport(handler)))
+KEY = "test-key-not-real"
+
+
+def provider(handler, **kw):
+    kw.setdefault("sleep", lambda s: None)
+    return SarvamProvider(KEY, "saaras:v3", "https://api.sarvam.ai/speech-to-text", "unknown",
+                          client=httpx.Client(transport=httpx.MockTransport(handler)), **kw)
 
 
 def test_sends_a_wav_with_the_key_in_a_header_and_reads_the_transcript():
@@ -61,3 +65,138 @@ def test_without_a_key_sarvam_is_disabled_and_nothing_falls_back_silently():
         sarvam_api_key, sarvam_stt_model, sarvam_stt_url, sarvam_language = None, "saaras:v3", "https://x", "unknown"
     assert get_provider(S) is None
     assert SarvamProvider("", "m", "u", "l").ready()[0] is False
+
+
+TELUGU = "నాకు రెండు కిలోల బియ్యం కావాలి, tomorrow morning delivery"
+
+
+def test_telugu_response_round_trips_and_autodetect_is_sent():
+    seen = {}
+
+    def handler(req):
+        seen["body"] = req.content
+        return httpx.Response(200, json={"transcript": TELUGU, "language_code": "te-IN", "language_probability": 0.98})
+    t = provider(handler).transcribe(PCM, None, final=True)
+    assert t.text == TELUGU and t.language == "te-IN" and t.confidence is None
+    assert b'name="language_code"' in seen["body"] and b"unknown" in seen["body"]
+
+
+def test_model_language_and_mode_come_from_configuration():
+    seen = {}
+
+    def handler(req):
+        seen["body"] = req.content
+        return httpx.Response(200, json={"transcript": "x", "language_code": "te-IN"})
+    p = SarvamProvider(KEY, "saaras:v4", "https://api.sarvam.ai/speech-to-text", "te-IN", mode="codemix",
+                       client=httpx.Client(transport=httpx.MockTransport(handler)))
+    p.transcribe(PCM, None, final=True)
+    assert b"saaras:v4" in seen["body"] and b"te-IN" in seen["body"]
+    assert b'name="mode"' not in seen["body"]          # mode is documented for saaras:v3 only
+    p3 = provider(handler, mode="codemix")
+    p3.transcribe(PCM, None, final=True)
+    assert b'name="mode"' in seen["body"] and b"codemix" in seen["body"]
+
+
+def test_retry_then_success_on_503():
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(503) if len(calls) == 1 else httpx.Response(200, json={"transcript": "ok", "language_code": "en-IN"})
+    assert provider(handler).transcribe(PCM, None, final=True).text == "ok" and len(calls) == 2
+
+
+def test_gives_up_after_max_retries():
+    calls = []
+    sleeps = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(429)
+    with pytest.raises(TranscriptionError) as e:
+        provider(handler, max_retries=2, sleep=sleeps.append).transcribe(PCM, None, final=True)
+    assert len(calls) == 3 and sleeps == [0.5, 1.0] and e.value.retryable
+
+
+def test_timeout_is_retryable():
+    def handler(req):
+        raise httpx.ReadTimeout("slow")
+    with pytest.raises(TranscriptionError) as e:
+        provider(handler, max_retries=0).transcribe(PCM, None, final=True)
+    assert e.value.retryable and "timed out" in str(e.value)
+
+
+def test_401_is_not_retried():
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(401, json={"error": {"code": "invalid_api_key_error", "message": KEY}})
+    with pytest.raises(TranscriptionError) as e:
+        provider(handler, max_retries=3).transcribe(PCM, None, final=True)
+    assert len(calls) == 1 and not e.value.retryable and e.value.code == "provider_unavailable"
+
+
+def test_400_message_is_safe_and_does_not_echo_body():
+    with pytest.raises(TranscriptionError) as e:
+        provider(lambda r: httpx.Response(422, json={"error": {"code": "unprocessable_entity_error", "message": f"secret {KEY}"}})
+                 ).transcribe(PCM, None, final=True)
+    assert e.value.code == "transcription_failed" and not e.value.retryable
+    assert "422" in str(e.value) and "secret" not in str(e.value) and KEY not in str(e.value)
+
+
+def test_malformed_json_is_a_clean_retryable_error():
+    with pytest.raises(TranscriptionError) as e:
+        provider(lambda r: httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"}),
+                 max_retries=0).transcribe(PCM, None, final=True)
+    assert e.value.code == "transcription_failed" and "non-JSON" in str(e.value)
+
+
+def test_over_long_audio_is_refused_not_truncated_and_never_sent():
+    calls = []
+    long_pcm = b"\x00\x00" * (16000 * 31)
+    with pytest.raises(TranscriptionError) as e:
+        provider(lambda r: calls.append(r) or httpx.Response(200, json={"transcript": "x"})).transcribe(long_pcm, None, final=True)
+    assert e.value.code == "audio_too_long" and not e.value.retryable and calls == []
+    ok = b"\x00\x00" * (16000 * 30)
+    assert provider(lambda r: httpx.Response(200, json={"transcript": "x"})).transcribe(ok, None, final=True).text == "x"
+
+
+def test_odd_byte_count_is_rejected():
+    with pytest.raises(TranscriptionError):
+        provider(lambda r: httpx.Response(200, json={})).transcribe(b"\x00\x00\x00", None, final=True)
+
+
+def test_describe_states_remote_billed_and_stored_values_are_unchanged():
+    p = provider(lambda r: httpx.Response(200, json={}))
+    d = p.describe()
+    assert (d["kind"], d["origin"], d["provider"]) == ("remote_stt", "sarvam", "sarvam")
+    assert d["remote"] and d["billed"] and "billed" in d["detail"] and KEY not in str(d)
+
+
+def test_get_provider_wires_settings_and_missing_key_fails_closed():
+    import secondseat.live.stt as m
+
+    class S:
+        live_stt_provider, is_production = "sarvam", False
+        sarvam_api_key, sarvam_stt_model, sarvam_stt_url, sarvam_language = KEY, "saaras:v4", "https://x", "te-IN"
+        sarvam_mode, sarvam_timeout_s, sarvam_connect_timeout_s, sarvam_max_retries = "", 7.0, 2.0, 2
+    m._providers.pop("sarvam", None)
+    try:
+        p = get_provider(S)
+        assert (p.model, p.language, p.read_timeout_s, p.connect_timeout_s, p.max_retries) == ("saaras:v4", "te-IN", 7.0, 2.0, 2)
+    finally:
+        m._providers.pop("sarvam", None)
+    S.sarvam_api_key = None
+    assert get_provider(S) is None
+
+
+def test_key_never_appears_in_errors_or_logs(caplog):
+    caplog.set_level("DEBUG")
+    msgs = []
+    for resp in (httpx.Response(401, json={"error": KEY}), httpx.Response(500, text=KEY), httpx.Response(400, text=KEY)):
+        with pytest.raises(TranscriptionError) as e:
+            provider(lambda r, resp=resp: resp, max_retries=0).transcribe(PCM, None, final=True)
+        msgs.append(str(e.value))
+    assert not any(KEY in m for m in msgs)
+    assert KEY not in caplog.text and KEY not in repr(provider(lambda r: httpx.Response(200, json={})).describe())
