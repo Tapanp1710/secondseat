@@ -151,6 +151,56 @@ class FasterWhisperProvider(TranscriptionProvider):
                           confidence=conf, latency_ms=int((time.perf_counter() - t0) * 1000))
 
 
+class SarvamProvider(TranscriptionProvider):
+    """Sarvam AI speech-to-text over HTTPS (Indian languages and Hinglish). Only built when LIVE_STT_PROVIDER=sarvam and
+    SARVAM_API_KEY is set; the key stays on the server. Each final segment is sent as a 16 kHz mono WAV. Partials are not
+    sent (fewer billable calls). NOT VERIFIED LIVE in this repository: no key was available; the request format follows
+    Sarvam's documented speech-to-text API (multipart `file`, `model`, `language_code`; header `api-subscription-key`;
+    JSON `transcript`). Confirm the model id (e.g. a Saaras version) for your account before relying on it."""
+    name = "sarvam"
+    kind = "remote_stt"
+    origin = "sarvam"
+
+    def __init__(self, api_key: str, model: str, url: str, language: str, client=None):
+        self._key, self.model, self.url, self.language = api_key, model, url, language
+        self._client = client
+
+    def ready(self) -> tuple[bool, str]:
+        return (True, f"model {self.model}") if self._key else (False, "SARVAM_API_KEY is not set")
+
+    def describe(self) -> dict:
+        d = super().describe()
+        d["detail"] = f"Sarvam {self.model} (remote; billed by Sarvam per request)" if self._key else d["detail"]
+        return d
+
+    def transcribe(self, pcm: bytes, language: str | None, final: bool, **_: object) -> Transcript:
+        if not final:
+            return Transcript("", language, None)
+        import io
+        import wave
+        import httpx
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
+        t0 = time.perf_counter()
+        try:
+            client = self._client or httpx.Client(timeout=20)
+            r = client.post(self.url, headers={"api-subscription-key": self._key},
+                            files={"file": ("segment.wav", buf.getvalue(), "audio/wav")},
+                            data={"model": self.model, "language_code": self.language})
+        except httpx.HTTPError as e:
+            raise TranscriptionError("transcription_failed", type(e).__name__, retryable=True)
+        if r.status_code in (401, 403):
+            raise TranscriptionError("provider_unavailable", "Sarvam rejected the API key")
+        if r.status_code == 429 or r.status_code >= 500:
+            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}", retryable=True)
+        if r.status_code != 200:
+            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}")
+        j = r.json()
+        return Transcript(text=(j.get("transcript") or "").strip(), language=j.get("language_code") or language, confidence=None,
+                          latency_ms=int((time.perf_counter() - t0) * 1000))
+
+
 _providers: dict[str, TranscriptionProvider] = {}
 _plock = threading.Lock()
 
@@ -166,6 +216,11 @@ def get_provider(settings) -> TranscriptionProvider | None:
         if name not in _providers:
             if name == "dev_fixture":
                 _providers[name] = DevFixtureProvider()
+            elif name == "sarvam":
+                if not getattr(settings, "sarvam_api_key", None):
+                    return None  # no key: fail closed, never fall back silently to something else
+                _providers[name] = SarvamProvider(settings.sarvam_api_key, settings.sarvam_stt_model, settings.sarvam_stt_url,
+                                                  settings.sarvam_language)
             elif name == "faster_whisper":
                 _providers[name] = FasterWhisperProvider(settings.live_stt_model, cpu_threads=settings.live_stt_threads)
             else:

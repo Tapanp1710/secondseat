@@ -91,6 +91,8 @@ def start(conn, p, user: dict, session_id: str, body: dict) -> dict:
     settings = get_settings()
     prov = get_provider(settings)
     ready = prov.ready() if prov else (False, "")
+    if prov is not None and prov.kind not in ("local_stt", "development"):
+        ready = (False, "remote providers are not enabled for meeting capture")  # SecondSeat meetings: local STT only
     if prov is None or not ready[0]:
         _refuse(conn, user, s["id"], "stt_unavailable", 503, "Live transcription is not available on this server. "
                 "Nothing was captured. You can still type or import a transcript.", **ctx)

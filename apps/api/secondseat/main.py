@@ -16,6 +16,7 @@ from .routers.api import router
 from .routers.workspace import router as workspace_router
 from .routers.team import router as team_router
 from .routers.live import router as live_router
+from .routers.sunday import router as sunday_router
 from .routers.meetings import router as meetings_router
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":%(message)s}')
@@ -81,6 +82,7 @@ app.include_router(workspace_router)
 app.include_router(team_router)
 app.include_router(live_router)  # before meetings_router: /api/meetings/live/* must not match /{session_id}
 app.include_router(meetings_router)
+app.include_router(sunday_router)
 
 
 def start_alert_loop():

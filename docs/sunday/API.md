@@ -1,0 +1,77 @@
+# Sunday API contract (v0, hackathon)
+
+All routes are under `/api/sunday`, same FastAPI process and same session cookie as SecondSeat (`POST /api/auth/login`,
+`GET /api/auth/me`, `POST /api/auth/logout`). The browser reaches them through the same-origin `/api` rewrite.
+Errors: `{"error": {"code", "message"}}`. Money is integer **paise** (`*_paise`); quantities are integer **milli-units**
+(`qty_milli`: 1 kg = 1000, 1 piece = 1000). `{biz}` is a business id: `kirana` or `wovenwhale`.
+Business isolation is enforced on the server: a caller who is not a member of `{biz}` gets 404 for everything under it.
+
+## Businesses
+- `GET /api/sunday/businesses` → `{items: [{id, name, kind: "kirana"|"fashion", role: "owner"|"staff", tagline}]}`
+
+## Workspace
+- `GET /b/{biz}/summary` → `{revenue_today_paise, revenue_7d_paise, orders_today, pending_decisions, low_stock: [Product],
+   top_products: [{product_id, name, qty_milli, revenue_paise}], revenue_by_day: [{day, revenue_paise}], demo_data: true}`
+- `GET /b/{biz}/categories` → `{items: [{name, count}]}`
+- `GET /b/{biz}/products?q=&category=` → `{items: [Product]}`
+- `GET /b/{biz}/products/{id}` → `Product`
+- `PATCH /b/{biz}/products/{id}` `{price_paise?, low_stock_milli?, active?}` (owner) → `Product`
+- `POST /b/{biz}/products/{id}/restock` `{qty_milli, idempotency_key}` (owner) → `Product`
+- `Product = {id, sku, name, category, unit: "kg"|"g"|"l"|"ml"|"piece"|"pack", price_paise, stock_milli, low_stock_milli,
+   low_stock: bool, aliases: [str], description, image_hint}` (price is per 1 unit, e.g. per kg)
+- `POST /b/{biz}/orders` `{items: [{product_id, qty_milli}], idempotency_key, customer_name?}` → `Order` (storefront checkout;
+   prices come from the server; stock is checked and decremented atomically; replaying the key returns the same order)
+- `GET /b/{biz}/orders` → `{items: [Order]}`; `Order = {id, channel: "storefront"|"counter", status, total_paise, created_at,
+   customer_name, items: [{product_id, name, qty_milli, unit, unit_price_paise, line_paise}], decision_id}`
+- `GET /b/{biz}/inventory/movements` → `{items: [{id, product_id, name, delta_milli, reason, ref, actor, at}]}`
+
+## Counter conversations (Kirana ambient intelligence)
+- `POST /b/{biz}/conversations` `{kind: "counter"|"meeting", title?, consent: true}` → `Conversation`
+- `GET /b/{biz}/conversations?kind=` → `{items: [Conversation]}`
+- `GET /b/{biz}/conversations/{cid}` → `Conversation & {utterances: [Utterance], transactions: [Txn], decisions: [Decision]}`
+- `POST /b/{biz}/conversations/{cid}/utterances` `{text, speaker_role: "shopkeeper"|"customer"|"unknown", client_key,
+   speaker_confidence?}` → `{utterance, transactions: [Txn], decisions: [Decision], conversation_state}` (typed / scripted input;
+   the live audio path calls the same pipeline)
+- `POST /b/{biz}/conversations/{cid}/end` → `Conversation` (closes open negotiations into pending decisions)
+- `Conversation = {id, kind, title, status: "active"|"ended", state: "IDLE"|"CUSTOMER_SPEAKING"|"SHOPKEEPER_DETECTED"|
+   "CONVERSATION_ACTIVE"|"CONVERSATION_ENDED"|"UNCERTAIN", started_at, ended_at, source}`
+- `Utterance = {id, speaker_role, speaker_label, speaker_confidence, text, start_ms, end_ms, transcript_origin:
+   "live_stt"|"sarvam"|"dev_fixture"|"typed"|"upload"|"demo_script", created_at}`
+- `Txn = {id, state: "PENDING"|"NEGOTIATING"|"AGREED"|"COMPLETED"|"REJECTED"|"CANCELLED", product_id, product_name, qty_milli,
+   unit, offers: [{by: "customer"|"shopkeeper", price_paise, basis: "per_unit"|"total", utterance_id}], agreed_price_paise,
+   price_basis, confidence, uncertainty: [str], evidence: [utterance_id]}`
+
+## Live audio for a conversation
+Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
+- `POST /b/{biz}/conversations/{cid}/live` `{consent: true}` → `{stream_id, provider: {provider, kind, ready}}`
+- `POST /b/{biz}/conversations/{cid}/live/{sid}/chunks?seq=&offset_ms=&after=` (octet-stream) → `{ack, expected_seq, state, events}`
+- `GET /b/{biz}/conversations/{cid}/live/{sid}/events?after=&wait_ms=` → `{events, state, ...}`
+- `POST /b/{biz}/conversations/{cid}/live/{sid}/stop`
+- Events: `partial`, `final` (`{text, speaker_role, speaker_confidence, utterance_id}`), `transaction`, `decision`, `state`, `error`.
+
+## Shopkeeper voice (speaker identification, demo-grade)
+- `GET /b/{biz}/speaker` → `{enrolled: bool, samples, updated_at, method, thresholds}`
+- `POST /b/{biz}/speaker/enrol` octet-stream PCM16 ≥ 3 s → profile (owner only; stores derived features, never audio)
+- `POST /b/{biz}/speaker/verify` octet-stream PCM16 → `{score, decision: "match"|"uncertain"|"no_match", method}`
+
+## Pending decisions
+- `GET /b/{biz}/decisions?status=pending|deferred|needs_clarification|confirmed|rejected|stale|all` → `{items: [Decision]}`
+- `Decision = {id, kind: "record_sale", status, version, proposal: {product_id, product_name, qty_milli, unit, unit_price_paise,
+   total_paise}, confidence, uncertainty: [str], question, evidence: [{utterance_id, speaker_role, text, start_ms}],
+   conversation_id, created_at, decided_by, decided_at, note, applied_order_id, history: [DecisionEvent]}`
+- `POST /b/{biz}/decisions/{id}/confirm` `{idempotency_key, expected_version}` → `{decision, order}`; executes atomically
+   (stock check + decrement, revenue via an order). Replaying the same key returns the same result; a second confirm with a
+   new key → 409. Insufficient stock or a changed price → 409 and the decision becomes `stale`.
+- `POST /b/{biz}/decisions/{id}/reject` `{idempotency_key, reason?}` → `{decision}` (no stock or revenue change)
+- `POST /b/{biz}/decisions/{id}/defer` `{idempotency_key}` → `{decision}` ("Not now")
+- `POST /b/{biz}/decisions/{id}/clarify` `{idempotency_key, note}` → `{decision}` (status `needs_clarification`)
+- `POST /b/{biz}/decisions/{id}/edit` `{idempotency_key, expected_version, product_id?, qty_milli?, unit_price_paise?}` →
+   `{decision}` (new version, still pending; must be confirmed separately)
+
+## Meetings (WovenWhale)
+- Meetings are conversations with `kind: "meeting"`; utterances come from live audio, an uploaded WAV, or typed lines.
+- `POST /b/{biz}/conversations/{cid}/upload` octet-stream WAV (16-bit PCM, any rate ≤ 48 kHz, ≤ 10 min) → `{utterances}`
+- `POST /b/{biz}/conversations/{cid}/analyse` → `MeetingInsights`
+- `GET /b/{biz}/conversations/{cid}/insights` → `MeetingInsights = {summary: [str], decisions: [{text, utterance_id, speaker}],
+   action_items: [{text, owner, due, utterance_id, status}], open_questions: [{text, utterance_id}], method}`
+- `GET /b/{biz}/memory?q=` → `{items: [{conversation_id, title, kind: "utterance"|"decision"|"action_item"|"summary", text, at}]}`

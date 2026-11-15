@@ -1,0 +1,309 @@
+"""Sunday API (/api/sunday/*). Contract: docs/sunday/API.md. Every route resolves the caller's membership of {biz} on the
+server (core.member); nothing in a request selects a business, user or role."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.engine import Connection
+
+from ..auth import current_user, limiter
+from ..db import get_conn, get_engine
+from ..errors import ApiError
+from ..sunday import conversations as C
+from ..sunday import core
+from ..sunday import decisions as D
+from ..sunday import live as L
+
+router = APIRouter(prefix="/api/sunday")
+Key = Field(..., min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+def _m(conn, user, biz):
+    return core.member(conn, user, biz)
+
+
+async def _body(request: Request, limit: int) -> bytes:
+    if request.headers.get("content-type", "").split(";")[0].strip() not in ("application/octet-stream", "audio/wav", "audio/x-wav", "audio/wave"):
+        raise ApiError(415, "unsupported_media_type", "Send audio as application/octet-stream.")
+    try:
+        if int(request.headers.get("content-length", "0")) > limit:
+            raise ApiError(413, "too_large", "The audio is too large.")
+    except ValueError:
+        pass
+    buf = bytearray()
+    async for part in request.stream():
+        buf += part
+        if len(buf) > limit:
+            raise ApiError(413, "too_large", "The audio is too large.")
+    return bytes(buf)
+
+
+@router.get("/businesses")
+def businesses(conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": core.businesses(conn, user)}
+
+
+@router.get("/b/{biz}/summary")
+def summary(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return core.summary(conn, _m(conn, user, biz))
+
+
+@router.get("/b/{biz}/categories")
+def categories(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": core.categories(conn, _m(conn, user, biz))}
+
+
+@router.get("/b/{biz}/products")
+def products(biz: str, q: str | None = Query(None, max_length=80), category: str | None = Query(None, max_length=80),
+             conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": core.products(conn, _m(conn, user, biz), q, category)}
+
+
+@router.get("/b/{biz}/products/{pid}")
+def product(biz: str, pid: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return core.product(conn, _m(conn, user, biz), pid)
+
+
+class ProductPatch(BaseModel):
+    price_paise: int | None = Field(None, gt=0, le=10_000_000)
+    low_stock_milli: int | None = Field(None, ge=0, le=10_000_000_000)
+    active: bool | None = None
+
+
+@router.patch("/b/{biz}/products/{pid}")
+def patch_product(biz: str, pid: int, body: ProductPatch, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return core.update_product(conn, _m(conn, user, biz), pid, body.model_dump())
+
+
+class Restock(BaseModel):
+    qty_milli: int = Field(..., gt=0, le=10_000_000)
+    idempotency_key: str = Key
+
+
+@router.post("/b/{biz}/products/{pid}/restock")
+def restock(biz: str, pid: int, body: Restock, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return core.restock(conn, _m(conn, user, biz), pid, body.qty_milli, body.idempotency_key)
+
+
+class Line(BaseModel):
+    product_id: int
+    qty_milli: int = Field(..., gt=0, le=1_000_000)
+
+
+class OrderIn(BaseModel):
+    items: list[Line] = Field(..., min_length=1, max_length=50)
+    idempotency_key: str = Key
+    customer_name: str | None = Field(None, max_length=120)
+
+
+@router.post("/b/{biz}/orders")
+def create_order(biz: str, body: OrderIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    limiter.check(f"sunday-order:{user['id']}", 60)
+    return core.create_order(conn, _m(conn, user, biz), [i.model_dump() for i in body.items], body.idempotency_key, body.customer_name)
+
+
+@router.get("/b/{biz}/orders")
+def orders(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": core.orders(conn, _m(conn, user, biz))}
+
+
+@router.get("/b/{biz}/inventory/movements")
+def movements(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": core.movements(conn, _m(conn, user, biz))}
+
+
+# ───────────── conversations ─────────────
+
+class ConvIn(BaseModel):
+    kind: Literal["counter", "meeting"]
+    title: str | None = Field(None, max_length=200)
+    consent: bool = False
+
+
+@router.post("/b/{biz}/conversations")
+def create_conv(biz: str, body: ConvIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return C.create(conn, _m(conn, user, biz), body.kind, body.title, body.consent)
+
+
+@router.get("/b/{biz}/conversations")
+def list_conv(biz: str, kind: Literal["counter", "meeting"] | None = None, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": C.listing(conn, _m(conn, user, biz), kind)}
+
+
+@router.get("/b/{biz}/conversations/{cid}")
+def get_conv(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return C.get(conn, _m(conn, user, biz), cid)
+
+
+class UttIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    speaker_role: Literal["shopkeeper", "customer", "unknown", "participant"]
+    client_key: str = Key
+    speaker_label: str | None = Field(None, max_length=120)
+    speaker_confidence: float = Field(1.0, ge=0, le=1)
+    origin: Literal["typed", "demo_script"] = "typed"
+
+
+@router.post("/b/{biz}/conversations/{cid}/utterances")
+def add_utt(biz: str, cid: str, body: UttIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    limiter.check(f"sunday-utt:{user['id']}", 240)
+    return C.add_utterance(conn, _m(conn, user, biz), cid, body.text, body.speaker_role, body.client_key, origin=body.origin,
+                           speaker_confidence=body.speaker_confidence, speaker_label=body.speaker_label)
+
+
+@router.post("/b/{biz}/conversations/{cid}/end")
+def end_conv(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return C.end(conn, _m(conn, user, biz), cid)
+
+
+@router.post("/b/{biz}/conversations/{cid}/analyse")
+def analyse(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return C.analyse_meeting(conn, _m(conn, user, biz), cid)
+
+
+@router.get("/b/{biz}/conversations/{cid}/insights")
+def insights(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return C.insights(conn, _m(conn, user, biz), cid)
+
+
+@router.post("/b/{biz}/conversations/{cid}/upload")
+async def upload(biz: str, cid: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    limiter.check(f"sunday-upload:{user['id']}", 10)
+    data = await _body(request, 50 * 1024 * 1024)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(lambda: L.upload(conn, _m(conn, user, biz), cid, data))
+
+
+@router.get("/b/{biz}/memory")
+def memory(biz: str, q: str = Query("", max_length=100), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": C.memory(conn, _m(conn, user, biz), q)}
+
+
+# ───────────── live audio ─────────────
+
+class LiveIn(BaseModel):
+    consent: bool = False
+
+
+@router.get("/live/provider")
+def live_provider(user: dict = Depends(current_user)):
+    return L.provider_info()
+
+
+@router.post("/b/{biz}/conversations/{cid}/live")
+def live_start(biz: str, cid: str, body: LiveIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return L.start(conn, _m(conn, user, biz), cid, body.consent)
+
+
+@router.post("/b/{biz}/conversations/{cid}/live/{sid}/chunks")
+async def live_chunk(biz: str, cid: str, sid: str, request: Request, seq: int = Query(..., ge=0, le=10_000_000),
+                     offset_ms: int = Query(..., ge=0, le=86_400_000), after: int = Query(0, ge=0),
+                     conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    limiter.check(f"sunday-live:{user['id']}", 600)
+    from ..live.streams import MAX_CHUNK_BYTES
+    data = await _body(request, MAX_CHUNK_BYTES)
+    from starlette.concurrency import run_in_threadpool
+
+    def go():
+        st = L.stream(_m(conn, user, biz), cid, sid)
+        ack = L.MANAGER.receive(st, seq, offset_ms, data)
+        return {"ack": ack, "expected_seq": st.expected_seq, "state": st.state, "events": L.MANAGER.events_after(st, after)}
+    return await run_in_threadpool(go)
+
+
+@router.get("/b/{biz}/conversations/{cid}/live/{sid}/events")
+def live_events(biz: str, cid: str, sid: str, request: Request, after: int = Query(0, ge=0), wait_ms: int = Query(0, ge=0, le=10000)):
+    with get_engine().connect() as conn:  # no pooled connection is held during the long-poll
+        user = current_user(request, conn)
+        st = L.stream(_m(conn, user, biz), cid, sid)
+    evs = L.MANAGER.events_after(st, after, wait_ms)
+    return {"events": evs, **L.MANAGER.status(st)}
+
+
+@router.post("/b/{biz}/conversations/{cid}/live/{sid}/stop")
+def live_stop(biz: str, cid: str, sid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    st = L.stream(_m(conn, user, biz), cid, sid)
+    L.MANAGER.stop(st, reason="organiser")
+    return L.MANAGER.status(st)
+
+
+# ───────────── shopkeeper voice ─────────────
+
+@router.get("/b/{biz}/speaker")
+def speaker(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return L.speaker_status(conn, _m(conn, user, biz))
+
+
+@router.post("/b/{biz}/speaker/enrol")
+async def speaker_enrol(biz: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    data = await _body(request, 64000 * 30)
+    return L.enrol(conn, _m(conn, user, biz), data)
+
+
+@router.post("/b/{biz}/speaker/verify")
+async def speaker_verify(biz: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    data = await _body(request, 64000 * 30)
+    return L.verify(conn, _m(conn, user, biz), data)
+
+
+# ───────────── decisions ─────────────
+
+class KeyIn(BaseModel):
+    idempotency_key: str = Key
+
+
+class ConfirmIn(KeyIn):
+    expected_version: int = Field(..., ge=1)
+
+
+class RejectIn(KeyIn):
+    reason: str | None = Field(None, max_length=300)
+
+
+class ClarifyIn(KeyIn):
+    note: str = Field(..., min_length=1, max_length=500)
+
+
+class EditIn(KeyIn):
+    expected_version: int = Field(..., ge=1)
+    product_id: int | None = None
+    qty_milli: int | None = Field(None, gt=0, le=1_000_000)
+    unit_price_paise: int | None = Field(None, gt=0, le=10_000_000)
+
+
+@router.get("/b/{biz}/decisions")
+def decisions(biz: str, status: Literal["open", "pending", "deferred", "needs_clarification", "confirmed", "rejected", "stale", "all"] = "open",
+              conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": D.listing(conn, _m(conn, user, biz), status)}
+
+
+@router.get("/b/{biz}/decisions/{did}")
+def decision(biz: str, did: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.get(conn, _m(conn, user, biz), did)
+
+
+@router.post("/b/{biz}/decisions/{did}/confirm")
+def confirm(biz: str, did: int, body: ConfirmIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.confirm(conn, _m(conn, user, biz), did, body.idempotency_key, body.expected_version)
+
+
+@router.post("/b/{biz}/decisions/{did}/reject")
+def reject(biz: str, did: int, body: RejectIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.reject(conn, _m(conn, user, biz), did, body.idempotency_key, body.reason)
+
+
+@router.post("/b/{biz}/decisions/{did}/defer")
+def defer(biz: str, did: int, body: KeyIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.defer(conn, _m(conn, user, biz), did, body.idempotency_key)
+
+
+@router.post("/b/{biz}/decisions/{did}/clarify")
+def clarify(biz: str, did: int, body: ClarifyIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.clarify(conn, _m(conn, user, biz), did, body.idempotency_key, body.note)
+
+
+@router.post("/b/{biz}/decisions/{did}/edit")
+def edit(biz: str, did: int, body: EditIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return D.edit(conn, _m(conn, user, biz), did, body.idempotency_key, body.expected_version, body.product_id, body.qty_milli, body.unit_price_paise)

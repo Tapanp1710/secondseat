@@ -1,0 +1,22 @@
+# SYNTHETIC demo meeting — not real people or data
+Ananya (Head of Merchandising): Okay, let's get started with the weekly merchandising sync. Today we are covering the autumn linen collection.
+Rohit (Supply): The linen kurta is our best seller and we are down to about 120 units in the warehouse.
+Ananya: That is worrying. How soon can we restock the linen kurta?
+Rohit: The fabric shipment from the mill is delayed by about a week because of a port strike.
+Meera (E-commerce): If the fabric arrives late, the autumn linen launch page will slip too.
+Ananya: Rohit, can you confirm a revised fabric delivery date with the mill by Friday?
+Rohit: Sure, I'll call the mill tomorrow and send everyone the new date by Friday.
+Meera: Are we planning to raise the price of the linen kurta given the higher fabric cost?
+Rohit: At ₹1,899 the margin on the linen kurta is still around 52 percent, even with the higher fabric cost.
+Ananya: We've decided to keep the linen kurta at ₹1,899 for the autumn launch.
+Meera: Agreed. I'll update the product page pricing by 25 Nov.
+Ananya: Next, the marketing launch. Let's go with Saturday 5 December for the autumn linen launch.
+Priya (Marketing): I will draft the launch email and social posts by Wednesday.
+Ananya: Priya, can you share the influencer shortlist with the team by 25 Nov?
+Priya: Will do.
+Rohit: The warehouse team also asked about the packaging for the linen range.
+Meera: Do we know whether the mill can supply the dark indigo shade before the launch?
+Ananya: Let's park that until we hear back from the mill.
+Ananya: Action item: Meera to prepare the restock banner for the homepage by end of week.
+Rohit: The returns rate on the linen shirts was 4 percent last week.
+Ananya: Great. Thanks everyone, we'll follow up on the restock next week.
