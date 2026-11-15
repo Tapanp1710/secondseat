@@ -228,7 +228,8 @@ test('7. edit quantity shows new total and stays pending', async ({ page }) => {
   await card.getByLabel(/Quantity/).fill('2');
   await expect(card.getByText(/New total: ₹90/)).toBeVisible();
   await card.getByRole('button', { name: 'Save new version' }).click();
-  await expect(page.getByRole('article', { name: /Record sale: 2 kg Potato.* = ₹90$/ })).toBeVisible();
+  // scoped to the open queue: rejected decisions from earlier runs with the same label are listed in the history
+  await expect(page.getByRole('region', { name: 'Waiting for you' }).getByRole('article', { name: /Record sale: 2 kg Potato.* = ₹90$/ })).toHaveCount(1);
   const nd = (await decisions(page, 'kirana')).find((x) => x.id === d.id);
   expect(nd.status).toBe('pending');
   expect(nd.proposal.qty_milli).toBe(2000);
