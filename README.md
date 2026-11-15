@@ -1,3 +1,18 @@
+# Sunday (hackathon build) — on branch `hackathon/sunday-autonomous-build`
+
+**Sunday understands business activity and turns it into operations, decisions and intelligence.** One platform, two
+synthetic demo businesses: **Kirana** (grocery counter: Sunday quietly follows the shopkeeper's negotiation, extracts the
+final agreed sale, and queues it for an explicit confirmation before stock or revenue change) and **WovenWhale** (fashion:
+meeting transcripts become summaries, decisions, action items and searchable memory).
+
+- Run it: [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md) · API contract: [`docs/sunday/API.md`](docs/sunday/API.md)
+- State and evidence: [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) · Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md) ·
+  Limits: [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) · Owner questions: [`OWNER_INPUT_NEEDED.md`](OWNER_INPUT_NEEDED.md)
+- Code: API `apps/api/secondseat/sunday/` + `routers/sunday.py`, schema `database/migrations/0021_sunday.sql`, web `apps/sunday/`,
+  seed `scripts/seed_sunday.py`. All data is synthetic.
+
+---
+
 # SecondSeat
 
 > SecondSeat earns its seat at the table one verified prediction at a time.
