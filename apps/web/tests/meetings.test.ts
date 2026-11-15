@@ -36,6 +36,7 @@ describe('insight and identity labels', () => {
     expect(insightKindLabel('INJECTION_IGNORED').label).toBe('IGNORED INSTRUCTION');
     expect(insightKindLabel('CORRECTION')).toEqual({ label: 'CORRECTION', tone: 'red' });
     expect(insightKindLabel('WARNING').tone).toBe('amber');
+    expect(insightKindLabel('EVIDENCE')).toEqual({ label: 'EVIDENCE', tone: 'slate' });
     for (const k of ['ANSWER', 'INSIGHT', 'CLARIFY']) expect(insightKindLabel(k).label).toBe(k);
     expect(insightKindLabel('NEW_THING').label).toBe('NEW THING');
   });

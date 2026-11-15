@@ -49,13 +49,26 @@ def _sim_end(o):
 @seeded
 def test_employee_memory_views_are_grounded_dated_and_labelled(app):
     c = _login(app, PRIYA)
-    for path in ("responsibilities", "overdue-tasks", "project-decisions", "changes-since-last-meeting", "focus"):
-        r = c.get(f"/api/me/{path}")
-        assert r.status_code == 200, (path, r.text)
-        d = r.json()
-        assert d["as_of"] == "2026-11-10" and d["title"]
-        for ln in d["lines"]:
-            assert ln["basis"] in BASES and ln["evidence"] and all("table" in e for e in ln["evidence"]), (path, ln)
+    # The seed has no overdue task, so add one for the duration of this test; otherwise the per-line checks below would
+    # never run for overdue-tasks (PR review finding: vacuous loop). Test data on the local/CI database only.
+    with psycopg.connect(OWNER_URL, autocommit=True) as o:
+        tid = o.execute("select coalesce(max(id), 0) + 1 from ss.tasks").fetchone()[0]
+        o.execute("""insert into ss.tasks(id, project_id, title, assignee_id, status, created_at, due_on)
+                     values (%s, 3, 'Overdue probe', 5, 'todo', '2026-11-01T09:00:00Z', '2026-11-05')""", (tid,))
+    try:
+        for path in ("responsibilities", "overdue-tasks", "project-decisions", "changes-since-last-meeting", "focus"):
+            r = c.get(f"/api/me/{path}")
+            assert r.status_code == 200, (path, r.text)
+            d = r.json()
+            assert d["as_of"] == "2026-11-10" and d["title"]
+            assert d["lines"], (path, "no lines: the checks below would pass vacuously")
+            for ln in d["lines"]:
+                assert ln["basis"] in BASES and ln["evidence"] and all("table" in e for e in ln["evidence"]), (path, ln)
+        od = c.get("/api/me/overdue-tasks").json()["lines"]
+        assert any(f"Task #{tid} Overdue probe" in ln["text"] and "5 days overdue" in ln["text"] for ln in od), od
+    finally:
+        with psycopg.connect(OWNER_URL, autocommit=True) as o:
+            o.execute("delete from ss.tasks where id = %s and title = 'Overdue probe'", (tid,))
     resp = c.get("/api/me/responsibilities").json()
     assert any(e["table"] == "tasks" and e["id"] == 9 for ln in resp["lines"] for e in ln["evidence"])  # task #9 is Priya's
     ch = c.get("/api/me/changes-since-last-meeting").json()
@@ -276,7 +289,7 @@ def test_only_the_owner_completes_a_commitment_once_and_it_is_audited(app):
     assert r_.post(f"/api/me/commitments/{cid}/complete", json={}).status_code == 404            # manager of the owner: no
     assert _login(app, KABIR).post(f"/api/me/commitments/{cid}/complete", json={}).status_code == 404  # peer: no
     pri = _login(app, PRIYA)
-    done = pri.post(f"/api/me/commitments/{cid}/complete", json={"note": "sent"}).json()
+    done = pri.post(f"/api/me/commitments/{cid}/complete", json={"note": "PRIVATE-NOTE sent"}).json()
     assert done["status"] == "done" and done["evidence"][0]["table"] == "commitments"
     assert pri.post(f"/api/me/commitments/{cid}/complete", json={}).status_code == 409
     ft = pri.get("/api/meetings/follow-through").json()
@@ -285,8 +298,10 @@ def test_only_the_owner_completes_a_commitment_once_and_it_is_audited(app):
     with psycopg.connect(OWNER_URL) as o:
         end = _sim_end(o)
         assert o.execute("select resolved_at < %s and resolved_at >= made_at from ss.commitments where id = %s", (end, cid)).fetchone()[0]
-        assert o.execute("select count(*) from ss.audit_events where action = 'commitment.completed' and target = %s",
-                         (f"commitment:{cid}",)).fetchone()[0] == 1
+        details = o.execute("select detail from ss.audit_events where action = 'commitment.completed' and target = %s",
+                            (f"commitment:{cid}",)).fetchall()
+        # exactly one event, and the owner's note text is not copied into the audit log (PR review finding)
+        assert len(details) == 1 and details[0][0] == {"has_note": True} and "PRIVATE-NOTE" not in str(details)
 
 
 @seeded

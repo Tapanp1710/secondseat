@@ -404,7 +404,8 @@ def complete_commitment(conn: Connection, p: Principal, user: dict, commitment_i
     if n != 1:
         conn.rollback()
         raise ApiError(409, "conflict", "This commitment was closed by someone else just now.")
-    audit(conn, user["email"], "commitment.completed", f"commitment:{commitment_id}", {"note": (note or "")[:300]})
+    # the owner's note text is personal content and is not copied into the audit log; only whether one was given
+    audit(conn, user["email"], "commitment.completed", f"commitment:{commitment_id}", {"has_note": bool((note or "").strip())})
     conn.commit()
     r = one(conn, "select id, description, due_on, status, resolved_at from ss.commitments where id = :i", i=commitment_id)
     return {**_clean(r), "evidence": [{"table": "commitments", "id": commitment_id, "label": r["description"][:80]}]}

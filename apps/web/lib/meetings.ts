@@ -53,6 +53,7 @@ const KIND: Record<InsightKind, { label: string; tone: Tone }> = {
   CORRECTION: { label: 'CORRECTION', tone: 'red' },
   WARNING: { label: 'WARNING', tone: 'amber' },
   INSIGHT: { label: 'INSIGHT', tone: 'indigo' },
+  EVIDENCE: { label: 'EVIDENCE', tone: 'slate' },
   SUGGESTED_RESPONSE: { label: 'SUGGESTED RESPONSE', tone: 'emerald' },
   ANSWER: { label: 'ANSWER', tone: 'indigo' },
   CLARIFY: { label: 'CLARIFY', tone: 'amber' },

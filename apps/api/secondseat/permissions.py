@@ -201,12 +201,13 @@ def authorize(conn: Connection, p: Principal, action: str, resource: dict) -> De
     if kind == "client_request" and action in ("approve_client_request", "reject_client_request"):
         # Authority to change approved scope: a manager who owns the project, or is above its owner in the reporting
         # line, or an executive. Evidence or confidence attached to the request never matters here.
+        # The role check comes first, so a viewer or analyst learns nothing about which request ids exist.
+        if ROLE_RANK.get(p.role, -1) < ROLE_RANK["manager"]:
+            return Decision(False, "approving scope requires the manager role or higher")
         r = one(conn, """select cr.approval_status, p.owner_id from ss.client_requests cr join ss.projects p on p.id = cr.project_id
                          where cr.id = :i""", i=resource.get("id"))
         if r is None:
             return Decision(False, "no such client request in this organisation")
-        if ROLE_RANK.get(p.role, -1) < ROLE_RANK["manager"]:
-            return Decision(False, "approving scope requires the manager role or higher")
         if p.executive:
             return Decision(True, "executives may decide client scope", "ORGANISATION")
         if r["owner_id"] == p.employee_id:

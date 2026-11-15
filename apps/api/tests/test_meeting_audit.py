@@ -72,6 +72,10 @@ def test_rejected_capture_and_ending_are_audited_and_contain_no_transcript(app):
     live = c.post("/api/meetings", json={"title": "Live", "mode": "internal", "consent_confirmed": True, "participants": [{"employee_id": 4}]}).json()
     assert _login(app, ROHAN).post(f"/api/meetings/{live['id']}/end").status_code == 403                             # not the organiser
     assert _login(app, ROHAN).post(f"/api/meetings/{live['id']}/utterances", json={"text": secret, "client_key": uuid.uuid4().hex[:12]}).status_code == 403
+    # someone who cannot see the meeting gets the same 404 as an unknown id (PR review finding), and the attempt is still audited
+    assert _login(app, KABIR).post(f"/api/meetings/{live['id']}/end").status_code == 404
+    assert _login(app, KABIR).post(f"/api/meetings/{live['id']}/utterances", json={"text": secret, "client_key": uuid.uuid4().hex[:12]}).status_code == 404
+    assert _login(app, KABIR).post(f"/api/meetings/{uuid.uuid4()}/end").status_code == 404
     assert c.post(f"/api/meetings/{live['id']}/end").status_code == 200
     assert c.post(f"/api/meetings/{live['id']}/utterances", json={"text": secret, "client_key": uuid.uuid4().hex[:12]}).status_code == 409
     off_rows = [(r[0], r[3].get("reason")) for r in _rows(target=f"meeting:{off['id']}")]

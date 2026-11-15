@@ -151,7 +151,8 @@ def test_commitment_capture_needs_a_verified_owner_and_confirmation(app):
     claimed = _say(r_, s["id"], parts["Visitor"], "I'll fix the size chart by Friday.")["captures"][0]
     assert claimed["owner_employee_id"] is None
     assert r_.post(f"/api/meetings/{s['id']}/captures/{claimed['id']}/confirm").status_code == 422   # unverified owner
-    assert _login(app, PRIYA).post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").status_code in (403, 404)  # not the organiser
+    assert _login(app, PRIYA).post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").status_code == 403  # participant, not organiser
+    assert _login(app, KABIR).post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").status_code == 404  # cannot see the meeting
     done = r_.post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").json()
     assert done["status"] == "confirmed" and done["linked_table"] == "commitments"
     assert r_.post(f"/api/meetings/{s['id']}/captures/{ok['id']}/confirm").status_code == 409
@@ -310,3 +311,35 @@ def test_meeting_prep_is_permissioned_and_cites_records(app):
         assert c["session_id"] is None or isinstance(c["session_id"], str)
     assert _login(app, KABIR).get("/api/meetings/prep", params={"project_id": 3}).status_code == 404   # not on the project
     assert _login(app, USERS["analyst"]).get("/api/meetings/prep", params={"project_id": 3}).status_code == 403
+
+
+@seeded
+def test_meet_import_never_attaches_a_speaker_to_a_verified_participant_by_name(app):
+    """PR review finding: a Meet display name is not identity. An anonymous guest calling themselves "Rohan Mehta" must not
+    inherit verified Rohan's attribution, commitments or room eligibility."""
+    c = _login(app, PRIYA)
+    s = c.post("/api/meetings", json={"title": "Plan (import spoof)", "mode": "internal", "consent_confirmed": True, "project_id": 3,
+                                      "participants": [{"employee_id": 4}]}).json()
+    rohan = next(x for x in s["participants"] if x["employee_id"] == 4)
+    assert rohan["identity_status"] == "verified" and rohan["display_name"] == "Rohan Mehta"
+    payload = {"participants": [{"name": "p/9", "anonymousUser": {"displayName": "Rohan Mehta"}},
+                                {"name": "p/8", "signedinUser": {"displayName": "Priya Nambiar"}}],
+               "entries": [{"name": f"spoof-{k()}", "participant": "p/9", "text": "I will ship the Coastal order by 12 Nov.", "startTime": None},
+                           {"name": f"spoof-{k()}", "participant": "p/8", "text": "Agreed.", "startTime": None}]}
+    r = c.post(f"/api/meetings/{s['id']}/import-meet-transcript", json={"transcript": payload})
+    assert r.status_code == 200, r.text
+    again = c.post(f"/api/meetings/{s['id']}/import-meet-transcript", json={"transcript": payload}).json()
+    assert again["imported"] == 0 and again["duplicates"] == 2          # re-import reuses the claimed identities, adds nothing
+    after = c.get(f"/api/meetings/{s['id']}").json()["participants"]
+    assert len(after) == len(s["participants"]) + 2                     # two new identities, added once
+    new = [x for x in after if x["id"] not in {y["id"] for y in s["participants"]}]
+    assert {(x["display_name"], x["identity_status"], x["employee_id"]) for x in new} == {
+        ("Rohan Mehta", "unverified", None), ("Priya Nambiar", "claimed", None)}
+    turns = c.get(f"/api/meetings/{s['id']}/transcript").json()["items"]
+    assert turns and all(t["identity_status"] != "verified" for t in turns)
+    assert all(t["attribution_confidence"] < 0.95 for t in turns)
+    # nothing from the imported turns may be confirmed as a commitment owned by verified Rohan
+    caps = [x for x in c.get(f"/api/meetings/{s['id']}/captures").json()["items"] if x["kind"] == "commitment"]
+    assert caps and all(x["owner_employee_id"] is None for x in caps)
+    r = c.post(f"/api/meetings/{s['id']}/captures/{caps[0]['id']}/confirm")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "unverified_owner"

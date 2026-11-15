@@ -262,11 +262,11 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
 
 - **Reassigning a commitment (T7, migration 0018):** `POST /api/team/commitments/{id}/reassign {new_owner_id, reason}` → `{commitment_id, previous_owner_id, owner_id, authority, evidence}`.
   - **Authority:** the current owner and the new owner must both be in the caller's reporting line (directly or transitively), or the new owner is the caller.
-  - **Responses:** 403 if not authorised; 404 for an unknown commitment; 422 if the reason is missing or the new owner is invalid or inactive; 409 if the commitment isn't open.
+  - **Responses:** 404 (one answer) for an unknown commitment, or when the current or new owner is outside the caller's reporting line; an inactive new owner is outside it, so it also gets 404. 403 `unmapped_account` if the caller has no employee record. 422 if the reason is missing or the new owner lacks project access. 409 if the commitment isn't open or its owner changed meanwhile.
   - **Records:** every attempt is an append-only `action_requests` row (executed / denied / conflict) plus an audit event.
   - **Database rule:** the API role may change only `owner_id` and `department`, and only on open commitments.
   - **Project access:** if the commitment came from a confirmed capture in a project meeting, the new owner must be able to read that project (else 422). No project association is invented for other commitments.
-  - **Unauthorised requests** get the same 404 as an unknown id. The update requires the owner it authorised against (else 409).
+  - The update requires the owner it authorised against (else 409).
   - **History:** every executed reassignment is an append-only `commitment_reassignments` row (from, to, actor, reason, project).
   - **Follow-through** gains `reassigned_to_me` (with `acknowledged`) and `reassigned_from_me` as in-app notices; there is no other notification channel.
   - **Acknowledging:** `POST /api/me/commitments/{id}/acknowledge` lets the current owner mark the latest reassignment to them as seen, once. Seen is not agreement with the deadline or scope.
@@ -287,8 +287,9 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - A confirmed commitment becomes a row in `ss.commitments`; it needs a verified internal owner (else 422).
   - A confirmed client request becomes an **unapproved** `ss.client_requests` row.
   - Already decided: 409.
-- **Other:** `POST /api/meetings/{id}/end`; `POST /api/meetings/{id}/import-meet-transcript {transcript}` (offline Google Meet REST v2 export, organiser only).
-- **Insights:** kinds are ANSWER, CORRECTION, WARNING, INSIGHT, SUGGESTED_RESPONSE, CLARIFY and INJECTION_IGNORED. Each has `audience` (meeting | private), `evidence[]`, `confidence`, `basis` (verified | inferred), `suggested_action` and `policy_rule`.
+- **Other:** `POST /api/meetings/{id}/end`; `POST /api/meetings/{id}/import-meet-transcript {transcript}` (offline Google Meet REST v2 export, organiser only). A Meet display name is never proof of identity: imported speakers are never attached to a verified participant. They become `claimed` (signed-in Meet user) or `unverified` (anonymous or phone) participants, reused by name only across re-imports, so imported turns cannot own commitments or make the room look all-verified.
+- **Organiser-only actions** (end, add or import turns, confirm or discard a capture): 403 for a participant who can see the meeting but is not its organiser; 404, the same as an unknown id, for anyone who cannot see it.
+- **Insights:** kinds are ANSWER, CORRECTION, WARNING, INSIGHT, EVIDENCE (hidden by default; see below), SUGGESTED_RESPONSE, CLARIFY and INJECTION_IGNORED. Each has `audience` (meeting | private), `evidence[]`, `confidence`, `basis` (verified | inferred), `suggested_action` and `policy_rule`.
 - **Intervention policy:**
   - Internal: an answer, or a verified correction from a confidently attributed speaker, goes to the meeting only if everyone in the room could see it themselves:
     - every participant is a verified internal employee;
@@ -303,7 +304,7 @@ Review payloads (create and `GET /api/decisions/reviews/{id}`, frozen in `eviden
   - **Superseded:** the new date is in the current approved scope. A private INSIGHT, `basis: verified`, citing the scope item. It is not called a discrepancy.
   - Statements with several dates are ambiguous and never paired; repeating the same date reports nothing.
   - Access is checked when the utterance is analysed: if the organiser can no longer read the meeting's project, no project data (scope, tasks, requests or earlier meetings) is used.
-  - History is drawn only from meetings the organiser could already see: meetings they organised, or internal meetings where they were a verified participant.
+  - History is drawn only from meetings the current organiser ran (organised), never from meetings they merely attended.
   - Confidential and off meetings never feed other meetings.
 - **Follow-through:** `GET /api/meetings/follow-through` → `{as_of, pending_captures[], commitments[], overdue[], closed[]}`. Ownership follows the commitment's current owner, so a reassigned commitment moves with it; a fellow attendee never receives it.
   - `pending_captures`: proposed captures in meetings the caller organised.

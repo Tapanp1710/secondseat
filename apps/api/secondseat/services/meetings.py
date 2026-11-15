@@ -202,6 +202,14 @@ def _can_view(conn, p: Principal, s: dict) -> bool:
     return False
 
 
+def _not_organiser(conn, p: Principal, s: dict, message: str) -> ApiError:
+    """The error for a caller who is not the organiser: 403 only for someone who can already see the meeting; anyone else
+    gets the same 404 as an unknown id, so session ids cannot be probed (PR review finding)."""
+    if _can_view(conn, p, s):
+        return ApiError(403, "forbidden", message)
+    return ApiError(404, "not_found", "Meeting not found.")
+
+
 def get_session(conn: Connection, p: Principal, session_id: str) -> dict:
     s = _session(conn, session_id)
     if not _can_view(conn, p, s):
@@ -230,7 +238,7 @@ def end_session(conn: Connection, p: Principal, session_id: str, user: dict | No
     if str(s["organiser_user_id"]) != p.user_id:
         if user:
             meeting_audit(conn, user, "meeting.end_denied", s["id"], "denied", reason="not_organiser")
-        raise ApiError(403, "forbidden", "Only the organiser can end the meeting.")
+        raise _not_organiser(conn, p, s, "Only the organiser can end the meeting.")
     n = conn.execute(text("update ss.meeting_sessions set status = 'ended', ended_at = clock_timestamp() where id = :i and status = 'active'"),
                      {"i": s["id"]}).rowcount
     if user:
@@ -246,7 +254,7 @@ def check_capture_allowed(conn: Connection, p: Principal, user: dict, s: dict, a
     SecondSeat is off for the meeting, or the meeting has ended."""
     if str(s["organiser_user_id"]) != p.user_id:
         meeting_audit(conn, user, "meeting.capture_rejected", s["id"], "denied", audit_commit, reason="not_organiser")
-        raise ApiError(403, "forbidden", "Only the organiser's companion can add to this meeting's transcript.")
+        raise _not_organiser(conn, p, s, "Only the organiser's companion can add to this meeting's transcript.")
     if s["mode"] == "off":
         meeting_audit(conn, user, "meeting.capture_rejected", s["id"], "rejected", audit_commit, reason="capture_off")
         raise ApiError(409, "not_active", "SecondSeat is switched off for this meeting; nothing is recorded.")
@@ -755,7 +763,7 @@ def decide_capture(conn: Connection, p: Principal, user: dict, session_id: str, 
     from ..auth import audit
     s = _session(conn, session_id)
     if str(s["organiser_user_id"]) != p.user_id:
-        raise ApiError(403, "forbidden", "Only the organiser can confirm what was captured.")
+        raise _not_organiser(conn, p, s, "Only the organiser can confirm what was captured.")
     c = one(conn, "select * from ss.meeting_captures where id = :i and session_id = :s for update", i=capture_id, s=s["id"])
     if not c:
         raise ApiError(404, "not_found", "Capture not found.")

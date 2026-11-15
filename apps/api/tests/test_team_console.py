@@ -83,7 +83,7 @@ def test_only_authorised_managers_can_decide_scope(app):
 def test_owner_approval_creates_scope_once_and_is_audited(app):
     rid = _new_request()
     v = _login(app, VIKRAM)
-    a = v.post(f"/api/team/client-requests/{rid}/approve", json={"reason": "Agreed with finance."})
+    a = v.post(f"/api/team/client-requests/{rid}/approve", json={"reason": "AUDIT-PROBE Agreed with finance."})
     assert a.status_code == 200 and a.json()["scope_item_id"]
     assert v.post(f"/api/team/client-requests/{rid}/approve", json={}).status_code == 409
     assert v.post(f"/api/team/client-requests/{rid}/reject", json={}).status_code == 409
@@ -92,6 +92,11 @@ def test_owner_approval_creates_scope_once_and_is_audited(app):
         assert c.execute("select request_id from ss.project_scope_items where id = %s", (sid,)).fetchone()[0] == rid
         outcomes = [r[0] for r in c.execute("select outcome from ss.action_requests where resource_id = %s order by id", (str(rid),))]
         assert outcomes == ["executed", "conflict", "conflict"]
+        # the free-text reason is kept in the action record only, never copied into the audit log (PR review finding)
+        assert c.execute("select count(*) from ss.action_requests where resource_id = %s and reason like 'AUDIT-PROBE%%'",
+                         (str(rid),)).fetchone()[0] == 1
+        details = [r[0] for r in c.execute("select detail from ss.audit_events where target = %s", (f"client_request:{rid}",))]
+        assert len(details) == 3 and not any("AUDIT-PROBE" in str(d) or "reason" in d for d in details)
         # Approval into scope does not disclose anything to the client.
         assert c.execute("select count(*) from ss.disclosure_approvals where source_table = 'project_scope_items' and source_id = %s",
                          (str(sid),)).fetchone()[0] == 0
@@ -152,3 +157,13 @@ def _new_request() -> int:
                      values (%s, 1, 3, %s, now(), 'email', 'test', 'open')""", (rid, f"Test request {rid}"))
         c.commit()
     return rid
+
+
+@seeded
+def test_a_non_manager_cannot_tell_which_client_request_ids_exist(app):
+    """PR review finding: the role check runs before the lookup, so the denial is identical for real and unknown ids."""
+    rid, c = _new_request(), _login(app, PRIYA)
+    real = c.post(f"/api/team/client-requests/{rid}/approve", json={"reason": "probe"})
+    fake = c.post("/api/team/client-requests/987654321/approve", json={"reason": "probe"})
+    assert real.status_code == fake.status_code == 403
+    assert real.json()["error"] == fake.json()["error"]

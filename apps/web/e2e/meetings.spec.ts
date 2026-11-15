@@ -84,6 +84,11 @@ test.describe('meeting companion', () => {
   test('the meetings page has no page-level horizontal scroll at 375px', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await loginAs(page, 'priya.nambiar@demo.secondseat.app');
+    // make sure at least one meeting is listed, so the detail-page check below always runs (PR review: no silent skip)
+    const made = await page.request.post('/api/meetings', {
+      data: { title: `Overflow check ${Date.now()}`, mode: 'internal', consent_confirmed: true, project_id: 3 },
+    });
+    expect(made.ok()).toBeTruthy();
     await page.goto('/meetings');
     await page.getByTestId('start-meeting-open').click();
     await page.getByTestId('start-meeting').getByRole('radio', { name: /Client or external meeting/ }).check();
@@ -91,12 +96,11 @@ test.describe('meeting companion', () => {
     let overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     const first = page.getByTestId('meeting-row').first().getByRole('link');
-    if (await first.count()) {
-      await first.click();
-      await expect(page.getByTestId('meeting-header')).toBeVisible();
-      overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
-    }
+    await expect(first).toBeVisible();
+    await first.click();
+    await expect(page.getByTestId('meeting-header')).toBeVisible();
+    overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
   test('an account not linked to an employee sees the unlinked state', async ({ page }) => {

@@ -178,11 +178,13 @@ def decide_client_request(conn: Connection, p: Principal, user: dict, request_id
     d = authorize(conn, p, action, {"type": "client_request", "id": request_id, "confidence": confidence})
 
     def record(outcome: str, why: str, evidence=None):
-        conn.execute(text("""insert into ss.action_requests(action, actor_user_id, actor_employee_id, resource_table, resource_id, outcome, reason,
-                             evidence, confidence) values (:a, cast(:u as uuid), :e, 'client_requests', :r, :o, :why, cast(:ev as jsonb), :c)"""),
-                     {"a": action, "u": p.user_id, "e": p.employee_id, "r": str(request_id), "o": outcome, "why": why,
-                      "ev": json.dumps(evidence or []), "c": confidence})
-        audit(conn, user["email"], f"action.{action}", f"client_request:{request_id}", {"outcome": outcome, "reason": why})
+        aid = conn.execute(text("""insert into ss.action_requests(action, actor_user_id, actor_employee_id, resource_table, resource_id, outcome, reason,
+                             evidence, confidence) values (:a, cast(:u as uuid), :e, 'client_requests', :r, :o, :why, cast(:ev as jsonb), :c)
+                             returning id"""),
+                           {"a": action, "u": p.user_id, "e": p.employee_id, "r": str(request_id), "o": outcome, "why": why,
+                            "ev": json.dumps(evidence or []), "c": confidence}).scalar()
+        # the decision's free-text reason stays in the restricted action record, not in the audit event (as for reassignment)
+        audit(conn, user["email"], f"action.{action}", f"client_request:{request_id}", {"outcome": outcome, "action_request_id": aid})
 
     if not d.allowed:
         record("denied", d.reason)

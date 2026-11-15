@@ -127,13 +127,15 @@ def end(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depe
 
 @router.post("/{session_id}/import-meet-transcript")
 def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    """Offline import of a Google Meet REST v2 transcript export (entries + participants). Speakers are matched to session
-    participants by display name; unknown speakers are added as claimed (signed-in) or unverified identities."""
+    """Offline import of a Google Meet REST v2 transcript export (entries + participants). A Meet display name is not proof of
+    identity, so an imported speaker is never attached to a verified participant: speakers are reused only against earlier
+    non-verified identities of the same name (keeps re-imports idempotent), and anyone else is added as claimed (signed-in)
+    or unverified (anonymous or phone). Imported turns therefore never carry verified attribution."""
     p = _p(conn, user)
     s = M.get_session(conn, p, session_id)
     if not s["is_organiser"]:
         raise ApiError(403, "forbidden", "Only the organiser can import a transcript.")
-    by_name = {x["display_name"].lower(): x["id"] for x in s["participants"]}
+    by_name = {x["display_name"].lower(): x["id"] for x in s["participants"] if x["identity_status"] != "verified"}
     raw = M._session(conn, session_id)
     M.check_capture_allowed(conn, p, user, raw)  # off or ended: rejected and audited before anything is parsed
     turns = M.parse_meet_transcript(body.transcript)
