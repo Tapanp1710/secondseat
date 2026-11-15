@@ -27,6 +27,8 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_app):
     warm_cache()
+    from .live.service import warm_provider
+    warm_provider()  # no-op unless LIVE_STT_PROVIDER names a local model
     stop = start_alert_loop()
     yield
     stop()

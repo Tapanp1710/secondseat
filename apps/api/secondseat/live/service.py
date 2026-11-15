@@ -13,6 +13,7 @@ organiser-selected verified participant). Tab audio is always 'unknown'. Voice s
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 
 from sqlalchemy import text
@@ -30,6 +31,24 @@ log = logging.getLogger("secondseat.live")
 
 DEVICE_OWNER_CONFIDENCE = 0.80
 UNKNOWN_CONFIDENCE = 0.40
+
+
+def warm_provider() -> threading.Thread | None:
+    """Load the STT model in the background at startup, so the first meeting does not wait 2-3 s for it and request
+    threads are not stalled by the load. Does nothing when live transcription is off or the provider is not ready."""
+    prov = get_provider(get_settings())
+    if prov is None or not hasattr(prov, "warm") or not prov.ready()[0]:
+        return None
+
+    def run():
+        try:
+            prov.warm()
+            log.info('"live STT model loaded provider=%s"', prov.name)
+        except Exception as e:  # reported again, with the reason, by ready() and at stream start
+            log.error('"live STT warm-up failed provider=%s type=%s"', prov.name, type(e).__name__)
+    t = threading.Thread(target=run, name="live-stt-warm", daemon=True)
+    t.start()
+    return t
 
 
 def capabilities() -> dict:

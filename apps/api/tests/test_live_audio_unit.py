@@ -403,3 +403,22 @@ def test_worker_errors_never_log_transcript_text(caplog):
     logged = " ".join(r.getMessage() + (r.exc_text or "") + str(r.exc_info or "") for r in caplog.records)
     assert "RuntimeError" in logged and secret not in logged
     assert any(e["type"] == "error" and e["code"] == "internal_error" for e in st.events)
+
+
+def test_the_stt_model_is_warmed_in_the_background_only_when_configured(monkeypatch):
+    from secondseat.live import service as L
+    calls = []
+
+    class Local(TranscriptionProvider):
+        name, kind = "local_test", "local_stt"
+
+        def warm(self):
+            calls.append("warm")
+    monkeypatch.setattr(L, "get_provider", lambda settings: Local())
+    t = L.warm_provider()
+    t.join(5)
+    assert calls == ["warm"]
+    monkeypatch.setattr(L, "get_provider", lambda settings: None)  # LIVE_STT_PROVIDER=none
+    assert L.warm_provider() is None
+    monkeypatch.setattr(L, "get_provider", lambda settings: DevFixtureProvider(["x"]))  # nothing to load
+    assert L.warm_provider() is None

@@ -354,7 +354,7 @@ export type LiveCapabilities = {
 export type LiveStreamStatus = {
   stream_id: string; state: 'active' | 'paused' | 'stopped'; stop_reason: string | null; expected_seq: number; expected_offset_ms: number;
   held: number[]; pending_jobs: number; buffered_audio_bytes: number; last_event_id: number;
-  counters: { received: number; duplicate: number; missing: number; final: number; partials: number; failed: number; no_speech: number };
+  counters: { received: number; duplicate: number; missing: number; final: number; partials: number; failed: number; no_speech: number; overflow?: number };
   latency_ms: { p50: number | null; max: number | null; n: number };
   provider: LiveProviderInfo; source_kind: LiveSourceKind; speaker_policy: LiveSpeakerPolicy;
 };
