@@ -72,18 +72,20 @@ def question_for(name: str, unit: str, qty_milli: int, unit_price_paise: int, to
 
 
 def propose(conn: Connection, business_id: str, conversation_id: str | None, transaction_id: int | None, product: dict,
-            qty_milli: int, unit_price_paise: int, confidence: float, uncertainty: list[str], evidence: list[dict]) -> dict | None:
+            qty_milli: int, unit_price_paise: int, confidence: float, uncertainty: list[str], evidence: list[dict],
+            total_paise: int | None = None) -> dict | None:
     """Create or refresh the open decision for a negotiation. A transaction that was already confirmed or rejected never gets
     a new decision. Called inside the caller's transaction (no commit here)."""
     if transaction_id is not None and scalar(conn, """select 1 from sd.decisions where transaction_id = :t and status in ('confirmed', 'rejected')""",
                                              t=transaction_id):
         return None
-    total = line_total(unit_price_paise, qty_milli)
+    # An agreed total ("3 soap for ₹100") is kept exactly; the per-unit price is only its rounded description.
+    total = total_paise if total_paise and _consistent(total_paise, unit_price_paise, qty_milli) else line_total(unit_price_paise, qty_milli)
     question = question_for(product["name"], product["unit"], qty_milli, unit_price_paise, total)
-    cur = one(conn, """select id, version, product_id, qty_milli, unit_price_paise from sd.decisions
+    cur = one(conn, """select id, version, product_id, qty_milli, unit_price_paise, total_paise from sd.decisions
                        where transaction_id = :t and status = any(:s) for update""", t=transaction_id, s=list(OPEN)) if transaction_id else None
     if cur:
-        if (cur["product_id"], cur["qty_milli"], cur["unit_price_paise"]) == (product["id"], qty_milli, unit_price_paise):
+        if (cur["product_id"], cur["qty_milli"], cur["unit_price_paise"], cur["total_paise"]) == (product["id"], qty_milli, unit_price_paise, total):
             conn.execute(text("""update sd.decisions set confidence = :c, uncertainty = :u, evidence = cast(:e as jsonb) where id = :d"""),
                          {"c": confidence, "u": uncertainty, "e": json.dumps(evidence), "d": cur["id"]})
             return {"id": cur["id"], "changed": False}
@@ -103,6 +105,11 @@ def propose(conn: Connection, business_id: str, conversation_id: str | None, tra
                         "tt": total, "cf": confidence, "u": uncertainty, "qq": question, "e": json.dumps(evidence)}).scalar()
     _event(conn, business_id, did, "created", None, None, {"confidence": confidence, "uncertainty": uncertainty})
     return {"id": did, "changed": True}
+
+
+def _consistent(total: int, unit_price: int, qty_milli: int) -> bool:
+    """A stated total matches its per-unit description within the rounding of the per-unit price (≤ 1 paisa per unit)."""
+    return abs(total - line_total(unit_price, qty_milli)) <= max(1, (qty_milli + 999) // 1000)
 
 
 def _event(conn, business_id, did, action, actor, key, detail) -> None:
@@ -157,8 +164,8 @@ def confirm(conn: Connection, m: Member, did: int, key: str, expected_version: i
         if p["stock_milli"] < d["qty_milli"]:
             _mark_stale(conn, m, d, "not enough stock", {"stock_milli": p["stock_milli"], "qty_milli": d["qty_milli"]})
             raise ApiError(409, "stale", f"Only {p['stock_milli'] / 1000:g} {p['unit']} of {p['name']} in stock.")
-        total = line_total(d["unit_price_paise"], d["qty_milli"])
-        if total != d["total_paise"]:
+        total = d["total_paise"]
+        if not _consistent(total, d["unit_price_paise"], d["qty_milli"]):
             raise ApiError(409, "invalid_total", "The decision's total does not match its quantity and price.")
         oid = conn.execute(text("""insert into sd.orders(business_id, channel, status, customer_name, total_paise, idempotency_key, decision_id, created_by)
                                    values (:b, 'counter', 'completed', 'Counter customer', :t, :k, :d, cast(:u as uuid)) returning id"""),

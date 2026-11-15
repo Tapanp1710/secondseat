@@ -183,8 +183,10 @@ class SarvamProvider(TranscriptionProvider):
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
         t0 = time.perf_counter()
+        if self._client is None:
+            self._client = httpx.Client(timeout=20)  # one pooled client per provider instance
         try:
-            client = self._client or httpx.Client(timeout=20)
+            client = self._client
             r = client.post(self.url, headers={"api-subscription-key": self._key},
                             files={"file": ("segment.wav", buf.getvalue(), "audio/wav")},
                             data={"model": self.model, "language_code": self.language})
@@ -196,7 +198,10 @@ class SarvamProvider(TranscriptionProvider):
             raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}", retryable=True)
         if r.status_code != 200:
             raise TranscriptionError("transcription_failed", f"Sarvam HTTP {r.status_code}")
-        j = r.json()
+        try:
+            j = r.json()
+        except ValueError:
+            raise TranscriptionError("transcription_failed", "Sarvam returned a non-JSON reply", retryable=True)
         return Transcript(text=(j.get("transcript") or "").strip(), language=j.get("language_code") or language, confidence=None,
                           latency_ms=int((time.perf_counter() - t0) * 1000))
 

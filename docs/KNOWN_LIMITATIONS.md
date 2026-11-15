@@ -32,3 +32,11 @@
 - Live audio streams live in one API process; a restart loses in-flight audio (reported to the page).
 - Live transcription can't run on the Render free instance (measured CPU deficit). Run the API locally for the demo.
 - The web app (`apps/sunday`) has not been deployed anywhere.
+
+## Security (from the review, see docs/sunday/SECURITY_REVIEW.md)
+- Business isolation is enforced in every API query (tested), not yet by per-request database RLS; some child tables use
+  single-column foreign keys rather than composite (business_id, id) ones.
+- Live capture capacity is server-wide, not per business. Product price and availability edits are not yet in an audit log.
+- Any member of a business (owner or staff) can confirm, edit or reject a sale decision; only the owner edits the catalogue,
+  restocks and enrols the shopkeeper's voice.
+- A counter conversation holds at most 200 statements; each statement is analysed on its first 300 characters.

@@ -21,6 +21,10 @@ from . import decisions as D
 from .core import Member
 
 COMMAND_MIN_CONFIDENCE = 0.6
+MAX_COUNTER_UTTERANCES = 200    # a counter conversation is a few exchanges; longer ones must be split (bounded analysis)
+ANALYSE_CHARS = 300             # each statement is analysed on at most this many characters (security review: CPU bound)
+MAX_PRICE_PAISE = 10_000_000    # ₹1,00,000 per unit: anything above is not a counter price and is ignored as implausible
+MAX_QTY_MILLI = 1_000_000       # 1,000 units
 
 
 def create(conn: Connection, m: Member, kind: str, title: str | None, consent: bool, source: str = "typed") -> dict:
@@ -109,6 +113,9 @@ def add_utterance(conn: Connection, m: Member, cid: str, text_: str, speaker_rol
     if not t:
         conn.rollback()
         raise ApiError(422, "invalid_request", "Empty statement.")
+    if c["kind"] == "counter" and scalar(conn, "select count(*) from sd.utterances where conversation_id = :c", c=c["id"]) >= MAX_COUNTER_UTTERANCES:
+        conn.rollback()
+        raise ApiError(409, "conversation_full", "This counter conversation is long; end it and start a new one for the next customer.")
     try:
         uid = conn.execute(text("""insert into sd.utterances(conversation_id, business_id, speaker_role, speaker_label, speaker_confidence, text,
                                    start_ms, end_ms, transcript_origin, stt_confidence, idempotency_key)
@@ -146,20 +153,23 @@ def _catalogue(conn, m: Member):
 def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: int | None = None) -> dict:
     from .negotiation import Utt, analyse
     us = rows(conn, "select id, speaker_role, text, speaker_confidence from sd.utterances where conversation_id = :c order by id", c=c["id"])
-    a = analyse([Utt(id=u["id"], speaker_role=u["speaker_role"], text=u["text"], speaker_confidence=float(u["speaker_confidence"])) for u in us],
+    a = analyse([Utt(id=u["id"], speaker_role=u["speaker_role"], text=u["text"][:ANALYSE_CHARS], speaker_confidence=float(u["speaker_confidence"]))
+                 for u in us],
                 _catalogue(conn, m), ended=ended)
     by_id = {u["id"]: u for u in us}
     state = a.conversation_state if not ended else "CONVERSATION_ENDED"
     conn.execute(text("update sd.conversations set state = :s where id = :c"), {"s": state, "c": c["id"]})
     for t in a.transactions:
+        _plausible(t)
         offers = [{"by": o.by, "price_paise": o.price_paise, "basis": o.basis, "utterance_id": o.utterance_id} for o in t.offers]
-        tid = scalar(conn, "select id from sd.counter_transactions where conversation_id = :c and key = :k", c=c["id"], k=t.key)
-        cur_state = scalar(conn, "select state from sd.counter_transactions where id = :t", t=tid) if tid else None
+        row = one(conn, "select id, state from sd.counter_transactions where conversation_id = :c and key = :k for update", c=c["id"], k=t.key)
+        tid, cur_state = (row["id"], row["state"]) if row else (None, None)
         new_state = cur_state if cur_state in ("COMPLETED", "REJECTED") else t.state  # human outcomes are never overwritten
         vals = {"s": new_state, "q": t.qty_milli, "ap": t.agreed_price_paise, "at": t.agreed_total_paise, "o": json.dumps(offers),
                 "cf": round(t.confidence, 2), "u": list(t.uncertainty), "e": list(t.evidence), "p": t.product_id}
         if tid:
-            conn.execute(text("""update sd.counter_transactions set state = :s, qty_milli = :q, agreed_price_paise = :ap, agreed_total_paise = :at,
+            conn.execute(text("""update sd.counter_transactions set state = case when state in ('COMPLETED', 'REJECTED') then state else :s end,
+                                 qty_milli = :q, agreed_price_paise = :ap, agreed_total_paise = :at,
                                  offers = cast(:o as jsonb), confidence = :cf, uncertainty = :u, evidence = :e, product_id = :p, updated_at = now()
                                  where id = :t"""), {**vals, "t": tid})
         else:
@@ -173,10 +183,31 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
         u = by_id.get(cmd.get("utterance_id"))
         if cmd.get("type") == "defer" and u and u["speaker_role"] == "shopkeeper" and float(u["speaker_confidence"]) >= COMMAND_MIN_CONFIDENCE \
                 and cmd.get("utterance_id") == latest_uid:
-            for d in rows(conn, "select id from sd.decisions where conversation_id = :c and status in ('pending', 'needs_clarification')", c=c["id"]):
-                conn.execute(text("update sd.decisions set status = 'deferred' where id = :d"), {"d": d["id"]})
-                D._event(conn, m.business_id, d["id"], "deferred", m.user_id, None, {"by_voice": True, "utterance_id": u["id"]})
+            for d in rows(conn, """select id from sd.decisions where conversation_id = :c and status in ('pending', 'needs_clarification')
+                                   order by id for update""", c=c["id"]):
+                n = conn.execute(text("""update sd.decisions set status = 'deferred' where id = :d
+                                         and status in ('pending', 'needs_clarification')"""), {"d": d["id"]}).rowcount
+                if n:  # a decision confirmed or rejected meanwhile is left alone
+                    D._event(conn, m.business_id, d["id"], "deferred", m.user_id, None, {"by_voice": True, "utterance_id": u["id"]})
     return {"conversation_state": state, "commands": a.commands}
+
+
+def _plausible(t) -> None:
+    """Values outside counter ranges (a mis-heard '999999999999 rupees', '5000 kg') are dropped with a stated uncertainty,
+    so they can never overflow a column or become a proposal."""
+    bad = [o for o in t.offers if not 0 < o.price_paise <= MAX_PRICE_PAISE * max(1, (t.qty_milli or 1000) // 1000)]
+    if bad:
+        t.offers = [o for o in t.offers if o not in bad]
+        t.uncertainty = list(t.uncertainty) + ["an implausible price was heard and ignored"]
+    if t.agreed_price_paise is not None and not 0 < t.agreed_price_paise <= MAX_PRICE_PAISE:
+        t.agreed_price_paise, t.agreed_total_paise = None, None
+        t.state = "NEGOTIATING" if t.state == "AGREED" else t.state
+        t.uncertainty = list(t.uncertainty) + ["the agreed price is implausible and was ignored"]
+    if t.qty_milli is not None and not 0 < t.qty_milli <= MAX_QTY_MILLI:
+        t.qty_milli, t.agreed_total_paise = None, None
+        t.uncertainty = list(t.uncertainty) + ["an implausible quantity was heard and ignored"]
+    if t.agreed_total_paise is not None and not 0 < t.agreed_total_paise <= MAX_PRICE_PAISE * 1000:
+        t.agreed_total_paise = None
 
 
 def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
@@ -188,16 +219,19 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
         if not any("quantity" in x for x in uncertainty):
             uncertainty.append("quantity not stated, assumed 1 unit")
     price = t.agreed_price_paise
+    total = t.agreed_total_paise if t.agreed_price_paise and t.qty_milli == qty else None  # the agreed amount, unrounded
     if not price:  # no agreed price: propose the last offer on the table, else the list price, and say so
         last = t.offers[-1] if t.offers else None
         if last:
             price = last.price_paise if last.basis == "per_unit" else max(1, (last.price_paise * 1000 + qty // 2) // qty)
+            total = last.price_paise if last.basis == "total" else None
             uncertainty.append(f"final price was not agreed; proposed the last offer (₹{price / 100:g}/{p['unit']})")
         else:
             price = p["price_paise"]
             uncertainty.append(f"no price was discussed; proposed the list price (₹{price / 100:g}/{p['unit']})")
     evidence = [{"utterance_id": i, "speaker_role": by_id[i]["speaker_role"], "text": by_id[i]["text"][:300]} for i in t.evidence if i in by_id]
-    D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), round(float(t.confidence), 2), uncertainty, evidence)
+    D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), round(float(t.confidence), 2), uncertainty, evidence,
+              total_paise=int(total) if total else None)
 
 
 # ───────────── meetings (WovenWhale) ─────────────

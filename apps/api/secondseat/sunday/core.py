@@ -102,7 +102,7 @@ def update_product(conn: Connection, m: Member, pid: int, body: dict) -> dict:
 
 def restock(conn: Connection, m: Member, pid: int, qty_milli: int, key: str) -> dict:
     require_owner(m)
-    ref = f"restock:{key}"
+    ref = f"restock:{pid}:{key}"
     product(conn, m, pid, lock=True)  # lock first: a concurrent retry of the same key waits here, then sees the movement
     if scalar(conn, "select 1 from sd.inventory_movements where business_id = :b and ref = :r", b=m.business_id, r=ref):
         conn.rollback()
@@ -140,7 +140,7 @@ def create_order(conn: Connection, m: Member, items: list[dict], key: str, custo
     original order."""
     existing = scalar(conn, "select id from sd.orders where business_id = :b and idempotency_key = :k", b=m.business_id, k=f"store:{key}")
     if existing:
-        return _order(conn, m, existing)
+        return _same_cart(conn, m, existing, items)
     if not items:
         raise ApiError(422, "invalid_request", "The cart is empty.")
     merged: dict[int, int] = {}
@@ -169,11 +169,22 @@ def create_order(conn: Connection, m: Member, items: list[dict], key: str, custo
         existing = scalar(conn, "select id from sd.orders where business_id = :b and idempotency_key = :k", b=m.business_id, k=f"store:{key}")
         if not existing:
             raise
-        return _order(conn, m, existing)
+        return _same_cart(conn, m, existing, items)
     except Exception:
         conn.rollback()
         raise
     return _order(conn, m, oid)
+
+
+def _same_cart(conn: Connection, m: Member, oid: int, items: list[dict]) -> dict:
+    """A replayed key returns the original order only for the same cart; reusing a key for a different cart is an error."""
+    o = _order(conn, m, oid)
+    want: dict[int, int] = {}
+    for it in items:
+        want[it["product_id"]] = want.get(it["product_id"], 0) + it["qty_milli"]
+    if {i["product_id"]: i["qty_milli"] for i in o["items"]} != want:
+        raise ApiError(409, "key_reused", "This idempotency key was already used for a different order.")
+    return o
 
 
 def _sell(conn: Connection, m: Member, oid: int, pid: int, q: int, price: int, line: int, reason: str) -> None:

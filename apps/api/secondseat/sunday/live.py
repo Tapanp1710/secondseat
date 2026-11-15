@@ -8,6 +8,7 @@ Raw audio stays in memory until transcribed and is never stored; voice enrolment
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import threading
@@ -31,7 +32,7 @@ log = logging.getLogger("secondseat.sunday.live")
 MANAGER = LiveManager()
 _STREAMS: dict[str, dict] = {}   # stream id → {"business_id", "conversation_id", "user": {...}, "kind"}
 _LOCK = threading.Lock()
-MAX_UPLOAD_SECONDS = 600
+MAX_UPLOAD_SECONDS = 300
 CUSTOMER_MAX_SCORE = 0.30
 
 
@@ -103,6 +104,7 @@ def start(conn, m: Member, cid: str, consent: bool) -> dict:
         st = MANAGER.get(sid)
         if info["conversation_id"] == cid and st and st.state != "stopped":
             MANAGER.stop(st, reason="organiser")  # a reconnecting page replaces its own earlier stream
+    _prune()
     sid = str(uuid.uuid4())
     st = MANAGER.create(session_id=cid, user_id=m.user_id, user_email="", source_kind="microphone", speaker_policy="unknown",
                         provider=prov, language="en", stream_id=sid, max_active=get_settings().live_max_streams)
@@ -123,6 +125,15 @@ def stream(m: Member, cid: str, sid: str):
     return st
 
 
+def _prune() -> None:
+    """Drop registry entries for streams the manager has forgotten (it keeps stopped streams ~10 minutes so the page can
+    still read their last events). Keeps the registry bounded without cutting off final transcripts."""
+    MANAGER.sweep()
+    with _LOCK:
+        for sid in [s for s in _STREAMS if s not in MANAGER.streams]:
+            _STREAMS.pop(sid, None)
+
+
 def stop_for_conversation(cid: str) -> None:
     for sid, info in list(_STREAMS.items()):
         if info["conversation_id"] == cid:
@@ -138,6 +149,10 @@ def decode_wav(data: bytes) -> bytes:
     try:
         with wave.open(io.BytesIO(data)) as w:
             ch, rate, width, n = w.getnchannels(), w.getframerate(), w.getsampwidth(), w.getnframes()
+            if width != 2 or ch not in (1, 2) or not 8000 <= rate <= 48000:
+                raise ApiError(422, "invalid_audio", "Upload a 16-bit PCM WAV (mono or stereo, 8–48 kHz).")
+            if n / rate > MAX_UPLOAD_SECONDS:  # checked from the header, before anything is decoded
+                raise ApiError(413, "too_long", f"Recordings are limited to {MAX_UPLOAD_SECONDS // 60} minutes.")
             raw = w.readframes(n)
     except (wave.Error, EOFError):
         raise ApiError(422, "invalid_audio", "Upload a WAV file with 16-bit PCM audio.")
@@ -169,7 +184,7 @@ def upload(conn, m: Member, cid: str, data: bytes) -> dict:
     segments += seg.flush()
     profile = _profile(conn, m.business_id) if c["kind"] == "counter" else None
     added = []
-    key = uuid.uuid5(uuid.NAMESPACE_OID, f"{cid}:{len(data)}:{hash(data[:4096])}").hex[:16]
+    key = hashlib.sha256(data).hexdigest()[:24]  # the same recording again adds nothing; a different one never collides
     for s in segments:
         try:
             tr = prov.transcribe(s.pcm, "en", True, **({"segment_index": s.index} if prov.kind == "development" else {}))

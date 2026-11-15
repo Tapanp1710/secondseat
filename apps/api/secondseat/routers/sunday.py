@@ -171,7 +171,7 @@ def insights(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dic
 @router.post("/b/{biz}/conversations/{cid}/upload")
 async def upload(biz: str, cid: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     limiter.check(f"sunday-upload:{user['id']}", 10)
-    data = await _body(request, 50 * 1024 * 1024)
+    data = await _body(request, 25 * 1024 * 1024)
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(lambda: L.upload(conn, _m(conn, user, biz), cid, data))
 
@@ -244,6 +244,7 @@ async def speaker_enrol(biz: str, request: Request, conn: Connection = Depends(g
 
 @router.post("/b/{biz}/speaker/verify")
 async def speaker_verify(biz: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    limiter.check(f"sunday-verify:{user['id']}", 10)  # a score oracle must not be searchable at speed
     data = await _body(request, 64000 * 30)
     return L.verify(conn, _m(conn, user, biz), data)
 

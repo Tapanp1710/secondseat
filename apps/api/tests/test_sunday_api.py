@@ -26,6 +26,16 @@ def _seeded() -> bool:
 seeded = pytest.mark.skipif(not _seeded(), reason="Sunday seed not loaded (scripts/seed_sunday.py)")
 
 
+@pytest.fixture(autouse=True)
+def _enough_stock():
+    """Tests sell real stock in a persistent test database; top it up so a test never depends on earlier runs.
+    (Insufficient stock itself is tested explicitly in test_invalid_and_stale_approvals_are_refused_without_side_effects.)"""
+    if _seeded():
+        with psycopg.connect(OWNER_URL) as o:
+            o.execute("update sd.products set stock_milli = greatest(stock_milli, 200000) where business_id = 'kirana'")
+    yield
+
+
 def login(app, email):
     from fastapi.testclient import TestClient
     c = TestClient(app)

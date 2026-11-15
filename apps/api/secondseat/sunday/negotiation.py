@@ -807,7 +807,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         toks = _merge_numbers(raw)
         joined = " ".join(t.text for t in toks)
 
-        if _role(u) == "shopkeeper":
+        # A command is a short turn with no numbers ("not now", "baad mein", "record it"). Inside a longer or priced turn
+        # ("ok deal, pay later") the words are part of the negotiation, never a command that swallows an acceptance.
+        is_command_turn = len(joined.split()) <= 5 and not re.search(r"\d", joined) and not _STRONG_RE.search(joined)
+        if _role(u) == "shopkeeper" and is_command_turn:
             hit = False
             if _DEFER_RE.search(joined):
                 commands.append({"type": "defer", "utterance_id": uid})
