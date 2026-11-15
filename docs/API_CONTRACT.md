@@ -353,7 +353,8 @@ Branch `feat/live-meeting-intelligence`; depends on the meeting companion above 
   - 503 `stt_unavailable` (no provider, provider not ready, or the development adapter in production), 503 `capacity`;
   - Starting again from a source the organiser is already capturing in this meeting (a closed tab, a crashed browser, a
     paused stream) stops and replaces their earlier stream (audited as `meeting.live_stopped`, reason `replaced`).
-  - Capacity counts active streams only; it is checked atomically with registration.
+  - Capacity counts active streams that received audio in the last 10 s (a closed tab stops holding a slot quickly; the page
+    also sends `stop` with `navigator.sendBeacon` on `pagehide`); it is checked atomically with registration.
 - **Chunks:** `POST /api/meetings/{id}/live/streams/{sid}/chunks?seq=&offset_ms=&after=`, body `application/octet-stream`
   (16 kHz mono PCM16, ≤ 64,000 bytes, even length; 415 for any other content type; 413 `chunk_too_large` from the declared
   length or a capped read). → `{ack: {seq, status: accepted|duplicate|held},

@@ -135,12 +135,20 @@ Client meetings: everything private. Confidential: private and no captures. Off:
 | Chunk POST, server time | p50 21 ms, p95 37 ms, max 55 ms (n = 26) | uvicorn log, real-STT browser run |
 | STT tiny.en, 21.2 s of speech | real-time factor 0.29, ~0.58 s per final segment, partial p50 557 ms, 1.9 cores busy, peak RSS 235 MB, load 2.1 s (cached) | `bench_stt.py` over the production segmenter |
 | STT base.en | real-time factor 0.54, ~1.0 s per segment, peak RSS 345 MB, first load 33 s (download) | same |
-| Speech end → final on screen | ≈ 0.7 s closing silence + ~0.6 s transcription + ≤ 2 s poll ≈ 1.5–3 s | design + measurements |
+| Speech end → final delivered to the client (whole API, tiny.en, 1 stream) | p50 0.99 s, max 1.45–1.96 s (first sentence 3.1 s when the model loaded lazily; now pre-loaded at startup) | `perf.py` against a running API, real-time paced, 42.5 s and 297 s of speech (stabilisation phase) |
+| Same, 2 concurrent streams | p50 1.41 s, max 1.81 s; STT p50 733 ms (decodes queue on one model) | `perf.py`, 2 × 42.5 s |
+| API process memory | 91 MB idle; 274–279 MB while transcribing (1 or 2 streams: the model is shared); peak 284 MB; back to 209 MB after; flat over a 5-minute stream | `perf.py` working-set sampling every 0.5 s |
+| API CPU | 0.49–0.54 cores averaged per real-time stream (≈1.9 cores while a sentence decodes); 0.98 cores for 2 streams | same |
+| Chunk POST, client side | p50 16–19 ms, p95 19–26 ms; occasional 2.08 s = a new database connection to `localhost` on this Windows host (IPv6 first; 26 ms via 127.0.0.1), not the audio path | same, plus a direct connect timing |
+| Capacity | the 3rd concurrent stream is refused (503 `capacity`) at `LIVE_MAX_STREAMS=2`; a closed tab stops holding a slot after 10 s (and sends a stop beacon) | `perf.py`; unit and browser tests |
 | Network interruption | ≤ 30 s buffered and resent in order; beyond that the oldest audio is dropped and the server reports the gap | unit tests (web + API) |
 
-Resource conclusion: the Render free instance (512 MB, shared CPU) cannot run `faster_whisper` for live meetings; leave
-`LIVE_STT_PROVIDER=none` there. A small dedicated CPU host or the organiser's own machine running the API can. No paid
-service is required by any of this.
+Resource conclusion (measured, see `docs/autonomous/reports/live_meeting_stabilisation_results.md` §6): the Render free
+instance (512 MB, 0.1 CPU) cannot run `faster_whisper` live. Memory would be tight but possible (284 MB peak), but one
+real-time stream needs ≈ 0.5 core on average and ≈ 1.9 cores while decoding, about 5× what the instance has, so
+transcription would fall further behind every minute and the bounded queue would discard speech. The build there also
+installs `requirements.txt` only. Leave `LIVE_STT_PROVIDER=none`. A host with ≥ 2 dedicated cores and ≥ 1 GB RAM per
+API process (≥ 4 cores for 2 concurrent streams) can run it. Choosing or paying for one is an owner decision.
 
 ## 6. Known limits
 - No diarisation: several voices on one microphone or tab are one "Unknown speaker" stream until the organiser maps
