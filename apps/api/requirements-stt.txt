@@ -1,0 +1,6 @@
+# Optional: local, open-source speech-to-text for live meetings (LIVE_STT_PROVIDER=faster_whisper). MIT licensed, runs on
+# the API host's CPU, no API key and no per-use cost. NOT installed in production (render.yaml installs requirements.txt only).
+# Measured locally (i5-1135G7, 2 threads): tiny.en peak RSS 235 MB, real-time factor 0.29. The model (~75 MB) downloads
+# from Hugging Face on first use and is cached; set HF_HUB_OFFLINE=1 afterwards.
+-r requirements.txt
+faster-whisper==1.2.1

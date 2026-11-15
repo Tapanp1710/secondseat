@@ -115,8 +115,23 @@ def test_audit_details_are_readable_only_by_executives(app):
     rows = _login(app, USERS["executive"]).get("/api/admin/audit", params={"limit": 50}).json()["items"]
     allowed = {"organisation", "outcome", "reason", "mode", "project_id", "client_id", "consent_confirmed", "source", "has_consent_note",
                "occurred_at", "time_source", "participants", "linked"}
+    # live capture (migration 0020): ids, enums and counters only
+    live_ids = {"stream", "utterance_id", "participant_id"}
+    live_enums = {"provider": r"[a-z_]{1,60}", "provider_kind": r"local_stt|development", "source_kind": r"microphone|tab_audio",
+                  "speaker_policy": r"organiser_only|unknown", "identity_status": r"verified|claimed|unverified"}
+    live_counts = {"chunks", "finals", "missing", "duplicates", "captures_reassigned"}
     meeting_rows = [r for r in rows if str(r.get("action", "")).startswith("meeting.")]
-    assert meeting_rows and all(set(r["detail"]) <= allowed for r in meeting_rows)   # no free-text fields (title, notes, transcript)
+    assert meeting_rows and all(set(r["detail"]) <= allowed | live_ids | set(live_enums) | live_counts for r in meeting_rows)  # no free text
+    import re
+    for r in meeting_rows:
+        d = r["detail"]
+        for k in live_counts & set(d):
+            assert isinstance(d[k], int)
+        for k in live_ids & set(d):
+            assert isinstance(d[k], int) or re.fullmatch(r"[0-9a-f-]{36}", str(d[k]))
+        for k, pat in live_enums.items():
+            if k in d:
+                assert re.fullmatch(pat, str(d[k]))
 
 
 @seeded

@@ -1,0 +1,7 @@
+# Development transcript script (dev_fixture provider). NOT speech recognition: segment N of a stream gets line N.
+# Synthetic lines about the synthetic Saanjh Threads Coastal project (project 3).
+Let's go through the Coastal order status before the client call.
+I'll send Coastal the revised pick list by Friday.
+The label printing is blocked until the artwork is approved.
+We've decided to ship the first batch by air.
+Can someone follow up with the dye house about the shade cards?

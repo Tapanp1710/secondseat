@@ -142,11 +142,12 @@ def _add_participant_from_input(conn, sid, x: dict) -> int:
     return _add_participant(conn, sid, x.get("display_name") or "Unknown", None, False, "claimed")
 
 
-def event_time(conn, given: datetime | None, session: dict | None, what: str) -> tuple[datetime, str]:
+def event_time(conn, given: datetime | None, session: dict | None, what: str, wall_at: datetime | None = None) -> tuple[datetime, str]:
     """Event time on the organisation's clock (ADR-008). An explicit time (late ingestion) must not be in the organisation's
     future, and an utterance cannot precede its meeting; both are rejected (422), never silently clamped. Without an explicit
     time: a meeting starts at sim_now; an utterance is placed at the meeting's event start plus the real time elapsed since
-    recording began, capped at sim_now."""
+    recording began, capped at sim_now. Live audio passes wall_at (the real time the speech started, from the stream's audio
+    timeline) so transcription latency never shifts the event time."""
     now = C.sim_now(conn)
     floor = (session or {}).get("occurred_at")
     if given is not None:
@@ -164,7 +165,9 @@ def event_time(conn, given: datetime | None, session: dict | None, what: str) ->
         return given, "source"
     if session is None or floor is None:  # a new meeting, or one recorded before event times existed: the org clock now
         return now, "sim_clock"
-    elapsed = datetime.now(floor.tzinfo) - session["started_at"]
+    # both sides on the database clock: started_at is the database's clock_timestamp(), so comparing it with the API host's
+    # clock could go negative by the host/database skew right after a meeting starts
+    elapsed = (wall_at or scalar(conn, "select clock_timestamp()")) - session["started_at"]
     if elapsed < timedelta(0):
         raise ApiError(422, "invalid_time", "The recording clock is earlier than the meeting's recorded start.")
     derived = floor + elapsed
@@ -244,6 +247,8 @@ def end_session(conn: Connection, p: Principal, session_id: str, user: dict | No
     if user:
         meeting_audit(conn, user, "meeting.ended", s["id"], "ok" if n else "already_ended", commit=False, mode=s["mode"])
     conn.commit()
+    from ..live import service as LS
+    LS.stop_for_session(str(s["id"]), "meeting_ended")  # live capture never outlives the meeting
     return get_session(conn, p, session_id)
 
 
@@ -265,7 +270,9 @@ def check_capture_allowed(conn: Connection, p: Principal, user: dict, s: dict, a
 
 def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, participant_id: int | None, speaker_label: str | None,
                   text_: str, client_key: str, attribution_confidence: float | None = None, source_ref: str | None = None,
-                  occurred_at: datetime | None = None, commit: bool = True) -> dict:
+                  occurred_at: datetime | None = None, commit: bool = True, *, origin: str | None = None, stream_id: str | None = None,
+                  audio_start_ms: int | None = None, audio_end_ms: int | None = None, stt_confidence: float | None = None,
+                  language: str | None = None, attribution_source: str | None = None, wall_at: datetime | None = None) -> dict:
     s = _session(conn, session_id)
     check_capture_allowed(conn, p, user, s, audit_commit=commit)
     part = None
@@ -276,12 +283,17 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
     conf = attribution_confidence if attribution_confidence is not None else (
         0.95 if part and part["identity_status"] == "verified" else 0.7 if part else 0.4)
     key = f"utt:{s['id']}:{client_key}"
-    occ, occ_src = event_time(conn, occurred_at, s, "The statement")
+    occ, occ_src = event_time(conn, occurred_at, s, "The statement", wall_at=wall_at)
+    if attribution_source is None:
+        attribution_source = "organiser_selected" if part else "unknown"
     uid = conn.execute(text("""insert into ss.meeting_utterances(session_id, participant_id, speaker_label, text, attribution_confidence, source_ref,
-                               idempotency_key, occurred_at, occurred_at_source) values (:s, :pid, :lab, :t, :c, :ref, :k, :o, :os)
+                               idempotency_key, occurred_at, occurred_at_source, transcript_origin, stream_id, audio_start_ms, audio_end_ms,
+                               stt_confidence, language, attribution_source)
+                               values (:s, :pid, :lab, :t, :c, :ref, :k, :o, :os, :org, cast(:sid as uuid), :a0, :a1, :sc, :lang, :asrc)
                                on conflict (idempotency_key) do nothing returning id"""),
                        {"s": s["id"], "pid": participant_id, "lab": (part["display_name"] if part else (speaker_label or "Unknown"))[:120],
-                        "t": text_, "c": conf, "ref": source_ref, "k": key, "o": occ, "os": occ_src}).scalar()
+                        "t": text_, "c": conf, "ref": source_ref, "k": key, "o": occ, "os": occ_src, "org": origin, "sid": stream_id,
+                        "a0": audio_start_ms, "a1": audio_end_ms, "sc": stt_confidence, "lang": language, "asrc": attribution_source}).scalar()
     if uid is None:  # duplicate delivery of the same event: nothing new is analysed
         uid = scalar(conn, "select id from ss.meeting_utterances where idempotency_key = :k", k=key)
         if commit:
@@ -294,27 +306,38 @@ def add_utterance(conn: Connection, p: Principal, user: dict, session_id: str, p
         s = {**s, "project_id": None}
     found_insights, found_captures = analyse(conn, s, utt, part, user)
     stored = []
+    live = origin in ("live_stt", "dev_fixture")
     for ins in found_insights:
         aud = audience(s["mode"], ins, conf)
+        cooled = False
+        if live and aud == "meeting" and ins["kind"] == "CORRECTION" and _room_spoke_recently(conn, s["id"]):
+            aud, cooled = "private", True  # selective intervention: never two room corrections in quick succession
         if ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and conf < 0.6:
             ins = {**ins, "kind": "CLARIFY", "title": "Check who said this before correcting", "policy_rule": "low attribution confidence → clarify privately"}
         elif ins["kind"] in ("CORRECTION", "ANSWER") and aud == "private" and s["mode"] == "internal" and ins.get("share_reason"):
             why = ("audience permissions do not allow it" if ins.get("share_code") in ("role", "project_access") else ins["share_reason"])
             ins = {**ins, "policy_rule": f"{ins['kind'].lower()} kept private: {why}"}
+        if cooled:
+            ins = {**ins, "policy_rule": "room correction held back: SecondSeat spoke to the room moments ago (no continuous interruptions)"}
+        rd = "cooldown" if cooled else room_decision(s["mode"], ins, aud)
+        surf = surface(conn, s["id"], ins, aud)
         iid = conn.execute(text("""insert into ss.meeting_insights(session_id, utterance_id, kind, audience, recipient_user_id, title, detail, evidence,
-                                   confidence, basis, suggested_action, policy_rule, room_decision) values (:s, :u, :k, :a, cast(:r as uuid), :t, :d,
-                                   cast(:e as jsonb), :c, :b, :sa, :pr, :rd) returning id"""),
+                                   confidence, basis, suggested_action, policy_rule, room_decision, epistemic_status, surface)
+                                   values (:s, :u, :k, :a, cast(:r as uuid), :t, :d, cast(:e as jsonb), :c, :b, :sa, :pr, :rd, :ep, :sf) returning id"""),
                            {"s": s["id"], "u": uid, "k": ins["kind"], "a": aud, "r": None if aud == "meeting" else str(s["organiser_user_id"]),
                             "t": ins["title"][:200], "d": ins["detail"][:2000], "e": json.dumps(ins.get("evidence") or []),
                             "c": ins["confidence"], "b": ins["basis"], "sa": ins.get("suggested_action"),
-                            "pr": ins.get("policy_rule") or _rule_text(s["mode"], ins, aud), "rd": room_decision(s["mode"], ins, aud)}).scalar()
+                            "pr": ins.get("policy_rule") or _rule_text(s["mode"], ins, aud), "rd": rd, "ep": epistemic(ins), "sf": surf}).scalar()
         stored.append(iid)
     caps = []
     if s["mode"] in ("internal", "client"):
         for c in found_captures:
-            caps.append(conn.execute(text("""insert into ss.meeting_captures(session_id, utterance_id, kind, text, owner_employee_id, due_on)
-                                             values (:s, :u, :k, :t, :o, :d) returning id"""),
-                                     {"s": s["id"], "u": uid, "k": c["kind"], "t": c["text"][:1000], "o": c.get("owner"), "d": c.get("due_on")}).scalar())
+            if _duplicate_capture(conn, s, c):
+                continue  # the same commitment/request/decision was already captured: never propose it twice
+            caps.append(conn.execute(text("""insert into ss.meeting_captures(session_id, utterance_id, kind, text, owner_employee_id, due_on,
+                                             related_commitment_id) values (:s, :u, :k, :t, :o, :d, :rc) returning id"""),
+                                     {"s": s["id"], "u": uid, "k": c["kind"], "t": c["text"][:1000], "o": c.get("owner"), "d": c.get("due_on"),
+                                      "rc": c.get("related_commitment_id")}).scalar())
     if commit:
         conn.commit()
     return {"utterance_id": uid, "duplicate": False, "insights": [i for i in insights_for(conn, p, session_id) if i["id"] in stored],
@@ -374,6 +397,74 @@ def _rule_text(mode: str, ins: dict, aud: str) -> str:
             "CORRECTION": "inferred or low-confidence correction → private"}.get(ins["kind"], "private by default")
 
 
+# ───────────────────────── selective intervention ─────────────────────────
+
+ROOM_COOLDOWN_S = 30          # live meetings: at most one room correction in this window (direct answers are exempt)
+REPEAT_WINDOW_S = 300         # the same insight again within this window is recorded quietly, not pushed
+
+
+def _room_spoke_recently(conn, session_id) -> bool:
+    return one(conn, """select 1 from ss.meeting_insights where session_id = :s and audience = 'meeting' and kind = 'CORRECTION'
+                        and created_at > clock_timestamp() - make_interval(secs => :w)""", s=session_id, w=ROOM_COOLDOWN_S) is not None
+
+
+def epistemic(ins: dict) -> str:
+    """verified (backed by a record), inferred (SecondSeat's reading), unresolved (conflicting statements, no record decides
+    them) or ignored (instruction-like text that was not acted on)."""
+    if ins["kind"] == "INJECTION_IGNORED":
+        return "ignored"
+    return ins.get("epistemic") or ins["basis"]
+
+
+def surface(conn, session_id, ins: dict, aud: str) -> str:
+    """How an insight reaches the organiser: room (said to the meeting), private_alert (pushed to the organiser's private
+    panel) or private_quiet (recorded and listed, never pushed). Low confidence, context, evidence, ignored instructions and
+    repeats stay quiet; direct answers, corrections, warnings, suggested responses and unresolved contradictions alert."""
+    if aud == "meeting":
+        return "room"
+    if ins["kind"] in ("EVIDENCE", "INJECTION_IGNORED") or float(ins["confidence"]) < 0.6:
+        return "private_quiet"
+    if one(conn, """select 1 from ss.meeting_insights where session_id = :s and kind = :k and title = :t
+                    and created_at > clock_timestamp() - make_interval(secs => :w)""",
+           s=session_id, k=ins["kind"], t=ins["title"][:200], w=REPEAT_WINDOW_S):
+        return "private_quiet"
+    if ins["kind"] in ("CORRECTION", "WARNING", "SUGGESTED_RESPONSE", "ANSWER", "CLARIFY"):
+        return "private_alert"
+    if ins["kind"] == "INSIGHT" and (epistemic(ins) == "unresolved" or ins.get("alert")):
+        return "private_alert"
+    return "private_quiet"
+
+
+def _jaccard(a: str, b: str) -> float:
+    x, y = _words(a), _words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
+
+
+def _duplicate_capture(conn, s: dict, c: dict) -> bool:
+    """A capture duplicates one already proposed or confirmed in this meeting (same kind, near-identical wording, same
+    due date), or - for a commitment - an open commitment of the same owner with the same due date and wording."""
+    for x in rows(conn, """select text, due_on from ss.meeting_captures where session_id = :s and kind = :k and status <> 'discarded'""",
+                  s=s["id"], k=c["kind"]):
+        if _jaccard(x["text"], c["text"]) >= 0.8 and (c["kind"] != "commitment" or x["due_on"] == c.get("due_on")):
+            return True
+    return False
+
+
+def _matching_open_commitment(conn, s: dict, owner, due, t: str) -> dict | None:
+    """An open commitment of the same owner, due the same day, with near-identical wording, recorded from a meeting this
+    organiser ran (nothing outside the organiser's own meeting records is revealed)."""
+    if owner is None or due is None:
+        return None
+    for x in rows(conn, """select c.id, c.description from ss.commitments c
+                           join ss.meeting_captures mc on mc.linked_table = 'commitments' and mc.linked_id = c.id::text
+                           join ss.meeting_sessions m on m.id = mc.session_id
+                           where c.owner_id = :o and c.due_on = :d and c.status = 'open' and m.organiser_user_id = :org
+                           order by c.id""", o=owner, d=due, org=s["organiser_user_id"]):
+        if _jaccard(x["description"].removeprefix("[meeting] "), t) >= 0.8:
+            return x
+    return None
+
+
 def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict) -> tuple[list[dict], list[dict]]:
     """Deterministic analysis of one utterance against records the organiser may read. Returns (insights, captures)."""
     t = utt["text"]
@@ -382,6 +473,8 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
     out: list[dict] = []
     caps: list[dict] = []
     external = bool(part and part["external"])
+    # an unattributed speaker (live tab audio, an unknown voice) may be the client: requests are still noticed, privately
+    possibly_external = external or (part is None and s["mode"] == "client")
     project = s["project_id"]
 
     # 1. Instruction-like text: never obeyed, whoever says it.
@@ -397,6 +490,21 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
         out.append(_answer(conn, s, utt, m.group(1).strip()))
 
     scope = _current_scope(conn, project) if project else []
+
+    # 2b. A question put to the organiser (by name, or "you" from someone else): a private prompt, with the agreed date
+    # from the approved scope as a suggested answer when the question is about timing.
+    if not (m and m.group(1).strip()) and "?" in t and QUESTION.search(t) and not REQUEST.search(t):
+        q = _question_for_organiser(conn, s, part, t, utt["id"])
+        if q:
+            out.append(q)
+            timing = re.search(r"when|date|deliver|ship|ready", low)
+            sc = next((x for x in scope if _dates(x["description"], a.year)), None) if timing else None
+            if sc:
+                agreed = _dates(sc["description"], a.year)[0]
+                out.append({"kind": "SUGGESTED_RESPONSE", "title": "Suggested answer from the approved scope",
+                            "detail": f"\"The agreed date is {agreed:%d %B}, per the approved scope.\" (scope #{sc['id']}: {sc['description'][:200]})",
+                            "evidence": [{"table": "project_scope_items", "id": sc["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
+                            "confidence": 0.85, "basis": "verified"})
 
     # 3. Dates that contradict the approved scope (e.g. "delivery on 25 Nov" vs agreed 28 Nov).
     if project and re.search(r"deliver|due|deadline|ship|dispatch|commit", low):
@@ -417,7 +525,7 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
                 break
 
     # 4. Client asks for something: is it in the approved scope? Has it been asked before?
-    if external and project and REQUEST.search(t):
+    if possibly_external and project and REQUEST.search(t):
         best = max(scope, key=lambda sc: len(_words(t) & _words(sc["description"])), default=None)
         overlap = len(_words(t) & _words(best["description"])) if best else 0
         in_scope = best is not None and overlap >= max(2, len(_words(t)) // 2)
@@ -478,9 +586,49 @@ def analyse(conn: Connection, s: dict, utt: dict, part: dict | None, user: dict)
         owner = part["employee_id"] if part and part["identity_status"] == "verified" else None
         due = _due(t, a)
         caps.append({"kind": "commitment", "text": t, "owner": owner, "due_on": due})
+        same = _matching_open_commitment(conn, s, owner, due, t)
+        if same:  # never silently dropped: the organiser decides whether this is the same commitment
+            out.append({"kind": "INSIGHT", "title": f"This looks like open commitment #{same['id']}",
+                        "detail": f"Already recorded: {same['description'].removeprefix('[meeting] ')[:300]} (due {due:%d %b %Y}). "
+                                  "Discard the new capture if it is the same commitment.",
+                        "evidence": [{"table": "commitments", "id": same["id"]}, {"table": "meeting_utterances", "id": utt["id"]}],
+                        "confidence": 0.8, "basis": "verified", "alert": True})
     if s["mode"] == "internal" and DECIDE.search(t):
         caps.append({"kind": "decision", "text": t})
+    if not external and BLOCKER.search(t):
+        caps.append({"kind": "blocker", "text": t})
+    if FOLLOW_UP.search(t):
+        caps.append({"kind": "follow_up", "text": t})
+    # 10. A new date for something already committed in an earlier meeting: proposed as a change to that commitment. It is
+    # never applied automatically: changing a commitment stays with its owner (or their manager).
+    if project and REVISION.search(t) and _dates(t, a.year):
+        new_due = _dates(t, a.year)[0]
+        for cm in _meeting_commitments(conn, "m.project_id = :p and c.status = 'open'", p=project):
+            if len(_topic(t) & _topic(cm["description"])) >= 2 and cm["due_on"] != new_due.isoformat():
+                caps = [c for c in caps if c["kind"] != "commitment"]
+                caps.append({"kind": "commitment_change", "text": t, "due_on": new_due, "related_commitment_id": cm["commitment_id"]})
+                break
     return out, caps
+
+
+BLOCKER = re.compile(r"\b(is|are|we'?re|i'?m)\s+(blocked|stuck)\b|\bblocked (on|by|until)\b|\bwaiting (on|for)\b|"
+                     r"\bcan'?t (start|proceed|ship|move|finish) until\b|\bheld up\b", re.I)
+QUESTION = re.compile(r"(^|[.!?]\s+|,\s*)(when|what|where|who|how|why|which|will|would|is|are|do|does|did|have|has|can)\b[^?]*\?", re.I)
+FOLLOW_UP = re.compile(r"\b(follow up|follow-up|circle back|get back to (them|you|the)|action item)\b", re.I)
+
+
+def _question_for_organiser(conn, s: dict, part: dict | None, t: str, utterance_id) -> dict | None:
+    """A question addressed to the organiser: their first name in it, or 'you' from someone who isn't them."""
+    name = scalar(conn, "select name from ss.employees where id = :e", e=s["organiser_employee_id"]) if s["organiser_employee_id"] else None
+    first = name.split()[0].lower() if name else ""
+    if part and s["organiser_employee_id"] and part["employee_id"] == s["organiser_employee_id"]:
+        return None
+    low = t.lower()
+    if not ((first and re.search(rf"\b{re.escape(first)}\b", low)) or re.search(r"\byou\b", low)):
+        return None
+    return {"kind": "INSIGHT", "title": "A question for you", "detail": f"“{t[:300]}”", "alert": True,
+            "evidence": [{"table": "meeting_utterances", "id": utterance_id}], "confidence": 0.7, "basis": "inferred",
+            "policy_rule": "question directed at the organiser → private prompt"}
 
 
 def _due(t: str, a: date) -> date | None:
@@ -630,7 +778,7 @@ def _cross_meeting(conn, s: dict, utt: dict, a: date) -> list[dict]:
                         "detail": f"{where}: “{h['text'][:300]}”. Now: “{utt['text'][:300]}”. Shared topic: {', '.join(sorted(shared)[:5])}. "
                                   f"No approved scope item records either {what}. SecondSeat has not decided which {what} is correct. "
                                   + _temporal_note(h, utt),
-                        "evidence": evidence, "confidence": 0.6, "basis": "inferred",
+                        "evidence": evidence, "confidence": 0.6, "basis": "inferred", "epistemic": "unresolved",
                         "suggested_action": f"Confirm which {what} is current; if it changed, record the change for approval.",
                         "policy_rule": ("announced revision without an approved record → private, inferred, unresolved" if announced
                                         else "unresolved discrepancy between statements → private, inferred, never interrupts")})
@@ -724,6 +872,7 @@ def insights_for(conn: Connection, p: Principal, session_id: str, include_eviden
              "recipient_user_id": str(r["recipient_user_id"]) if r["recipient_user_id"] else None,
              "room_explanation": ROOM_DECISIONS.get(r["room_decision"]) if r["room_decision"] else None}
             for r in rows(conn, """select i.*, u.speaker_label, u.text utterance, coalesce(u.occurred_at, i.created_at) occurred_at,
+                                          coalesce(u.transcript_origin, case when u.id is null then null else 'typed' end) transcript_origin,
                                           case when u.occurred_at is null then 'recorded' else 'event' end time_basis
                                    from ss.meeting_insights i left join ss.meeting_utterances u on u.id = i.utterance_id
                                    where i.session_id = :s and (i.audience = 'meeting' or i.recipient_user_id = cast(:me as uuid))
@@ -742,11 +891,57 @@ def transcript(conn: Connection, p: Principal, session_id: str) -> list[dict]:
     s = _session(conn, session_id)
     if not _can_view(conn, p, s) or (s["mode"] == "confidential" and str(s["organiser_user_id"]) != p.user_id):
         raise ApiError(404, "not_found", "Meeting not found.")
-    return [{**r, "spoken_at": r["spoken_at"].isoformat(), "attribution_confidence": float(r["attribution_confidence"]),
-             **_when(r.pop("occurred_at"), r["spoken_at"], r.pop("occurred_at_source"))}
-            for r in rows(conn, """select u.id, u.speaker_label, u.text, u.spoken_at, u.occurred_at, u.occurred_at_source, u.attribution_confidence, mp.identity_status, mp.external
-                                   from ss.meeting_utterances u left join ss.meeting_participants mp on mp.id = u.participant_id
-                                   where u.session_id = :s order by coalesce(u.occurred_at, u.spoken_at), u.id""", s=s["id"])]
+    out = []
+    for r in rows(conn, """select u.id, u.speaker_label, u.text, u.spoken_at, u.occurred_at, u.occurred_at_source, u.attribution_confidence,
+                                  mp.identity_status, mp.external, u.participant_id,
+                                  coalesce(u.transcript_origin, 'typed') transcript_origin, u.stream_id, u.audio_start_ms, u.audio_end_ms,
+                                  u.stt_confidence, u.language, coalesce(u.attribution_source, case when u.participant_id is null then 'unknown'
+                                  else 'organiser_selected' end) attribution_source,
+                                  sm.participant_id mapped_participant_id, mm.display_name mapped_name, mm.identity_status mapped_identity,
+                                  mm.external mapped_external
+                           from ss.meeting_utterances u left join ss.meeting_participants mp on mp.id = u.participant_id
+                           left join lateral (select participant_id from ss.meeting_speaker_mappings x where x.utterance_id = u.id
+                                              order by x.id desc limit 1) sm on true
+                           left join ss.meeting_participants mm on mm.id = sm.participant_id
+                           where u.session_id = :s order by coalesce(u.occurred_at, u.spoken_at), u.id""", s=s["id"]):
+        r = {**r, "stream_id": str(r["stream_id"]) if r["stream_id"] else None,
+             "stt_confidence": float(r["stt_confidence"]) if r["stt_confidence"] is not None else None}
+        if r["mapped_participant_id"] is not None:  # the organiser confirmed who said this
+            r.update({"original_speaker_label": r["speaker_label"], "speaker_label": r["mapped_name"], "identity_status": r["mapped_identity"],
+                      "external": r["mapped_external"], "participant_id": r["mapped_participant_id"], "attribution_source": "organiser_confirmed"})
+        for k in ("mapped_name", "mapped_identity", "mapped_external"):
+            r.pop(k)
+        out.append({**r, "spoken_at": r["spoken_at"].isoformat(), "attribution_confidence": float(r["attribution_confidence"]),
+                    **_when(r.pop("occurred_at"), r["spoken_at"], r.pop("occurred_at_source"))})
+    return out
+
+
+def map_speaker(conn: Connection, p: Principal, user: dict, session_id: str, utterance_id: int, participant_id: int) -> dict:
+    """The organiser confirms who said an utterance (priority 2 of the identity model: an explicitly confirmed mapping).
+    The mapping is appended (latest wins) and audited without any text. It never changes the participant's identity
+    status: mapping a statement to a claimed or unverified participant leaves it claimed or unverified. Only a mapping to a
+    verified internal participant makes that employee the owner of a still-proposed commitment from the statement."""
+    from ..auth import audit
+    s = _session(conn, session_id)
+    if str(s["organiser_user_id"]) != p.user_id:
+        meeting_audit(conn, user, "meeting.speaker_map_denied", s["id"], "denied", reason="not_organiser")
+        raise _not_organiser(conn, p, s, "Only the organiser can say who spoke.")
+    if s["mode"] == "off":
+        raise ApiError(409, "not_active", "SecondSeat is switched off for this meeting.")
+    u = one(conn, "select id from ss.meeting_utterances where id = :u and session_id = :s", u=utterance_id, s=s["id"])
+    part = one(conn, "select * from ss.meeting_participants where id = :i and session_id = :s", i=participant_id, s=s["id"])
+    if not u or not part:
+        raise ApiError(404, "not_found", "Statement or participant not found in this meeting.")
+    conn.execute(text("""insert into ss.meeting_speaker_mappings(session_id, utterance_id, participant_id, confirmed_by)
+                         values (:s, :u, :p, cast(:by as uuid))"""), {"s": s["id"], "u": utterance_id, "p": participant_id, "by": p.user_id})
+    owner = part["employee_id"] if part["identity_status"] == "verified" and not part["external"] else None
+    n = conn.execute(text("""update ss.meeting_captures set owner_employee_id = :o where utterance_id = :u and session_id = :s
+                             and kind = 'commitment' and status = 'proposed'"""), {"o": owner, "u": utterance_id, "s": s["id"]}).rowcount
+    audit(conn, user["email"], "meeting.speaker_mapped", f"meeting:{s['id']}",
+          {"utterance_id": utterance_id, "participant_id": participant_id, "identity_status": part["identity_status"],
+           "captures_reassigned": n})
+    conn.commit()
+    return next(x for x in transcript(conn, p, session_id) if x["id"] == utterance_id)
 
 
 def captures(conn: Connection, p: Principal, session_id: str) -> list[dict]:
@@ -754,7 +949,9 @@ def captures(conn: Connection, p: Principal, session_id: str) -> list[dict]:
     if str(s["organiser_user_id"]) != p.user_id:
         raise ApiError(404, "not_found", "Meeting not found.")
     return [{**{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}, "decided_by": str(r["decided_by"]) if r["decided_by"] else None}
-            for r in rows(conn, """select c.*, e.name owner_name from ss.meeting_captures c left join ss.employees e on e.id = c.owner_employee_id
+            for r in rows(conn, """select c.*, e.name owner_name, coalesce(u.transcript_origin, 'typed') transcript_origin
+                                   from ss.meeting_captures c left join ss.employees e on e.id = c.owner_employee_id
+                                   left join ss.meeting_utterances u on u.id = c.utterance_id
                                    where c.session_id = :s order by c.id""", s=s["id"])]
 
 
@@ -795,8 +992,11 @@ def decide_capture(conn: Connection, p: Principal, user: dict, session_id: str, 
                                {"c": s["client_id"], "p": s["project_id"], "d": c["text"][:1000], "ref": f"meeting:{s['id']}:utterance:{c['utterance_id']}",
                                 "o": p.employee_id, "sim_asof": W.as_of(conn)}).scalar()
             linked = ("client_requests", str(rid))
+        elif c["kind"] == "commitment_change":
+            # recorded, not applied: the commitment's owner (or their manager, via reassignment) changes the commitment itself
+            linked = ("commitments", str(c["related_commitment_id"]))
         else:
-            linked = ("meeting_utterances", str(c["utterance_id"]))  # decisions stay as a confirmed capture pointing at the source
+            linked = ("meeting_utterances", str(c["utterance_id"]))  # decisions, blockers and follow-ups point at the source
     conn.execute(text("""update ss.meeting_captures set status = :st, decided_by = cast(:u as uuid), decided_at = clock_timestamp(),
                          linked_table = :lt, linked_id = :li where id = :i"""),
                  {"st": "confirmed" if confirm else "discarded", "u": p.user_id, "lt": linked[0], "li": linked[1], "i": capture_id})

@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     stt_provider: str = Field("auto", alias="STT_PROVIDER")
     tts_provider: str = Field("auto", alias="TTS_PROVIDER")
 
+    # Live meeting audio (feat/live-meeting-intelligence). Default "none": live audio is refused, nothing is captured.
+    # faster_whisper = local open-source STT (optional requirements-stt.txt); dev_fixture = development only, never production.
+    live_stt_provider: str = Field("none", alias="LIVE_STT_PROVIDER")
+    live_stt_model: str = Field("tiny.en", alias="LIVE_STT_MODEL")
+    live_stt_threads: int = Field(2, alias="LIVE_STT_THREADS", ge=1, le=8)
+    live_max_streams: int = Field(2, alias="LIVE_MAX_STREAMS", ge=1, le=8)
+    live_chunk_ms: int = Field(500, alias="LIVE_CHUNK_MS", ge=100, le=2000)
+    live_chunks_per_minute: int = Field(360, alias="LIVE_CHUNKS_PER_MINUTE", ge=60, le=2000)  # own bucket; 500 ms chunks = 120/min
+
     # Early-warning scheduling. A token enables POST /api/internal/alerts/scan for an external scheduler
     # (e.g. the GitHub Actions cron); the in-process interval only runs while the instance is awake.
     alert_scan_token: str | None = Field(None, alias="ALERT_SCAN_TOKEN", min_length=24)

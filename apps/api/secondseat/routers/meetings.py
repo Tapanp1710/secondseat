@@ -83,7 +83,7 @@ def get(session_id: str, conn: Connection = Depends(get_conn), user: dict = Depe
 @router.post("/{session_id}/utterances")
 def utterance(session_id: str, body: UtteranceIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return M.add_utterance(conn, _p(conn, user), user, session_id, body.participant_id, body.speaker_label, body.text, body.client_key,
-                           occurred_at=body.occurred_at)
+                           occurred_at=body.occurred_at, origin="typed")
 
 
 @router.get("/{session_id}/insights")
@@ -161,7 +161,8 @@ def import_meet(session_id: str, body: MeetImportIn, conn: Connection = Depends(
             basis = u["ref"] or f"{i}|{u['start']}|{u['speaker']}|{u['text']}"
             key = "meet-" + hashlib.sha256(basis.encode("utf-8")).hexdigest()[:40]
             results.append(M.add_utterance(conn, p, user, session_id, pid, None, u["text"], key,
-                                           source_ref=u["ref"], occurred_at=u["occurred_at"], commit=False))
+                                           source_ref=u["ref"], occurred_at=u["occurred_at"], commit=False, origin="meet_import",
+                                           attribution_source="meet_import"))
         conn.commit()
     except Exception:
         conn.rollback()
