@@ -39,6 +39,8 @@ describe('counterOrbState', () => {
   it('idle when nothing is happening', () => expect(counterOrbState(base)).toBe('idle'));
   it('listening only while capturing', () => expect(counterOrbState({ ...base, capturing: true })).toBe('listening'));
   it('processing beats listening', () => expect(counterOrbState({ ...base, capturing: true, processing: true })).toBe('processing'));
-  it('pending decisions give confirmation', () => expect(counterOrbState({ ...base, capturing: true, pendingDecisions: 2 })).toBe('confirmation'));
+  it('pending decisions give confirmation when nothing else is happening', () => expect(counterOrbState({ ...base, pendingDecisions: 2 })).toBe('confirmation'));
+  it('waiting decisions never mask live listening', () => expect(counterOrbState({ ...base, capturing: true, pendingDecisions: 2 })).toBe('listening'));
+  it('speaking only while Sunday actually speaks, and it beats listening', () => expect(counterOrbState({ ...base, capturing: true, speaking: true })).toBe('speaking'));
   it('error wins', () => expect(counterOrbState({ ...base, error: true, pendingDecisions: 1, processing: true })).toBe('error'));
 });

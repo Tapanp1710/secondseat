@@ -118,7 +118,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
   const addLines = () => act('lines', async () => {
     for (const l of lines.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
       // 'Name: what they said' → a named participant (a typed attribution, not voice identification)
-      const mm = /^([^:]{1,60}):s*(.+)$/.exec(l);
+      const mm = /^([^:]{1,60}):\s*(.+)$/.exec(l);
       await api.utterance(biz, cid, { text: mm ? mm[2] : l, speaker_role: 'participant', speaker_label: mm ? mm[1].trim() : 'Unknown speaker', client_key: `${cid}-${newKey()}` });
     }
     setLines('');

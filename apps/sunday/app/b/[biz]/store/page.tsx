@@ -23,7 +23,8 @@ export default function Store() {
   const cats = useAsync(() => api.categories(id), [id]);
   const prods = useAsync(() => api.products(id, dq || undefined, cat || undefined), [id, dq, cat]);
   const known = useRef(new Map<string, Product>());
-  for (const p of prods.data?.items ?? []) known.current.set(p.id, p);
+  // The API sends numeric ids while cart keys (object keys) are always strings: key everything by String(id).
+  for (const p of prods.data?.items ?? []) known.current.set(String(p.id), p);
 
   function setQty(p: Product, milli: number) {
     key.current = null; // cart changed: this is a new intent

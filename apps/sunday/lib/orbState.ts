@@ -3,17 +3,19 @@ export type OrbState = 'idle' | 'listening' | 'processing' | 'speaking' | 'confi
 export type CounterOrbInput = {
   error: boolean;
   capturing: boolean;       // live capture is really running
-  speaking?: boolean;       // Sunday itself is speaking
+  speaking?: boolean;       // Sunday itself is speaking (browser speech synthesis is actually playing)
   processing: boolean;      // server has pending work (upload backlog or a line being processed)
   pendingDecisions: number; // decisions waiting for a human
 };
 
-/** Counter page inputs to orb state. Priority: error > confirmation > processing > speaking > listening > idle. */
+/** Counter page inputs to orb state. The orb shows what Sunday is doing right now:
+ * error > speaking > processing > listening > confirmation (decisions waiting, nothing else happening) > idle.
+ * Waiting decisions never mask live listening: while the microphone is capturing, the orb says so. */
 export function counterOrbState(i: CounterOrbInput): OrbState {
   if (i.error) return 'error';
-  if (i.pendingDecisions > 0) return 'confirmation';
-  if (i.processing) return 'processing';
   if (i.speaking) return 'speaking';
+  if (i.processing) return 'processing';
   if (i.capturing) return 'listening';
+  if (i.pendingDecisions > 0) return 'confirmation';
   return 'idle';
 }
