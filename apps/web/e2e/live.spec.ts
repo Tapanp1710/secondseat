@@ -174,6 +174,44 @@ test.describe('live meeting capture', () => {
     await expect(page.getByTestId('meeting-shared')).toContainText('Nothing is said to the meeting');
   });
 
+  test('closing the tab mid-capture stops the stream on the server', async ({ page }) => {
+    test.skip(REAL, 'not relevant to the real-STT run');
+    await loginAs(page, 'rohan.mehta@demo.secondseat.app');
+    const m = await newMeeting(page, {});
+    await page.goto('/meetings/' + m.id);
+    const live = page.getByTestId('live-capture');
+    await live.getByTestId('live-consent').check();
+    await live.getByTestId('live-start').click();
+    await expect(live.getByTestId('live-status')).toHaveAttribute('data-state', 'live');
+    const ctx = page.context();
+    await page.close({ runBeforeUnload: true });
+    const other = await ctx.newPage();
+    await expect.poll(async () => {
+      const items = (await (await other.request.get('/api/meetings/' + m.id + '/live/streams')).json()).items as { state: string; stop_reason: string }[];
+      return items.map((x) => x.state + ':' + x.stop_reason).join(',');
+    }, { timeout: 10_000 }).toBe('stopped:organiser');
+  });
+
+  test('a server restart mid-capture is reported and capture stops (no silent loss)', async ({ page }) => {
+    test.skip(REAL, 'not relevant to the real-STT run');
+    await loginAs(page, 'rohan.mehta@demo.secondseat.app');
+    const m = await newMeeting(page, {});
+    await page.goto(`/meetings/${m.id}`);
+    const live = page.getByTestId('live-capture');
+    await live.getByTestId('live-consent').check();
+    await live.getByTestId('live-start').click();
+    const status = live.getByTestId('live-status');
+    await expect(status).toHaveAttribute('data-state', 'live');
+    await expect(live.getByTestId('live-final').first()).toBeVisible({ timeout: 30_000 });
+    // from now on the server behaves as after a process restart: the stream is unknown to it
+    const lost = { status: 409, json: { error: { code: 'stream_lost', message: 'This capture stream is no longer running (the server restarted). Start a new capture.' } } };
+    await page.route('**/live/streams/*/chunks*', (r) => r.fulfill(lost));
+    await page.route('**/live/streams/*/events*', (r) => r.fulfill(lost));
+    await expect(status).toHaveAttribute('data-state', /error|stopped/, { timeout: 15_000 });
+    await expect(live.getByTestId('live-detail')).toContainText('The server restarted. Start a new capture.');
+    await expect(live.getByTestId('live-level')).toHaveCount(0);  // the microphone is released
+  });
+
   test('real local speech-to-text transcribes a recording through the browser path', async ({ page }) => {
     test.skip(!REAL, 'set LIVE_E2E_REAL_STT=1 with an API running LIVE_STT_PROVIDER=faster_whisper and LIVE_AUDIO_WAV=<speech wav>');
     test.setTimeout(180_000);

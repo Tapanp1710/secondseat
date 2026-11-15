@@ -148,6 +148,16 @@ export function LiveCapture({ s, onActivity }: { s: MeetingSession; onActivity: 
     if (sid && uiRef.current !== 'stopped') void api.liveControl(s.id, sid, 'stop').catch(() => {});
   }, [s.id, teardownAudio]);
 
+  useEffect(() => {  // closing or navigating away from the tab: tell the server to stop (best effort; it also expires idle streams)
+    const onHide = () => {
+      const sid = streamRef.current;
+      if (!sid || uiRef.current === 'stopped' || typeof navigator.sendBeacon !== 'function') return;
+      navigator.sendBeacon(`/api/meetings/${encodeURIComponent(s.id)}/live/streams/${encodeURIComponent(sid)}/stop`);
+    };
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [s.id]);
+
   const poll = useCallback(async () => {
     if (pollingRef.current) return;
     pollingRef.current = true;

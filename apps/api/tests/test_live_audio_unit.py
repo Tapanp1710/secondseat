@@ -320,3 +320,21 @@ def test_development_provider_is_never_available_in_production():
     assert get_provider(S) is None
     S.live_stt_provider, S.is_production = "none", False
     assert get_provider(S) is None
+
+
+def test_an_abandoned_stream_stops_holding_capacity_quickly():
+    """A closed tab sends no more audio: after CAPACITY_STALE_S its stream no longer blocks other captures, even before the
+    idle sweep pauses it."""
+    import time as _t
+    from secondseat.live import streams as S
+    m, st = mk()
+    assert m.active_count() == 1
+    with pytest.raises(ApiError):
+        m.create(session_id="s2", user_id="u", user_email="e", source_kind="microphone", speaker_policy="unknown",
+                 provider=DevFixtureProvider(["x"]), language="en", max_active=1)
+    st.last_audio = _t.monotonic() - S.CAPACITY_STALE_S - 1
+    assert m.active_count() == 0 and st.state == "active"
+    other = m.create(session_id="s3", user_id="u", user_email="e", source_kind="microphone", speaker_policy="unknown",
+                     provider=DevFixtureProvider(["x"]), language="en", max_active=1)
+    m.stop(st)
+    m.stop(other)

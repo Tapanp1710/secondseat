@@ -39,7 +39,8 @@ FORGET_AFTER_S = 600.0           # stopped streams' in-memory events are forgott
 MAX_CONSECUTIVE_FAILURES = 3
 PAUSED_STOP_S = 600.0            # a stream left paused this long is stopped (a closed tab can never resume it)
 MAX_QUEUED_JOBS = 6              # finals waiting for transcription per stream; beyond this audio is discarded, never queued
-MAX_QUEUED_PARTIALS = 2          # partials are skipped while this many jobs are already waiting
+MAX_QUEUED_PARTIALS = 2
+CAPACITY_STALE_S = 10.0          # an active stream with no audio for this long (closed tab, crash) holds no capacity slot          # partials are skipped while this many jobs are already waiting
 
 
 @dataclass
@@ -104,7 +105,7 @@ class LiveManager:
                         started_wall=datetime.now(timezone.utc), segmenter=Segmenter(seg_cfg or SegmenterConfig()))
         st.worker = threading.Thread(target=self._work, args=(st,), name=f"live-{st.id[:8]}", daemon=True)
         with self.lock:  # the capacity check and the registration are one step
-            if max_active is not None and sum(1 for x in self.streams.values() if x.state == "active") >= max_active:
+            if max_active is not None and self._live_count() >= max_active:
                 raise ApiError(503, "capacity", "The server is already transcribing the maximum number of streams.")
             self.streams[st.id] = st
         st.worker.start()
@@ -116,9 +117,14 @@ class LiveManager:
         with self.lock:
             return self.streams.get(stream_id)
 
+    def _live_count(self) -> int:
+        """Streams that hold a capacity slot: active and receiving audio recently (call with self.lock held)."""
+        now = time.monotonic()
+        return sum(1 for s in self.streams.values() if s.state == "active" and now - s.last_audio <= CAPACITY_STALE_S)
+
     def active_count(self) -> int:
         with self.lock:
-            return sum(1 for s in self.streams.values() if s.state == "active")
+            return self._live_count()
 
     def for_session(self, session_id: str) -> list[LiveStream]:
         with self.lock:
