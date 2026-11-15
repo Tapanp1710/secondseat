@@ -2,6 +2,7 @@
 import { Badge } from './ui';
 import type { Txn, Utterance } from '@/lib/api';
 import { formatMs, formatPaiseShort, formatQty } from '@/lib/format';
+import { isAmbiguous, offerWho, originInfo, speakerExplain } from '@/lib/transcript';
 
 const ROLE_LABEL = { shopkeeper: 'Shopkeeper', customer: 'Customer', unknown: 'Unknown', participant: 'Participant' } as const;
 const ROLE_TONE = { shopkeeper: 'blue', customer: 'green', unknown: 'slate', participant: 'slate' } as const;
@@ -11,17 +12,20 @@ export function TranscriptList({ items, partial, emptyHint, showRoleLabels = tru
     <div role="log" aria-live="polite" aria-label="Live transcript" className="max-h-96 space-y-2 overflow-y-auto">
       {items.length === 0 && !partial && <p className="text-sm text-fog-500">{emptyHint}</p>}
       {items.map((u) => {
-        const scripted = u.transcript_origin === 'typed' || u.transcript_origin === 'demo_script';
+        const o = originInfo(u.transcript_origin);
         const label = showRoleLabels ? ROLE_LABEL[u.speaker_role] ?? 'Unknown' : u.speaker_label;
+        const unknown = showRoleLabels && u.speaker_role === 'unknown';
+        const conf = u.speaker_confidence !== null && u.speaker_confidence !== undefined ? Math.round(u.speaker_confidence * 100) : null;
         return (
           <div key={u.id} className="rounded-lg bg-ink-900 px-3 py-2 text-sm">
             <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-fog-500">
-              <Badge tone={ROLE_TONE[u.speaker_role] ?? 'slate'}>{label}</Badge>
-              {u.speaker_confidence !== null && u.speaker_confidence !== undefined && <span title="Speaker match confidence (demo-grade)">{Math.round(u.speaker_confidence * 100)}% sure</span>}
+              <Badge tone={ROLE_TONE[u.speaker_role] ?? 'slate'} title={showRoleLabels ? speakerExplain(u.speaker_role, u.speaker_confidence) : undefined}>{label}{showRoleLabels && conf !== null ? ` · ${conf}%` : ''}</Badge>
+              {conf !== null && <span title="Speaker match confidence (demo-grade)">{conf}% sure</span>}
               <span>{formatMs(u.start_ms)}</span>
-              {scripted && <Badge tone="amber" title="This line was typed, not heard">typed</Badge>}
+              <Badge tone={o.tone} title={o.hint}>{o.label}</Badge>
             </div>
-            <p>{u.text}</p>
+            <p className="break-words">{u.text}</p>
+            {unknown && <p className="mt-1 text-xs text-fog-500">Unknown: voice not confidently matched, so Sunday does not guess who spoke.</p>}
           </div>
         );
       })}
@@ -38,28 +42,36 @@ export function TxnCards({ txns }: { txns: Txn[] }) {
   if (!txns.length) return <p className="text-sm text-fog-500">No negotiation detected yet.</p>;
   return (
     <ul className="space-y-3">
-      {txns.map((t) => (
-        <li key={t.id} className="rounded-lg border border-ink-700 bg-ink-900 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-fog-100">{t.product_name} · {formatQty(t.qty_milli, t.unit)}</span>
-            <Badge tone={TXN_TONE[t.state] ?? 'slate'}>{t.state}</Badge>
-          </div>
-          {t.offers.length > 0 && (
-            <p className="mt-2 text-sm" aria-label="Offers timeline">
-              {t.offers.map((o, i) => (
-                <span key={i}>
-                  {i > 0 && <span className="px-1.5 text-fog-600" aria-hidden>→</span>}
-                  <span className={o.by === 'customer' ? 'text-okx' : 'text-glow-soft'} title={`${o.by}, ${o.basis === 'total' ? 'total' : 'per unit'}`}>{formatPaiseShort(o.price_paise)}</span>
-                </span>
-              ))}
-            </p>
-          )}
-          {t.agreed_price_paise !== null && <p className="mt-1 text-xs text-fog-500">Agreed {formatPaiseShort(t.agreed_price_paise)} {t.price_basis ? `(${t.price_basis.replace('_', ' ')})` : ''}</p>}
-          {t.uncertainty.length > 0 && (
-            <ul className="mt-2 list-inside list-disc text-xs text-amberx">{t.uncertainty.map((u, i) => <li key={i}>{u}</li>)}</ul>
-          )}
-        </li>
-      ))}
+      {txns.map((t) => {
+        const amb = isAmbiguous(t);
+        return (
+          <li key={t.id} className={`rounded-lg border p-3 ${amb ? 'border-dashed border-amberx/60 bg-amberx/5' : 'border-ink-700 bg-ink-900'}`} data-ambiguous={amb || undefined}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-fog-100">{t.product_name} · {formatQty(t.qty_milli, t.unit)}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                {amb && <Badge tone="amber" title="Sunday is not sure about some details. A person must decide.">Ambiguous: needs your decision</Badge>}
+                <Badge tone={TXN_TONE[t.state] ?? 'slate'}>{t.state}</Badge>
+              </span>
+            </div>
+            {t.offers.length > 0 && (
+              <ol className="mt-2 space-y-1 text-sm" aria-label="Offers timeline">
+                {t.offers.map((o, i) => (
+                  <li key={i} className="flex flex-wrap items-baseline gap-x-2">
+                    <span className={`w-24 shrink-0 text-xs ${o.by === 'customer' ? 'text-okx' : 'text-glow-soft'}`}>{offerWho(o)} offered</span>
+                    <span className="text-fog-100">{formatPaiseShort(o.price_paise)}</span>
+                    <span className="text-xs text-fog-500">{o.basis === 'total' ? 'total' : 'per unit'}{i === t.offers.length - 1 && t.state === 'NEGOTIATING' ? ' · latest, not agreed' : ''}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {t.agreed_price_paise !== null && <p className="mt-1 text-xs text-fog-300">Agreed {formatPaiseShort(t.agreed_price_paise)} {t.price_basis ? `(${t.price_basis.replace('_', ' ')})` : ''}</p>}
+            {t.confidence !== null && t.confidence !== undefined && <p className="mt-1 text-xs text-fog-500">Confidence {Math.round(t.confidence * 100)}%</p>}
+            {t.uncertainty.length > 0 && (
+              <ul className="mt-2 list-inside list-disc text-xs text-amberx">{t.uncertainty.map((u, i) => <li key={i}>{u}</li>)}</ul>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

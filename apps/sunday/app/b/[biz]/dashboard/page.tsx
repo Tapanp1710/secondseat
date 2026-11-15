@@ -34,6 +34,43 @@ function Bars({ data }: { data: { day: string; revenue_paise: number }[] }) {
   );
 }
 
+function Insights({ biz }: { biz: string }) {
+  const q = useAsync(() => api.bizInsights(biz, 14), [biz]);
+  const i = q.data;
+  return (
+    <section aria-labelledby="insights-h" className="space-y-3">
+      <h2 id="insights-h" className="text-base text-fog-100">Insights</h2>
+      {q.loading && <Skeleton className="h-24" />}
+      {q.error && <ErrorBox message={q.message} onRetry={() => void q.reload()} />}
+      {i && (
+        <Card className="space-y-4">
+          <p className="rounded-lg border border-amberx/40 bg-amberx/10 px-3 py-2 text-sm text-amberx" data-testid="insights-label">{i.label}</p>
+          <p className="text-xs text-fog-500">Based on {i.basis.orders} orders over {i.window_days} days ({i.basis.days_with_sales} days with sales, {formatPaiseShort(i.basis.revenue_paise)}).</p>
+          {i.headline.length > 0 && <ul className="list-inside list-disc space-y-1 text-sm">{i.headline.map((h, k) => <li key={k}>{h}</li>)}</ul>}
+          <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
+            <div>
+              <h3 className="mb-2 text-sm text-fog-300">Reorder suggestions</h3>
+              {i.reorder.length === 0 ? <p className="text-sm text-fog-500">Nothing needs reordering.</p> : (
+                <ul className="divide-y divide-ink-700">{i.reorder.map((r) => (
+                  <li key={r.product_id} className="py-2 text-sm"><span className="text-fog-100">{r.name}</span> <span className="text-amberx">order {formatQty(r.suggested_qty_milli, r.unit)}</span>
+                    <p className="text-xs text-fog-500">{r.reason}</p></li>))}</ul>
+              )}
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm text-fog-300">Slow movers</h3>
+              {i.slow_movers.length === 0 ? <p className="text-sm text-fog-500">None.</p> : (
+                <ul className="divide-y divide-ink-700">{i.slow_movers.map((p) => (
+                  <li key={p.product_id} className="flex justify-between gap-2 py-2 text-sm"><span>{p.name}</span><span className="text-fog-500">{formatQty(p.stock_milli, p.unit)} in stock</span></li>))}</ul>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-fog-600">Rules: {i.rules.reorder} {i.rules.daily_rate}</p>
+        </Card>
+      )}
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { id, business } = useBiz();
   const s = useAsync(() => api.summary(id), [id]);
@@ -79,6 +116,7 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+      <div className="mt-6"><Insights biz={id} /></div>
     </div>
   );
 }

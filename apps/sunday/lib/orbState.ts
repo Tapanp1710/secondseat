@@ -5,7 +5,8 @@ export type CounterOrbInput = {
   capturing: boolean;       // live capture is really running
   speaking?: boolean;       // Sunday itself is speaking (browser speech synthesis is actually playing)
   processing: boolean;      // server has pending work (upload backlog or a line being processed)
-  pendingDecisions: number; // decisions waiting for a human
+  pendingDecisions: number;
+  serverPendingJobs?: number; // STT jobs the server reports as still running // decisions waiting for a human
 };
 
 /** Counter page inputs to orb state. The orb shows what Sunday is doing right now:
@@ -14,7 +15,7 @@ export type CounterOrbInput = {
 export function counterOrbState(i: CounterOrbInput): OrbState {
   if (i.error) return 'error';
   if (i.speaking) return 'speaking';
-  if (i.processing) return 'processing';
+  if (i.processing || (i.serverPendingJobs ?? 0) > 0) return 'processing';
   if (i.capturing) return 'listening';
   if (i.pendingDecisions > 0) return 'confirmation';
   return 'idle';

@@ -182,6 +182,11 @@ async def upload(biz: str, cid: str, request: Request, conn: Connection = Depend
     return await run_in_threadpool(lambda: L.upload(conn, _m(conn, user, biz), cid, data))
 
 
+@router.get("/b/{biz}/actions/open")
+def open_actions(biz: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    return {"items": C.open_actions(conn, _m(conn, user, biz))}
+
+
 @router.get("/b/{biz}/memory")
 def memory(biz: str, q: str = Query("", max_length=100), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return {"items": C.memory(conn, _m(conn, user, biz), q)}
@@ -263,6 +268,11 @@ class KeyIn(BaseModel):
 
 class ConfirmIn(KeyIn):
     expected_version: int = Field(..., ge=1)
+    # Optional: bind the confirmation to exactly the terms the person saw (409 terms_mismatch otherwise).
+    expected_product_id: int | None = None
+    expected_qty_milli: int | None = Field(None, gt=0)
+    expected_unit_price_paise: int | None = Field(None, gt=0)
+    expected_total_paise: int | None = Field(None, gt=0)
 
 
 class RejectIn(KeyIn):
@@ -293,7 +303,9 @@ def decision(biz: str, did: int, conn: Connection = Depends(get_conn), user: dic
 
 @router.post("/b/{biz}/decisions/{did}/confirm")
 def confirm(biz: str, did: int, body: ConfirmIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return D.confirm(conn, _m(conn, user, biz), did, body.idempotency_key, body.expected_version)
+    return D.confirm(conn, _m(conn, user, biz), did, body.idempotency_key, body.expected_version,
+                     expected_product_id=body.expected_product_id, expected_qty_milli=body.expected_qty_milli,
+                     expected_unit_price_paise=body.expected_unit_price_paise, expected_total_paise=body.expected_total_paise)
 
 
 @router.post("/b/{biz}/decisions/{did}/reject")

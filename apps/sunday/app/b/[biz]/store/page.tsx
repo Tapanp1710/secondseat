@@ -63,7 +63,7 @@ export default function Store() {
   return (
     <div>
       <PageTitle title="Store" sub="Storefront for walk-in and online orders" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">

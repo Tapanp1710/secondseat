@@ -10,7 +10,7 @@ import { formatDateTime, formatPaise, formatPaiseShort, formatQty } from '@/lib/
 export default function Orders() {
   const { id, business } = useBiz();
   const o = useAsync(() => api.orders(id), [id]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <div>
       <PageTitle title="Orders" sub="Storefront and counter sales" />

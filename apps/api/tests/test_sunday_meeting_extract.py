@@ -97,7 +97,7 @@ def test_fixture_summary_and_topics():
     assert len(set(r["summary"])) == len(r["summary"])
     assert "linen" in r["topics"] and "launch" in r["topics"]
     assert "ananya" not in r["topics"]
-    assert r["method"] == "rule-based-v1"
+    assert r["method"] == "rule-based-v2"
 
 
 def test_empty_and_whitespace():
@@ -105,7 +105,7 @@ def test_empty_and_whitespace():
                 [{"id": 1, "speaker": "A", "text": None}], None):
         r = analyse_meeting(inp, TODAY)
         assert r["summary"] == [] and r["decisions"] == [] and r["action_items"] == []
-        assert r["open_questions"] == [] and r["topics"] == [] and r["method"] == "rule-based-v1"
+        assert r["open_questions"] == [] and r["topics"] == [] and r["method"] == "rule-based-v2"
 
 
 def test_no_decisions():

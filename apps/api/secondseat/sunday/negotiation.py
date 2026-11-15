@@ -23,6 +23,20 @@ Negotiation rules (summary)
   * Rejection keeps negotiating; a customer walk-away -> CANCELLED.
   * State is never COMPLETED; only the backend completes after human OK.
 
+Extra rules (scenario hardening)
+  * Bundle: several products and ONE total price ("1 kg potatoes and 2 kg onions for 150") -> one Txn per product,
+    state NEGOTIATING (never AGREED: no per-product price is invented), ``bundle_total_paise``/``bundle_id`` set,
+    uncertainty "bundle price, split not stated"; ``needs_decision`` once the bundle price is accepted.
+  * Correction after agreement ("ok 55 ... sorry, 58 is the lowest", "earlier potatoes were 2 kg not 1"): a price
+    correction reopens the txn (NEGOTIATING, agreed only if the other party accepts the new price); a quantity
+    correction updates the txn in place, keeps its key and notes "quantity corrected later".
+  * Stock: a shopkeeper turn without digits saying "not available"/"stock nahi hai" -> CANCELLED, cancel_reason
+    out_of_stock.  A customer walk-away ("bye", "chalta hu", "leave it", "nahi chahiye") -> CANCELLED (customer_left /
+    customer_declined).  Silence at ``ended=True`` -> NEGOTIATING + "final price was not agreed" + needs_decision.
+  * Discount requests without a number never create an offer.  "fifty or sixty" -> no offer, "price unclear".
+  * Unknown product / "that one" / "woh wala" -> no Txn; reported in ``Analysis.unresolved``.
+  * English "do" ("can you do a little less?") is a verb, not the Hindi number 2.
+
 Confidence (0..1, rounded to 2 dp)
   AGREED     start 0.90; -0.15 quantity not stated (assumed 1 unit);
              -0.10 quantity changed during negotiation; -0.25 agreed total was
@@ -89,6 +103,10 @@ class Txn:
     uncertainty: list[str] = field(default_factory=list)
     evidence: list[int] = field(default_factory=list)
     needs_decision: bool = False
+    # --- optional additions (defaults keep existing callers working) ---
+    cancel_reason: str | None = None  # CANCELLED only: customer_declined | customer_left | out_of_stock
+    bundle_total_paise: int | None = None  # price said for several products together (split NOT stated)
+    bundle_id: str | None = None  # same value on every Txn that shares one bundle price
 
 
 @dataclass
@@ -96,6 +114,10 @@ class Analysis:
     conversation_state: str
     transactions: list[Txn] = field(default_factory=list)
     commands: list[dict] = field(default_factory=list)
+    # Mentions that carry a quantity/price but no identifiable product ("that one", a product not in the
+    # catalogue, a price with nothing to attach to).  Each: {utterance_id, reason, text, qty_milli?, price_paise?}.
+    # No Txn is ever invented for these; a UI may show them so a human can resolve them.
+    unresolved: list[dict] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -189,7 +211,17 @@ _PRE_MARK = {"rs", "inr", "rupees"}
 _AFTER_PRICE = {"mein", "me", "men", "tak"}
 _BEFORE_PRICE = {"for", "at", "only", "just"}
 _PER_CUES = {"per", "ka", "ki", "ke", "a", "an", "/", "pe"}
-_QTY_FIRST_EXCLUDE = {"de", "kar", "karo", "le", "dijiye", "denge", "mat"}
+_QTY_FIRST_EXCLUDE = {"de", "kar", "karo", "le", "dijiye", "denge", "mat", "discount", "kam", "chhoot",
+                      "chhut", "thoda", "zara", "rebate", "bhav", "bhaav", "rate", "dam", "daam", "kuch",
+                      "paise", "price", "sasta", "bhi", "offer", "ghatao"}
+# Words that are both a Hindi number and an English word: a number only outside English context.
+_AMBIG_NUM = {"do", "char", "das", "dus"}
+_ENG_PREV = {"you", "i", "we", "they", "can", "could", "will", "would", "to", "please", "did", "didn", "not",
+             "what", "how", "does", "dont", "don", "should", "shall", "may", "might", "must", "he", "she",
+             "who", "just", "the"}
+_ENG_NEXT = {"you", "i", "we", "a", "an", "the", "it", "that", "this", "little", "bit", "some", "any", "more",
+             "less", "something", "anything", "me", "us", "they", "he", "she", "your", "my", "have", "want",
+             "need", "know", "think", "like", "sell", "stock", "mind", "so", "not", "with", "without"}
 _CONNECTORS = {"and", "aur", ",", "&", "+", "also", "plus"}
 
 _CANCEL_RE = re.compile(
@@ -207,6 +239,26 @@ _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
 
+_OOS_RE = re.compile(
+    r"\b(not available|unavailable|out of stock|no stock|not in stock|stock nahi|stock nahin|stock khatam|"
+    r"stock finish|khatam ho gaya|khatam ho gayi|khatam hai|khatam|finished|nahi hai|nahin hai|nai hai|"
+    r"nahi milega|nahi milegi|available nahi|available nahin)\b")
+_LEAVE_RE = re.compile(
+    r"\b(bye|goodbye|chalta hu|chalta hun|chalta hoon|chalti hu|chalti hoon|i will go|i ll go|i am leaving|"
+    r"i m leaving|going now|ja raha|jaa raha|ja rahi|jaa rahi|kahin aur|kahi aur|dusri dukan|other shop|"
+    r"another shop|elsewhere)\b")
+_DISC_RE = re.compile(
+    r"\b(discount|thoda kam|kuch kam|kam kar|kam do|rate kam|price kam|bargain|reduce|cheaper|sasta|"
+    r"chhoot|chhut|a little less|bit less|little less|ghatao|less karo)\b")
+_CORR_RE = re.compile(
+    r"\b(sorry|oops|my bad|galti|i mean|no wait|wait no|correction|matlab|maaf|nahi nahi|actually)\b")
+_EARLIER_RE = re.compile(r"\b(earlier|previous|previously|pehle|pichle|pichhle|pehla|last time)\b")
+_DEMO_RE = re.compile(
+    r"\b((that|this|those|these) ones?|(woh|wo|yeh|ye|wahi|vo|vah|yah) (wala|wali|wale)|same one|wahi)\b")
+_STOP = frozenset("""for of kar karo kardo do de dena dedo dijiye chahiye chahie chaiye please only at in mein me ka ki ke
+se to and aur also the a an rs rupees rupee rupaye is hai it that this ok okay bhi hi total each per pe lagega lagenge
+wala wali will would be make kitna how much or ya then tak kuch more extra less but so are was were hain hoon ho
+yes no haan han nahi nahin na not too very just now abhi baad later one two""".split())
 _TOKEN_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?|[a-z]+|[?/,&+]")
 _OPEN = ("PENDING", "NEGOTIATING")
 _ROLES = ("shopkeeper", "customer")
@@ -225,6 +277,7 @@ class _Tok:
 def _normalise(text: str) -> list[str]:
     s = text.lower().replace("₹", " rs ")
     s = re.sub(r"(?<=[0-9]),(?=[0-9]{3}(?![0-9]))", "", s)
+    s = re.sub(r"(?<=[0-9])\s*[-\u2013]\s*(?=[0-9])", " or ", s)
     s = s.replace("-", " ").replace("–", " ")
     return _TOKEN_RE.findall(s)
 
@@ -306,7 +359,10 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
             out.append(_Tok(w, _FRACTIONS[w], True))
             i += 1
             continue
-        if w == "do" and i > 0 and raw[i - 1] in _QTY_FIRST_EXCLUDE:
+        if w in _AMBIG_NUM and (
+                (w == "do" and i > 0 and raw[i - 1] in _QTY_FIRST_EXCLUDE)
+                or (i > 0 and raw[i - 1] in _ENG_PREV)
+                or (i + 1 < n and raw[i + 1] in _ENG_NEXT)):
             out.append(_Tok(w))
             i += 1
             continue
@@ -421,6 +477,12 @@ class _Info:
     accept: str | None = None  # 'strong' | 'weak'
     reject: bool = False
     cancel: bool = False
+    oos: bool = False
+    discount: bool = False
+    corr: bool = False
+    earlier: bool = False
+    demo: bool = False
+    unclear: str | None = None  # 'price' | 'quantity'
 
 
 def _is_unit(toks: list[_Tok], k: int) -> bool:
@@ -458,6 +520,37 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     used = [False] * n
     qtys: list[tuple[int, Fraction, str | None]] = []
     prices: list[tuple[int, Fraction, bool]] = []
+    info = _Info()
+
+    # pass 0: negated numbers ("2 kg not 1") and ambiguous alternatives ("fifty or sixty", "2 or 3 kg")
+    for i in range(n - 1):
+        if toks[i].val is None and toks[i].text in ("not", "nahi", "nahin") and toks[i + 1].val is not None:
+            used[i + 1] = True
+            if _is_unit(toks, i + 2):
+                used[i + 2] = True
+    for i in range(n - 1):  # "1 nahi", "1 kilo nahi" (number negated after it)
+        if toks[i].val is not None and not used[i]:
+            j = i + 2 if _is_unit(toks, i + 1) else i + 1
+            if j < n and toks[j].val is None and toks[j].text in ("nahi", "nahin") and (
+                    j + 1 >= n or toks[j + 1].text not in ("chahiye", "chahie", "chalega", "milega")):
+                used[i] = True
+                if j == i + 2:
+                    used[i + 1] = True
+    for i in range(n - 2):
+        if used[i] or toks[i].val is None:
+            continue
+        j = i + 1
+        if _is_unit(toks, j):
+            j += 1
+        if (j + 1 < n and toks[j].val is None and toks[j].text in ("or", "ya")
+                and toks[j + 1].val is not None and not used[j + 1]):
+            k = j + 2
+            has_unit = _is_unit(toks, k) or j > i + 1
+            for x in range(i, min(k, n)):
+                used[x] = True
+            if _is_unit(toks, k):
+                used[k] = True
+            info.unclear = "quantity" if has_unit else "price"
 
     # pass 1: explicit price markers and per-unit cues
     for i in range(n):
@@ -537,7 +630,6 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
             prices.append((i, t.val, False))
         used[i] = True
 
-    info = _Info()
     qtys = [q for q in qtys if q[1] > 0]
     if qtys:
         _, v, u = max(qtys, key=lambda q: q[0])
@@ -548,6 +640,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         info.price, info.per_unit = v, per
 
     s = " ".join(t.text for t in toks)
+    info.corr = bool(_CORR_RE.search(s))
+    info.earlier = bool(_EARLIER_RE.search(s) and re.search(
+        r"\b(was|were|tha|thi|thay|the|not|nahi|nahin|galat|wrong|mistake)\b", s))
+    info.discount = bool(_DISC_RE.search(s))
+    info.demo = bool(_DEMO_RE.search(s))
+    if _OOS_RE.search(s) and not re.search(r"[0-9]", s) and info.price is None:
+        info.oos = True
+        return info
     if _CANCEL_RE.search(s):
         info.cancel = True
         return info
@@ -558,7 +658,24 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         info.accept = "strong" if strong >= 0 else "weak"
     elif rej_pos >= 0:
         info.reject = True
+    if info.unclear == "price":
+        info.accept = None
     return info
+
+
+def _unknown_product(toks: list[_Tok]) -> bool:
+    """True for "<number> <unit> [of] <word>" where <word> is not a known product/function word."""
+    n = len(toks)
+    for i in range(n):
+        if toks[i].val is None or not _is_unit(toks, i + 1):
+            continue
+        j = i + 2
+        if j < n and toks[j].text in ("of", "ka", "ke", "ki"):
+            j += 1
+        if (j < n and toks[j].val is None and toks[j].text.isalpha() and len(toks[j].text) >= 3
+                and toks[j].text not in _STOP and toks[j].text not in _UNITS):
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- #
@@ -576,6 +693,14 @@ class _O:
 
 
 @dataclass
+class _B:
+    members: list = field(default_factory=list)
+    offers: list = field(default_factory=list)
+    status: str = "open"  # open | accepted | cancelled
+    accept_eff: str | None = None
+
+
+@dataclass
 class _T:
     item: CatalogueItem
     key: str
@@ -590,6 +715,8 @@ class _T:
     agreed_idx: int | None = None
     accept_eff: str | None = None
     cancel_eff: str | None = None
+    cancel_reason: str | None = None
+    bundle: _B | None = None
 
     def note(self, s: str) -> None:
         if s not in self.notes:
@@ -724,11 +851,23 @@ def _finalise(t: _T, ended: bool) -> Txn:
         decisive = [t.cancel_eff]
         base = 0.8
     else:
-        decisive = [t.offers[-1].eff] if t.offers else []
+        b = t.bundle
+        has_offers = bool(t.offers) or bool(b and b.offers)
+        if b and b.status == "accepted":
+            decisive = [b.accept_eff, b.offers[-1].eff]
+        elif b and b.offers and (not t.offers or b.offers[-1].uid >= t.offers[-1].uid):
+            decisive = [b.offers[-1].eff]
+        else:
+            decisive = [t.offers[-1].eff] if t.offers else []
         if t.state == "PENDING":
             base = 0.2
         else:
-            base = 0.45 if t.offers else 0.30
+            base = 0.45 if has_offers else 0.30
+            if b:
+                notes.append("bundle price, split not stated")
+                pen += 0.10
+                if b.status == "accepted":
+                    base = 0.5
             if qty is None:
                 pen += 0.10
             if t.qty_changed:
@@ -746,7 +885,7 @@ def _finalise(t: _T, ended: bool) -> Txn:
             if t.state == "PENDING":
                 notes.append("no quantity or price was discussed")
             else:
-                if not t.offers:
+                if not has_offers:
                     notes.append("no price was stated")
                 notes.append("final price was not agreed")
     if any(d == "unknown" for d in decisive):
@@ -755,8 +894,10 @@ def _finalise(t: _T, ended: bool) -> Txn:
     conf = max(0.05, base - pen)
     if uncertain:
         conf = min(conf, 0.5)
+    bnd = t.bundle if t.state != "CANCELLED" else None
     needs = t.state == "AGREED" or (
-        ended and t.state == "NEGOTIATING" and bool(t.offers or t.qty is not None))
+        ended and t.state == "NEGOTIATING" and bool(t.offers or t.qty is not None or (bnd and bnd.offers))
+    ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING")
     seen: list[str] = []
     for s in notes:
         if s not in seen:
@@ -766,7 +907,9 @@ def _finalise(t: _T, ended: bool) -> Txn:
         qty_milli=qty if t.state == "AGREED" else t.qty, state=t.state, offers=offers,
         agreed_price_paise=agreed_pu, agreed_total_paise=agreed_total,
         confidence=round(min(1.0, conf), 2), uncertainty=seen, evidence=list(t.evidence),
-        needs_decision=needs,
+        needs_decision=needs, cancel_reason=t.cancel_reason if t.state == "CANCELLED" else None,
+        bundle_total_paise=(bnd.offers[-1].price if bnd and bnd.offers else None),
+        bundle_id=("+".join(m.key for m in bnd.members) if bnd else None),
     )
 
 
@@ -779,6 +922,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
     counts: dict[int, int] = {}
     touched: list[_T] = []
     commands: list[dict] = []
+    unresolved: list[dict] = []
     spoke: set[str] = set()
     last_decisive: str | None = None
     last_eff: str | None = None
@@ -794,6 +938,75 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if t.state in _OPEN:
                 return t
         return None
+
+    def n_open() -> int:
+        return sum(1 for x in txns if x.state in _OPEN)
+
+    def latest_closed(pid: int) -> _T | None:
+        for x in reversed(txns):
+            if x.item.product_id == pid and x.state not in _OPEN:
+                return x
+        return None
+
+    def cancel(t: _T, eff: str, reason: str, note: str | None, uid: int) -> None:
+        group = list(t.bundle.members) if t.bundle else [t]
+        if t.bundle:
+            t.bundle.status = "cancelled"
+        for m in group:
+            if m.state in _OPEN:
+                m.state, m.cancel_eff, m.cancel_reason = "CANCELLED", eff, reason
+                if note:
+                    m.note(note)
+                m.ev(uid)
+
+    def correct(t: _T, info: _Info, eff: str, role: str, uid: int) -> None:
+        """Later correction of an earlier (usually agreed) transaction; key stays stable."""
+        t.ev(uid)
+        if info.qty is not None:
+            q, _m = _to_milli(info.qty[0], info.qty[1], t.item.unit)
+            if q > 0 and q != t.qty:
+                t.qty, t.qty_changed = q, True
+                t.note("quantity corrected later in the conversation")
+        if info.price is not None and t.state == "AGREED" and t.agreed_idx is not None:
+            price = _paise(info.price)
+            cur = t.offers[t.agreed_idx]
+            basis = "per_unit" if info.per_unit else cur.basis
+            if not _same_price(cur, price, basis, t.qty):
+                t.state, t.agreed_idx, t.accept_eff = "NEGOTIATING", None, None
+                t.offers.append(_O(role, eff, price, basis, uid, t.qty))
+                t.note(f"price corrected after agreement (was Rs {cur.price / 100:g})")
+        if t in touched:
+            touched.remove(t)
+        touched.append(t)
+
+    def bundle_step(t: _T, info: _Info, eff: str, role: str, uid: int) -> bool:
+        bd = t.bundle
+        acted = False
+        if info.cancel and eff in ("customer", "unknown"):
+            cancel(t, eff, "customer_declined", None, uid)
+            return True
+        price = _paise(info.price) if info.price is not None else None
+        last = bd.offers[-1] if bd.offers else None
+        standing = last is not None and not last.rejected
+        if info.accept and standing and _other(last, eff) and (price is None or price == last.price):
+            bd.status, bd.accept_eff = "accepted", eff
+            acted = True
+        else:
+            if info.reject and standing and _other(last, eff):
+                last.rejected = True
+                bd.status = "open"
+                acted = True
+            if price is not None:
+                if last is not None and last.eff == eff and last.price == price:
+                    last.rejected = False
+                else:
+                    bd.offers.append(_O(role, eff, price, "total", uid, None))
+                bd.status, bd.accept_eff = "open", None
+                acted = True
+        if acted:
+            for m in bd.members:
+                m.ev(uid)
+        return acted
 
     for u in list(utterances or []):
         text = u.text if isinstance(getattr(u, "text", None), str) else ""
@@ -821,31 +1034,95 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if hit:
                 continue
 
-        for clause in _split_clauses(toks, _find_products(toks, index)):
+        clauses = _split_clauses(toks, _find_products(toks, index))
+        infos = [_scan(c.toks, c.prod_starts) for c in clauses]
+        role = _role(u)
+
+        # explicit walk-away by the customer cancels everything still open
+        if (role != "shopkeeper" and _LEAVE_RE.search(joined) and not any(i.accept for i in infos)):
+            opened = [x for x in txns if x.state in _OPEN]
+            for x in opened:
+                cancel(x, eff, "customer_left", "customer left without completing", uid)
+            if opened:
+                last_decisive = eff
+                continue
+
+        # several products + exactly one (total) price in the last product clause -> bundle price
+        bundle_price = None
+        pcs = [k for k, c in enumerate(clauses) if c.item is not None]
+        if len({clauses[k].item.product_id for k in pcs}) >= 2:
+            allp = [k for k, i in enumerate(infos) if i.price is not None]
+            if (len(allp) == 1 and allp[0] == pcs[-1] and not infos[allp[0]].per_unit
+                    and infos[allp[0]].unclear is None):
+                bundle_price = _paise(infos[allp[0]].price)
+                infos[allp[0]].price = None
+        bundle_ts: list[_T] = []
+
+        for k, clause in enumerate(clauses):
+            info = infos[k]
+            has_num = info.qty is not None or info.price is not None
             if clause.item is not None:
-                t = open_for(clause.item.product_id)
+                pid = clause.item.product_id
+                if (info.earlier or info.corr) and has_num:
+                    ct = latest_closed(pid)
+                    if ct is not None and (info.earlier or open_for(pid) is None):
+                        correct(ct, info, eff, role, uid)
+                        last_decisive = eff
+                        continue
+                t = open_for(pid)
                 if t is None:
-                    pid = clause.item.product_id
                     counts[pid] = counts.get(pid, 0) + 1
                     t = _T(item=clause.item, key=f"{pid}:{counts[pid]}")
                     txns.append(t)
+                if bundle_price is not None:
+                    bundle_ts.append(t)
             else:
                 t = latest_open()
+                if t is None and (info.earlier or info.corr) and has_num and touched \
+                        and touched[-1].state == "AGREED":
+                    correct(touched[-1], info, eff, role, uid)
+                    last_decisive = eff
+                    continue
+                unk = _unknown_product(clause.toks)
+                if (has_num or unk or info.demo) and (
+                        t is None or unk or (info.demo and n_open() > 1)):
+                    rec = {"utterance_id": uid, "text": text[:120],
+                           "reason": ("product not in the catalogue" if unk else
+                                      "product not identified" if info.demo or info.qty is not None
+                                      else "price stated but product not identified")}
+                    if info.qty is not None:
+                        rec["qty_milli"] = _round_half_up(info.qty[0] * 1000)
+                    if info.price is not None:
+                        rec["price_paise"] = _paise(info.price)
+                    unresolved.append(rec)
+                    continue
                 if t is None:
                     continue
+                if info.demo:
+                    t.note("product not named; assumed the product under discussion")
             if t in touched:
                 touched.remove(t)
             touched.append(t)
 
-            info = _scan(clause.toks, clause.prod_starts)
-            if (clause.item is not None or info.qty or info.price is not None
-                    or info.accept or info.reject or info.cancel):
+            if clause.item is None and t.bundle is not None and t.bundle.status != "cancelled":
+                if bundle_step(t, info, eff, role, uid):
+                    last_decisive = eff
+                continue
+
+            if (clause.item is not None or has_num or info.accept or info.reject or info.cancel
+                    or info.oos or info.unclear or info.discount):
                 t.ev(uid)
             acted = False
 
+            if info.oos:
+                if role != "customer":
+                    cancel(t, eff, "out_of_stock", "shopkeeper said the item is not available", uid)
+                    last_decisive = eff
+                continue
+
             if info.cancel:
                 if eff in ("customer", "unknown"):
-                    t.state, t.cancel_eff = "CANCELLED", eff
+                    cancel(t, eff, "customer_declined", None, uid)
                     acted = True
                 if acted:
                     last_decisive = eff
@@ -862,6 +1139,11 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         t.qty_changed = True
                         acted = True
                     t.qty = q
+
+            if info.unclear:
+                t.note(f"{info.unclear} unclear: two alternatives were mentioned, none confirmed")
+            if info.discount and info.price is None and role != "shopkeeper":
+                t.note("customer asked for a discount; no new price was stated")
 
             price = None
             basis = "total"
@@ -889,18 +1171,34 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     if (info.accept == "strong" and st is not None
                             and _other(t.offers[st], eff)
                             and not _same_price(t.offers[st], price, basis, t.qty)):
-                        t.note("accepting turn restated a different price "
+                        t.note("price corrected in the same turn after accepting" if info.corr else
+                               "accepting turn restated a different price "
                                "(treated as a counteroffer)")
                     last = t.offers[-1] if t.offers else None
                     if (last is not None and last.eff == eff and last.price == price
                             and last.basis == basis):
                         last.rejected = False
                     else:
-                        t.offers.append(_O(_role(u), eff, price, basis, uid, t.qty))
+                        t.offers.append(_O(role, eff, price, basis, uid, t.qty))
                     acted = True
             if t.state == "PENDING" and (t.qty is not None or t.offers):
                 t.state = "NEGOTIATING"
             if acted:
+                last_decisive = eff
+
+        if bundle_price is not None:
+            members: list[_T] = []
+            for x in bundle_ts:
+                if x not in members:
+                    members.append(x)
+            if len(members) >= 2:
+                bd = _B(members=members)
+                bd.offers.append(_O(role, eff, bundle_price, "total", uid, None))
+                for x in members:
+                    x.bundle = bd
+                    x.ev(uid)
+                    if x.state == "PENDING":
+                        x.state = "NEGOTIATING"
                 last_decisive = eff
 
     finals = [_finalise(t, ended) for t in txns]
@@ -919,4 +1217,4 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             state = "SHOPKEEPER_DETECTED"
         else:
             state = "CUSTOMER_SPEAKING"
-    return Analysis(conversation_state=state, transactions=finals, commands=commands)
+    return Analysis(conversation_state=state, transactions=finals, commands=commands, unresolved=unresolved)

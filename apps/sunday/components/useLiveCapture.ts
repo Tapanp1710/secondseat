@@ -10,6 +10,7 @@ export function useLiveCapture(biz: string, cid: string | null, onEvents: (evs: 
   const [state, setState] = useState<CaptureState>('idle');
   const [level, setLevel] = useState(0);
   const [backlog, setBacklog] = useState(0);
+  const [serverPending, setServerPending] = useState(0);
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState('');
   const mic = useRef<MicHandle | null>(null);
@@ -82,7 +83,7 @@ export function useLiveCapture(biz: string, cid: string | null, onEvents: (evs: 
       return;
     }
     poll.current = setInterval(() => {
-      api.liveEvents(biz, cid, streamId, cursor.current).then((r) => deliver(r.events)).catch(() => {});
+      api.liveEvents(biz, cid, streamId, cursor.current).then((r) => { setServerPending(r.pending_jobs ?? 0); deliver(r.events); }).catch(() => {});
       setBacklog(u.backlog);
     }, 1500);
     setState('live');
@@ -99,15 +100,15 @@ export function useLiveCapture(biz: string, cid: string | null, onEvents: (evs: 
     try {
       await api.liveStop(biz, cid, s);
       const r = await api.liveEvents(biz, cid, s, cursor.current).catch(() => null);
-      if (r) deliver(r.events);
+      if (r) { setServerPending(r.pending_jobs ?? 0); deliver(r.events); }
     } catch { /* already stopped server-side */ }
     up.current = null; chunker.current = null; sid.current = null;
-    setBacklog(0); setReconnecting(false);
+    setBacklog(0); setReconnecting(false); setServerPending(0);
     setState('idle');
   }, [biz, cid, deliver, teardown]);
 
   // Never leave the mic open after leaving the page.
   useEffect(() => () => { teardown(); up.current?.stop('stopped'); }, [teardown]);
 
-  return { state, level, backlog, reconnecting, error, start, stop, capturing: state === 'live', clearError: () => { setError(''); if (state === 'error') setState('idle'); } };
+  return { state, level, backlog, serverPending, reconnecting, error, start, stop, capturing: state === 'live', clearError: () => { setError(''); if (state === 'error') setState('idle'); } };
 }

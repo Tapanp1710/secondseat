@@ -15,14 +15,14 @@ export const isActive = (d: Decision) => ACTIVE.has(d.status);
 
 type Mode = 'none' | 'confirm' | 'edit' | 'clarify' | 'reject';
 
-export function DecisionCard({ d, biz, onChanged }: { d: Decision; biz: string; onChanged: (d?: Decision) => void }) {
+export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decision; biz: string; onChanged: (d?: Decision) => void; review?: boolean }) {
   const [mode, setMode] = useState<Mode>('none');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [qty, setQty] = useState(String(d.proposal.qty_milli / 1000));
   const [price, setPrice] = useState(String(d.proposal.unit_price_paise / 100));
-  const [showHist, setShowHist] = useState(false);
+  const [showHist, setShowHist] = useState(review);
   // One key per user intent; reused if the same request is retried, dropped when it succeeds or the inputs change.
   const keys = useRef<Record<string, string>>({});
   const keyFor = (name: string) => (keys.current[name] ??= newKey());
@@ -51,7 +51,7 @@ export function DecisionCard({ d, biz, onChanged }: { d: Decision; biz: string; 
     <article className="rounded-xl border border-ink-700 bg-ink-850 p-4" aria-label={describeSale(p)}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base text-fog-100">{describeSale(p)}</h3>
+          <h3 className="break-words text-base text-fog-100">{describeSale(p)}</h3>
           <p className="mt-0.5 text-xs text-fog-500">Version {d.version} · {formatDateTime(d.created_at)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -60,9 +60,18 @@ export function DecisionCard({ d, biz, onChanged }: { d: Decision; biz: string; 
         </div>
       </header>
 
+      {review && (
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-ink-900 p-3 text-sm sm:grid-cols-4" aria-label="Exactly what will be recorded">
+          <div><dt className="text-xs text-fog-500">Product</dt><dd className="break-words text-fog-100">{p.product_name}</dd></div>
+          <div><dt className="text-xs text-fog-500">Quantity</dt><dd className="text-fog-100">{formatQty(p.qty_milli, p.unit)}</dd></div>
+          <div><dt className="text-xs text-fog-500">Unit price</dt><dd className="text-fog-100">{formatPaiseShort(p.unit_price_paise)}/{p.unit}</dd></div>
+          <div><dt className="text-xs text-fog-500">Total</dt><dd className="text-fog-100">{formatPaiseShort(p.total_paise)}</dd></div>
+        </dl>
+      )}
+      {d.status === 'deferred' && <p className="mt-3 text-sm text-fog-300">Kept for later, inventory unchanged. Nothing is recorded until you confirm.</p>}
       {d.question && <p className="mt-3 text-sm text-amberx">{d.question}</p>}
       {d.uncertainty.length > 0 && (
-        <ul className="mt-2 list-inside list-disc text-sm text-fog-300">
+        <ul className="mt-2 list-inside list-disc text-sm text-amberx" aria-label="Why Sunday is unsure">
           {d.uncertainty.map((u, i) => <li key={i}>{u}</li>)}
         </ul>
       )}
@@ -72,14 +81,14 @@ export function DecisionCard({ d, biz, onChanged }: { d: Decision; biz: string; 
           <p className="mb-1 text-xs uppercase tracking-wider text-fog-600">Evidence</p>
           <ul className="space-y-1 text-sm">
             {d.evidence.map((e, i) => (
-              <li key={i}><span className="text-fog-500">{formatMs(e.start_ms)} · {e.speaker_role}:</span> {e.text}</li>
+              <li key={i}><span className="text-fog-500">{formatMs(e.start_ms)} · {e.speaker_role === 'unknown' ? 'unknown speaker (voice not confidently matched)' : e.speaker_role}:</span> {e.text}</li>
             ))}
           </ul>
         </div>
       )}
 
       {d.status === 'confirmed' && <p className="mt-3 text-sm text-okx">Applied{d.applied_order_id ? ` as order ${d.applied_order_id}` : ''}{d.decided_by ? ` by ${d.decided_by}` : ''}.</p>}
-      {d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale: stock or price changed since this was proposed. Nothing was recorded.</p>}
+      {d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale: stock or price changed since Sunday proposed this, so it was not recorded. Stock and revenue are unchanged.</p>}
       {d.note && <p className="mt-2 text-sm text-fog-300">Note: {d.note}</p>}
 
       {active && mode === 'none' && (
@@ -95,9 +104,10 @@ export function DecisionCard({ d, biz, onChanged }: { d: Decision; biz: string; 
       {active && mode === 'confirm' && (
         <div className="mt-4 rounded-lg border border-glow/40 bg-ink-900 p-3">
           <p className="text-sm">You are about to approve exactly this:</p>
-          <p className="mt-1 text-base text-fog-100">{describeSale(p)}</p>
+          <p className="mt-1 break-words text-base text-fog-100">{describeSale(p)}</p>
+          <p className="mt-1 text-xs text-fog-500">{formatQty(p.qty_milli, p.unit)} of {p.product_name} at {formatPaiseShort(p.unit_price_paise)} per {p.unit}, total {formatPaiseShort(p.total_paise)} (version {d.version}).</p>
           <p className="mt-1 text-xs text-fog-500">Stock will drop by {formatQty(p.qty_milli, p.unit)} and {formatPaiseShort(p.total_paise)} will be added to revenue.</p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="primary" disabled={busy} onClick={() => void run('confirm', (k) => api.confirm(biz, d.id, k, d.version))}>{busy ? 'Recording…' : 'Yes, record this sale'}</Button>
             <Button variant="ghost" onClick={() => setMode('none')}>Back</Button>
           </div>

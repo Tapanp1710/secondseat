@@ -53,7 +53,7 @@ export default function Meetings() {
   return (
     <div>
       <PageTitle title="Meetings" sub="Capture a meeting, then analyse it into decisions and action items" />
-      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="space-y-4">
           <Card>
             <h2 className="mb-3 text-sm text-fog-300">New meeting</h2>
@@ -161,7 +161,8 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
       )}
 
       <Card>
-        <h3 className="mb-3 text-sm text-fog-300">Transcript</h3>
+        <h3 className="mb-1 text-sm text-fog-300">Transcript</h3>
+        <p className="mb-3 text-xs text-fog-500">Each line shows where it came from: live speech recognition, an uploaded recording, or typed text.</p>
         <TranscriptList items={conv.utterances} partial={partial} showRoleLabels={false} emptyHint="No lines yet. Capture audio, upload a WAV, or type lines above." />
       </Card>
 

@@ -14,7 +14,8 @@ import datetime as _dt
 import re
 from collections import Counter
 
-METHOD = "rule-based-v1"
+METHOD = "rule-based-v2"
+UNKNOWN = "Unknown speaker"
 ANSWER_WINDOW = 3
 
 _STOP = set("""
@@ -70,6 +71,10 @@ def _stem(w: str) -> str:
 
 def _content(s: str) -> list[str]:
     return [_stem(w) for w in _TOK.findall(_norm(s).lower()) if len(w) >= 3 and w not in _STOP]
+
+
+def _key(s: str) -> str:
+    return " ".join(_TOK.findall(_norm(s).lower()))
 
 
 def _sentences(text: str) -> list[str]:
@@ -128,6 +133,11 @@ def _due(s: str, today: _dt.date):
     return min(pref or c, key=lambda x: x[0])[1].isoformat()
 
 
+def is_unknown(name) -> bool:
+    n = (name or "").strip().lower()
+    return n in ("", "unknown", "participant", "speaker", "unidentified") or n.startswith("unknown")
+
+
 def _first(name: str) -> str:
     parts = re.sub(r"\(.*?\)", "", name or "").split()
     return parts[0] if parts else ""
@@ -143,10 +153,11 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         if not text.strip():
             continue
         spk = u.get("speaker")
-        utts.append({"id": u.get("id", i), "speaker": str(spk).strip() if spk else "Unknown", "text": text})
+        spk = str(spk).strip() if spk else ""
+        utts.append({"id": u.get("id", i), "speaker": UNKNOWN if is_unknown(spk) else spk, "text": text})
 
     # participant names (speakers + vocatives) for "X will ..." attribution
-    names = {_first(u["speaker"]) for u in utts} - {""}
+    names = {_first(u["speaker"]) for u in utts if not is_unknown(u["speaker"])} - {""}
     for u in utts:
         m = _VOCATIVE.match(u["text"])
         if m and m.group(1) not in _NOT_NAMES:
@@ -168,23 +179,28 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         s["dec"] = s["act"] = False
         if not s["q"] and _DECIDE.search(n) and not _NEG_DECIDE.search(n):
             s["dec"] = True
-            decisions.append({"text": s["text"], "utterance_id": s["uid"], "speaker": spk})
-        owner, is_act = None, False
+            if not any(_key(d["text"]) == _key(s["text"]) and d["speaker"] == spk for d in decisions):
+                decisions.append({"text": s["text"], "utterance_id": s["uid"], "speaker": spk})
+        owner, is_act, ev = None, False, None
         m = _VOCATIVE.match(s["text"]) or _ACTION_ITEM.search(n)
         mm = None
         if m and m.group(1) not in _NOT_NAMES:
-            owner, is_act = m.group(1), True
+            owner, is_act, ev = m.group(1), True, "addressed"
         elif name_req and (mm := name_req.search(n)):
-            owner, is_act = mm.group(1), True
+            owner, is_act, ev = mm.group(1), True, "addressed"
         elif _COMMIT.search(n) and not _NOT_COMMIT.search(n) and not s["q"]:
-            owner, is_act = spk, True
+            # a first-person commitment is owned by its speaker only when the speaker is a named participant
+            owner, is_act = (None, True) if is_unknown(spk) else (spk, True)
+            ev = None if owner is None else "speaker"
         elif name_will and not s["q"] and (mm := name_will.search(n)):
-            owner, is_act = mm.group(1), True
+            owner, is_act, ev = mm.group(1), True, "named"
         elif _REQUEST.search(n) or _DEADLINE.search(n):
             is_act = True
         if is_act and s["nwords"] >= 3:
             s["act"] = True
-            actions.append({"text": s["text"], "owner": owner, "due": _due(s["text"], today), "utterance_id": s["uid"]})
+            if not any(_key(a["text"]) == _key(s["text"]) and a["owner"] == owner for a in actions):
+                actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev, "due": _due(s["text"], today),
+                                "utterance_id": s["uid"], "speaker": spk})
         if s["q"] and not s["act"] and s["nwords"] >= 3:
             questions.append(s)
 
@@ -216,24 +232,46 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         return sum(freq[w] for w in ws) / (len(ws) ** 0.5) if ws else 0.0
 
     cand = [(i, s) for i, s in enumerate(sents) if not s["q"] and 4 <= s["nwords"] <= 45]
-    picked, seen = [], set()
+    picked, seen_keys, covered = [], [], set()
+
+    def near_dup(s):
+        a = set(s["toks"])
+        for b in seen_keys:
+            if s["key"] == b[0] or (a and b[1] and len(a & b[1]) / len(a | b[1]) >= 0.6):
+                return True
+        return False
 
     def take(pool, limit):
         n = 0
         for _, s in pool:
             if len(picked) >= 5 or n >= limit:
                 break
-            key = " ".join(_TOK.findall(s["n"].lower()))
-            if key in seen:
+            s["key"] = _key(s["n"])
+            if near_dup(s):
                 continue
-            seen.add(key)
+            seen_keys.append((s["key"], set(s["toks"])))
+            covered.update(s["toks"])
             picked.append(s)
             n += 1
 
     take([c for c in cand if c[1]["dec"]], 3)
     take([c for c in cand if c[1]["act"]], 2)
-    take(sorted((c for c in cand if not c[1]["dec"] and not c[1]["act"]), key=lambda c: (-score(c[1]), c[0])), 5)
-    summary = [f"{s['text'].rstrip(' .!;:,')}. ({s['spk']})" for s in picked]
+    # topic grouping: each further bullet must add the most not-yet-covered topic words (diverse, not repetitive)
+    rest = [c for c in cand if not c[1]["dec"] and not c[1]["act"]]
+    while len(picked) < 5 and rest:
+        def gain(c):
+            ws = set(c[1]["toks"])
+            new = ws - covered
+            return (sum(freq[w] for w in new) + 0.25 * sum(freq[w] for w in ws & covered)) / (len(ws) ** 0.5) if ws else 0.0
+        best = max(rest, key=lambda c: (gain(c), -c[0]))
+        rest.remove(best)
+        before = len(picked)
+        take([best], 1)
+        if len(picked) == before:
+            continue
+    picked.sort(key=lambda s: (not s["dec"], not s["act"]))  # decisions, then actions, then context (stable: meeting order)
+    summary_items = [{"text": f"{s['text'].rstrip(' .!;:,')}.", "speaker": s["spk"], "utterance_id": s["uid"]} for s in picked]
+    summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
-    return {"summary": summary, "decisions": decisions, "action_items": actions,
+    return {"summary": summary, "summary_items": summary_items, "decisions": decisions, "action_items": actions,
             "open_questions": open_q, "topics": topics, "method": METHOD}

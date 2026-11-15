@@ -140,7 +140,8 @@ def add_utterance(conn: Connection, m: Member, cid: str, text_: str, speaker_rol
     full = get(conn, m, cid)
     utt = next(u for u in full["utterances"] if u["id"] == uid)
     return {"utterance": utt, "duplicate": duplicate, "transactions": full["transactions"], "decisions": full["decisions"],
-            "conversation_state": full["state"], "commands": analysis.get("commands", [])}
+            "conversation_state": full["state"], "commands": analysis.get("commands", []),
+            "unresolved": analysis.get("unresolved", [])}
 
 
 def _catalogue(conn, m: Member):
@@ -159,8 +160,11 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
     by_id = {u["id"]: u for u in us}
     state = a.conversation_state if not ended else "CONVERSATION_ENDED"
     conn.execute(text("update sd.conversations set state = :s where id = :c"), {"s": state, "c": c["id"]})
+    _bundle_shares(a.transactions, {ci.product_id: ci.price_paise for ci in _catalogue(conn, m)})
     for t in a.transactions:
         _plausible(t)
+        if getattr(t, "cancel_reason", None):
+            t.uncertainty = list(t.uncertainty) + [f"cancelled: {CANCEL_TEXT.get(t.cancel_reason, t.cancel_reason)}"]
         offers = [{"by": o.by, "price_paise": o.price_paise, "basis": o.basis, "utterance_id": o.utterance_id} for o in t.offers]
         row = one(conn, "select id, state from sd.counter_transactions where conversation_id = :c and key = :k for update", c=c["id"], k=t.key)
         tid, cur_state = (row["id"], row["state"]) if row else (None, None)
@@ -189,7 +193,29 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
                                          and status in ('pending', 'needs_clarification')"""), {"d": d["id"]}).rowcount
                 if n:  # a decision confirmed or rejected meanwhile is left alone
                     D._event(conn, m.business_id, d["id"], "deferred", m.user_id, None, {"by_voice": True, "utterance_id": u["id"]})
-    return {"conversation_state": state, "commands": a.commands}
+    return {"conversation_state": state, "commands": a.commands, "unresolved": list(getattr(a, "unresolved", []) or [])}
+
+
+CANCEL_TEXT = {"out_of_stock": "the shopkeeper said it is not available", "customer_left": "the customer left",
+               "customer_declined": "the customer declined"}
+
+
+def _bundle_shares(txns, list_price: dict) -> None:
+    """A price said for several products together ("1 kg potatoes and 2 kg onions for 150") has no stated split. Sunday
+    proposes one split proportional to list price × quantity, in whole paise summing exactly to the bundle price, and
+    says so on every decision; the shopkeeper confirms or edits each one. Nothing is presented as agreed per product."""
+    groups: dict[str, list] = {}
+    for t in txns:
+        if getattr(t, "bundle_id", None) and getattr(t, "bundle_total_paise", None) and t.qty_milli:
+            groups.setdefault(t.bundle_id, []).append(t)
+    for members in groups.values():
+        total = members[0].bundle_total_paise
+        weights = [list_price.get(t.product_id, 1) * t.qty_milli for t in members]
+        wsum = sum(weights) or 1
+        shares = [total * w // wsum for w in weights]
+        shares[-1] += total - sum(shares)  # remainder to the last line: shares sum exactly to the bundle price
+        for t, share in zip(members, shares):
+            t.bundle_share_paise = share
 
 
 def _plausible(t) -> None:
@@ -220,7 +246,13 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
             uncertainty.append("quantity not stated, assumed 1 unit")
     price = t.agreed_price_paise
     total = t.agreed_total_paise if t.agreed_price_paise and t.qty_milli == qty else None  # the agreed amount, unrounded
-    if not price:  # no agreed price: propose the last offer on the table, else the list price, and say so
+    share = getattr(t, "bundle_share_paise", None)
+    if not price and share:
+        total = share
+        price = max(1, (share * 1000 + qty // 2) // qty)
+        uncertainty.append(f"bundle price ₹{t.bundle_total_paise / 100:g} for several products; this line's share (₹{share / 100:g}) "
+                           "is proposed in proportion to list prices: check it before confirming")
+    if not price and not share:  # no agreed price: propose the last offer on the table, else the list price, and say so
         last = t.offers[-1] if t.offers else None
         if last:
             price = last.price_paise if last.basis == "per_unit" else max(1, (last.price_paise * 1000 + qty // 2) // qty)
@@ -236,25 +268,45 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
 
 # ───────────── meetings (WovenWhale) ─────────────
 
-def analyse_meeting(conn: Connection, m: Member, cid: str) -> dict:
+UNKNOWN_SPEAKER = "Unknown speaker"
+RELATED_MIN_SHARED = 2
+RELATED_MIN_SCORE = 1.8
+RELATED_POOL = 3000
+
+
+def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
+    """Rule-based extraction (the source of decisions, actions and owners), deadlines resolved against the meeting's
+    own start date. `llm` (a provider; None -> the configured one, if any) may only rewrite the summary wording."""
+    from . import llm as L
     from .meeting_extract import analyse_meeting as extract
     c = _conv(conn, m, cid, lock=True)
     if c["kind"] != "meeting":
         raise ApiError(422, "invalid_request", "Only meetings can be analysed.")
     us = _utterances(conn, cid)
-    out = extract([{"id": u["id"], "speaker": u["speaker_label"] or u["speaker_role"], "text": u["text"]} for u in us], date.today())
+    out = extract([{"id": u["id"], "speaker": u["speaker_label"] if u["speaker_label"] and u["speaker_role"] == "participant" else UNKNOWN_SPEAKER,
+                    "text": u["text"]} for u in us], c["started_at"].date())
+    items = out.get("summary_items") or []
+    lines, s_method = L.rewrite_summary(out.get("summary", []), llm if llm is not None else L.get_provider())
     gen = (scalar(conn, "select max(generation) from sd.meeting_outputs where conversation_id = :c", c=c["id"]) or 0) + 1
     conn.execute(text("delete from sd.meeting_outputs where conversation_id = :c"), {"c": c["id"]})
-    def ins(kind, text_, speaker=None, owner=None, due=None, uid=None):
-        conn.execute(text("""insert into sd.meeting_outputs(business_id, conversation_id, kind, text, speaker, owner, due_on, utterance_id, generation)
-                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g)"""),
-                     {"b": m.business_id, "c": c["id"], "k": kind, "t": text_[:2000], "s": speaker, "o": owner, "d": due, "u": uid, "g": gen})
-    for s in out.get("summary", []):
-        ins("summary", s)
+
+    def ins(kind, text_, speaker=None, owner=None, due=None, uid=None, method=L.RULE_METHOD, ev=None):
+        conn.execute(text("""insert into sd.meeting_outputs(business_id, conversation_id, kind, text, speaker, owner, due_on, utterance_id, generation,
+                                                            method, owner_evidence)
+                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev)"""),
+                     {"b": m.business_id, "c": c["id"], "k": kind, "t": text_[:2000], "s": speaker, "o": owner, "d": due, "u": uid, "g": gen,
+                      "me": method, "ev": ev})
+    if s_method == L.RULE_METHOD:
+        for it in items:
+            ins("summary", f"{it['text']} ({it['speaker']})", it["speaker"], uid=it["utterance_id"])
+    else:  # reworded: the bullets no longer map one-to-one to utterances, so no per-line attribution is claimed
+        for ln in lines:
+            ins("summary", ln, method=s_method)
     for d in out.get("decisions", []):
         ins("decision", d["text"], d.get("speaker"), uid=d.get("utterance_id"))
     for a in out.get("action_items", []):
-        ins("action_item", a["text"], owner=a.get("owner"), due=a.get("due"), uid=a.get("utterance_id"))
+        ins("action_item", a["text"], a.get("speaker"), owner=a.get("owner"), due=a.get("due"), uid=a.get("utterance_id"),
+            ev=a.get("owner_evidence") if a.get("owner") else None)
     for q in out.get("open_questions", []):
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
     for tp in out.get("topics", []):
@@ -263,28 +315,123 @@ def analyse_meeting(conn: Connection, m: Member, cid: str) -> dict:
     return insights(conn, m, cid)
 
 
+def _related(conn: Connection, m: Member, c: dict, texts: list[str], own_names: set[str]) -> list[list[dict]]:
+    """For each text, up to 3 utterances from EARLIER meetings of the SAME business that share topic words."""
+    import math
+    from .meeting_extract import _content
+    if not texts:
+        return []
+    pool = rows(conn, """select u.id, u.conversation_id::text conversation_id, k.title, u.text, u.speaker_label, u.created_at
+                         from sd.utterances u join sd.conversations k on k.business_id = u.business_id and k.id = u.conversation_id
+                         where u.business_id = :b and k.kind = 'meeting' and k.id <> :c
+                           and (k.started_at < :st or (k.started_at = :st and k.id < :c))
+                         order by u.id desc limit :n""", b=m.business_id, c=c["id"], st=c["started_at"], n=RELATED_POOL)
+    toks = [(u, set(_content(u["text"])) - own_names) for u in pool]
+    df: dict[str, int] = {}
+    for _, t in toks:
+        for w in t:
+            df[w] = df.get(w, 0) + 1
+    n = max(len(toks), 1)
+    result = []
+    for tx in texts:
+        q = set(_content(tx)) - own_names
+        best: dict[str, tuple] = {}
+        for u, t in toks:
+            shared = q & t
+            if len(shared) < RELATED_MIN_SHARED:
+                continue
+            score = sum(math.log(1 + n / df[w]) for w in shared)
+            if score >= RELATED_MIN_SCORE and (u["conversation_id"] not in best or score > best[u["conversation_id"]][0]):
+                best[u["conversation_id"]] = (score, u, sorted(shared))
+        top = sorted(best.values(), key=lambda x: -x[0])[:3]
+        result.append([{"conversation_id": u["conversation_id"], "title": u["title"], "utterance_id": u["id"], "text": u["text"],
+                        "speaker": u["speaker_label"], "at": u["created_at"].isoformat(), "shared_topics": sh} for _, u, sh in top])
+    return result
+
+
 def insights(conn: Connection, m: Member, cid: str) -> dict:
-    _conv(conn, m, cid)
-    rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation from sd.meeting_outputs
+    import re
+    c = _conv(conn, m, cid)
+    rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation, method, owner_evidence from sd.meeting_outputs
                        where business_id = :b and conversation_id = cast(:c as uuid) order by id""", b=m.business_id, c=cid)
     pick = lambda k: [r for r in rs if r["kind"] == k]
-    return {"summary": [r["text"] for r in pick("summary")],
-            "decisions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("decision")],
-            "action_items": [{"text": r["text"], "owner": r["owner"], "due": r["due_on"].isoformat() if r["due_on"] else None,
-                              "utterance_id": r["utterance_id"], "status": "open"} for r in pick("action_item")],
+    dec, act = pick("decision"), pick("action_item")
+    names = {t for r in rows(conn, "select distinct speaker_label from sd.utterances where conversation_id = cast(:c as uuid)", c=cid)
+             for t in re.findall(r"[a-z0-9]+", (r["speaker_label"] or "").lower())}
+    rel = _related(conn, m, c, [r["text"] for r in dec] + [r["text"] for r in act], names) if rs else []
+    rel_d, rel_a = rel[:len(dec)], rel[len(dec):]
+    summ = pick("summary")
+    return {"summary": [r["text"] for r in summ],
+            "summary_items": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in summ],
+            "decisions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "related": rel_d[i]}
+                          for i, r in enumerate(dec)],
+            "action_items": [{"text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"], "speaker": r["speaker"],
+                              "due": r["due_on"].isoformat() if r["due_on"] else None, "utterance_id": r["utterance_id"], "status": "open",
+                              "related": rel_a[i]} for i, r in enumerate(act)],
             "open_questions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("open_question")],
-            "topics": [r["text"] for r in pick("topic")], "analysed": bool(rs), "method": "rule-based-v1 (deterministic, no LLM)"}
+            "topics": [r["text"] for r in pick("topic")], "analysed": bool(rs),
+            "method": summ[0]["method"] if summ else "rule-based-v2", "decisions_method": "rule-based-v2"}
+
+
+_KIND_WEIGHT = {"decision": 3.0, "action_item": 2.5, "open_question": 1.5, "summary": 1.2, "utterance": 1.0}
+
+
+def _esc(w: str) -> str:
+    return w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def memory(conn: Connection, m: Member, q: str) -> list[dict]:
+    """Ranked search over this business's meeting decisions, actions, summaries and utterances (ILIKE candidates, then scored
+    by kind, share of query words matched, exact phrase and recency). Strictly business-scoped."""
+    import re
     q = (q or "").strip()[:100]
     if len(q) < 2:
         return []
-    like = f"%{q}%"
-    out = rows(conn, """select o.conversation_id::text conversation_id, c.title, o.kind, o.text, o.created_at at from sd.meeting_outputs o
-                        join sd.conversations c on c.id = o.conversation_id where o.business_id = :b and o.text ilike :q and o.kind <> 'topic'
-                        order by o.created_at desc limit 30""", b=m.business_id, q=like)
-    out += rows(conn, """select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
-                         u.created_at at from sd.utterances u join sd.conversations c on c.id = u.conversation_id
-                         where u.business_id = :b and u.text ilike :q order by u.created_at desc limit 30""", b=m.business_id, q=like)
-    return out[:50]
+    words = list(dict.fromkeys(w for w in re.findall(r"\w+", q.lower()) if len(w) >= 2))[:6] or [q.lower()]
+    cond = lambda col: " or ".join(f"{col} ilike :w{i} escape '\\'" for i in range(len(words)))
+    pr = {f"w{i}": f"%{_esc(w)}%" for i, w in enumerate(words)}
+    outs = rows(conn, f"""select o.conversation_id::text conversation_id, c.title, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id,
+                                 coalesce(u.created_at, c.started_at) at
+                          from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
+                          left join sd.utterances u on u.id = o.utterance_id
+                          where o.business_id = :b and o.kind <> 'topic' and ({cond('o.text')})
+                          order by o.id desc limit 200""", b=m.business_id, **pr)
+    covered = {(o["conversation_id"], o["utterance_id"]) for o in outs if o["utterance_id"] and o["kind"] in ("decision", "action_item")}
+    uts = rows(conn, f"""select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
+                                u.speaker_label as speaker, null::text as owner, null::date as due_on, u.id utterance_id, u.created_at at
+                         from sd.utterances u join sd.conversations c on c.id = u.conversation_id
+                         where u.business_id = :b and ({cond('u.text')}) order by u.id desc limit 200""", b=m.business_id, **pr)
+    items = [o for o in outs if o["kind"] in ("decision", "action_item") or (o["conversation_id"], o["utterance_id"]) not in covered]
+    taken = {(o["conversation_id"], o["utterance_id"]) for o in items if o["utterance_id"]}  # one hit per utterance
+    items += [u for u in uts if (u["conversation_id"], u["utterance_id"]) not in taken]
+    newest = max((i["at"] for i in items if i["at"]), default=None)
+    ranked = []
+    for i in items:
+        low = i["text"].lower()
+        hit = sum(1 for w in words if w in low) / len(words)
+        score = _KIND_WEIGHT.get(i["kind"], 1.0) + 4 * hit + (3 if q.lower() in low else 0)
+        if newest and i["at"]:
+            score += 0.5 * max(0.0, 1 - (newest - i["at"]).total_seconds() / (30 * 86400))
+        due = i.pop("due_on")
+        ranked.append({**i, "score": round(score, 3), "due": due.isoformat() if due else None})
+    ranked.sort(key=lambda r: (-r["score"], -(r["at"].timestamp() if r["at"] else 0)))
+    for r in ranked:
+        r["at"] = r["at"].isoformat() if r["at"] else None
+    return ranked[:50]
+
+
+def open_actions(conn: Connection, m: Member, today: date | None = None) -> list[dict]:
+    """Action items across this business's analysed meetings (always the latest analysis of each). Overdue first, then by
+    due date, then undated. There is no completion tracking yet, so every listed item is open."""
+    today = today or date.today()
+    rs = rows(conn, """select o.id, o.conversation_id::text conversation_id, c.title, c.started_at, o.text, o.owner, o.owner_evidence, o.due_on,
+                              o.utterance_id, o.speaker
+                       from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
+                       where o.business_id = :b and o.kind = 'action_item' order by o.id""", b=m.business_id)
+    items = [{"id": r["id"], "text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"],
+              "due": r["due_on"].isoformat() if r["due_on"] else None, "overdue": bool(r["due_on"] and r["due_on"] < today),
+              "days_overdue": (today - r["due_on"]).days if r["due_on"] and r["due_on"] < today else 0,
+              "source": {"conversation_id": r["conversation_id"], "title": r["title"], "utterance_id": r["utterance_id"],
+                         "speaker": r["speaker"], "meeting_at": r["started_at"].isoformat()}} for r in rs]
+    items.sort(key=lambda i: (not i["overdue"], i["due"] is None, i["due"] or "", i["id"]))
+    return items

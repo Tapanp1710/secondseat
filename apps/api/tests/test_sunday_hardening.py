@@ -126,3 +126,49 @@ def test_5_the_api_role_cannot_create_businesses_or_memberships():
         r = o.execute("""select has_table_privilege('ss_api', 'sd.business_members', 'insert'), has_table_privilege('ss_api', 'sd.businesses', 'insert'),
                                 has_table_privilege('anon', 'sd.products', 'select'), has_table_privilege('authenticated', 'sd.decisions', 'select')""").fetchone()
     assert r == (False, False, False, False)
+
+
+@seeded
+def test_bundle_price_becomes_flagged_decisions_that_sum_exactly_and_cancellation_is_explained(app):
+    c = login(app, RAVI)
+    cid = soap_conversation(c, [("customer", "1 kg potatoes and 2 kg onions for 150"), ("shopkeeper", "ok 150")])
+    d = open_decisions(c, cid)
+    assert sorted(x["proposal"]["product_name"] for x in d) == ["Onions", "Potatoes"]
+    assert sum(x["proposal"]["total_paise"] for x in d) == 15000  # exactly the bundle price, no rounding drift
+    assert all(any("bundle price" in u for u in x["uncertainty"]) for x in d)
+    cid2 = soap_conversation(c, [("customer", "1 kg ginger for 150"), ("shopkeeper", "ginger stock nahi hai")])
+    conv = c.get(f"/api/sunday/b/kirana/conversations/{cid2}").json()
+    t = conv["transactions"][0]
+    assert t["state"] == "CANCELLED" and any("not available" in u for u in t["uncertainty"]) and open_decisions(c, cid2) == []
+
+
+@seeded
+def test_a_human_correction_is_never_overwritten_by_later_speech(app):
+    c = login(app, RAVI)
+    conv = c.post("/api/sunday/b/kirana/conversations", json={"kind": "counter", "consent": True}).json()
+    url = f"/api/sunday/b/kirana/conversations/{conv['id']}/utterances"
+    for role, text in [("customer", "1 kg onions for 45"), ("shopkeeper", "okay 45")]:
+        c.post(url, json={"text": text, "speaker_role": role, "client_key": k()})
+    d = open_decisions(c, conv["id"])[0]
+    e = c.post(f"/api/sunday/b/kirana/decisions/{d['id']}/edit",
+               json={"idempotency_key": k(), "expected_version": d["version"], "qty_milli": 2000}).json()["decision"]
+    c.post(url, json={"text": "make it 3 kg", "speaker_role": "customer", "client_key": k()})  # later speech
+    after = c.get(f"/api/sunday/b/kirana/decisions/{d['id']}").json()
+    assert after["proposal"]["qty_milli"] == 2000 and after["version"] == e["version"]
+    assert any("your corrected terms are kept" in u for u in after["uncertainty"])
+
+
+@seeded
+def test_confirm_can_be_bound_to_the_exact_displayed_terms_over_http(app):
+    c = login(app, RAVI)
+    conv = c.post("/api/sunday/b/kirana/conversations", json={"kind": "counter", "consent": True}).json()
+    for role, text in [("customer", "1 kg onions for 45"), ("shopkeeper", "okay 45")]:
+        c.post(f"/api/sunday/b/kirana/conversations/{conv['id']}/utterances", json={"text": text, "speaker_role": role, "client_key": k()})
+    d = open_decisions(c, conv["id"])[0]
+    bad = c.post(f"/api/sunday/b/kirana/decisions/{d['id']}/confirm",
+                 json={"idempotency_key": k(), "expected_version": d["version"], "expected_total_paise": d["proposal"]["total_paise"] + 100})
+    assert bad.status_code == 409 and bad.json()["error"]["code"] == "terms_mismatch"
+    ok = c.post(f"/api/sunday/b/kirana/decisions/{d['id']}/confirm",
+                json={"idempotency_key": k(), "expected_version": d["version"], "expected_total_paise": d["proposal"]["total_paise"],
+                      "expected_qty_milli": d["proposal"]["qty_milli"], "expected_product_id": d["proposal"]["product_id"]})
+    assert ok.status_code == 200 and ok.json()["order"]["total_paise"] == d["proposal"]["total_paise"]

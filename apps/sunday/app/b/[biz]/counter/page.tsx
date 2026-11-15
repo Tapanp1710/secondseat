@@ -4,13 +4,15 @@ import Link from 'next/link';
 import { Mic, Square } from 'lucide-react';
 import { useBiz } from '@/components/BizContext';
 import { Orb } from '@/components/Orb';
+import { DemoRecording } from '@/components/DemoRecording';
 import { SpeakerEnrol } from '@/components/SpeakerEnrol';
 import { TranscriptList, TxnCards } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { Badge, Button, Card, ErrorBox, PageTitle } from '@/components/ui';
-import { api, errorText, newKey, type ConversationDetail, type LiveEvent } from '@/lib/api';
+import { api, errorText, newKey, type ConversationDetail, type LiveEvent, type ProviderInfo } from '@/lib/api';
 import { parseScript } from '@/lib/format';
 import { counterOrbState } from '@/lib/orbState';
+import { providerLabel, providerReady } from '@/lib/transcript';
 
 const SAMPLE = 'customer: I need one kg of potatoes for 50 rupees\nshopkeeper: It is 60\ncustomer: Make it 55\nshopkeeper: Okay, 55';
 
@@ -39,7 +41,16 @@ export default function Counter() {
   const [speaking, setSpeaking] = useState(false);
   const [speakLevel, setSpeakLevel] = useState(0);
   const [asked, setAsked] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [provider, setProvider] = useState<ProviderInfo | null>(null);
+  const [providerErr, setProviderErr] = useState(false);
   const refreshing = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    api.liveProvider().then((p) => { if (live) setProvider(p); }).catch(() => { if (live) setProviderErr(true); });
+    return () => { live = false; };
+  }, []);
 
   const cid = conv && conv.status === 'active' ? conv.id : null;
 
@@ -116,7 +127,7 @@ export default function Counter() {
     try {
       let n = 0;
       for (const l of lines) {
-        await api.utterance(id, cid, { text: l.text, speaker_role: l.role, client_key: `${cid}-${newKey()}` });
+        await api.utterance(id, cid, { text: l.text, speaker_role: l.role, client_key: `${cid}-${newKey()}`, origin: 'demo_script' });
         n++;
         await refresh();
       }
@@ -155,8 +166,9 @@ export default function Counter() {
     error: hasError,
     capturing: capture.capturing,
     speaking,
-    processing: capture.state === 'starting' || capture.state === 'stopping' || capture.backlog > 0 || scripting || busy,
+    processing: capture.state === 'starting' || capture.state === 'stopping' || capture.backlog > 0 || scripting || busy || uploading,
     pendingDecisions: pending,
+    serverPendingJobs: capture.serverPending,
   });
   const orbText = ORB_TEXT[orb];
 
@@ -185,6 +197,8 @@ export default function Counter() {
               <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>I confirm that people at this counter know Sunday may transcribe the conversation, and I agree to it.</span>
             </label>
+            <p className="text-sm text-fog-300" data-testid="speech-provider">Speech recognition: <span className={provider && providerReady(provider) ? 'text-fog-100' : 'text-amberx'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
+            {provider && !providerReady(provider) && <p className="text-xs text-amberx">{provider.detail || 'Live listening is off. You can still use the scripted demo below.'}</p>}
             <Button variant="primary" disabled={!consent || busy} onClick={() => void startConversation()}>{busy ? 'Starting…' : 'Start counter conversation'}</Button>
             {conv && conv.status === 'ended' && <p className="text-xs text-fog-500">The previous conversation ended. Decisions from it are in <Link className="text-glow-soft hover:underline" href={`/b/${id}/decisions`}>Decisions</Link>.</p>}
           </div>
@@ -192,6 +206,7 @@ export default function Counter() {
           <div className="flex flex-wrap items-center gap-3">
             <Badge tone="green">Active</Badge>
             <Badge tone="slate" title="Conversation state reported by the server">{conv?.state}</Badge>
+            <span className="text-xs text-fog-500">Speech recognition: {providerLabel(provider)}</span>
             {!capture.capturing
               ? <Button variant="primary" disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> {capture.state === 'starting' ? 'Starting…' : 'Start listening'}</Button>
               : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop listening</Button>}
@@ -202,7 +217,7 @@ export default function Counter() {
       </Card>
 
       {conv && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Card><h2 className="mb-3 text-sm text-fog-300">Transcript</h2><TranscriptList items={conv.utterances} partial={partial} emptyHint="Nothing heard yet. Start listening or use the scripted demo below." /></Card>
           <Card><h2 className="mb-3 text-sm text-fog-300">Negotiations</h2><TxnCards txns={conv.transactions} /></Card>
         </div>
@@ -221,6 +236,8 @@ export default function Counter() {
           {scriptMsg && <span role="status" className="text-xs text-fog-300">{scriptMsg}</span>}
         </div>
       </Card>
+
+      <DemoRecording biz={id} cid={cid} onBusy={setUploading} onError={setErr} onUploaded={() => void refresh()} />
 
       <SpeakerEnrol biz={id} owner={isOwner} />
     </div>

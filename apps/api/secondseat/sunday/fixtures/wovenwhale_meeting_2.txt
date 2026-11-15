@@ -1,0 +1,14 @@
+# SYNTHETIC demo meeting — follow-up to wovenwhale_meeting.txt; not real people or data
+Ananya (Head of Merchandising): Welcome back. This is the follow-up on the autumn linen launch and the linen kurta restock.
+Rohit (Supply): The mill confirmed the fabric will ship on 2 December, so the linen kurta restock lands about a week before the launch.
+Meera (E-commerce): Last week we kept the linen kurta price at ₹1,899, but the new fabric cost makes me nervous about the margin.
+Ananya: We've decided to move the linen kurta price to ₹1,999 for the autumn launch.
+Rohit: Agreed. I'll send the mill the revised purchase order by Thursday.
+Priya (Marketing): The dark indigo shade is confirmed by the mill, so we can show it in the launch email.
+Ananya: Meera, can you update the linen kurta price on the product page by 30 Nov?
+Meera: Will do. I'll also publish the restock banner by Friday.
+Priya: I will send the launch email draft to everyone on Monday.
+Meera: Who is handling the courier contract for the linen range?
+Ananya: Let's go with Saturday 5 December for the launch, as we agreed before.
+Rohit: The warehouse needs two more packers during the launch week.
+Ananya: Thanks everyone, we'll review the launch numbers next week.

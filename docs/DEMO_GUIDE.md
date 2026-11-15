@@ -69,6 +69,27 @@ Open http://localhost:3200. Microphone access needs `localhost` or HTTPS.
    action items with owners and due dates, open questions. **Memory**: search "linen".
 8. Sign in as `ravi.kirana@…`: only Kirana is offered; WovenWhale URLs show "not available" (server-side isolation).
 
+## 4b. Deterministic fallback (no microphone or no live provider)
+Generate the **synthesized** demo recordings once (Windows offline voices; nothing is recorded from people; files stay out of git):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/make_demo_audio.ps1   # → apps/sunday/public/demo/*.wav
+```
+- `shopkeeper_enrol.wav` (enrol the shopkeeper voice), `counter_clear.wav` (₹50 → ₹60 → ₹55, agreed ₹55),
+  `counter_ambiguous.wav` (2 kg rice, price never agreed → pending decision with "final price was not agreed").
+- Play them through the real pipeline by uploading to a counter conversation (Counter page, or
+  `POST /api/sunday/b/kirana/conversations/{id}/upload`). Transcription still runs on the configured provider; say clearly
+  that these are synthesized voices. If no provider is available at all, use the **Scripted demo** text box (labelled).
+- Measured with local Whisper: the clear dialogue resolves to ₹55 with a pending decision.
+
+## 4c. Business insight
+Dashboard → insights (or `GET /api/sunday/b/kirana/insights`): best sellers, slow movers, low stock and reorder suggestions,
+each with its rule and labelled **illustrative** because the history is synthetic demo data.
+
+## 4d. Sarvam (when a key is available)
+Set `LIVE_STT_PROVIDER=sarvam`, `SARVAM_API_KEY=…` (server only), optionally `SARVAM_STT_MODEL=saaras:v4`,
+`SARVAM_LANGUAGE=unknown` (auto-detect; or `te-IN`, `en-IN`, `hi-IN`). Each final speech segment (≤ 30 s) is one billed
+request. Details and what is verified: `docs/sunday/SARVAM.md`. Transcripts are labelled "Sarvam" in the app.
+
 ## 5. If something goes wrong
 - "Speech recognition is not available": the API runs with `LIVE_STT_PROVIDER=none`. Use the scripted input, or restart with
   `faster_whisper`.
