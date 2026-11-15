@@ -82,7 +82,10 @@ export function identityLabel(s: string | null | undefined): { label: string; to
   return IDENTITY[(s ?? '') as IdentityStatus] ?? IDENTITY.unverified;
 }
 
-const CAPTURE_KIND: Record<CaptureKind, string> = { commitment: 'Commitment', decision: 'Decision', client_request: 'Client request' };
+const CAPTURE_KIND: Record<CaptureKind, string> = {
+  commitment: 'Commitment', decision: 'Decision', client_request: 'Client request', blocker: 'Blocker', follow_up: 'Follow-up',
+  commitment_change: 'Change to a commitment',
+};
 export function captureKindLabel(k: string | null | undefined): string {
   return CAPTURE_KIND[(k ?? '') as CaptureKind] ?? (k ?? '').replace(/_/g, ' ');
 }

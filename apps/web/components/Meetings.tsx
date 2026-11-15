@@ -14,6 +14,7 @@ import {
   insightKindLabel, isPrivateMode, MEET_IMPORT_NOTE, meetingActionError, MEETING_MODES, MIC_NOTE, MODE_QUESTION, modeBadge,
   modeDescription, parseMeetExport, startBlocker, eventTimeLabel,
 } from '@/lib/meetings';
+import { attributionLabel, epistemicLabel, isDevelopmentOrigin, originLabel, surfaceLabel } from '@/lib/liveAudio';
 import { evidenceRef, newClientKey } from '@/lib/workspace';
 import { Badge, Empty } from './ui';
 
@@ -282,7 +283,14 @@ export function InsightView({ i }: { i: MeetingInsight | MeetingSharedItem }) {
       <div className="flex flex-wrap items-center gap-2">
         <span data-testid="insight-kind"><Badge tone={k.tone}>{k.label}</Badge></span>
         <span data-testid="basis-badge"><Badge tone={b.tone}>{b.label}</Badge></span>
+        {full && full.epistemic_status && full.epistemic_status !== full.basis && (
+          <span data-testid="epistemic-badge"><Badge tone={epistemicLabel(full.epistemic_status).tone}>{epistemicLabel(full.epistemic_status).label}</Badge></span>
+        )}
         {full && <span className="text-xs text-slate-500" data-testid="insight-confidence">Confidence {confidencePct(full.confidence)}</span>}
+        {full?.surface && <span className="text-xs text-slate-500" data-testid="insight-surface">{surfaceLabel(full.surface)}</span>}
+        {full && isDevelopmentOrigin(full.transcript_origin) && (
+          <span title={originLabel('dev_fixture').title} data-testid="insight-dev-origin"><Badge tone="amber">From a development transcript</Badge></span>
+        )}
       </div>
       <p className="mt-1 break-words font-medium text-slate-900" data-testid="insight-title">{i.title}</p>
       <p className="mt-0.5 whitespace-pre-line break-words text-sm text-slate-700">{i.detail}</p>
@@ -323,7 +331,29 @@ export function PrivateView({ items }: { items: MeetingInsight[] }) {
   );
 }
 
-export function TranscriptView({ items }: { items: MeetingTurn[] }) {
+function SpeakerMapper({ t, sessionId, participants, onMapped }: { t: MeetingTurn; sessionId: string; participants: MeetingParticipant[]; onMapped: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function map(pid: string) {
+    if (!pid) return;
+    setBusy(true); setErr(null);
+    try { await api.mapSpeaker(sessionId, t.id, Number(pid)); onMapped(); }
+    catch (e) { setErr(meetingActionError(e, 'Could not record who spoke.')); }
+    finally { setBusy(false); }
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <label className="sr-only" htmlFor={`map-${t.id}`}>Who said this?</label>
+      <select id={`map-${t.id}`} className="input !w-auto !py-0.5 text-xs" disabled={busy} value="" onChange={(e) => void map(e.target.value)} data-testid="map-speaker">
+        <option value="">{t.attribution_source === 'unknown' ? 'Who said this?' : 'Change speaker…'}</option>
+        {participants.map((p) => <option key={p.id} value={String(p.id)}>{p.display_name} ({identityLabel(p.identity_status).label})</option>)}
+      </select>
+      {err && <span role="alert" className="text-red-700">{err}</span>}
+    </span>
+  );
+}
+
+export function TranscriptView({ items, mapping }: { items: MeetingTurn[]; mapping?: { sessionId: string; participants: MeetingParticipant[]; onMapped: () => void } }) {
   if (!items.length) return <Empty>No turns recorded yet.</Empty>;
   return (
     <ol className={listCls} data-testid="meeting-transcript">
@@ -333,8 +363,15 @@ export function TranscriptView({ items }: { items: MeetingTurn[] }) {
             <span className="font-semibold text-slate-900">{t.speaker_label}</span>
             <IdentityBadge status={t.identity_status} />
             {t.external && <Badge>External</Badge>}
-            <span className="text-slate-500">Attribution {confidencePct(t.attribution_confidence)}</span>
+            <span className="text-slate-500" title={attributionLabel(t.attribution_source)}>Attribution {confidencePct(t.attribution_confidence)}</span>
+            {t.attribution_source && t.attribution_source !== 'organiser_selected' && (
+              <span className="text-slate-500" data-testid="attribution-source">{attributionLabel(t.attribution_source)}</span>
+            )}
+            {t.transcript_origin && t.transcript_origin !== 'typed' && (
+              <span title={originLabel(t.transcript_origin).title} data-testid="turn-origin"><Badge tone={originLabel(t.transcript_origin).tone}>{originLabel(t.transcript_origin).label}</Badge></span>
+            )}
             <span className="text-slate-400">{eventTimeLabel(t)}</span>
+            {mapping && t.transcript_origin && t.transcript_origin !== 'typed' && <SpeakerMapper t={t} {...mapping} />}
           </div>
           <p className="mt-0.5 whitespace-pre-line break-words text-sm text-slate-800">{t.text}</p>
         </li>
@@ -497,11 +534,15 @@ function CaptureRow({ c, sessionId, canDecide, onDecided }: { c: MeetingCapture;
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="indigo">{captureKindLabel(c.kind)}</Badge>
         <Badge tone={st.tone}>{st.label}</Badge>
+        {isDevelopmentOrigin(c.transcript_origin) && (
+          <span title={originLabel('dev_fixture').title} data-testid="capture-dev-origin"><Badge tone="amber">From a development transcript</Badge></span>
+        )}
       </div>
       <p className="mt-1 break-words text-slate-800">{c.text}</p>
       <p className="mt-0.5 text-xs text-slate-500">
         {c.kind === 'commitment' ? `Owner: ${c.owner_name ?? 'no verified owner'}` : null}
         {c.kind === 'commitment' && c.due_on ? ` · due ${formatDate(c.due_on)}` : null}
+        {c.kind === 'commitment_change' && c.related_commitment_id ? `Proposed new date for commitment #${c.related_commitment_id}${c.due_on ? `: ${formatDate(c.due_on)}` : ''}. Confirming records the change; it does not alter the commitment. ` : null}
         {c.linked_table ? `${c.kind === 'commitment' ? ' · ' : ''}Recorded as ${c.linked_table} #${c.linked_id}` : null}
       </p>
       {canDecide && c.status === 'proposed' && (

@@ -8,6 +8,7 @@ import { useAsync } from '@/lib/hooks';
 import { meetingErrorKind } from '@/lib/meetings';
 import { Card, ErrorBox, Loading, PageHeader } from '@/components/ui';
 import { PermissionDenied, SectionAsync, UnlinkedAccount } from '@/components/Workspace';
+import { LiveCapture } from '@/components/LiveCapture';
 import {
   CapturesView, Composer, EndMeeting, MeetImport, MeetingHeader, ParticipantsView, PrivateView, SharedView, TranscriptView,
 } from '@/components/Meetings';
@@ -41,6 +42,12 @@ function Session({ s, reloadSession }: { s: MeetingSession; reloadSession: () =>
       </div>
 
       {s.is_organiser && live && (
+        <Card title="Live capture" testId="live-card" className="ring-1 ring-red-100">
+          <LiveCapture s={s} onActivity={() => { refresh(); reloadSession(); }} />
+        </Card>
+      )}
+
+      {s.is_organiser && live && (
         <Card title="Add to the transcript" testId="composer-card">
           <Composer s={s} onSent={() => { refresh(); reloadSession(); }} />
           <div className="mt-4 border-t border-slate-100 pt-4"><MeetImport s={s} onImported={() => { refresh(); reloadSession(); }} /></div>
@@ -49,7 +56,8 @@ function Session({ s, reloadSession }: { s: MeetingSession; reloadSession: () =>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Transcript" testId="transcript-card">
-          <SectionAsync state={transcript}>{(d) => <TranscriptView items={d.items} />}</SectionAsync>
+          <SectionAsync state={transcript}>{(d) => <TranscriptView items={d.items}
+            mapping={s.is_organiser && s.mode !== 'off' ? { sessionId: s.id, participants: s.participants, onMapped: () => { transcript.reload(); if (s.is_organiser) captures.reload(); } } : undefined} />}</SectionAsync>
         </Card>
         <div className="min-w-0 space-y-4">
           <Card title="Participants" testId="participants-card"><ParticipantsView items={s.participants} /></Card>

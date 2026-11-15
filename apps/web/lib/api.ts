@@ -293,7 +293,13 @@ export type MeetingSource = 'transcript' | 'browser_companion' | 'meet_transcrip
 export type IdentityStatus = 'verified' | 'claimed' | 'unverified';
 export type InsightKind = 'ANSWER' | 'CORRECTION' | 'WARNING' | 'INSIGHT' | 'EVIDENCE' | 'SUGGESTED_RESPONSE' | 'CLARIFY' | 'INJECTION_IGNORED';
 export type InsightBasis = 'verified' | 'inferred';
-export type CaptureKind = 'commitment' | 'decision' | 'client_request';
+export type CaptureKind = 'commitment' | 'decision' | 'client_request' | 'blocker' | 'follow_up' | 'commitment_change';
+/** Where a transcript line came from. dev_fixture is a development adapter: NOT recognised from audio. */
+export type TranscriptOrigin = 'typed' | 'meet_import' | 'live_stt' | 'dev_fixture';
+export type EpistemicStatus = 'verified' | 'inferred' | 'unresolved' | 'ignored';
+/** How an insight reached the organiser: said to the room, pushed privately, or recorded quietly. */
+export type InsightSurface = 'room' | 'private_alert' | 'private_quiet';
+export type AttributionSource = 'organiser_selected' | 'device_owner_declared' | 'unknown' | 'meet_import' | 'organiser_confirmed';
 export type CaptureStatus = 'proposed' | 'confirmed' | 'discarded';
 export type MeetingEvidence = { table: string; id?: Id | null; label?: string };
 export type MeetingParticipantIn = { display_name?: string; employee_id?: number; external: boolean };
@@ -317,17 +323,54 @@ export type MeetingInsight = {
   confidence: number; basis: InsightBasis; suggested_action: string | null; policy_rule: string | null; created_at: string;
   speaker_label: string | null; utterance: string | null;
   room_decision?: string | null; room_explanation?: string | null; occurred_at?: string | null; time_basis?: string;
+  session_id?: string; utterance_id?: number | null;
+  epistemic_status?: EpistemicStatus | null; surface?: InsightSurface | null; transcript_origin?: TranscriptOrigin | null;
 };
 export type MeetingSharedItem = { kind: InsightKind; title: string; detail: string; basis: InsightBasis };
 export type MeetingTurn = {
   id: number; speaker_label: string; text: string; spoken_at: string; attribution_confidence: number;
   identity_status: IdentityStatus | null; external: boolean | null;
   occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded';
+  participant_id?: number | null; transcript_origin?: TranscriptOrigin; attribution_source?: AttributionSource;
+  original_speaker_label?: string; stream_id?: string | null; audio_start_ms?: number | null; audio_end_ms?: number | null;
+  stt_confidence?: number | null; language?: string | null;
 };
 export type MeetingCapture = {
   id: number; kind: CaptureKind; text: string; owner_employee_id: number | null; owner_name: string | null; due_on: string | null;
-  status: CaptureStatus; linked_table: string | null; linked_id: string | null;
+  status: CaptureStatus; linked_table: string | null; linked_id: string | null; related_commitment_id?: number | null;
+  transcript_origin?: TranscriptOrigin;
 };
+
+// ── Live meeting audio (/api/meetings/live/*, /api/meetings/{id}/live/streams/*) ──
+export type LiveSourceKind = 'microphone' | 'tab_audio';
+export type LiveSpeakerPolicy = 'organiser_only' | 'unknown';
+export type LiveProviderInfo = { provider: string; kind: 'local_stt' | 'development' | null; origin?: TranscriptOrigin; ready: boolean; detail: string };
+export type LiveCapabilities = {
+  server_transcription: LiveProviderInfo;
+  audio_format: { encoding: 'pcm_s16le'; sample_rate: number; channels: number };
+  chunk_ms: number; max_chunk_bytes: number; retention: string; max_streams: number;
+  sources: { kind: LiveSourceKind; speaker_policies: LiveSpeakerPolicy[]; note?: string }[];
+};
+export type LiveStreamStatus = {
+  stream_id: string; state: 'active' | 'paused' | 'stopped'; stop_reason: string | null; expected_seq: number; expected_offset_ms: number;
+  held: number[]; pending_jobs: number; buffered_audio_bytes: number; last_event_id: number;
+  counters: { received: number; duplicate: number; missing: number; final: number; partials: number; failed: number; no_speech: number };
+  latency_ms: { p50: number | null; max: number | null; n: number };
+  provider: LiveProviderInfo; source_kind: LiveSourceKind; speaker_policy: LiveSpeakerPolicy;
+};
+type LiveSeg = { segment: number; start_ms: number; end_ms: number; language: string | null; stt_confidence: number | null; origin: TranscriptOrigin; latency_ms: number };
+export type LiveEvent = { id: number; at: string } & (
+  | { type: 'state'; state: 'active' | 'paused' | 'stopped'; reason?: string }
+  | ({ type: 'partial'; text: string } & LiveSeg)
+  | ({ type: 'final'; text: string; utterance_id: number; duplicate: boolean; speaker: string; attribution_source: AttributionSource;
+       attribution_confidence: number } & LiveSeg)
+  | ({ type: 'no_speech' } & LiveSeg)
+  | { type: 'insight'; insight: MeetingInsight }
+  | { type: 'capture'; capture: MeetingCapture }
+  | { type: 'gap'; from_seq: number; to_seq: number; missing: number }
+  | { type: 'error'; code: string; message: string; segment?: number }
+);
+export type LiveChunkResult = { ack: { seq: number; status: 'accepted' | 'duplicate' | 'held' }; expected_seq: number; state: string; events: LiveEvent[] };
 export type MeetingCommitment = {
   commitment_id: number; description: string; due_on: string; status: string; overdue_days: number; owner_id: number; owner_name: string;
   session_id: string | null; meeting_title: string; mode: MeetingMode; evidence: MeetingEvidence[];
@@ -509,6 +552,19 @@ export const api = {
   teamDecideClientRequest: (id: Id, decision: 'approve' | 'reject', reason: string) =>
     post<TeamDecision>(`/api/team/client-requests/${encodeURIComponent(String(id))}/${decision}`, { reason }),
   meetings: () => json<{ items: MeetingListItem[] }>('/api/meetings'),
+  liveCapabilities: () => json<LiveCapabilities>('/api/meetings/live/capabilities'),
+  liveStart: (id: string, body: { source_kind: LiveSourceKind; speaker_policy: LiveSpeakerPolicy; capture_consent: boolean; language?: string }) =>
+    post<LiveStreamStatus>(`/api/meetings/${encodeURIComponent(id)}/live/streams`, body),
+  /** One ordered chunk of 16 kHz mono PCM16. Never retried here: the uploader owns retries and resequencing. */
+  liveChunk: (id: string, stream: string, seq: number, offsetMs: number, pcm: ArrayBuffer, after: number) =>
+    json<LiveChunkResult>(`/api/meetings/${encodeURIComponent(id)}/live/streams/${encodeURIComponent(stream)}/chunks${qs({ seq, offset_ms: offsetMs, after })}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm }),
+  liveEvents: (id: string, stream: string, after: number, waitMs = 0) =>
+    json<LiveStreamStatus & { events: LiveEvent[] }>(`/api/meetings/${encodeURIComponent(id)}/live/streams/${encodeURIComponent(stream)}/events${qs({ after, wait_ms: waitMs })}`),
+  liveControl: (id: string, stream: string, action: 'pause' | 'resume' | 'stop') =>
+    post<LiveStreamStatus>(`/api/meetings/${encodeURIComponent(id)}/live/streams/${encodeURIComponent(stream)}/${action}`),
+  mapSpeaker: (id: string, utteranceId: number, participantId: number) =>
+    post<MeetingTurn>(`/api/meetings/${encodeURIComponent(id)}/utterances/${utteranceId}/speaker`, { participant_id: participantId }),
   meetingFollowThrough: () => json<FollowThrough>('/api/meetings/follow-through'),
   acknowledgeReassignment: (id: number) =>
     post<{ acknowledged: boolean; meaning: string }>(`/api/me/commitments/${encodeURIComponent(String(id))}/acknowledge`),
