@@ -45,6 +45,7 @@ export default function Counter() {
   const [provider, setProvider] = useState<ProviderInfo | null>(null);
   const [providerErr, setProviderErr] = useState(false);
   const refreshing = useRef(false);
+  const refreshAgain = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -55,15 +56,20 @@ export default function Counter() {
   const cid = conv && conv.status === 'active' ? conv.id : null;
 
   const refresh = useCallback(async (convId?: string) => {
-    if (refreshing.current) return;
+    // A refresh asked for while one is in flight is not dropped: it runs once more afterwards, so the page always ends
+    // on the state after the latest change (a sent line, an ended conversation), not on a read that started before it.
+    if (refreshing.current) { refreshAgain.current = true; return; }
     refreshing.current = true;
     try {
-      const target = convId ?? conv?.id;
-      const [d, p] = await Promise.all([target ? api.conversation(id, target) : Promise.resolve(null), api.decisions(id, 'pending')]);
-      if (d) setConv(d);
-      setPending(p.items.length);
+      do {
+        refreshAgain.current = false;
+        const target = convId ?? conv?.id;
+        const [d, p] = await Promise.all([target ? api.conversation(id, target) : Promise.resolve(null), api.decisions(id, 'pending')]);
+        if (d) setConv(d);
+        setPending(p.items.length);
+      } while (refreshAgain.current);
     } catch (e) { setErr(errorText(e)); }
-    finally { refreshing.current = false; }
+    finally { refreshing.current = false; refreshAgain.current = false; }
   }, [id, conv?.id]);
 
   // Resume the latest active counter conversation, if any.

@@ -84,12 +84,27 @@ export class ApiError extends Error {
 let unauthorizedHandler: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: (() => void) | null) { unauthorizedHandler = fn; }
 
+/** "Request validation failed." alone does not tell the person what to fix: append the field messages the API sends. */
+export function withValidationDetails(message: string, details: unknown): string {
+  if (!Array.isArray(details) || !details.length) return message;
+  const parts = details.slice(0, 3).map((x) => {
+    const e = (x ?? {}) as { loc?: unknown; msg?: unknown };
+    const field = typeof e.loc === 'string' ? e.loc.split('.').filter((s) => s !== 'body' && s !== 'query' && s !== 'path').join('.') : '';
+    const msg = typeof e.msg === 'string' ? e.msg : '';
+    return field && msg ? `${field.replace(/_/g, ' ')}: ${msg}` : msg;
+  }).filter(Boolean);
+  return parts.length ? `${message} ${parts.join('; ')}` : message;
+}
+
 async function parseError(res: Response): Promise<ApiError> {
   let code = 'error';
   let message = `Request failed (${res.status})`;
   try {
     const body = await res.json();
-    if (body?.error) { code = body.error.code ?? code; message = body.error.message ?? message; }
+    if (body?.error) {
+      code = body.error.code ?? code; message = body.error.message ?? message;
+      message = withValidationDetails(message, body.error.details);
+    }
     else if (body?.detail) { message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); }
   } catch { /* non-JSON */ }
   return new ApiError(res.status, code, message);
@@ -183,8 +198,12 @@ export const api = {
   speakerEnrol: (biz: string, pcm: ArrayBuffer) => binary<SpeakerProfile>(`${b(biz)}/speaker/enrol`, pcm),
 
   decisions: (biz: string, status = 'all') => json<{ items: Decision[] }>(`${b(biz)}/decisions${qs({ status })}`),
-  confirm: (biz: string, id: number, key: string, expected_version: number) =>
-    post<{ decision: Decision; order: Order }>(`${d(biz, id)}/confirm`, { idempotency_key: key, expected_version }),
+  /** `shown` binds the approval to exactly the terms on screen: the server refuses (409 terms_mismatch) if they differ. */
+  confirm: (biz: string, id: number, key: string, expected_version: number, shown?: Decision['proposal']) =>
+    post<{ decision: Decision; order: Order }>(`${d(biz, id)}/confirm`, {
+      idempotency_key: key, expected_version,
+      ...(shown ? { expected_product_id: shown.product_id, expected_qty_milli: shown.qty_milli, expected_unit_price_paise: shown.unit_price_paise, expected_total_paise: shown.total_paise } : {}),
+    }),
   reject: (biz: string, id: number, key: string, reason?: string) =>
     post<{ decision: Decision }>(`${d(biz, id)}/reject`, { idempotency_key: key, reason }),
   defer: (biz: string, id: number, key: string) => post<{ decision: Decision }>(`${d(biz, id)}/defer`, { idempotency_key: key }),

@@ -5,27 +5,36 @@ import { useBiz } from '@/components/BizContext';
 import { TranscriptList } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
-import { api, errorText, newKey, type ConversationDetail, type MeetingInsights } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
-import { meetingSourceLabel } from '@/lib/sunday';
+import { api, errorText, newKey, type ConversationDetail, type MeetingInsights, type Utterance } from '@/lib/api';
+import { formatDateTime, formatMs } from '@/lib/format';
+import { displaySpeaker, meetingSourceLabel } from '@/lib/sunday';
 
-function Insights({ ins }: { ins: MeetingInsights }) {
+/** The transcript line an insight was taken from: speaker, time and the words, so nothing is shown without its source. */
+function Source({ u }: { u: Utterance | undefined }) {
+  if (!u) return <span className="block text-xs text-fog-600">Source line not in this transcript.</span>;
+  const at = formatMs(u.start_ms);
+  return <span className="block text-xs text-fog-500" data-testid="insight-evidence">Said by {displaySpeaker(u.speaker_label)}{at ? ` at ${at}` : ''}: &ldquo;{u.text}&rdquo;</span>;
+}
+
+function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utterance[] }) {
+  const byId = new Map(utterances.map((u) => [u.id, u]));
   return (
     <div className="space-y-4">
       <section aria-label="Summary"><h3 className="mb-1 text-sm text-fog-300">Summary</h3>
         {ins.summary.length ? <ul className="list-inside list-disc text-sm">{ins.summary.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="text-sm text-fog-500">No summary.</p>}</section>
       <section aria-label="Decisions"><h3 className="mb-1 text-sm text-fog-300">Decisions</h3>
-        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span><Source u={byId.get(s.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
         {ins.action_items.length ? (
           <ul className="space-y-1 text-sm">{ins.action_items.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2">{a.text}
               <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
               <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
+              <Source u={byId.get(a.utterance_id)} />
             </li>))}</ul>
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>
       <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
-        {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+        {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}<Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       <p className="text-xs text-fog-600">Method: {ins.method}</p>
     </div>
   );
@@ -59,7 +68,7 @@ export default function Meetings() {
           <Card>
             <h2 className="mb-3 text-sm text-fog-300">New meeting</h2>
             <div className="space-y-3">
-              <Field label="Title"><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekly production sync" /></Field>
+              <Field label="Title"><input className={inputCls} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekly production sync" /></Field>
               <label className="flex items-start gap-2 text-xs text-fog-300"><input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Everyone in this meeting agrees to it being transcribed.</label>
               <Button variant="primary" className="w-full" disabled={!consent || creating} onClick={() => void create()}>{creating ? 'Creating…' : 'Create meeting'}</Button>
               {err && <p role="alert" className="text-xs text-redx">{err}</p>}
@@ -117,14 +126,20 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
   }
 
   const addLines = () => act('lines', async () => {
-    for (const l of lines.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+    const todo = lines.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    while (todo.length) {
+      const l = todo[0];
       // 'Name: what they said' → a named participant (a typed attribution, not voice identification)
       const mm = /^([^:]{1,60}):\s*(.+)$/.exec(l);
       await api.utterance(biz, cid, { text: mm ? mm[2] : l, speaker_role: 'participant', speaker_label: mm ? mm[1].trim() : 'Unknown speaker', client_key: `${cid}-${newKey()}` });
+      todo.shift();
+      setLines(todo.join('\n')); // sent lines leave the box, so a retry after a failure never sends them twice
     }
-    setLines('');
   });
-  const upload = (f: File) => act('upload', async () => { await api.uploadWav(biz, cid, await f.arrayBuffer()); if (fileRef.current) fileRef.current.value = ''; });
+  // The input is cleared whatever happens, so choosing the same file again after a failed upload retries it.
+  const upload = (f: File) => act('upload', async () => {
+    try { await api.uploadWav(biz, cid, await f.arrayBuffer()); } finally { if (fileRef.current) fileRef.current.value = ''; }
+  });
 
   const source = meetingSourceLabel(conv?.utterances.map((u) => u.transcript_origin) ?? []);
   if (loading) return <SkeletonList rows={3} />;
@@ -172,7 +187,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
         <Button variant="primary" disabled={!conv.utterances.length || !!busy} onClick={() => void act('analyse', async () => setIns(await api.analyse(biz, cid)))}>{busy === 'analyse' ? 'Analysing…' : 'Analyse'}</Button>
         {active && <Button variant="danger" disabled={!!busy || capture.capturing} onClick={() => void act('end', () => api.endConversation(biz, cid))}>End meeting</Button>}
       </div>
-      {ins && <Card><h3 className="mb-1 text-sm text-fog-300">Insights</h3>{source && <p className="mb-3"><Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge></p>}<Insights ins={ins} /></Card>}
+      {ins && <Card><h3 className="mb-1 text-sm text-fog-300">Insights</h3>{source && <p className="mb-3"><Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge></p>}<Insights ins={ins} utterances={conv.utterances} /></Card>}
     </div>
   );
 }

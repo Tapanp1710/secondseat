@@ -5,8 +5,8 @@ export type CounterOrbInput = {
   capturing: boolean;       // live capture is really running
   speaking?: boolean;       // Sunday itself is speaking (browser speech synthesis is actually playing)
   processing: boolean;      // server has pending work (upload backlog or a line being processed)
-  pendingDecisions: number;
-  serverPendingJobs?: number; // STT jobs the server reports as still running // decisions waiting for a human
+  pendingDecisions: number;  // decisions waiting for a human (status pending on the server)
+  serverPendingJobs?: number; // STT jobs the server reports as still running
 };
 
 /** Counter page inputs to orb state. The orb shows what Sunday is doing right now:
@@ -18,5 +18,13 @@ export function counterOrbState(i: CounterOrbInput): OrbState {
   if (i.processing || (i.serverPendingJobs ?? 0) > 0) return 'processing';
   if (i.capturing) return 'listening';
   if (i.pendingDecisions > 0) return 'confirmation';
+  return 'idle';
+}
+
+/** Pages where Sunday only answers requests (Ask, sign-in): working only while a request is really in flight,
+ * error only after one really failed, otherwise idle. Never listening, speaking or asking for confirmation. */
+export function requestOrbState(i: { inFlight: boolean; error: boolean }): OrbState {
+  if (i.inFlight) return 'processing';
+  if (i.error) return 'error';
   return 'idle';
 }

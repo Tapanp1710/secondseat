@@ -4,6 +4,7 @@ import { useBiz } from '@/components/BizContext';
 import { EvidenceChips } from '@/components/EvidenceChips';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { apiV2, errorText, newKey, type AlertSettings, type OperationDetail, type OperationItem } from '@/lib/api';
+import { ALERT_EDITABLE, ALERT_RANGES, validateAlertSettings } from '@/lib/alertSettings';
 import { formatDateTime } from '@/lib/format';
 import {
   OP_STATUSES, canCancelOperation, canDecideOperation, createKeyStore, isDraftKind, operationKindLabel, operationStatusInfo, resultVerified,
@@ -80,7 +81,6 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
   );
 }
 
-const ALERT_EDITABLE = ['low_stock_days_cover', 'sales_change_pct', 'decision_age_hours', 'price_deviation_pct', 'cooldown_hours'];
 
 function AlertSettingsCard({ biz }: { biz: string }) {
   const q = useAsync(() => apiV2.alertSettings(biz), [biz]);
@@ -98,8 +98,11 @@ function AlertSettingsCard({ biz }: { biz: string }) {
   // only the settings the API accepts are editable; read-only fields (updated_at, defaults, business_id) are not shown
   const keys = ALERT_EDITABLE.filter((k) => k in vals);
   async function save(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setMsg(''); setErr('');
-    try { await apiV2.saveAlertSettings(biz, Object.fromEntries(keys.filter((k) => typeof vals[k] === 'number' && (vals[k] as number) > 0).map((k) => [k, vals[k]]))); setMsg('Alert settings saved.'); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    e.preventDefault(); setMsg(''); setErr('');
+    const v = validateAlertSettings(vals);
+    if (v.errors.length) { setErr(`Not saved. ${v.errors.join(' ')}`); return; }
+    setBusy(true);
+    try { await apiV2.saveAlertSettings(biz, v.body); setMsg('Alert settings saved.'); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   }
   return (
     <Card>
@@ -108,14 +111,14 @@ function AlertSettingsCard({ biz }: { biz: string }) {
       {q.error && <ErrorBox message={q.message} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && keys.length === 0 && <p className="text-sm text-fog-500">No alert settings available.</p>}
       {keys.length > 0 && (
-        <form onSubmit={save} className="space-y-3">
+        <form onSubmit={save} noValidate className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             {keys.map((k) => {
               const label = k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
               const v = vals[k];
               return typeof v === 'boolean'
                 ? <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v} onChange={(e) => setVals({ ...vals, [k]: e.target.checked })} />{label}</label>
-                : <Field key={k} label={label}><input className={inputCls} type="number" min={1} value={v === null || v === undefined ? '' : String(v)} onChange={(e) => setVals({ ...vals, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></Field>;
+                : <Field key={k} label={label}><input className={inputCls} type="number" step={1} min={ALERT_RANGES[k]?.[0]} max={ALERT_RANGES[k]?.[1]} value={v === null || v === undefined ? '' : String(v)} onChange={(e) => setVals({ ...vals, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></Field>;
             })}
           </div>
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</Button>

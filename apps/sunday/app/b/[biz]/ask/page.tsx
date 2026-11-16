@@ -7,6 +7,7 @@ import { AskResultView } from '@/components/AskResultView';
 import { Orb } from '@/components/Orb';
 import { Button, ErrorBox, PageTitle, inputCls } from '@/components/ui';
 import { apiV2, errorText, type AskResult } from '@/lib/api';
+import { requestOrbState } from '@/lib/orbState';
 import { SUGGESTED } from '@/lib/sunday';
 
 export default function Ask() {
@@ -31,7 +32,7 @@ export default function Ask() {
   const pre = sp.get('q');
   useEffect(() => { if (pre) { setQ(pre); void ask(pre); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pre]);
-  const orb = err ? 'error' : pending ? 'processing' : 'idle';
+  const orb = requestOrbState({ inFlight: pending, error: !!err });
 
   return (
     <div>

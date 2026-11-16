@@ -19,11 +19,13 @@ function Row({ p, owner, onChanged }: { p: Product; owner: boolean; onChanged: (
     try {
       if (mode === 'price') {
         const paise = parseRupeesInput(val);
-        if (paise === null) { setErr('Enter a valid price in rupees.'); return; }
+        if (paise === null || paise <= 0) { setErr('Enter a price in rupees greater than 0.'); return; }
+        if (paise > 10_000_000) { setErr('That price is too large (at most ₹1,00,000).'); return; }
         onChanged(await api.patchProduct(id, p.id, { price_paise: paise }));
       } else if (mode === 'restock') {
         const milli = parseQtyInput(val);
-        if (milli === null) { setErr(`Enter a quantity in ${p.unit}.`); return; }
+        if (milli === null) { setErr(`Enter a quantity in ${p.unit} greater than 0.`); return; }
+        if (milli > 10_000_000) { setErr(`That quantity is too large (at most 10000 ${p.unit}).`); return; }
         key.current = key.current ?? newKey();
         onChanged(await api.restock(id, p.id, milli, key.current));
         key.current = null;
@@ -50,7 +52,7 @@ function Row({ p, owner, onChanged }: { p: Product; owner: boolean; onChanged: (
           <div className="space-y-2">
             <label className="block text-xs text-fog-500">
               {mode === 'price' ? `New price per ${p.unit} (₹)` : `Add quantity (${p.unit})`}
-              <input className={`${inputCls} mt-1 w-32`} inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} />
+              <input className={`${inputCls} mt-1 w-32`} inputMode="decimal" maxLength={12} value={val} onChange={(e) => setVal(e.target.value)} />
             </label>
             <div className="flex gap-2">
               <Button variant="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>

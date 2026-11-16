@@ -6,6 +6,7 @@ import { Orb } from '@/components/Orb';
 import { useAuth } from '@/components/AuthProvider';
 import { Button, Field, inputCls } from '@/components/ui';
 import { errorText } from '@/lib/api';
+import { requestOrbState } from '@/lib/orbState';
 
 export default function LoginPage() {
   const { user, loading, signIn } = useAuth();
@@ -26,7 +27,7 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <Orb state={busy ? 'processing' : error ? 'error' : 'idle'} size={140} />
+      <Orb state={requestOrbState({ inFlight: busy, error: !!error })} size={140} />
       <form onSubmit={submit} className="mt-6 w-full max-w-xs space-y-4" aria-label="Sign in">
         <h1 className="text-center text-sm font-normal tracking-[0.3em] text-fog-300">Sign in</h1>
         <Field label="Email"><input className={inputCls} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>

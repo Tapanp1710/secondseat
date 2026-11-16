@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { api, errorText, newKey, type Decision } from '@/lib/api';
 import { describeSale, formatDateTime, formatMs, formatPaiseShort, formatQty, lineTotalPaise, parseQtyInput, parseRupeesInput } from '@/lib/format';
+import { editError, positivePaise } from '@/lib/decisionForm';
 import { Badge, Button, Field, inputCls } from './ui';
 
 const STATUS_TONE: Record<string, 'amber' | 'green' | 'red' | 'slate' | 'blue'> = {
@@ -45,7 +46,8 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
   }
 
   const editedQty = parseQtyInput(qty);
-  const editedPrice = parseRupeesInput(price);
+  const editedPrice = positivePaise(parseRupeesInput(price));
+  const editMsg = editError(qty, price, editedQty, editedPrice);
 
   return (
     <article className="rounded-xl border border-ink-700 bg-ink-850 p-4" aria-label={describeSale(p)}>
@@ -69,7 +71,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
         </dl>
       )}
       {d.status === 'deferred' && <p className="mt-3 text-sm text-fog-300">Kept for later, inventory unchanged. Nothing is recorded until you confirm.</p>}
-      {d.question && <p className="mt-3 text-sm text-amberx">{d.question}</p>}
+      {active && d.question && <p className="mt-3 text-sm text-amberx">{d.question}</p>}
       {d.uncertainty.length > 0 && (
         <ul className="mt-2 list-inside list-disc text-sm text-amberx" aria-label="Why Sunday is unsure">
           {d.uncertainty.map((u, i) => <li key={i}>{u}</li>)}
@@ -81,7 +83,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
           <p className="mb-1 text-xs uppercase tracking-wider text-fog-600">Evidence</p>
           <ul className="space-y-1 text-sm">
             {d.evidence.map((e, i) => (
-              <li key={i}><span className="text-fog-500">{formatMs(e.start_ms)} · {e.speaker_role === 'unknown' ? 'unknown speaker (voice not confidently matched)' : e.speaker_role}:</span> {e.text}</li>
+              <li key={i}><span className="text-fog-500">{formatMs(e.start_ms) ? `${formatMs(e.start_ms)} · ` : ''}{e.speaker_role === 'unknown' ? 'unknown speaker (voice not confidently matched)' : e.speaker_role}:</span> {e.text}</li>
             ))}
           </ul>
         </div>
@@ -108,7 +110,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
           <p className="mt-1 text-xs text-fog-500">{formatQty(p.qty_milli, p.unit)} of {p.product_name} at {formatPaiseShort(p.unit_price_paise)} per {p.unit}, total {formatPaiseShort(p.total_paise)} (version {d.version}).</p>
           <p className="mt-1 text-xs text-fog-500">Stock will drop by {formatQty(p.qty_milli, p.unit)} and {formatPaiseShort(p.total_paise)} will be added to revenue.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={busy} onClick={() => void run('confirm', (k) => api.confirm(biz, d.id, k, d.version))}>{busy ? 'Recording…' : 'Yes, record this sale'}</Button>
+            <Button variant="primary" disabled={busy} onClick={() => void run('confirm', (k) => api.confirm(biz, d.id, k, d.version, p))}>{busy ? 'Recording…' : 'Yes, record this sale'}</Button>
             <Button variant="ghost" onClick={() => setMode('none')}>Back</Button>
           </div>
         </div>
@@ -117,12 +119,13 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
       {active && mode === 'edit' && (
         <div className="mt-4 space-y-3 rounded-lg border border-ink-600 bg-ink-900 p-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={`Quantity (${p.unit})`}><input className={inputCls} inputMode="decimal" value={qty} onChange={(e) => { setQty(e.target.value); delete keys.current.edit; }} /></Field>
-            <Field label={`Price per ${p.unit} (₹)`}><input className={inputCls} inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); delete keys.current.edit; }} /></Field>
+            <Field label={`Quantity (${p.unit})`}><input className={inputCls} inputMode="decimal" maxLength={12} value={qty} onChange={(e) => { setQty(e.target.value); delete keys.current.edit; }} /></Field>
+            <Field label={`Price per ${p.unit} (₹)`}><input className={inputCls} inputMode="decimal" maxLength={12} value={price} onChange={(e) => { setPrice(e.target.value); delete keys.current.edit; }} /></Field>
           </div>
-          {editedQty && editedPrice !== null && <p className="text-sm text-fog-300">New total: {formatPaiseShort(lineTotalPaise(editedQty, editedPrice))}. This creates a new version that still needs confirming.</p>}
+          {editMsg && <p role="alert" className="text-sm text-redx">{editMsg}</p>}
+          {!editMsg && editedQty && editedPrice !== null && <p className="text-sm text-fog-300">New total: {formatPaiseShort(lineTotalPaise(editedQty, editedPrice))}. This creates a new version that still needs confirming.</p>}
           <div className="flex gap-2">
-            <Button variant="primary" disabled={busy || !editedQty || editedPrice === null}
+            <Button variant="primary" disabled={busy || !!editMsg}
               onClick={() => void run('edit', (k) => api.edit(biz, d.id, k, d.version, { qty_milli: editedQty!, unit_price_paise: editedPrice! }))}>Save new version</Button>
             <Button variant="ghost" onClick={() => setMode('none')}>Cancel</Button>
           </div>
@@ -132,7 +135,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
       {active && (mode === 'clarify' || mode === 'reject') && (
         <div className="mt-4 space-y-3 rounded-lg border border-ink-600 bg-ink-900 p-3">
           <Field label={mode === 'clarify' ? 'What needs clarifying?' : 'Reason (optional)'}>
-            <textarea className={inputCls} rows={2} value={note} onChange={(e) => { setNote(e.target.value); delete keys.current[mode]; }} />
+            <textarea className={inputCls} rows={2} maxLength={mode === 'clarify' ? 500 : 300} value={note} onChange={(e) => { setNote(e.target.value); delete keys.current[mode]; }} />
           </Field>
           <div className="flex gap-2">
             {mode === 'clarify'

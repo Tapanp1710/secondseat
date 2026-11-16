@@ -128,7 +128,7 @@ test('WovenWhale: meeting questions; Kirana pages are not reachable', async ({ p
   await page.getByLabel('Your question').fill('what are the open action items from our meetings');
   await page.getByRole('button', { name: 'Ask' }).click();
   // answered from WovenWhale's analysed meetings (or an honest "none yet"), never from Kirana's records
-  await expect(page.getByText(/Latest analysed meeting|No analysed meetings|no meetings/i).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Latest analysed meeting|No analysed meetings|no meetings|any analysed meetings/i).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Potatoes|kirana/i)).toHaveCount(0);
   const r = await page.request.post('/api/sunday/b/kirana/ask', { data: { question: 'what should I reorder' } });
   expect(r.status()).toBe(404);

@@ -44,7 +44,9 @@ export function describeSale(p: { product_name: string; qty_milli: number; unit:
   return `Record sale: ${formatQty(p.qty_milli, p.unit)} ${p.product_name} at ${formatPaiseShort(p.unit_price_paise)}/${p.unit} = ${formatPaiseShort(p.total_paise)}`;
 }
 
-export function formatMs(ms: number): string {
+/** Milliseconds from the start of a conversation as "m:ss". Missing or invalid values give "" (never "NaN:NaN"). */
+export function formatMs(ms: number | null | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
