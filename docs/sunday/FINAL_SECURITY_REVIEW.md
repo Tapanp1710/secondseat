@@ -134,6 +134,70 @@ extract (6/min), operations create (60/min), upload (10/min), live chunks, voice
 endpoint is 404 unless `SUNDAY_CRON_TOKEN` (≥ 24 chars) is set, compares in constant time, is limited to 12/min per
 client, never logs the token and returns counts only; LLM and speech-provider status return no keys or prompts.
 
+## Round 3 re-audit (2026-11-17)
+A code review plus targeted tests with synthetic values (invented transcript lines, passwords, tokens and keys). It is
+**not** a formal penetration test. Tests: `apps/api/tests/test_sunday_r3_security.py`.
+
+Defects found and fixed:
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Logout only deleted the browser cookie; a copied token stayed valid for up to `SESSION_HOURS` | Logout records the token's `jti` in `ss.revoked_sessions` (migration 0036; ss_api SELECT+INSERT only); every request refuses a recorded id; `jti` (32 hex) and a uuid `sub` are now required | `test_logout_invalidates_the_token_server_side`, `test_only_well_formed_hs256_tokens…[no_jti, bad_jti]` |
+| 2 | Sign-in throttle keyed only by the first `X-Forwarded-For` entry (client-chosen; the start command trusts every forwarder), so rotating the header allowed unlimited password guesses | Also 10 failed attempts/min **per account** (`LOGIN_ACCOUNT_FAILURES_PER_MINUTE`); successes never count | `test_failed_logins_are_throttled_per_account_even_with_a_rotating_forwarded_for` |
+| 3 | No CSRF check beyond SameSite=Lax | POST/PUT/PATCH/DELETE carrying `Sec-Fetch-Site: cross-site` → 403 `cross_site_request` before routing (login and logout included) | `test_cross_site_state_changing_requests_are_refused_without_effect`, `test_cross_site_login_is_refused` |
+| 4 | Request log line was a printf template; the path is percent-decoded, so `%22`/`%0A` in a URL forged JSON fields or whole log lines | Built with `json.dumps`, path capped at 300 chars, still no query string | `test_request_log_line_is_valid_json_even_for_a_hostile_path` |
+| 5 | A NUL character in a path, query or JSON string (`kirana%00`, `\u0000`) was an unhandled 500 (driver `DataError`) | Driver-refused values → 422 `invalid_request`; nothing stored, value never echoed or logged | `test_a_nul_character_in_a_body_or_query_is_422_not_500`, `test_traversal_like_business_ids…[kirana%00]` |
+| 6 | Sunday web pages sent no security headers; API had no CSP; `docs/SECURITY.md` wrongly said `apps/web/next.config.mjs` sets headers | `apps/sunday/next.config.mjs`: nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy (microphone self only), CSP `frame-ancestors 'none'; base-uri; object-src; form-action`, HSTS, no `X-Powered-By`. API: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (not on the dev-only docs). Doc corrected | `test_api_responses_carry_security_headers` (web headers: config import checked with node only, not a browser) |
+
+Verified, no change needed (with tests where noted):
+* **JWT**: HS256 only (`alg: none`, HS512 with the right secret refused), `exp` required, expired refused, role claim
+  ignored (role re-read from the DB), new token id on every sign-in (no fixation). Cookie: HttpOnly, Secure (when
+  `COOKIE_SECURE`), SameSite=Lax, Path=/, host-only, Max-Age = 12 h; logout cookie the same flags with Max-Age=0.
+* **Authorisation and tenancy**: the generated route matrix (`test_sunday_isolation.py`, every `/b/{biz}` route from the
+  OpenAPI spec, owner vs staff) passes; Sunday has two business roles (owner, staff), no viewer. New: foreign product and
+  supplier ids inside operation bodies (purchase-order draft, supplier message, inventory adjustment) are refused with no
+  state change. On this branch there are no routes taking meeting-output, `ref_utterance_id`, purchase-order, report-body
+  or action ids in a body; path ids are covered by the matrix. `meeting_outputs.ref_utterance_id` has a composite
+  `(business_id, …)` FK (0031).
+* **WebSockets**: none exist (live audio is HTTP chunk POSTs + long-poll, each call membership-checked).
+* **Files**: no filename parameter anywhere; uploads are read into memory (`test_nothing_from_an_upload_is_written_to_disk`);
+  traversal-like business ids are plain 404.
+* **Request size (decision 4)**: 1 MiB default; upload 25 MiB (route) under a 32 MiB transport cap; voice samples and live
+  chunks keep their own limits; 413 is JSON in the API error shape and readable by a real client over a socket (uvicorn
+  in-test, with and without Content-Length), refusals before the body is read (401/404 on upload) are readable too; a
+  20 MiB upload arrives whole (first and last bytes checked). Proxy requirement documented in FINAL_DEPLOYMENT_GUIDE.md.
+* **Logging** (every `log.*` call in `apps/api` classified): request line (rid, method, path, status, ms), job ids/kinds and
+  sanitised job errors (DB errors: type + SQLSTATE only), stream ids, provider names, usage counts, worker events. No
+  transcript text, credentials, tokens or query strings; exception text withheld by `install_safe_logging`. Residual: a
+  non-database job exception keeps the first line of its message (≤ 300 chars, URL/secret patterns redacted) in the log and
+  `sd.jobs.last_error`; no current raise site puts transcript text in a message.
+* **SQL**: every f-string SQL in `apps/api` was listed by AST; each interpolated value is a module constant (column lists,
+  time zone, window predicates) or a condition chosen from fixed strings with bound parameters. Malformed ids → 404/422,
+  never SQL text.
+* **Secrets**: provider/health/status routes return no key even when synthetic keys are configured; cron token never
+  echoed; settings errors hide input; `.env*` ignored (templates only).
+* **XSS**: no `dangerouslySetInnerHTML`, no markdown renderer, no `eval`; evidence and notification links are built from a
+  fixed route table / `safeLink`; the API returns JSON only.
+* **SSRF**: outbound URLs come from configuration only (Sarvam https-only, LLM base URLs); Sarvam batch storage URLs come
+  from Sarvam's response, must be https and never receive the key; redirects are not followed.
+* **Deserialisation**: no pickle, `yaml.load`, `eval`/`exec` or subprocess in the API.
+* **Audio/transcripts**: no audio column or file; retention job unchanged (opt-in).
+* **Dependencies** (2026-11-17): `npm audit --omit=dev` in apps/sunday and apps/web: 0 vulnerabilities each.
+  `pip-audit -r apps/api/requirements.txt`: none. `pip-audit` of the dev venv: pytest 8.3.4 (PYSEC-2026-1845, fix 9.0.3,
+  a major bump, dev only) and setuptools 65.5.0 (5 advisories, venv tooling, not a runtime dependency). Not upgraded.
+
+Round 3 verification (local Postgres 17, port 54485, migrations through 0036): security/isolation/RLS/QA set (11 files)
+577 passed; full backend suite 1821 passed, 46 skipped, 2 xfailed, 0 failed.
+
+Still open after round 3:
+* `X-Forwarded-For` trust: `--forwarded-allow-ips='*'` lets any client set the address used by per-address limits (the
+  per-account sign-in limit now covers the important case). Fix needs the real proxy hop count of the deployment.
+* Per-account throttling allows a 1-minute lock-out of an account by someone who knows its e-mail (standard trade-off).
+* `POST /api/voice/transcribe` (SecondSeat, a 501 stub) parses a multipart body before checking the session; under the
+  1 MiB cap Starlette keeps it in memory, but a `MAX_REQUEST_BYTES` above 1 MiB would let it spool to a temp file.
+* Browsers without `Sec-Fetch-Site` (very old) rely on SameSite=Lax alone; no Origin allow-list is enforced.
+* Revoked-session rows are never deleted by the API (owner may delete rows past `expires_at`).
+* Sarvam batch diarisation (off by default) uploads the recording to Sarvam's storage; its retention is Sarvam's.
+
 ## Previous open items
 
 | Item (SECURITY_REVIEW.md, FINAL_BUILD_AUDIT.md) | Final status |
