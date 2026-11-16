@@ -87,6 +87,9 @@ Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
 - `POST /b/{biz}/conversations/{cid}/analyse` → `MeetingInsights`
 - `GET /b/{biz}/conversations/{cid}/insights` → `MeetingInsights = {summary: [str], decisions: [{text, utterance_id, speaker}],
    action_items: [{text, owner, due, utterance_id, status}], open_questions: [{text, utterance_id}], method}`
+- Also `proposals: [{text, utterance_id, speaker}]` (suggested, not agreed) and `withdrawn_decisions: [{text, utterance_id, speaker,
+   withdrawn_by_utterance_id}]` (decided, then withdrawn in the same meeting). Neither is ever a decision, a memory or an Ask
+   answer. A decision agreed by someone else ("I agree, let's do it") carries `ratified_by_utterance_id` (migration 0031).
 - Insights also return `summary_items` (text, speaker, utterance_id), `related` on decisions and action items (earlier meetings of
    the same business sharing the topic), `owner_evidence` on action items (`speaker` | `addressed` | `named`; no owner without
    evidence, never for "Unknown speaker"), `method` (`rule-based-v2` or `llm:<model>` for the summary only) and

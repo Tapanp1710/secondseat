@@ -56,6 +56,9 @@ export type MeetingInsights = {
   summary: string[]; decisions: { text: string; utterance_id: number; speaker: string }[];
   action_items: { text: string; owner: string | null; due: string | null; utterance_id: number; status: string }[];
   open_questions: { text: string; utterance_id: number }[]; method: string;
+  // suggested but not agreed, and decided then withdrawn in the same meeting: never shown as decisions
+  proposals?: { text: string; utterance_id: number; speaker: string }[];
+  withdrawn_decisions?: { text: string; utterance_id: number; speaker: string; withdrawn_by_utterance_id: number | null }[];
 };
 export type MemoryItem = { conversation_id: string; title: string; kind: 'utterance' | 'decision' | 'action_item' | 'summary'; text: string; at: string };
 

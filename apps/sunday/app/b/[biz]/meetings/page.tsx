@@ -35,6 +35,17 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>
       <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
         {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}<Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+      {ins.proposals?.length ? (
+        <section aria-label="Proposals, not agreed"><h3 className="mb-1 text-sm text-fog-300">Proposals, not agreed</h3>
+          <ul className="list-inside list-disc text-sm">{ins.proposals.map((p, i) => <li key={i}>{p.text} <span className="text-fog-500">({p.speaker})</span><Source u={byId.get(p.utterance_id)} /></li>)}</ul></section>
+      ) : null}
+      {ins.withdrawn_decisions?.length ? (
+        <section aria-label="Withdrawn decisions"><h3 className="mb-1 text-sm text-fog-300">Withdrawn in this meeting</h3>
+          <ul className="space-y-1 text-sm">{ins.withdrawn_decisions.map((w, i) => (
+            <li key={i}><span className="line-through">{w.text}</span> <span className="text-fog-500">({w.speaker})</span><Source u={byId.get(w.utterance_id)} />
+              {w.withdrawn_by_utterance_id != null ? <span className="block text-xs text-fog-500">Withdrawn: <Source u={byId.get(w.withdrawn_by_utterance_id)} /></span> : null}
+            </li>))}</ul></section>
+      ) : null}
       <p className="text-xs text-fog-600">Method: {ins.method}</p>
     </div>
   );

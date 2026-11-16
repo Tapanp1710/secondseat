@@ -293,25 +293,29 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
     gen = (scalar(conn, "select max(generation) from sd.meeting_outputs where conversation_id = :c", c=c["id"]) or 0) + 1
     conn.execute(text("delete from sd.meeting_outputs where conversation_id = :c"), {"c": c["id"]})
 
-    def ins(kind, text_, speaker=None, owner=None, due=None, uid=None, method=L.RULE_METHOD, ev=None):
+    def ins(kind, text_, speaker=None, owner=None, due=None, uid=None, method=L.RULE_METHOD, ev=None, ref=None):
         conn.execute(text("""insert into sd.meeting_outputs(business_id, conversation_id, kind, text, speaker, owner, due_on, utterance_id, generation,
-                                                            method, owner_evidence)
-                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev)"""),
+                                                            method, owner_evidence, ref_utterance_id)
+                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev, :ref)"""),
                      {"b": m.business_id, "c": c["id"], "k": kind, "t": text_[:2000], "s": speaker, "o": owner, "d": due, "u": uid, "g": gen,
-                      "me": method, "ev": ev})
+                      "me": method, "ev": ev, "ref": ref})
     if s_method == L.RULE_METHOD:
         for it in items:
             ins("summary", f"{it['text']} ({it['speaker']})", it["speaker"], uid=it["utterance_id"])
     else:  # reworded: the bullets no longer map one-to-one to utterances, so no per-line attribution is claimed
         for ln in lines:
             ins("summary", ln, method=s_method)
-    for d in out.get("decisions", []):
-        ins("decision", d["text"], d.get("speaker"), uid=d.get("utterance_id"))
+    for d in out.get("decisions", []):  # a ratified decision keeps the agreeing line as ref_utterance_id
+        ins("decision", d["text"], d.get("speaker"), uid=d.get("utterance_id"), ref=(d.get("ratified_by") or {}).get("utterance_id"))
     for a in out.get("action_items", []):
         ins("action_item", a["text"], a.get("speaker"), owner=a.get("owner"), due=a.get("due"), uid=a.get("utterance_id"),
             ev=a.get("owner_evidence") if a.get("owner") else None)
     for q in out.get("open_questions", []):
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
+    for p in out.get("proposals", []):  # suggested, not agreed: never a decision, never remembered as a fact
+        ins("proposal", p["text"], p.get("speaker"), uid=p.get("utterance_id"))
+    for w in out.get("reversed_decisions", []):  # decided, then withdrawn in this meeting: kept with the withdrawing line
+        ins("withdrawn_decision", w["text"], w.get("speaker"), uid=w.get("utterance_id"), ref=(w.get("reversed_by") or {}).get("utterance_id"))
     for tp in out.get("topics", []):
         ins("topic", tp)
     _event_hook(conn, m.business_id, "meeting_analysed", c["id"], version=gen)  # each analysis generation is extracted again
@@ -356,7 +360,7 @@ def _related(conn: Connection, m: Member, c: dict, texts: list[str], own_names: 
 def insights(conn: Connection, m: Member, cid: str) -> dict:
     import re
     c = _conv(conn, m, cid)
-    rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation, method, owner_evidence from sd.meeting_outputs
+    rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation, method, owner_evidence, ref_utterance_id from sd.meeting_outputs
                        where business_id = :b and conversation_id = cast(:c as uuid) order by id""", b=m.business_id, c=cid)
     pick = lambda k: [r for r in rs if r["kind"] == k]
     dec, act = pick("decision"), pick("action_item")
@@ -367,12 +371,15 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
     summ = pick("summary")
     return {"summary": [r["text"] for r in summ],
             "summary_items": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in summ],
-            "decisions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "related": rel_d[i]}
-                          for i, r in enumerate(dec)],
+            "decisions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "related": rel_d[i],
+                           "ratified_by_utterance_id": r["ref_utterance_id"]} for i, r in enumerate(dec)],
             "action_items": [{"text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"], "speaker": r["speaker"],
                               "due": r["due_on"].isoformat() if r["due_on"] else None, "utterance_id": r["utterance_id"], "status": "open",
                               "related": rel_a[i]} for i, r in enumerate(act)],
             "open_questions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("open_question")],
+            "proposals": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("proposal")],
+            "withdrawn_decisions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"],
+                                     "withdrawn_by_utterance_id": r["ref_utterance_id"]} for r in pick("withdrawn_decision")],
             "topics": [r["text"] for r in pick("topic")], "analysed": bool(rs),
             "method": summ[0]["method"] if summ else "rule-based-v2", "decisions_method": "rule-based-v2"}
 
@@ -413,7 +420,7 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
                                  coalesce(u.created_at, c.started_at) at
                           from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                           left join sd.utterances u on u.id = o.utterance_id
-                          where o.business_id = :b and o.kind <> 'topic' and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
+                          where o.business_id = :b and o.kind in ('summary', 'decision', 'action_item', 'open_question') and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
                           order by o.id desc limit 200""", b=m.business_id, **pr)
     covered = {(o["conversation_id"], o["utterance_id"]) for o in outs if o["utterance_id"] and o["kind"] in ("decision", "action_item")}
     uts = rows(conn, f"""select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
