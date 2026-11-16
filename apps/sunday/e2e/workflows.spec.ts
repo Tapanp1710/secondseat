@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 // End-to-end user workflows in the browser against the real API, plus the UI gaps found in the frontend audit:
@@ -137,10 +138,12 @@ test('WovenWhale workflow: meeting → upload + typed transcript with speakers/t
   await page.getByRole('button', { name: 'Create meeting' }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-  // a recording upload (only when the server has speech recognition)
+  // a recording upload (only when the server has speech recognition and a recording exists: public/demo/*.wav is generated
+  // by scripts/make_demo_audio.ps1 and gitignored, so a fresh checkout has none unless NEGOTIATION_WAV points at one)
   const prov = await get(page, '/api/sunday/live/provider');
-  if (prov.ready) {
-    await page.locator('input[type=file]').setInputFiles(join(__dirname, '..', 'public', 'demo', 'counter_clear.wav'));
+  const wav = process.env.NEGOTIATION_WAV || join(__dirname, '..', 'public', 'demo', 'counter_clear.wav');
+  if (prov.ready && existsSync(wav)) {
+    await page.locator('input[type=file]').setInputFiles(wav);
     await expect(page.getByText('Recording').first()).toBeVisible({ timeout: 120_000 });
   }
 
@@ -209,7 +212,8 @@ test('switching business never shows the previous business data', async ({ page 
   await expect(page.getByText(/Potatoes|Onions|Basmati/)).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Orders' }).click();
   await page.waitForLoadState('networkidle');
-  await expect(page.getByText(/Potatoes|Onions|Counter customer/)).toHaveCount(0);
+  // Kirana product names only: "Counter customer" is the generic label of ANY business's counter sale (WovenWhale has its own)
+  await expect(page.getByText(/Potatoes|Onions|Basmati/)).toHaveCount(0);
 });
 
 test('expired session: the next action sends the person to sign in', async ({ page }) => {
