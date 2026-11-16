@@ -56,6 +56,8 @@ ROUTES = {
     ("POST", "/conversations/{cid}/utterances"): dict(json=lambda B: {"text": "hello there", "speaker_role": "unknown", "client_key": k()}, write=True),
     ("POST", "/conversations/{cid}/end"): dict(write=True),
     ("POST", "/conversations/{cid}/analyse"): dict(write=True),
+    ("POST", "/conversations/{cid}/redact"): dict(json=lambda B: {"reason": "consent withdrawn", "idempotency_key": k(), "confirm": True},
+                                                  owner=True, write=True),
     ("GET", "/conversations/{cid}/insights"): {},
     ("POST", "/conversations/{cid}/upload"): dict(raw=AUDIO, write=True),
     ("GET", "/memory"): dict(query=_q(q="anything")),
@@ -344,7 +346,8 @@ def test_d_owner_only_catalogue_is_what_the_api_documents():
     assert {x[1] for x in OWNER_ONLY} == {"/products/{pid}", "/products/{pid}/history", "/products/{pid}/restock", "/speaker/enrol",
                                                  "/memories/{mid}/verify", "/memories/{mid}/outdated", "/memories/extract",
                                                  "/operations", "/operations/{aid}/approve", "/operations/{aid}/reject",
-                                                 "/operations/{aid}/cancel", "/alert-settings", "/live/usage"}
+                                                 "/operations/{aid}/cancel", "/alert-settings", "/live/usage",
+                                                 "/conversations/{cid}/redact"}
 
 
 @pytest.mark.parametrize("key", OWNER_ONLY, ids=case_ids(OWNER_ONLY))

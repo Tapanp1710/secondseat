@@ -104,6 +104,25 @@ audio is processed in memory and discarded (`test_no_audio_is_stored_anywhere`).
 `test_retention_redacts_old_ended_transcripts_only`, `test_the_redaction_path_is_narrow`,
 `test_retention_is_scheduled_only_when_configured`.
 
+### 7a. Consent withdrawal: per-conversation redaction — new (round 3, migration 0037)
+`POST /b/{biz}/conversations/{cid}/redact` (owner only; staff 403; foreign id 404; `confirm: true` required) removes one
+conversation's words wherever Sunday stored or copied them, in one audited transaction (`sunday/privacy.py`): live
+capture stopped and the conversation ended if active (no re-analysis); open decisions rejected ("consent withdrawn", no
+sale); utterance text set to `[removed at the owner's request: consent withdrawn]` and STT chunk text dropped through
+`sd.redact_conversation_transcript()` (SECURITY DEFINER, scoped, ended conversations only; the utterance trigger admits
+exactly this marker or the retention marker, from the table owner); decision evidence quotes, quoting uncertainty / note
+lines, decision / memory / action event details, meeting output text, memories whose only source is the conversation
+(→ outdated) and notification / operation labels masked through `sd.redact_value()` (SECURITY DEFINER, scoped, only for
+a redacted conversation, a whitelist of text columns, and only a value `sd.is_redaction()` accepts: the same shape with
+some strings replaced by a marker, so amounts, ids and statuses cannot be altered through it). The event tables stay
+append-only except for that masking (`sd.tg_event_immutable`). Orders, order items, stock movements, revenue and confirmed
+decisions are never touched. Audit: append-only `sd.conversation_redactions` (who, when, reason, counts; no text), one
+per conversation, so a repeat returns the first result. Redacted meetings refuse `analyse` (409) and are skipped by
+memory extraction, cross-meeting linking and the follow-up detector. Retention now also replaces decision evidence quotes
+of the utterances it redacts. Tests: `test_sunday_r3_privacy.py` (a grep of every textual column of `sd` and `ss` for a
+synthetic name, phone number and sentence finds nothing afterwards; ledger equal to the paisa; idempotency, isolation,
+role, narrow path, retention quotes).
+
 ### 8. LLM and prompt injection
 Paths where untrusted content reaches a model: `reasoning._phrase` (question, memories, computed facts) and
 `llm.rewrite_summary` (meeting summary bullets derived from transcripts). Nothing else sends transcripts or memories to a
@@ -217,8 +236,9 @@ Still open after round 3:
   request-path query sees only its own business's jobs.
 * `sd.businesses` / `sd.business_members` are readable by `ss_api` without a scope (names, user ids, roles).
 * The table owner (Supabase `postgres`) bypasses RLS and can disable triggers; that is outside what Postgres can prevent.
-* Retention redacts utterance text and STT chunk text only. Derived artefacts can still quote a transcript: meeting
-  outputs, decision evidence quotes and memories. Retention is off by default.
+* Retention redacts utterance text, STT chunk text and decision evidence quotes. Meeting outputs and memories keep their
+  wording under retention (they are the meeting's business record); per-conversation removal (§7a) removes those too.
+  Retention is off by default.
 * Staff-added memories have status `user_provided`, which the reasoning prompt treats as fact (still number-checked).
 * `/intel/llm` and `/live/provider/health` show process-wide counters (no business data) to any signed-in user.
 * Rate limits are in-process (one instance); a scaled-out deployment needs a shared store.

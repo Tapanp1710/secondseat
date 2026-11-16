@@ -54,7 +54,7 @@ def _conv(conn: Connection, m: Member, cid: str, lock: bool = False) -> dict:
 
 def _shape_conv(c: dict) -> dict:
     return {"id": str(c["id"]), "kind": c["kind"], "title": c["title"], "status": c["status"], "state": c["state"], "source": c["source"],
-            "started_at": c["started_at"], "ended_at": c["ended_at"]}
+            "started_at": c["started_at"], "ended_at": c["ended_at"], "redacted_at": c.get("redacted_at")}
 
 
 def listing(conn: Connection, m: Member, kind: str | None) -> list[dict]:
@@ -317,6 +317,9 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
     c = _conv(conn, m, cid, lock=True)
     if c["kind"] != "meeting":
         raise ApiError(422, "invalid_request", "Only meetings can be analysed.")
+    if c.get("redacted_at"):  # its words were removed (consent withdrawn): re-analysis would rebuild nothing but markers
+        conn.rollback()
+        raise ApiError(409, "redacted", "This conversation was removed at the owner's request; it cannot be analysed again.")
     us = _utterances(conn, cid)
     out = extract([{"id": u["id"], "speaker": u["speaker_label"] if u["speaker_label"] and u["speaker_role"] == "participant" else UNKNOWN_SPEAKER,
                     "text": u["text"]} for u in us], ist_date(c["started_at"]))
@@ -387,6 +390,7 @@ def _link_across(conn: Connection, m: Member, c: dict, out: dict) -> dict:
     earlier = rows(conn, """select o.utterance_id, o.text from sd.meeting_outputs o
                             join sd.conversations k on k.business_id = o.business_id and k.id = o.conversation_id
                             where o.business_id = :b and o.kind = 'decision' and o.utterance_id is not null and k.id <> :c
+                              and k.redacted_at is null
                               and k.kind = 'meeting' and (k.started_at < :st or (k.started_at = :st and k.id < :c))
                             order by k.started_at desc, o.id desc limit 500""", b=m.business_id, c=c["id"], st=c["started_at"])
     pool = [(e["utterance_id"], _topic(e["text"])) for e in earlier]
@@ -447,7 +451,7 @@ def _related(conn: Connection, m: Member, c: dict, texts: list[str], own_names: 
         return []
     pool = rows(conn, """select u.id, u.conversation_id::text conversation_id, k.title, u.text, u.speaker_label, u.created_at
                          from sd.utterances u join sd.conversations k on k.business_id = u.business_id and k.id = u.conversation_id
-                         where u.business_id = :b and k.kind = 'meeting' and k.id <> :c
+                         where u.business_id = :b and k.kind = 'meeting' and k.id <> :c and k.redacted_at is null
                            and (k.started_at < :st or (k.started_at = :st and k.id < :c))
                          order by u.id desc limit :n""", b=m.business_id, c=c["id"], st=c["started_at"], n=RELATED_POOL)
     toks = [(u, set(_content(u["text"])) - own_names) for u in pool]
