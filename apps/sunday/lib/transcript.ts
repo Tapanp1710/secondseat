@@ -46,6 +46,28 @@ export function isAmbiguous(t: Pick<Txn, 'uncertainty' | 'state'>): boolean {
   return t.uncertainty.length > 0 && t.state !== 'REJECTED' && t.state !== 'CANCELLED';
 }
 
+/** Plain-words explanation for the decision error codes the API sends (routers/sunday.py, sunday/decisions.py). The code
+ * decides, not the wording: "revision_not_accepted" mentions a price but is not a list-price change, and "version_mismatch"
+ * does not contain the word "version". Unknown codes give null (the caller falls back to the server's message). */
+export function decisionErrorMessage(code: string | null | undefined): string | null {
+  switch (code) {
+    case 'terms_required':
+      return 'The customer did not agree to this price, so it can only be recorded with your approval of the exact product, quantity, unit price and total. Nothing was recorded. Review the terms and confirm again.';
+    case 'revision_not_accepted':
+      return 'The customer has not accepted the revised price yet, so this sale cannot be recorded, not even at the new price. Wait for the customer to accept it at the counter, or reject this and record the sale by hand.';
+    case 'version_mismatch':
+      return 'This decision changed since you looked at it (for example the price was revised), so your approval was not applied. The latest version is shown; check it and try again.';
+    case 'terms_mismatch':
+      return 'What you approved is not what this decision says now, so nothing was recorded. The latest terms are shown; review them again.';
+    case 'already_applied':
+      return 'This sale was already recorded, so nothing was recorded twice. The latest state is shown.';
+    case 'key_reused':
+      return 'That request was already used for a different action, so nothing changed. Try again.';
+    default:
+      return null;
+  }
+}
+
 /** Plain-words explanation for decision action failures. */
 export function conflictMessage(status: number | undefined, message: string): string | null {
   if (status !== 409) return null;

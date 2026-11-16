@@ -172,10 +172,14 @@ function History({ domains }: { domains: PredictionDomain[] }) {
 export default function PredictionsPage() {
   const state = useAsync(() => api.predictionSummary(), []);
   const { user } = useAuth();
-  const [runMsg, setRunMsg] = useState<string | null>(null);
+  const [runMsg, setRunMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [running, setRunning] = useState<string | null>(null);
   async function run(domain: string) {
-    try { const r = await api.runPredictions(domain); setRunMsg(`Issued ${r.created} live forecast(s) for ${titleCase(domain)}.`); state.reload(); }
-    catch (e) { setRunMsg(e instanceof Error ? e.message : 'Failed'); }
+    if (running) return; // one issuing run at a time: a double click must not issue a second batch
+    setRunning(domain); setRunMsg(null);
+    try { const r = await api.runPredictions(domain); setRunMsg({ ok: true, text: `Issued ${r.created} live forecast(s) for ${titleCase(domain)}.` }); state.reload(); }
+    catch (e) { setRunMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not issue forecasts.' }); }
+    finally { setRunning(null); }
   }
   return (
     <>
@@ -188,9 +192,9 @@ export default function PredictionsPage() {
             {user?.role === 'executive' && s.domains.length > 0 && (
               <Card title="Issue live forecasts (executive)">
                 <div className="flex flex-wrap items-center gap-2">
-                  {s.domains.map((d) => <button key={d.domain} className="btn-secondary" onClick={() => run(d.domain)}>Run {d.label}</button>)}
+                  {s.domains.map((d) => <button key={d.domain} className="btn-secondary" disabled={!!running} onClick={() => void run(d.domain)}>{running === d.domain ? 'Issuing…' : `Run ${d.label}`}</button>)}
                 </div>
-                {runMsg && <p role="status" className="mt-2 text-sm text-slate-600">{runMsg}</p>}
+                {runMsg && <p role={runMsg.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${runMsg.ok ? 'text-slate-600' : 'text-red-700'}`}>{runMsg.text}</p>}
               </Card>
             )}
             {s.domains.length === 0 ? <Card><p className="text-sm text-slate-500">No prediction domains reported yet.</p></Card> : (

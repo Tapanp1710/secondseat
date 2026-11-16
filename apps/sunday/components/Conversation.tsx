@@ -1,18 +1,25 @@
 'use client';
+import { useState } from 'react';
 import { Badge } from './ui';
 import type { Txn, Utterance } from '@/lib/api';
-import { formatMs, formatPaiseShort, formatQty } from '@/lib/format';
-import { displaySpeaker } from '@/lib/sunday';
+import { evidenceTime, formatPaiseShort, formatQty } from '@/lib/format';
+import { displaySpeaker, transcriptWindow } from '@/lib/sunday';
 import { isAmbiguous, offerWho, originInfo, speakerExplain } from '@/lib/transcript';
 
 const ROLE_LABEL = { shopkeeper: 'Shopkeeper', customer: 'Customer', unknown: 'Unknown', participant: 'Participant' } as const;
 const ROLE_TONE = { shopkeeper: 'blue', customer: 'green', unknown: 'slate', participant: 'slate' } as const;
 
-export function TranscriptList({ items, partial, emptyHint, showRoleLabels = true }: { items: Utterance[]; partial?: string; emptyHint: string; showRoleLabels?: boolean }) {
+/** Lines rendered at once; earlier ones stay behind a button so a long meeting does not freeze the page. */
+export const TRANSCRIPT_LIMIT = 200;
+
+export function TranscriptList({ items, partial, emptyHint, showRoleLabels = true, limit = TRANSCRIPT_LIMIT }: { items: Utterance[]; partial?: string; emptyHint: string; showRoleLabels?: boolean; limit?: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const win = transcriptWindow(items.length, limit, expanded);
   return (
     <div role="log" aria-live="polite" aria-label="Live transcript" className="max-h-96 space-y-2 overflow-y-auto">
       {items.length === 0 && !partial && <p className="text-sm text-fog-500">{emptyHint}</p>}
-      {items.map((u) => {
+      {win.hidden > 0 && <button type="button" className="text-xs text-glow-soft hover:underline" onClick={() => setExpanded(true)}>Show {win.hidden} earlier line{win.hidden === 1 ? '' : 's'}</button>}
+      {items.slice(win.start).map((u) => {
         const o = originInfo(u.transcript_origin);
         const label = showRoleLabels ? ROLE_LABEL[u.speaker_role] ?? 'Unknown' : displaySpeaker(u.speaker_label);
         const unknown = showRoleLabels && u.speaker_role === 'unknown';
@@ -22,7 +29,7 @@ export function TranscriptList({ items, partial, emptyHint, showRoleLabels = tru
             <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-fog-500">
               <Badge tone={ROLE_TONE[u.speaker_role] ?? 'slate'} title={showRoleLabels ? speakerExplain(u.speaker_role, u.speaker_confidence) : undefined}>{label}{showRoleLabels && conf !== null ? ` · ${conf}%` : ''}</Badge>
               {conf !== null && <span title="Speaker match confidence (demo-grade)">{conf}% sure</span>}
-              <span>{formatMs(u.start_ms)}</span>
+              <span>{evidenceTime(u.start_ms, u.created_at)}</span>
               <Badge tone={o.tone} title={o.hint}>{o.label}</Badge>
             </div>
             <p className="break-words">{u.text}</p>

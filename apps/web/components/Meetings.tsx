@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import {
   captureKindLabel, captureStatusLabel, clientsFor, confidencePct, CONSENT_TEXT, expectedIdentity, identityLabel, insightBasisLabel,
   insightKindLabel, isPrivateMode, MEET_IMPORT_NOTE, meetingActionError, MEETING_MODES, MIC_NOTE, MODE_QUESTION, modeBadge,
-  modeDescription, parseMeetExport, startBlocker, eventTimeLabel,
+  modeDescription, parseMeetExport, speakerName, startBlocker, eventTimeLabel, transcriptWindow,
 } from '@/lib/meetings';
 import { attributionLabel, epistemicLabel, isDevelopmentOrigin, originLabel, surfaceLabel } from '@/lib/liveAudio';
 import { evidenceRef, newClientKey } from '@/lib/workspace';
@@ -299,7 +299,7 @@ export function InsightView({ i }: { i: MeetingInsight | MeetingSharedItem }) {
           <MeetingEvidenceChips evidence={full.evidence} />
           {full.suggested_action && <p className="mt-1 break-words text-sm text-indigo-800"><span className="font-medium">Suggested action:</span> {full.suggested_action}</p>}
           {full.utterance && (
-            <p className="mt-1 break-words text-xs text-slate-500">In response to {full.speaker_label ?? 'someone'}: “{full.utterance}”</p>
+            <p className="mt-1 break-words text-xs text-slate-500">In response to {speakerName(full.speaker_label)}: “{full.utterance}”</p>
           )}
           {full.room_explanation && (
             <p className="mt-1 break-words text-xs font-medium text-slate-600" data-testid="room-explanation" data-decision={full.room_decision ?? ''}>{full.room_explanation}</p>
@@ -354,13 +354,21 @@ function SpeakerMapper({ t, sessionId, participants, onMapped }: { t: MeetingTur
 }
 
 export function TranscriptView({ items, mapping }: { items: MeetingTurn[]; mapping?: { sessionId: string; participants: MeetingParticipant[]; onMapped: () => void } }) {
+  const [all, setAll] = useState(false);
   if (!items.length) return <Empty>No turns recorded yet.</Empty>;
+  const { visible, hidden } = all ? { visible: items, hidden: 0 } : transcriptWindow(items);
   return (
+    <>
+    {hidden > 0 && (
+      <button type="button" className="btn-secondary mb-2 !py-1 text-xs" onClick={() => setAll(true)} data-testid="transcript-show-earlier">
+        Show {hidden} earlier turn{hidden === 1 ? '' : 's'}
+      </button>
+    )}
     <ol className={listCls} data-testid="meeting-transcript">
-      {items.map((t) => (
+      {visible.map((t) => (
         <li key={t.id} className={rowCls} data-testid="transcript-turn">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-900">{t.speaker_label}</span>
+            <span className="font-semibold text-slate-900" data-testid="turn-speaker">{speakerName(t.speaker_label)}</span>
             <IdentityBadge status={t.identity_status} />
             {t.external && <Badge>External</Badge>}
             <span className="text-slate-500" title={attributionLabel(t.attribution_source)}>Attribution {confidencePct(t.attribution_confidence)}</span>
@@ -377,6 +385,7 @@ export function TranscriptView({ items, mapping }: { items: MeetingTurn[]; mappi
         </li>
       ))}
     </ol>
+    </>
   );
 }
 
@@ -480,7 +489,7 @@ export function Composer({ s, onSent }: { s: MeetingSession; onSent: () => void 
         )}
       </div>
       <p className="text-xs text-slate-500" data-testid="mic-note">{MIC_NOTE}</p>
-      {msg && <p role="status" className={`break-words ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`} data-testid="turn-msg">{msg.text}</p>}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`break-words ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`} data-testid="turn-msg">{msg.text}</p>}
     </div>
   );
 }
@@ -496,7 +505,8 @@ export function MeetImport({ s, onImported }: { s: MeetingSession; onImported: (
     try {
       const payload = parseMeetExport(await f.text());
       const r = await api.importMeetTranscript(s.id, payload);
-      setMsg({ ok: true, text: `Imported ${r.imported} turn${r.imported === 1 ? '' : 's'}: ${r.insights} insight${r.insights === 1 ? '' : 's'}, ${r.captures} proposed capture${r.captures === 1 ? '' : 's'}.` });
+      const dup = r.duplicates ? ` ${r.duplicates} already imported turn${r.duplicates === 1 ? ' was' : 's were'} skipped.` : '';
+      setMsg({ ok: true, text: `Imported ${r.imported} turn${r.imported === 1 ? '' : 's'}: ${r.insights} insight${r.insights === 1 ? '' : 's'}, ${r.captures} proposed capture${r.captures === 1 ? '' : 's'}.${dup}` });
       onImported();
     } catch (e) {
       setMsg({ ok: false, text: meetingActionError(e, 'Could not import the transcript.') });
@@ -514,18 +524,19 @@ export function MeetImport({ s, onImported }: { s: MeetingSession; onImported: (
         onChange={(e) => void onFile(e.target.files?.[0])} />
       <p className="text-xs text-slate-500">{MEET_IMPORT_NOTE}</p>
       {busy && <p role="status" className="text-xs text-slate-500">Importing…</p>}
-      {msg && <p role="status" className={`break-words ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`break-words ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
     </div>
   );
 }
 
 function CaptureRow({ c, sessionId, canDecide, onDecided }: { c: MeetingCapture; sessionId: string; canDecide: boolean; onDecided: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const st = captureStatusLabel(c.status);
   async function decide(d: 'confirm' | 'discard') {
     setBusy(true); setErr(null);
-    try { await api.meetingDecideCapture(sessionId, c.id, d); onDecided(); }
+    try { await api.meetingDecideCapture(sessionId, c.id, d); setConfirmDiscard(false); onDecided(); }
     catch (e) { setErr(meetingActionError(e, 'Could not record the decision.')); }
     finally { setBusy(false); }
   }
@@ -548,7 +559,15 @@ function CaptureRow({ c, sessionId, canDecide, onDecided }: { c: MeetingCapture;
       {canDecide && c.status === 'proposed' && (
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className="btn-primary !py-1" disabled={busy} onClick={() => void decide('confirm')}>Confirm</button>
-          <button type="button" className="btn-secondary !py-1" disabled={busy} onClick={() => void decide('discard')}>Discard</button>
+          {confirmDiscard ? (
+            <span role="alertdialog" aria-label="Confirm discard" className="inline-flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+              Discard this capture? It cannot be confirmed later.
+              <button type="button" className="btn-secondary !py-1" disabled={busy} onClick={() => void decide('discard')}>{busy ? 'Discarding…' : 'Discard'}</button>
+              <button type="button" className="btn-secondary !py-1" disabled={busy} onClick={() => setConfirmDiscard(false)}>Keep</button>
+            </span>
+          ) : (
+            <button type="button" className="btn-secondary !py-1" disabled={busy} onClick={() => setConfirmDiscard(true)}>Discard</button>
+          )}
         </div>
       )}
       {err && <p role="alert" className="mt-1 break-words text-sm text-red-700" data-testid="capture-error">{err}</p>}

@@ -4,7 +4,7 @@ import { useBiz } from '@/components/BizContext';
 import { EvidenceChips } from '@/components/EvidenceChips';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { apiV2, errorText, newKey, type AlertSettings, type OperationDetail, type OperationItem } from '@/lib/api';
-import { ALERT_EDITABLE, ALERT_RANGES, validateAlertSettings } from '@/lib/alertSettings';
+import { ALERT_DECIMAL, ALERT_EDITABLE, ALERT_RANGES, alertLabel, validateAlertSettings } from '@/lib/alertSettings';
 import { formatDateTime } from '@/lib/format';
 import {
   OP_STATUSES, canCancelOperation, canDecideOperation, createKeyStore, isDraftKind, operationKindLabel, operationStatusInfo, resultVerified,
@@ -19,6 +19,8 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
   const [detail, setDetail] = useState<OperationDetail | null>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  // reject and cancel are not undoable: they ask once more, inline, before anything is sent
+  const [confirming, setConfirming] = useState<'reject' | 'cancel' | null>(null);
   const st = operationStatusInfo(op.status);
   const draft = isDraftKind(op.kind);
   const verified = typeof (op as { verified?: unknown }).verified === 'boolean' ? (op as { verified?: boolean }).verified! : resultVerified(op.result);
@@ -29,7 +31,7 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
   }
   async function act(name: string, fn: () => Promise<unknown>, intent?: string) {
     setBusy(name); setErr('');
-    try { await fn(); if (intent) keys.release(intent); setDetail(null); setOpen(false); onChanged(); }
+    try { await fn(); if (intent) keys.release(intent); setDetail(null); setOpen(false); setConfirming(null); onChanged(); }
     catch (e) { setErr(errorText(e)); if (intent && (e as { status?: number }).status === 409) { keys.release(intent); onChanged(); } }
     finally { setBusy(''); }
   }
@@ -61,11 +63,21 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
         {isOwner && canDecideOperation(op.status) && (
           <>
             <Button variant="primary" disabled={!!busy} onClick={() => void act('approve', () => apiV2.approveOperation(biz, op, keys.keyFor(intent)), intent)}>{busy === 'approve' ? 'Approving…' : 'Approve these terms'}</Button>
-            <Button variant="danger" disabled={!!busy} onClick={() => void act('reject', () => apiV2.rejectOperation(biz, op.id))}>Reject</Button>
+            <Button variant="danger" disabled={!!busy || !!confirming} onClick={() => setConfirming('reject')}>Reject</Button>
           </>
         )}
-        {isOwner && canCancelOperation(op.status) && !canDecideOperation(op.status) && <Button variant="danger" disabled={!!busy} onClick={() => void act('cancel', () => apiV2.cancelOperation(biz, op.id))}>Cancel</Button>}
+        {isOwner && canCancelOperation(op.status) && !canDecideOperation(op.status) && <Button variant="danger" disabled={!!busy || !!confirming} onClick={() => setConfirming('cancel')}>Cancel</Button>}
       </div>
+      {confirming && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-redx/40 bg-redx/5 p-3 text-sm" role="group" aria-label={confirming === 'reject' ? 'Confirm reject' : 'Confirm cancel'}>
+          <span>{confirming === 'reject' ? 'Reject this proposal? It cannot be approved afterwards.' : 'Cancel this? It will not run.'}</span>
+          <Button variant="danger" disabled={!!busy} onClick={() => {
+            const k = keys.keyFor(confirming + ':' + op.id); // one key per intent, reused if the request is retried
+            void act(confirming, () => (confirming === 'reject' ? apiV2.rejectOperation(biz, op.id, k) : apiV2.cancelOperation(biz, op.id, k)), confirming + ':' + op.id);
+          }}>{busy ? 'Working…' : confirming === 'reject' ? 'Yes, reject' : 'Yes, cancel'}</Button>
+          <Button variant="ghost" disabled={!!busy} onClick={() => setConfirming(null)}>Keep it</Button>
+        </div>
+      )}
       {err && <p role="alert" className="mt-2 text-xs text-redx">{err}</p>}
       {open && (
         <div className="mt-3 space-y-3 border-t border-ink-700 pt-3">
@@ -84,25 +96,31 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
 
 function AlertSettingsCard({ biz }: { biz: string }) {
   const q = useAsync(() => apiV2.alertSettings(biz), [biz]);
-  const [vals, setVals] = useState<AlertSettings>({});
+  // the boxes hold what the person typed (so "1.5" can be typed); numbers are parsed and validated on save
+  const [vals, setVals] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const d = q.data as unknown;
-    if (d && typeof d === 'object') {
-      const o = (d as { settings?: unknown }).settings;
-      setVals({ ...((o && typeof o === 'object' ? o : d) as AlertSettings) });
-    }
-  }, [q.data]);
+  const fromServer = (d: unknown) => {
+    if (!d || typeof d !== 'object') return;
+    const o = (d as { settings?: unknown }).settings;
+    const s = (o && typeof o === 'object' ? o : d) as AlertSettings;
+    setVals(Object.fromEntries(ALERT_EDITABLE.filter((k) => k in s).map((k) => [k, s[k] === null || s[k] === undefined ? '' : String(s[k])])));
+  };
+  useEffect(() => { fromServer(q.data); }, [q.data]);
   // only the settings the API accepts are editable; read-only fields (updated_at, defaults, business_id) are not shown
   const keys = ALERT_EDITABLE.filter((k) => k in vals);
   async function save(e: React.FormEvent) {
     e.preventDefault(); setMsg(''); setErr('');
-    const v = validateAlertSettings(vals);
+    if (busy) return;
+    const v = validateAlertSettings(Object.fromEntries(keys.map((k) => [k, vals[k].trim() === '' ? null : Number(vals[k])])));
     if (v.errors.length) { setErr(`Not saved. ${v.errors.join(' ')}`); return; }
     setBusy(true);
-    try { await apiV2.saveAlertSettings(biz, v.body); setMsg('Alert settings saved.'); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try {
+      const saved = await apiV2.saveAlertSettings(biz, v.body);
+      fromServer(saved); // show what the server stored, not what was typed
+      setMsg('Alert settings saved.');
+    } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   }
   return (
     <Card>
@@ -113,13 +131,12 @@ function AlertSettingsCard({ biz }: { biz: string }) {
       {keys.length > 0 && (
         <form onSubmit={save} noValidate className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            {keys.map((k) => {
-              const label = k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-              const v = vals[k];
-              return typeof v === 'boolean'
-                ? <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v} onChange={(e) => setVals({ ...vals, [k]: e.target.checked })} />{label}</label>
-                : <Field key={k} label={label}><input className={inputCls} type="number" step={1} min={ALERT_RANGES[k]?.[0]} max={ALERT_RANGES[k]?.[1]} value={v === null || v === undefined ? '' : String(v)} onChange={(e) => setVals({ ...vals, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></Field>;
-            })}
+            {keys.map((k) => (
+              <Field key={k} label={alertLabel(k)} hint={`${ALERT_RANGES[k][0]} to ${ALERT_RANGES[k][1]}${ALERT_DECIMAL.has(k) ? ', one decimal' : ''}`}>
+                <input className={inputCls} type="text" inputMode={ALERT_DECIMAL.has(k) ? 'decimal' : 'numeric'} maxLength={6} value={vals[k]}
+                  onChange={(e) => setVals({ ...vals, [k]: e.target.value })} />
+              </Field>
+            ))}
           </div>
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</Button>
           <div aria-live="polite">{msg && <p className="text-sm text-okx">{msg}</p>}{err && <p role="alert" className="text-sm text-redx">{err}</p>}</div>

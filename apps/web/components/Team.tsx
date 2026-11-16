@@ -213,7 +213,7 @@ function RequestDecision({ r, onDecided }: { r: TeamClientRequest; onDecided: ()
           <button className="btn-secondary !py-1" onClick={() => { setMsg(null); setPending('reject'); }}>Reject</button>
         </div>
       )}
-      {msg && <p role="status" className={`break-words text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`} data-testid="team-decision-msg">{msg.text}</p>}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`break-words text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`} data-testid="team-decision-msg">{msg.text}</p>}
     </div>
   );
 }

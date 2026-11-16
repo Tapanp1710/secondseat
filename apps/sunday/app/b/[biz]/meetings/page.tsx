@@ -5,27 +5,46 @@ import { useBiz } from '@/components/BizContext';
 import { TranscriptList } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
-import { api, errorText, newKey, type ConversationDetail, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
-import { formatDateTime, formatMs } from '@/lib/format';
-import { displaySpeaker, meetingSourceLabel } from '@/lib/sunday';
+import { api, errorText, newKey, type ConversationDetail, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
+import { evidenceTime, formatDateTime } from '@/lib/format';
+import { displaySpeaker, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
 
-/** The transcript line an insight was taken from: speaker, time and the words, so nothing is shown without its source. */
+/** The transcript line an insight was taken from: speaker, time and the words, so nothing is shown without its source.
+ * The time is the offset into the recording when known, else the IST clock time the line was captured. */
 function Source({ u }: { u: Utterance | undefined }) {
   if (!u) return <span className="block text-xs text-fog-600">Source line not in this transcript.</span>;
-  const at = formatMs(u.start_ms);
+  const at = evidenceTime(u.start_ms, u.created_at);
   return <span className="block text-xs text-fog-500" data-testid="insight-evidence">Said by {displaySpeaker(u.speaker_label)}{at ? ` at ${at}` : ''}: &ldquo;{u.text}&rdquo;</span>;
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  accepted: 'Current', proposed: 'Proposed', rejected: 'Rejected', withdrawn: 'Withdrawn', superseded: 'Replaced',
-  needs_clarification: 'Needs clarification',
-};
+/** Every line a decision rests on, with who said it and when (lifecycle evidence from the API). */
+function EvidenceLines({ ev }: { ev: MeetingEvidence[] | undefined }) {
+  if (!ev || ev.length < 2) return null;
+  return (
+    <span className="block text-xs text-fog-600" data-testid="decision-evidence">Based on {ev.length} lines: {ev.map((e) => {
+      const at = evidenceTime(e.start_ms, e.at);
+      return `${displaySpeaker(e.speaker)}${at ? ` at ${at}` : ''}`;
+    }).join('; ')}.</span>
+  );
+}
+
+function StatusBadge({ status }: { status: string | undefined }) {
+  const s = meetingStatusInfo(status);
+  return <span data-testid="lifecycle-status" data-status={status ?? 'accepted'}><Badge tone={s.tone} title={s.hint}>{s.label}</Badge></span>;
+}
 
 /** A related line that may live in another meeting of this business: show the words and which meeting. */
 function OtherLine({ r }: { r: MeetingLineRef | null | undefined }) {
   if (!r) return null;
-  const where = r.same_meeting === false ? ` in "${r.meeting_title ?? 'a later meeting'}"${r.meeting_at ? ` (${formatDateTime(r.meeting_at)})` : ''}` : '';
+  const where = r.same_meeting === false ? ` in "${r.meeting_title ?? 'another meeting'}"${r.meeting_at ? ` (${formatDateTime(r.meeting_at)})` : ''}` : '';
   return <span className="block text-xs text-fog-500">{r.speaker ? `${displaySpeaker(r.speaker)}${where}` : `Line${where}`}: &ldquo;{r.text ?? ''}&rdquo;</span>;
+}
+
+/** A relationship to another line: shown from this transcript when it is here, else with the other meeting's title. */
+function Related({ r, byId }: { r: MeetingLineRef | null | undefined; byId: Map<number, Utterance> }) {
+  if (!r) return null;
+  const here = r.same_meeting !== false ? byId.get(r.utterance_id) : undefined;
+  return here ? <Source u={here} /> : <OtherLine r={r} />;
 }
 
 function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utterance[] }) {
@@ -35,21 +54,22 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
       <section aria-label="Summary"><h3 className="mb-1 text-sm text-fog-300">Summary</h3>
         {ins.summary.length ? <ul className="list-inside list-disc text-sm">{ins.summary.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="text-sm text-fog-500">No summary.</p>}</section>
       <section aria-label="Decisions"><h3 className="mb-1 text-sm text-fog-300">Decisions</h3>
-        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span> <Badge tone="green">{STATUS_LABEL[s.status ?? 'accepted']}</Badge><Source u={byId.get(s.utterance_id)} />
+        {ins.decisions.length ? <ul className="space-y-2 text-sm">{ins.decisions.map((s, i) => <li key={i}><span data-testid="decision-text">{s.text}</span> <span className="text-fog-500">({displaySpeaker(s.speaker)})</span> <StatusBadge status={s.status} /><Source u={byId.get(s.utterance_id)} />
           {s.ratified_by_utterance_id != null && s.ratified_by_utterance_id !== s.utterance_id ? <span className="block text-xs text-fog-500">Agreed: <Source u={byId.get(s.ratified_by_utterance_id)} /></span> : null}
-          {s.evidence && s.evidence.length > 1 ? <span className="block text-xs text-fog-600">Based on {s.evidence.length} lines of this meeting.</span> : null}
-          {s.supersedes ? <span className="block text-xs text-fog-500" data-testid="decision-replaces">Replaces an earlier decision: <OtherLine r={s.supersedes} /></span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+          <EvidenceLines ev={s.evidence} />
+          {s.supersedes ? <span className="block text-xs text-fog-500" data-testid="decision-replaces">Replaces an earlier decision{s.supersedes.same_meeting === false ? ' from another meeting' : ''}: <Related r={s.supersedes} byId={byId} /></span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.disputed_decisions?.length ? (
         <section aria-label="Needs clarification"><h3 className="mb-1 text-sm text-fog-300">Needs clarification</h3>
           <p className="mb-1 text-xs text-fog-500">Someone corrected these agreed terms and nobody confirmed the correction. They are not current.</p>
-          <ul className="space-y-1 text-sm">{ins.disputed_decisions.map((d, i) => (
-            <li key={i}>{d.text} <span className="text-fog-500">({d.speaker})</span> <Badge tone="slate">{STATUS_LABEL.needs_clarification}</Badge><Source u={byId.get(d.utterance_id)} />
+          <ul className="space-y-2 text-sm">{ins.disputed_decisions.map((d, i) => (
+            <li key={i}>{d.text} <span className="text-fog-500">({displaySpeaker(d.speaker)})</span> <StatusBadge status="needs_clarification" /><Source u={byId.get(d.utterance_id)} />
               {d.disputed_by_utterance_id != null ? <span className="block text-xs text-fog-500">Corrected: <Source u={byId.get(d.disputed_by_utterance_id)} /></span> : null}
+              <EvidenceLines ev={d.evidence} />
             </li>))}</ul></section>
       ) : null}
       <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
         {ins.action_items.length ? (
-          <ul className="space-y-1 text-sm">{ins.action_items.map((a, i) => (
+          <ul className="space-y-2 text-sm">{ins.action_items.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2"><span className={a.status === 'cancelled' ? 'line-through' : undefined}>{a.text}</span>
               <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
               <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
@@ -61,21 +81,30 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
         {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}<Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.proposals?.length ? (
         <section aria-label="Proposals, not agreed"><h3 className="mb-1 text-sm text-fog-300">Proposals, not agreed</h3>
-          <ul className="list-inside list-disc text-sm">{ins.proposals.map((p, i) => <li key={i}>{p.text} <span className="text-fog-500">({p.speaker})</span>{p.status === 'rejected' ? <> <Badge tone="slate">{STATUS_LABEL.rejected}</Badge></> : null}<Source u={byId.get(p.utterance_id)} />
+          <p className="mb-1 text-xs text-fog-500">Suggested in the meeting but never agreed. They are not decisions.</p>
+          <ul className="space-y-2 text-sm">{ins.proposals.map((p, i) => <li key={i}>{p.text} <span className="text-fog-500">({displaySpeaker(p.speaker)})</span> <StatusBadge status={p.status ?? 'proposed'} /><Source u={byId.get(p.utterance_id)} />
             {p.rejected_by_utterance_id != null ? <span className="block text-xs text-fog-500">Turned down: <Source u={byId.get(p.rejected_by_utterance_id)} /></span> : null}</li>)}</ul></section>
       ) : null}
       {ins.withdrawn_decisions?.length || ins.withdrawals?.length ? (
         <section aria-label="Withdrawn decisions"><h3 className="mb-1 text-sm text-fog-300">Withdrawn or replaced (history, not current)</h3>
-          <ul className="space-y-1 text-sm">{(ins.withdrawn_decisions ?? []).map((w, i) => (
-            <li key={i}><span className="line-through">{w.text}</span> <span className="text-fog-500">({w.speaker})</span> <Badge tone="slate">{STATUS_LABEL[w.status ?? 'withdrawn']}</Badge><Source u={byId.get(w.utterance_id)} />
-              {w.by_later_meeting
-                ? <span className="block text-xs text-fog-500">{w.status === 'superseded' ? 'Replaced' : 'Withdrawn'} by a later meeting: <OtherLine r={w.superseded_by} /></span>
-                : w.withdrawn_by_utterance_id != null ? <span className="block text-xs text-fog-500">Withdrawn: <Source u={byId.get(w.withdrawn_by_utterance_id)} /></span> : null}
-              {!w.by_later_meeting && w.status === 'superseded' && w.superseded_by && w.superseded_by.utterance_id !== w.withdrawn_by_utterance_id
-                ? <span className="block text-xs text-fog-500">Replaced by: <Source u={byId.get(w.superseded_by.utterance_id)} /></span> : null}
-            </li>))}
+          <ul className="space-y-2 text-sm">{(ins.withdrawn_decisions ?? []).map((w, i) => {
+            const replaced = w.status === 'superseded';
+            const sameAsEnd = !!w.superseded_by && w.superseded_by.utterance_id === w.withdrawn_by_utterance_id;
+            return (
+              <li key={i}><span className="line-through">{w.text}</span> <span className="text-fog-500">({displaySpeaker(w.speaker)})</span> <StatusBadge status={w.status ?? 'withdrawn'} /><Source u={byId.get(w.utterance_id)} />
+                {w.by_later_meeting
+                  ? <span className="block text-xs text-fog-500" data-testid="replaced-by">{replaced ? 'Replaced' : 'Withdrawn'} by a later meeting: <OtherLine r={w.superseded_by} /></span>
+                  : replaced && w.superseded_by
+                    ? <span className="block text-xs text-fog-500" data-testid="replaced-by">Replaced by: <Related r={w.superseded_by} byId={byId} /></span>
+                    : w.withdrawn_by_utterance_id != null ? <span className="block text-xs text-fog-500">Withdrawn: <Source u={byId.get(w.withdrawn_by_utterance_id)} /></span> : null}
+                {!w.by_later_meeting && replaced && !sameAsEnd && w.withdrawn_by_utterance_id != null
+                  ? <span className="block text-xs text-fog-500">Withdrawn: <Source u={byId.get(w.withdrawn_by_utterance_id)} /></span> : null}
+                <EvidenceLines ev={w.evidence} />
+              </li>
+            );
+          })}
             {(ins.withdrawals ?? []).map((w, i) => (
-              <li key={`x${i}`}>{w.text} <span className="text-fog-500">({w.speaker})</span><Source u={byId.get(w.utterance_id)} />
+              <li key={`x${i}`}>{w.text} <span className="text-fog-500">({displaySpeaker(w.speaker)})</span><Source u={byId.get(w.utterance_id)} />
                 <span className="block text-xs text-fog-500">Withdraws an earlier meeting&apos;s decision: <OtherLine r={w.withdraws} /></span>
               </li>))}</ul></section>
       ) : null}

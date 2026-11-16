@@ -8,7 +8,6 @@ const PALETTE: Record<OrbState, { a: [number, number, number]; b: [number, numbe
   idle: { a: [122, 162, 255], b: [70, 92, 170] },
   listening: { a: [140, 190, 255], b: [80, 130, 235] },
   processing: { a: [160, 140, 255], b: [90, 110, 230] },
-  speaking: { a: [130, 210, 230], b: [80, 140, 220] },
   confirmation: { a: [242, 178, 76], b: [200, 110, 40] },
   error: { a: [239, 106, 106], b: [160, 50, 60] },
 };
@@ -17,7 +16,6 @@ const LABEL: Record<OrbState, string> = {
   idle: 'Sunday is idle',
   listening: 'Sunday is listening',
   processing: 'Sunday is working',
-  speaking: 'Sunday is speaking',
   confirmation: 'Sunday needs your confirmation',
   error: 'Sunday has an error',
 };
@@ -61,7 +59,7 @@ export function Orb({ state, level = 0, size = 220, className = '' }: { state: O
       const k = reduce ? 1 : Math.min(1, dt * 6);
       ca = mix(ca, target.a, k);
       cb = mix(cb, target.b, k);
-      const wantLvl = reduce ? 0 : st === 'listening' || st === 'speaking' ? Math.max(0, Math.min(1, rawLevel)) : 0;
+      const wantLvl = reduce ? 0 : st === 'listening' ? Math.max(0, Math.min(1, rawLevel)) : 0;
       lvl += (wantLvl - lvl) * Math.min(1, dt * 12);
       const wantGlow = st === 'idle' ? 0.22 : st === 'error' ? 0.5 : st === 'confirmation' ? 0.55 : st === 'listening' ? 0.4 + lvl * 0.5 : 0.45;
       glow += (wantGlow - glow) * Math.min(1, dt * 5);
@@ -88,14 +86,13 @@ export function Orb({ state, level = 0, size = 220, className = '' }: { state: O
       ctx.arc(c, c, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // body path (wavy when speaking)
+      // body path
       ctx.save();
       ctx.beginPath();
       const steps = 96;
       for (let i = 0; i <= steps; i++) {
         const a = (i / steps) * Math.PI * 2;
-        let rr = r;
-        if (st === 'speaking') rr = r * (1 + (0.04 + 0.12 * lvl) * Math.sin(a * 5 + t * 6) * Math.cos(a * 2 - t * 2.4));
+        const rr = r;
         const x = c + Math.cos(a) * rr;
         const y = c + Math.sin(a) * rr;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
@@ -126,7 +123,7 @@ export function Orb({ state, level = 0, size = 220, className = '' }: { state: O
       ctx.lineWidth = Math.max(1, dpr);
       ctx.beginPath();
       ctx.arc(c, c, r * 1.0, 0, Math.PI * 2);
-      if (st !== 'speaking') ctx.stroke();
+      ctx.stroke();
 
       if (!reduce) raf = requestAnimationFrame(draw);
     };

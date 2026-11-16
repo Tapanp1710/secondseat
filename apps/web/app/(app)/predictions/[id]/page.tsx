@@ -62,7 +62,7 @@ function ChallengeForm({ p }: { p: PredictionRow }) {
         </p>
         <label className="block text-sm font-medium">
           {isProb ? 'Your probability (%)' : p.domain === 'revenue' ? 'Your forecast (INR)' : 'Your forecast (units)'}
-          <input type="number" required min={0} max={isProb ? 100 : p.domain === 'revenue' ? 1000000000 : 1000000} step="any" value={value} onChange={(e) => setValue(e.target.value)}
+          <input type="number" required min={0} max={isProb ? 100 : 1000000} step="any" value={value} onChange={(e) => setValue(e.target.value)}
             className="mt-1 block w-48 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </label>
         <label className="block text-sm font-medium">

@@ -51,11 +51,27 @@ export function formatMs(ms: number | null | undefined): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Every business is in India: times are shown in IST whatever the viewer's browser time zone is. */
+export const BUSINESS_TZ = 'Asia/Kolkata';
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return dt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TZ });
+}
+
+/** Wall-clock time of an event in IST ("3:07:42 am"), for evidence lines that have no offset into a recording. */
+export function formatClock(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: BUSINESS_TZ });
+}
+
+/** When a transcript line was said: its offset into the recording ("1:05") when known, else its IST clock time. */
+export function evidenceTime(startMs: number | null | undefined, at: string | null | undefined): string {
+  return formatMs(startMs) || formatClock(at);
 }
 
 export function parseQtyInput(s: string): number | null {

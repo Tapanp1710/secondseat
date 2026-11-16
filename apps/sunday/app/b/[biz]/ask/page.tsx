@@ -53,7 +53,7 @@ export default function Ask() {
       <div aria-live="polite" aria-busy={pending}>
         {pending && <p className="text-sm text-fog-500">Looking through your records for: {asked}</p>}
         {err && <ErrorBox message={err} onRetry={() => void ask(asked)} />}
-        {res && !pending && <AskResultView r={res} />}
+        {res && !pending && <AskResultView r={res} disabled={pending} onAsk={(question) => { setQ(question); void ask(question); }} />}
       </div>
     </div>
   );

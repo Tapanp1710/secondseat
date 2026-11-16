@@ -11,7 +11,7 @@ import {
   ChunkAssembler, downsample, epistemicLabel, floatToPcm16, isDevelopmentOrigin, LIVE_CONSENT_TEXT, LIVE_RETENTION_NOTE, liveStartBlocker,
   liveStateLabel, originLabel, stopReasonText, surfaceLabel, TAB_AUDIO_NOTE, TARGET_RATE, Uploader, type LiveUiState,
 } from '@/lib/liveAudio';
-import { insightKindLabel, meetingActionError } from '@/lib/meetings';
+import { insightKindLabel, meetingActionError, speakerName, transcriptWindow } from '@/lib/meetings';
 import { Badge, Empty } from './ui';
 
 type Line = { segment: number; text: string; final: boolean; speaker?: string; attribution?: string; startMs: number; origin?: string;
@@ -390,11 +390,14 @@ export function LiveCapture({ s, onActivity }: { s: MeetingSession; onActivity: 
           <p className="label">Live transcript</p>
           {lines.length === 0 ? <Empty>Listening…</Empty> : (
             <ol className="space-y-1" data-testid="live-transcript">
-              {lines.map((l) => {
+              {transcriptWindow(lines).hidden > 0 && (
+                <li className="text-xs text-slate-500">{transcriptWindow(lines).hidden} earlier lines are in the full transcript below.</li>
+              )}
+              {transcriptWindow(lines).visible.map((l) => {
                 const o = originLabel(l.origin);
                 return (
                   <li key={`${l.segment}-${l.final}`} className="min-w-0" data-testid={l.final ? 'live-final' : 'live-partial'}>
-                    <span className="mr-2 text-xs font-semibold text-slate-700">{l.final ? (l.speaker ?? 'Unknown speaker') : '…'}</span>
+                    <span className="mr-2 text-xs font-semibold text-slate-700">{l.final ? speakerName(l.speaker) : '…'}</span>
                     <span className={`break-words ${l.final ? 'text-slate-900' : 'italic text-slate-500'}`}>{l.text}</span>
                     {l.final && isDevelopmentOrigin(l.origin) && <span className="ml-2" title={o.title}><Badge tone={o.tone}>{o.label}</Badge></span>}
                     {l.final && l.confidence !== undefined && l.confidence !== null && <span className="ml-2 text-[11px] text-slate-400">STT {Math.round(l.confidence * 100)}%</span>}

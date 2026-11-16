@@ -20,7 +20,6 @@ const ORB_TEXT = {
   idle: 'Idle. Not listening.',
   listening: 'Listening to the counter',
   processing: 'Working on what it heard',
-  speaking: 'Speaking',
   confirmation: 'Waiting for your confirmation',
   error: 'Something went wrong',
 } as const;
@@ -37,10 +36,10 @@ export default function Counter() {
   const [script, setScript] = useState(SAMPLE);
   const [scripting, setScripting] = useState(false);
   const [scriptMsg, setScriptMsg] = useState('');
-  // Sunday asks about waiting sales only when the shopkeeper chooses (never during a capture); the answer is a button.
-  const [speaking, setSpeaking] = useState(false);
-  const [speakLevel, setSpeakLevel] = useState(0);
+  // The oldest waiting sale is shown as TEXT only when the shopkeeper asks for it. Sunday never speaks at the counter:
+  // customers would hear it and the live microphone could pick it up.
   const [asked, setAsked] = useState('');
+  const [askBusy, setAskBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [provider, setProvider] = useState<ProviderInfo | null>(null);
   const [providerErr, setProviderErr] = useState(false);
@@ -142,36 +141,20 @@ export default function Counter() {
     finally { setScripting(false); }
   }
 
-  async function askPending() {
+  async function showOldestPending() {
+    setAskBusy(true);
     try {
       const list = (await api.decisions(id, 'pending')).items;
       const d = list[list.length - 1]; // the oldest waiting decision
-      if (!d) { setAsked('Nothing is waiting.'); return; }
-      setAsked(d.question);
-      const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return; // text only: the question is shown on screen
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(d.question.replace(/₹/g, 'rupees '));
-      u.lang = 'en-IN';
-      u.onstart = () => setSpeaking(true);
-      u.onboundary = () => setSpeakLevel(0.9);
-      u.onend = () => { setSpeaking(false); setSpeakLevel(0); };
-      u.onerror = () => { setSpeaking(false); setSpeakLevel(0); };
-      synth.speak(u);
+      setAsked(d ? d.question : 'Nothing is waiting.');
     } catch (e) { setErr(errorText(e)); }
+    finally { setAskBusy(false); }
   }
-  useEffect(() => { // the voice level decays between word boundaries, so the orb moves with the real speech
-    if (!speaking) return;
-    const t = setInterval(() => setSpeakLevel((v) => Math.max(0.15, v * 0.8)), 80);
-    return () => clearInterval(t);
-  }, [speaking]);
-  useEffect(() => () => { if (typeof window !== 'undefined') window.speechSynthesis?.cancel(); }, []);
 
   const hasError = !!err || !!capture.error;
   const orb = counterOrbState({
     error: hasError,
     capturing: capture.capturing,
-    speaking,
     processing: capture.state === 'starting' || capture.state === 'stopping' || capture.backlog > 0 || scripting || busy || uploading,
     pendingDecisions: pending,
     serverPendingJobs: capture.serverPending,
@@ -183,12 +166,12 @@ export default function Counter() {
       <PageTitle title="Counter" sub="Sunday listens only after you start it, and only for this conversation" />
 
       <Card className="flex flex-col items-center gap-3 py-8 text-center">
-        <Orb state={orb} level={speaking ? speakLevel : capture.capturing ? capture.level : 0} size={240} />
+        <Orb state={orb} level={capture.capturing ? capture.level : 0} size={240} />
         <p className="text-sm text-fog-300" role="status">{orbText}</p>
         {capture.reconnecting && <p className="text-xs text-amberx">Connection lost, retrying. Audio is held briefly and re-sent.</p>}
         {pending > 0 && <Link href={`/b/${id}/decisions`} className="text-sm text-amberx underline-offset-4 hover:underline">{pending} decision{pending === 1 ? '' : 's'} waiting for you</Link>}
         {pending > 0 && !capture.capturing && (
-          <Button variant="ghost" onClick={() => void askPending()} disabled={speaking}>{speaking ? 'Asking…' : 'Ask me about the oldest one'}</Button>
+          <Button variant="ghost" onClick={() => void showOldestPending()} disabled={askBusy}>{askBusy ? 'Loading…' : 'Show the oldest one'}</Button>
         )}
         {asked && <p className="max-w-md text-sm text-fog-200" aria-live="polite" data-testid="sunday-question">{asked} <Link href={`/b/${id}/decisions`} className="text-amberx hover:underline">Answer in Decisions</Link></p>}
       </Card>

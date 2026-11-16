@@ -116,7 +116,7 @@ export default function Store() {
             )}
             {lines.length > 0 && (
               <div className="mt-4 space-y-3 border-t border-ink-700 pt-3">
-                <Field label="Customer name (optional)"><input className={inputCls} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field>
+                <Field label="Customer name (optional)"><input className={inputCls} value={name} maxLength={120} onChange={(e) => { setName(e.target.value); key.current = null; }} /></Field>
                 <div className="flex justify-between text-sm"><span>Total</span><span className="text-lg">{formatPaise(total)}</span></div>
                 {err && <p role="alert" className="text-sm text-redx">{err}</p>}
                 <Button variant="primary" className="w-full" disabled={placing} onClick={() => void checkout()}>{placing ? 'Placing…' : err ? 'Retry checkout' : 'Place order'}</Button>

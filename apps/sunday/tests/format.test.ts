@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSale, formatPaise, formatPaiseShort, formatQty, lineTotalPaise, parseScript, qtyStepMilli } from '../lib/format';
+import { describeSale, evidenceTime, formatClock, formatDateTime, formatPaise, formatPaiseShort, formatQty, lineTotalPaise, parseScript, qtyStepMilli } from '../lib/format';
 import { counterOrbState } from '../lib/orbState';
 
 describe('money and quantity', () => {
@@ -41,6 +41,20 @@ describe('counterOrbState', () => {
   it('processing beats listening', () => expect(counterOrbState({ ...base, capturing: true, processing: true })).toBe('processing'));
   it('pending decisions give confirmation when nothing else is happening', () => expect(counterOrbState({ ...base, pendingDecisions: 2 })).toBe('confirmation'));
   it('waiting decisions never mask live listening', () => expect(counterOrbState({ ...base, capturing: true, pendingDecisions: 2 })).toBe('listening'));
-  it('speaking only while Sunday actually speaks, and it beats listening', () => expect(counterOrbState({ ...base, capturing: true, speaking: true })).toBe('speaking'));
   it('error wins', () => expect(counterOrbState({ ...base, error: true, pendingDecisions: 1, processing: true })).toBe('error'));
+});
+
+describe('times are shown in IST whatever the browser time zone', () => {
+  it('formatDateTime renders 20:00 UTC as the next day 1:30 am IST', () => {
+    const s = formatDateTime('2026-03-01T20:00:00Z');
+    expect(s).toMatch(/2 Mar/);
+    expect(s).toMatch(/01:30/);
+  });
+  it('formatClock gives the IST clock time', () => expect(formatClock('2026-11-16T22:07:43Z')).toMatch(/3:37:43/));
+  it('evidenceTime prefers the offset into the recording, else the clock time, never NaN', () => {
+    expect(evidenceTime(65_000, '2026-11-16T22:07:43Z')).toBe('1:05');
+    expect(evidenceTime(null, '2026-11-16T22:07:43Z')).toMatch(/3:37:43/);
+    expect(evidenceTime(null, null)).toBe('');
+    expect(evidenceTime(undefined, 'garbage')).toBe('');
+  });
 });

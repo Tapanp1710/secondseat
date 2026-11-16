@@ -25,21 +25,27 @@ export function formatRate(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return '—';
   return `${num.format(Math.abs(v) <= 1 ? v * 100 : v)}%`;
 }
+/** Every date and time is shown on the organisation's clock (IST), whatever the viewer's browser timezone is. */
+export const ORG_TIME_ZONE = 'Asia/Kolkata';
+/** A bare YYYY-MM-DD is a calendar date in IST, not local midnight. */
+function parseDate(s: string): Date {
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+05:30` : s);
+}
 export function formatDate(s: string | null | undefined): string {
   if (!s) return '—';
-  const d = new Date(s.length === 10 ? `${s}T00:00:00` : s);
+  const d = parseDate(s);
   if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: ORG_TIME_ZONE });
 }
 export function formatDateTime(s: string | null | undefined): string {
   if (!s) return '—';
-  const d = new Date(s);
+  const d = parseDate(s);
   if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: ORG_TIME_ZONE });
 }
 export function shortDate(s: string): string {
-  const d = new Date(s.length === 10 ? `${s}T00:00:00` : s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const d = parseDate(s);
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: ORG_TIME_ZONE });
 }
 export function titleCase(s: string): string {
   return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());

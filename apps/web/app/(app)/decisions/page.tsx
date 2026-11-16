@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { Async, Badge, Card, ErrorBox, EvidenceChips, Loading, PageHeader, SeverityBadge } from '@/components/ui';
 import { MemoryList } from '@/components/MemoryList';
 import { formatDate, formatDateTime, titleCase } from '@/lib/format';
+import { LIMITS, lengthProblem } from '@/lib/validation';
 
 const BASIS: Record<string, { label: string; tone: 'emerald' | 'indigo' | 'amber' | 'slate' }> = {
   record: { label: 'Record', tone: 'emerald' }, calculation: { label: 'Calculated', tone: 'indigo' },
@@ -262,7 +263,7 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
                 ))}
               </div>
             </fieldset>
-            <div><label htmlFor="final-note" className="label">Note (optional)</label><input id="final-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+            <div><label htmlFor="final-note" className="label">Note (optional)</label><input id="final-note" className="input" maxLength={LIMITS.finalNote.max} value={note} onChange={(e) => setNote(e.target.value)} /></div>
             <button className="btn-primary" disabled={busy}>Record management decision</button>
           </form>
         ) : <p className="text-sm text-slate-500">Only managers and executives can record a decision.</p>}
@@ -271,9 +272,9 @@ function ReviewView({ review, onUpdated }: { review: Review; onUpdated: (r: Revi
           <div className="mt-4 border-t border-slate-100 pt-4">
             {review.outcome && <p className="mb-2 text-sm" data-testid="outcome-recorded">Latest outcome: {review.outcome}</p>}
             {can('manager') && (
-              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (outcome.trim()) void run(() => api.recordOutcome(review.id, outcome.trim())); }}>
-                <div><label htmlFor="outcome" className="label">{review.outcome ? 'Record a further outcome (earlier ones are kept)' : 'What happened? (record outcome)'}</label><textarea id="outcome" rows={2} className="input" value={outcome} onChange={(e) => setOutcome(e.target.value)} /></div>
-                <button className="btn-secondary" disabled={busy || !outcome.trim()}>Record outcome</button>
+              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!lengthProblem(outcome, LIMITS.outcome, 'The outcome')) void run(() => api.recordOutcome(review.id, outcome.trim())); }}>
+                <div><label htmlFor="outcome" className="label">{review.outcome ? 'Record a further outcome (earlier ones are kept)' : 'What happened? (record outcome)'}</label><textarea id="outcome" rows={2} className="input" maxLength={LIMITS.outcome.max} value={outcome} onChange={(e) => setOutcome(e.target.value)} /></div>
+                <button className="btn-secondary" disabled={busy || !!lengthProblem(outcome, LIMITS.outcome, 'The outcome')}>Record outcome</button>
               </form>
             )}
           </div>
@@ -305,7 +306,8 @@ function Inner() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!proposal.trim()) return;
+    const problem = lengthProblem(proposal, LIMITS.proposal, 'The proposal');
+    if (problem) { setErr(problem); return; }
     setBusy(true); setErr(null);
     try { setReview(await api.reviewDecision(proposal.trim())); history.reload(); }
     catch (ex) { setErr(ex instanceof Error ? ex.message : 'Review failed'); }
@@ -322,7 +324,7 @@ function Inner() {
           <form onSubmit={submit} className="card space-y-3 p-4">
             <div>
               <label htmlFor="proposal" className="label">Proposal</label>
-              <textarea id="proposal" rows={4} className="input" value={proposal} onChange={(e) => setProposal(e.target.value)} placeholder="e.g. Can we accept a wholesale order of 200 units…" />
+              <textarea id="proposal" rows={4} className="input" maxLength={LIMITS.proposal.max} value={proposal} onChange={(e) => setProposal(e.target.value)} placeholder="e.g. Can we accept a wholesale order of 200 units…" />
             </div>
             <div className="flex flex-wrap gap-1.5" aria-label="Example prompts">
               {EXAMPLES.map((x) => <button type="button" key={x} onClick={() => setProposal(x)} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-xs text-slate-600 hover:bg-slate-100">{x.length > 70 ? `${x.slice(0, 68)}…` : x}</button>)}

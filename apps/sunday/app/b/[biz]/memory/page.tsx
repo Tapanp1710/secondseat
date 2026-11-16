@@ -80,6 +80,7 @@ function BusinessMemory() {
   const [subject, setSubject] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
+  const [outdating, setOutdating] = useState<number | string | null>(null); // asks once before marking a fact outdated
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -128,7 +129,13 @@ function BusinessMemory() {
             {isOwner && m.status !== 'outdated' && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {m.status !== 'verified' && <Button className="!py-1 text-xs" disabled={!!busy} onClick={() => void run(`v${m.id}`, async () => { await apiV2.verifyMemory(id, m.id); })}>Verify</Button>}
-                <Button variant="danger" className="!py-1 text-xs" disabled={!!busy} onClick={() => void run(`o${m.id}`, async () => { await apiV2.outdateMemory(id, m.id); })}>Mark outdated</Button>
+                {outdating === m.id ? (
+                  <span className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Confirm mark outdated">
+                    <span>No longer true? Sunday will stop using it.</span>
+                    <Button variant="danger" className="!py-1 text-xs" disabled={!!busy} onClick={() => void run(`o${m.id}`, async () => { await apiV2.outdateMemory(id, m.id); setOutdating(null); })}>{busy === `o${m.id}` ? 'Saving…' : 'Yes, mark outdated'}</Button>
+                    <Button variant="ghost" className="!py-1 text-xs" disabled={!!busy} onClick={() => setOutdating(null)}>Keep</Button>
+                  </span>
+                ) : <Button variant="danger" className="!py-1 text-xs" disabled={!!busy} onClick={() => setOutdating(m.id)}>Mark outdated</Button>}
               </div>
             )}
           </li>

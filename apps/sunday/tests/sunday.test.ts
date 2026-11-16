@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  barHeights, canCancelOperation, canDecideOperation, createKeyStore, dataLabelText, displaySpeaker, evidenceHref, isDraftKind, meetingSourceLabel,
+  barHeights, fmtScalar, canCancelOperation, canDecideOperation, createKeyStore, dataLabelText, displaySpeaker, evidenceHref, isDraftKind, meetingSourceLabel,
   memoryStatusInfo, methodLabel, normalizeAnalytics, operationStatusInfo, resultVerified, safeLink, shouldPoll, unreadBadge, valueKey,
 } from '../lib/sunday';
 
@@ -138,5 +138,12 @@ describe('normalizeAnalytics on the Sunday API shape', () => {
     expect(by.negotiation_patterns.facts.some(([k]) => k === 'agreed pct')).toBe(true);
     // the order follows ANALYTICS_ORDER: summary first
     expect(r.sections[0].key).toBe('summary');
+  });
+});
+
+describe('analytics money uses ₹ with Indian grouping', () => {
+  it('paise fields are rupees, not "Rs"', () => {
+    expect(fmtScalar('revenue_paise', 12345600)).toBe('₹1,23,456');
+    expect(fmtScalar('revenue_paise', 5050)).toBe('₹50.50');
   });
 });
