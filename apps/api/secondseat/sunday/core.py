@@ -143,8 +143,11 @@ def restock(conn: Connection, m: Member, pid: int, qty_milli: int, key: str) -> 
     require_owner(m)
     ref = f"restock:{pid}:{key}"
     product(conn, m, pid, lock=True)  # lock first: a concurrent retry of the same key waits here, then sees the movement
-    if scalar(conn, "select 1 from sd.inventory_movements where business_id = :b and ref = :r", b=m.business_id, r=ref):
+    prior = scalar(conn, "select delta_milli from sd.inventory_movements where business_id = :b and ref = :r", b=m.business_id, r=ref)
+    if prior is not None:
         conn.rollback()
+        if prior != qty_milli:  # the key names one request: a different quantity under it is not a retry
+            raise ApiError(409, "key_reused", "This idempotency key was already used for a different restock.")
         return product(conn, m, pid)  # the same restock request again: applied once
     conn.execute(text("update sd.products set stock_milli = stock_milli + :q, updated_at = now() where business_id = :b and id = :p"),
                  {"q": qty_milli, "b": m.business_id, "p": pid})
@@ -255,7 +258,8 @@ def movements(conn: Connection, m: Member, limit: int = 200) -> list[dict]:
 def summary(conn: Connection, m: Member) -> dict:
     tz = "Asia/Kolkata"
     rev = one(conn, f"""select coalesce(sum(total_paise) filter (where (created_at at time zone '{tz}')::date = (now() at time zone '{tz}')::date), 0) today,
-                               coalesce(sum(total_paise) filter (where created_at >= now() - interval '7 days'), 0) d7,
+                               coalesce(sum(total_paise) filter (where (created_at at time zone '{tz}')::date
+                                                                 > (now() at time zone '{tz}')::date - 7), 0) d7,
                                count(*) filter (where (created_at at time zone '{tz}')::date = (now() at time zone '{tz}')::date) orders_today
                         from sd.orders where business_id = :b and status = 'completed'""", b=m.business_id)
     by_day = rows(conn, f"""select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(o.total_paise), 0)::bigint revenue_paise
@@ -263,11 +267,13 @@ def summary(conn: Connection, m: Member) -> dict:
                             left join sd.orders o on o.business_id = :b and o.status = 'completed'
                                  and (o.created_at at time zone '{tz}')::date = d::date
                             group by d order by d""", b=m.business_id)
-    top = rows(conn, """select i.product_id, p.name, p.unit, sum(i.qty_milli)::bigint qty_milli, sum(i.line_paise)::bigint revenue_paise
-                        from sd.order_items i join sd.orders o on o.id = i.order_id
-                        join sd.products p on p.business_id = i.business_id and p.id = i.product_id
-                        where i.business_id = :b and o.status = 'completed' and o.created_at >= now() - interval '7 days'
-                        group by 1, 2, 3 order by revenue_paise desc limit 5""", b=m.business_id)
+    # the same 7 Asia/Kolkata calendar days as revenue_by_day (today and the 6 days before), so the figures reconcile
+    top = rows(conn, f"""select i.product_id, p.name, p.unit, sum(i.qty_milli)::bigint qty_milli, sum(i.line_paise)::bigint revenue_paise
+                         from sd.order_items i join sd.orders o on o.id = i.order_id
+                         join sd.products p on p.business_id = i.business_id and p.id = i.product_id
+                         where i.business_id = :b and o.status = 'completed'
+                           and (o.created_at at time zone '{tz}')::date > (now() at time zone '{tz}')::date - 7
+                         group by 1, 2, 3 order by revenue_paise desc, i.product_id limit 5""", b=m.business_id)
     low = [_product(r) for r in rows(conn, f"""select {PRODUCT_COLS} from sd.products where business_id = :b and active
                                               and stock_milli <= low_stock_milli order by stock_milli::numeric / greatest(low_stock_milli, 1)""",
                                      b=m.business_id)]
