@@ -313,7 +313,8 @@ def test_case_set_is_representative():
     fam = Counter(c[0] for c in CASES)
     assert len(CASES) >= 120 and all(fam[f] >= 30 for f in ("hi-deva", "hi-rom", "te-script", "te-rom")) and fam["mixed"] >= 10, fam
     covered = {c[2] for c in CASES}
-    assert covered >= set(RZ.INTENTS), set(RZ.INTENTS) - covered
+    # "clarify" has no English twin to compare figures with; its cases live in test_sunday_r3_lang.py
+    assert covered >= set(RZ.INTENTS) - {"clarify"}, set(RZ.INTENTS) - covered
     assert len({c[1] for c in CASES}) == len(CASES), "duplicate question"
 
 
