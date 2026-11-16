@@ -594,25 +594,59 @@ VERIFIERS = {"purchase_order_draft": _verify_po, "inventory_adjustment": _verify
              "price_flag": _verify_notified, "supplier_message_draft": _verify_draft, "reminder": _verify_notified, "follow_up": _verify_notified}
 
 
-def scheduled_daily_report(conn: Connection, business_id: str, d: str | None) -> dict:
+def scheduled_daily_report(conn: Connection, business_id: str, d: str | None, *, attempt: int | None = None,
+                           max_attempts: int | None = None) -> dict:
     """The scheduled daily report: a read-only computation, executed under the recorded "policy" approval (no owner click).
-    Called by the job handler inside its transaction; commits through run()."""
+    Called by the job handler inside its transaction; commits through run().
+
+    Exactly one scheduled report per business and IST day, whatever retries, duplicate jobs, racing workers or recovered
+    leases do: every run of a business-day first takes the same advisory lock as `propose` (until its first commit) and
+    then continues the day's latest scheduled action instead of creating another one:
+    * executed → nothing to do (a re-run after success is a no-op);
+    * approved / executing → an interrupted or concurrent run: `run()` locks the row and re-runs or skips it (the report row
+      is keyed by the action, so it is never written twice);
+    * failed → retried in place (back to approved, history `approved` by `policy` with `retry: true`).
+    A failed run raises JobError so the job queue retries it with backoff; on the job's last attempt (`attempt >=
+    max_attempts`) the action also records that it was dead-lettered."""
+    from .jobs import JobError, set_business_context
     day = d or datetime.now(IST).date().isoformat()
-    existing = scalar(conn, """select a.id from sd.actions a where a.business_id = :b and a.kind = 'daily_report' and a.source = 'schedule'
-                               and a.payload->>'date' = :d and a.status not in ('failed', 'cancelled', 'rejected', 'expired')""", b=business_id, d=day)
-    if existing:
-        return {"action_id": existing, "created": False}
-    payload = {"date": day, "timezone": TZ}
-    res = propose(conn, business_id, "daily_report", f"Daily report for {day}", "Scheduled daily report, computed from recorded data.",
-                  [], payload, source="schedule", detector="schedule.daily_report", dedupe_key=f"daily_report:{day}")
-    conn.execute(text("update sd.actions set status = 'approved', approved_at = now(), updated_at = now() where id = :a and status = 'proposed'"),
-                 {"a": res["id"]})
-    _event(conn, business_id, res["id"], "approved", None, "policy", None, {"policy": "scheduled read-only report"})
+    dk = f"daily_report:{day}"
+    conn.execute(text("select pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"sd.actions:{business_id}:{dk}"})
+    cur = one(conn, """select id, status, error from sd.actions where business_id = :b and kind = 'daily_report' and source = 'schedule'
+                       and payload->>'date' = :d and status not in ('cancelled', 'rejected', 'expired')
+                       order by (status = 'executed') desc, id desc limit 1 for update""", b=business_id, d=day)
+    if cur and cur["status"] == "executed":
+        conn.commit()
+        return {"action_id": cur["id"], "created": False, "status": "executed", "ran": False}
+    created = cur is None
+    if created:
+        payload = {"date": day, "timezone": TZ}
+        res = propose(conn, business_id, "daily_report", f"Daily report for {day}", "Scheduled daily report, computed from recorded data.",
+                      [], payload, source="schedule", detector="schedule.daily_report", dedupe_key=dk)
+        aid = res["id"]
+        conn.execute(text("update sd.actions set status = 'approved', approved_at = now(), updated_at = now() where id = :a and status = 'proposed'"),
+                     {"a": aid})
+        _event(conn, business_id, aid, "approved", None, "policy", None, {"policy": "scheduled read-only report"})
+    else:
+        aid = cur["id"]
+        if cur["status"] in ("failed", "proposed"):
+            conn.execute(text("""update sd.actions set status = 'approved', approved_at = now(), error = null, verified = null, updated_at = now()
+                                 where id = :a and status in ('failed', 'proposed')"""), {"a": aid})
+            _event(conn, business_id, aid, "approved", None, "policy", None,
+                   {"policy": "scheduled read-only report", "retry": True, "attempt": attempt, "previous_error": cur["error"]})
     conn.commit()
-    from .jobs import set_business_context
     set_business_context(conn, business_id)
-    out = run(conn, business_id, res["id"])
-    return {"action_id": res["id"], "created": True, **out}
+    out = run(conn, business_id, aid)
+    if out["status"] != "executed":
+        err = out.get("error") or f"the report is {out['status']}"
+        if attempt is not None and max_attempts is not None and attempt >= max_attempts:
+            n = conn.execute(text("""update sd.actions set error = :e, updated_at = now() where business_id = :b and id = :a and status = 'failed'"""),
+                             {"e": f"{err} (dead-lettered after {attempt} attempts)"[:500], "b": business_id, "a": aid}).rowcount
+            if n:
+                _event(conn, business_id, aid, "failed", None, "worker", None, {"dead_lettered": True, "attempts": attempt, "error": err})
+            conn.commit()
+        raise JobError(f"daily report {day} failed: {err}")
+    return {"action_id": aid, "created": created, **out}
 
 
 # ───────────── read models ─────────────

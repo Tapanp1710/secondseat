@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import random
@@ -41,6 +42,9 @@ BACKOFF_BASE_S = 30
 BACKOFF_CAP_S = 3600
 Handler = Callable[[Connection, "str | None", dict], "dict | None"]
 HANDLERS: dict[str, Handler] = {}
+# the job a handler is running for ({id, kind, attempts, max_attempts}); handlers that must know whether this is their last
+# attempt (the daily report records its dead letter on the action) read it
+CURRENT_JOB: contextvars.ContextVar[dict | None] = contextvars.ContextVar("sunday_current_job", default=None)
 
 
 class JobError(Exception):
@@ -206,7 +210,11 @@ def _run_job(conn: Connection, job: dict, wid: str) -> str:
         if fn is None:
             raise PermanentJobError(f"no handler registered for {job['kind']}")
         set_business_context(conn, job["business_id"])
-        result = fn(conn, job["business_id"], dict(job["payload"] or {}))
+        tok = CURRENT_JOB.set({k: job.get(k) for k in ("id", "kind", "attempts", "max_attempts")})
+        try:
+            result = fn(conn, job["business_id"], dict(job["payload"] or {}))
+        finally:
+            CURRENT_JOB.reset(tok)
         n = conn.execute(text("""update sd.jobs set status = 'done', locked_by = null, locked_at = null, finished_at = now(), updated_at = now(),
                                  last_error = null where id = :i and status = 'running' and locked_by = :w"""), {"i": job["id"], "w": wid}).rowcount
         if n != 1:  # the lease was recovered by someone else: do not commit this run's work twice
@@ -428,10 +436,21 @@ def _daily_all(conn: Connection, business_id: str | None, payload: dict):
 
 @handler("report.daily")
 def _daily(conn: Connection, business_id: str | None, payload: dict):
+    """One business's report for one COMPLETE IST day. The day comes only from the payload (never from the clock), so a retry
+    after midnight reports the same window. A failed build raises JobError: the queue retries it with backoff up to the job's
+    max_attempts, then dead-letters it (recorded on the report action too); see actions.scheduled_daily_report."""
     if business_id is None:
         raise PermanentJobError("report needs a business")
+    try:
+        day = datetime.strptime(str(payload.get("date")), "%Y-%m-%d").date()
+    except ValueError:
+        raise PermanentJobError("payload needs date YYYY-MM-DD") from None
+    if day >= datetime.now(IST).date():
+        raise PermanentJobError("only a complete IST day is reported")
     from . import actions
-    return actions.scheduled_daily_report(conn, business_id, payload.get("date"))
+    cur = CURRENT_JOB.get() or {}
+    return actions.scheduled_daily_report(conn, business_id, day.isoformat(), attempt=cur.get("attempts"),
+                                          max_attempts=cur.get("max_attempts"))
 
 
 @handler("actions.sweep")
