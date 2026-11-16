@@ -43,7 +43,7 @@ export type Decision = {
   id: number; kind: 'record_sale'; status: DecisionStatus; version: number;
   proposal: { product_id: number; product_name: string; qty_milli: number; unit: Unit; unit_price_paise: number; total_paise: number };
   confidence: number | null; uncertainty: string[]; question: string;
-  evidence: { utterance_id: number; speaker_role: SpeakerRole; text: string; start_ms: number }[];
+  evidence: { utterance_id: number; speaker_role: SpeakerRole; text: string; start_ms: number | null }[];
   conversation_id: string; created_at: string; decided_by: string | null; decided_at: string | null; note: string | null;
   applied_order_id: number | null; history: DecisionEvent[];
 };

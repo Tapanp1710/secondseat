@@ -154,7 +154,7 @@ def _catalogue(conn, m: Member):
 
 def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: int | None = None) -> dict:
     from .negotiation import Utt, analyse
-    us = rows(conn, "select id, speaker_role, text, speaker_confidence from sd.utterances where conversation_id = :c order by id", c=c["id"])
+    us = rows(conn, "select id, speaker_role, text, speaker_confidence, start_ms from sd.utterances where conversation_id = :c order by id", c=c["id"])
     a = analyse([Utt(id=u["id"], speaker_role=u["speaker_role"], text=u["text"][:ANALYSE_CHARS], speaker_confidence=float(u["speaker_confidence"]))
                  for u in us],
                 _catalogue(conn, m), ended=ended)
@@ -262,7 +262,9 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
         else:
             price = p["price_paise"]
             uncertainty.append(f"no price was discussed; proposed the list price (₹{price / 100:g}/{p['unit']})")
-    evidence = [{"utterance_id": i, "speaker_role": by_id[i]["speaker_role"], "text": by_id[i]["text"][:300]} for i in t.evidence if i in by_id]
+    # start_ms (None for typed lines) lets the decision card show when each line was said.
+    evidence = [{"utterance_id": i, "speaker_role": by_id[i]["speaker_role"], "text": by_id[i]["text"][:300],
+                 "start_ms": by_id[i].get("start_ms")} for i in t.evidence if i in by_id]
     D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), round(float(t.confidence), 2), uncertainty, evidence,
               total_paise=int(total) if total else None)
 

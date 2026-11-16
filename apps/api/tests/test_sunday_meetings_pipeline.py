@@ -365,9 +365,6 @@ def test_overdue_meeting_actions_are_listed_and_answered_with_sources(app):
 
 
 @seeded
-@pytest.mark.xfail(strict=True, reason="reasoning.py (AI agent's file): _CUES['meeting_question'] has no cue for 'task(s)' or "
-                   "'overdue', so 'Which tasks are overdue?' scores 0 for every intent and is answered as 'unknown' (generic "
-                   "help text, no evidence) although overdue meeting actions exist. 'Which action items are overdue?' works.")
 def test_ask_which_tasks_are_overdue(app):
     c = login(app, ANANYA)
     _overdue_meeting(c)
@@ -376,10 +373,6 @@ def test_ask_which_tasks_are_overdue(app):
 
 
 @seeded
-@pytest.mark.xfail(strict=True, reason="reasoning.py (AI agent's file): _meeting() drops only a fixed stop list before a memory "
-                   "keyword search; 'previous' (also 'latest', 'recent') is not in it, so when ANY older meeting output contains "
-                   "the word, 'What did we decide in the previous meeting?' answers from that keyword hit instead of the latest "
-                   "meeting.")
 def test_ask_previous_meeting_is_not_hijacked_by_the_word_previous(app):
     c = login(app, ANANYA)
     old = make(c, "wovenwhale", "Older supplier sync", [("Ananya", "We've decided to keep the previous dye supplier.")],
