@@ -8,12 +8,13 @@ import { useAuth } from '@/components/AuthProvider';
 import { Async, Badge } from '@/components/ui';
 
 export default function LoginPage() {
-  const { user, loading, signIn } = useAuth();
+  const { user, loading, signIn, signOutError, retrySignOut } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const accounts = useAsync(() => api.demoAccounts(), []);
   const hint = process.env.NEXT_PUBLIC_DEMO_PASSWORD_HINT;
 
@@ -41,6 +42,16 @@ export default function LoginPage() {
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
         <h1 className="text-2xl font-semibold tracking-tight">Second<span className="text-indigo-600">Seat</span></h1>
         <p className="mt-1 text-sm text-slate-500">Earns its seat at the table one verified prediction at a time.</p>
+
+        {signOutError && (
+          <div role="alert" className="mt-6 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="signout-error">
+            <p>{signOutError}</p>
+            <button type="button" className="btn-secondary mt-2 !py-1" disabled={retrying}
+              onClick={async () => { setRetrying(true); try { await retrySignOut(); } finally { setRetrying(false); } }}>
+              {retrying ? 'Signing out…' : 'Sign out again'}
+            </button>
+          </div>
+        )}
 
         <form onSubmit={submit} className="card mt-6 space-y-4 p-5" aria-label="Sign in">
           <div>

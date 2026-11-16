@@ -361,7 +361,7 @@ export function AssistantConsole({ mode }: { mode: 'voice' | 'text' }) {
           )}
           <form onSubmit={onSubmit} className="mt-4 flex gap-2">
             <label htmlFor="assistant-input" className="sr-only">Message</label>
-            <input id="assistant-input" className="input" placeholder={mode === 'voice' ? 'Or type your question…' : 'Ask SecondSeat…'} value={text} onChange={(e) => setText(e.target.value)} />
+            <input id="assistant-input" className="input" maxLength={2000} placeholder={mode === 'voice' ? 'Or type your question…' : 'Ask SecondSeat…'} value={text} onChange={(e) => setText(e.target.value)} />
             <button className="btn-primary" disabled={!text.trim() || state === 'processing'}><Send className="h-4 w-4" aria-hidden /> Send</button>
           </form>
           <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-600">

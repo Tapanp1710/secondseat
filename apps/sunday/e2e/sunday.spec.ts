@@ -173,12 +173,19 @@ test('4. counter negotiation -> decision -> confirm', async ({ page }) => {
   await expect(counterRow).toBeVisible();
 });
 
-test('4b. Sunday asks about the oldest waiting sale when the shopkeeper chooses', async ({ page }) => {
+test('4b. the oldest waiting sale is shown as text when the shopkeeper chooses; Sunday never speaks', async ({ page }) => {
+  // count every speech-synthesis call: Sunday must never talk at the counter (customers hear it, the mic picks it up)
+  await page.addInitScript(() => {
+    const w = window as unknown as { __spoken: number };
+    w.__spoken = 0;
+    if (window.speechSynthesis) window.speechSynthesis.speak = () => { w.__spoken++; };
+  });
   await login(page, FOUNDER);
   await runScript(page, ['customer: one kg onions for 45', 'shopkeeper: okay 45']);
-  await page.getByRole('button', { name: /Ask me about the oldest one/ }).click();
+  await page.getByRole('button', { name: /Show the oldest one/ }).click();
   await expect(page.getByTestId('sunday-question')).toContainText(/Should I record this sale: .+ at ₹.+ = ₹/);
   await expect(page.getByTestId('sunday-question').getByRole('link', { name: 'Answer in Decisions' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __spoken: number }).__spoken)).toBe(0);
 });
 
 test('5. reject a tomato decision: stock unchanged, status rejected', async ({ page }) => {
@@ -257,11 +264,11 @@ test('8. WovenWhale meeting: analyse and memory search', async ({ page }) => {
   await expect(page.getByText('When does the autumn campaign launch?').first()).toBeVisible();
   await page.getByRole('button', { name: 'Analyse', exact: true }).click();
   const decisionsSec = page.getByRole('region', { name: 'Decisions' });
-  await expect(decisionsSec.getByText(/linen kurta/i)).toBeVisible();
+  await expect(decisionsSec.getByTestId('decision-text').filter({ hasText: /linen kurta/i })).toBeVisible();
   const actions = page.getByRole('region', { name: 'Action items' });
-  await expect(actions.getByText(/fabric shipment/i)).toBeVisible();
+  await expect(actions.getByTestId('action-text').filter({ hasText: /fabric shipment/i })).toBeVisible();
   await expect(actions.getByText('Owner: Rohit')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Open questions' }).getByText(/autumn campaign/i)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Open questions' }).getByTestId('question-text').filter({ hasText: /autumn campaign/i })).toBeVisible();
 
   await nav(page, 'Memory');
   await page.getByLabel('Search conversation memory').fill('linen');

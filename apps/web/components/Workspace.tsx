@@ -56,8 +56,9 @@ export function SectionAsync<T>({ state, children, isEmpty, empty }: {
     return <ErrorBox error={state.error} onRetry={state.reload} />;
   }
   if (!state.data) return null;
-  if (isEmpty?.(state.data)) return <Empty>{empty ?? 'Nothing recorded.'}</Empty>;
-  return <>{children(state.data)}</>;
+  const stale = state.error ? <div className="mb-3"><ErrorBox error={state.error} onRetry={state.reload} /></div> : null;
+  if (isEmpty?.(state.data)) return <>{stale}<Empty>{empty ?? 'Nothing recorded.'}</Empty></>;
+  return <>{stale}{children(state.data)}</>;
 }
 
 export function EvidenceRefs({ evidence }: { evidence?: Evidence[] | Evidence | null }) {
@@ -390,7 +391,7 @@ export function AddWorkNote({ projects, onCreated }: { projects: MeProject[]; on
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Add note'}</button>
-        {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
+        {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
       </div>
     </form>
   );

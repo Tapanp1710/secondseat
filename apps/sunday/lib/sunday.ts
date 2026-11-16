@@ -1,4 +1,5 @@
 // Pure helpers for the Ask / Memory / Operations / Notifications / Analytics screens. No React, no fetch.
+import { formatPaiseShort } from './format';
 
 export type Tone = 'slate' | 'amber' | 'red' | 'green' | 'blue';
 export type Evidence = { type: string; id: string | number; label?: string };
@@ -64,6 +65,31 @@ export function evidenceHref(biz: string, ev: Pick<Evidence, 'type' | 'id'>, kin
 export function evidenceText(ev: Evidence): string { return ev.label || `${ev.type} ${ev.id}`; }
 
 // ---------- ask ----------
+/** An Ask figure for people: milli-unit values ("2500 milli-kg/day") become units ("2.5 kg/day"); others pass through. */
+export function formatFigure(f: { value: string | number; unit?: string | null }): { value: string; unit: string } {
+  const unit = (f.unit ?? '').trim();
+  const m = /^milli-(.+)$/.exec(unit);
+  if (m && typeof f.value === 'number' && Number.isFinite(f.value)) {
+    return { value: (f.value / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 }), unit: m[1] };
+  }
+  if (typeof f.value === 'number' && Number.isFinite(f.value)) {
+    return { value: f.value.toLocaleString('en-IN', { maximumFractionDigits: 2 }), unit };
+  }
+  return { value: String(f.value ?? ''), unit };
+}
+
+const LANGS: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu' };
+/** "Hindi (romanised)" for a question not in English; null for English (nothing worth saying). */
+export function languageLabel(l: { language?: string | null; script?: string | null; confidence?: number | null } | null | undefined): string | null {
+  if (!l || !l.language) return null;
+  const fam = l.language.split('-')[0].toLowerCase();
+  if (fam === 'en') return null;
+  const name = LANGS[fam] ?? l.language;
+  const script = l.script === 'latin' ? ' (romanised)' : l.script === 'mixed' ? ' (mixed script)' : '';
+  const unsure = typeof l.confidence === 'number' && l.confidence < 0.6 ? ', not sure' : '';
+  return `${name}${script}${unsure}`;
+}
+
 export function methodLabel(method: string | null | undefined): string {
   if (!method || method === 'deterministic') return 'Computed from your records';
   return `Phrased by ${method}`;
@@ -140,7 +166,7 @@ function toEvidence(v: unknown): Evidence[] {
 export function fmtScalar(key: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
   if (typeof v === 'number') {
-    if (/paise/.test(key)) return `Rs ${(v / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    if (/paise/.test(key)) return formatPaiseShort(v);
     if (/milli/.test(key)) return String(Math.round(v) / 1000);
     if (/pct|percent|ratio|share/.test(key)) return `${Math.round(v * (Math.abs(v) <= 1 ? 100 : 1))}%`;
     return Number.isInteger(v) ? String(v) : v.toFixed(2);
@@ -270,6 +296,25 @@ export function meetingSourceLabel(origins: (string | null | undefined)[]): stri
   if (typed) return 'Analysed from typed text';
   return null;
 }
+/** Meeting decision lifecycle (migration 0034). Only "accepted" is current; everything else is history, never a fact. */
+const MEETING_STATUS: Record<string, StatusInfo> = {
+  accepted: { label: 'Current', tone: 'green', verified: true, hint: 'Agreed in the meeting and not withdrawn or replaced since.' },
+  proposed: { label: 'Proposed, not agreed', tone: 'amber', verified: false, hint: 'Suggested but never agreed. Not a decision.' },
+  rejected: { label: 'Rejected', tone: 'slate', verified: false, hint: 'Suggested and turned down.' },
+  withdrawn: { label: 'Withdrawn', tone: 'slate', verified: false, hint: 'Decided, then withdrawn. No longer current.' },
+  superseded: { label: 'Replaced', tone: 'slate', verified: false, hint: 'Replaced by a later decision. No longer current.' },
+  needs_clarification: { label: 'Needs clarification', tone: 'amber', verified: false, hint: 'Corrected and not confirmed. Not current.' },
+};
+export function meetingStatusInfo(status: string | null | undefined): StatusInfo {
+  return MEETING_STATUS[status ?? 'accepted'] ?? { label: status || 'Unknown', tone: 'slate', verified: false, hint: 'Status not recognised, so not treated as current.' };
+}
+
+/** Long transcripts: render only the latest `limit` lines unless expanded. Returns the first index shown and how many are hidden. */
+export function transcriptWindow(total: number, limit: number, expanded: boolean): { start: number; hidden: number } {
+  if (expanded || total <= limit) return { start: 0, hidden: 0 };
+  return { start: total - limit, hidden: total - limit };
+}
+
 export function displaySpeaker(label: string | null | undefined): string {
   const t = (label ?? '').trim();
   return t && !/^(unknown|speaker\s*\d*|unidentified)$/i.test(t) ? t : 'Unknown speaker';

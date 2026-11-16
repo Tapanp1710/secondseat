@@ -55,6 +55,7 @@ function CorrectNote({ item, onDone }: { item: MemoryItem; onDone: (m: MemoryIte
   const [body, setBody] = useState(item.description);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmRetract, setConfirmRetract] = useState(false);
   const [err, setErr] = useState<Error | null>(null);
   const id = String(item.id).replace(/^note:/, '');
   async function submit(retract: boolean) {
@@ -73,8 +74,17 @@ function CorrectNote({ item, onDone }: { item: MemoryItem; onDone: (m: MemoryIte
       <input id="note-reason" className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       <div className="flex gap-2">
         <button className="btn-primary" disabled={busy || reason.trim().length < 3 || !body.trim()} onClick={() => submit(false)}>Record correction</button>
-        <button className="btn-secondary" disabled={busy || reason.trim().length < 3} onClick={() => submit(true)}>Retract note</button>
+        <button className="btn-secondary" disabled={busy || reason.trim().length < 3} onClick={() => setConfirmRetract(true)}>Retract note</button>
       </div>
+      {confirmRetract && (
+        <div role="alertdialog" aria-label="Confirm retraction" className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900" data-testid="retract-confirm">
+          <p>Retract this note? It stops counting as organisational memory; the original stays in the history.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className="btn-primary !py-1" disabled={busy} onClick={() => void submit(true)}>{busy ? 'Retracting…' : 'Confirm retraction'}</button>
+            <button className="btn-secondary !py-1" disabled={busy} onClick={() => setConfirmRetract(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {err && <ErrorBox error={err} />}
     </div>
   );

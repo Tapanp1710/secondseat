@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { counterOrbState, requestOrbState, type CounterOrbInput } from '../lib/orbState';
+import { ORB_STATES, counterOrbState, requestOrbState, type CounterOrbInput } from '../lib/orbState';
 
 // The orb must only ever show what is really happening. These tests enumerate every combination of the genuine inputs.
 const bools = [false, true];
 function* allInputs(): Generator<CounterOrbInput> {
-  for (const error of bools) for (const capturing of bools) for (const speaking of bools) for (const processing of bools)
+  for (const error of bools) for (const capturing of bools) for (const processing of bools)
     for (const pendingDecisions of [0, 1, 3]) for (const serverPendingJobs of [0, 2])
-      yield { error, capturing, speaking, processing, pendingDecisions, serverPendingJobs };
+      yield { error, capturing, processing, pendingDecisions, serverPendingJobs };
 }
 
 describe('counterOrbState is derived only from real application state', () => {
@@ -19,15 +19,16 @@ describe('counterOrbState is derived only from real application state', () => {
   it('confirmation (attention) only when real decisions are waiting', () => {
     for (const i of allInputs()) if (counterOrbState(i) === 'confirmation') expect(i.pendingDecisions).toBeGreaterThan(0);
   });
-  it('speaking only while speech synthesis is actually playing', () => {
-    for (const i of allInputs()) if (counterOrbState(i) === 'speaking') expect(i.speaking).toBe(true);
+  it('never speaking: Sunday has no speaking state at all (it never talks at the counter)', () => {
+    for (const i of allInputs()) expect(ORB_STATES).toContain(counterOrbState(i));
+    expect(ORB_STATES as readonly string[]).not.toContain('speaking');
   });
   it('error exactly when there is a real error, and an error is never hidden', () => {
     for (const i of allInputs()) expect(counterOrbState(i) === 'error').toBe(i.error);
   });
   it('idle exactly when nothing is happening', () => {
     for (const i of allInputs()) {
-      const quiet = !i.error && !i.speaking && !i.processing && !(i.serverPendingJobs ?? 0) && !i.capturing && i.pendingDecisions === 0;
+      const quiet = !i.error && !i.processing && !(i.serverPendingJobs ?? 0) && !i.capturing && i.pendingDecisions === 0;
       expect(counterOrbState(i) === 'idle').toBe(quiet);
     }
   });
@@ -49,7 +50,7 @@ describe('requestOrbState (Ask, sign-in)', () => {
   });
   it('a retry in flight shows work, not the old error', () => expect(requestOrbState({ inFlight: true, error: true })).toBe('processing'));
   it('error after a failed request', () => expect(requestOrbState({ inFlight: false, error: true })).toBe('error'));
-  it('never claims to listen, speak or need confirmation', () => {
+  it('never claims to listen or need confirmation', () => {
     for (const inFlight of bools) for (const error of bools) expect(['idle', 'processing', 'error']).toContain(requestOrbState({ inFlight, error }));
   });
 });

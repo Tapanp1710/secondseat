@@ -74,8 +74,10 @@ export function Async<T>({ state, children, isEmpty }: { state: AsyncState<T>; c
   if (state.loading && !state.data) return <Loading />;
   if (state.error && !state.data) return <ErrorBox error={state.error} onRetry={state.reload} />;
   if (!state.data) return null;
-  if (isEmpty?.(state.data)) return <Empty />;
-  return <>{children(state.data)}</>;
+  // A failed refresh keeps the last data on screen but says it could not be updated, instead of silently showing stale data.
+  const stale = state.error ? <div className="mb-3"><ErrorBox error={state.error} onRetry={state.reload} /></div> : null;
+  if (isEmpty?.(state.data)) return <>{stale}<Empty /></>;
+  return <>{stale}{children(state.data)}</>;
 }
 
 const sevStyles: Record<Severity, string> = {

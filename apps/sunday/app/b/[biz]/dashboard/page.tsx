@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useBiz } from '@/components/BizContext';
 import { AnalyticsPanel } from '@/components/AnalyticsPanel';
 import { Button, Card, Empty, ErrorBox, PageTitle, Skeleton, inputCls, useAsync } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, type ReorderCalc } from '@/lib/api';
+import { reorderBreakdown } from '@/lib/reorder';
 import { formatPaise, formatPaiseShort, formatQty } from '@/lib/format';
 
 function Stat({ label, value, href }: { label: string; value: React.ReactNode; href?: string }) {
@@ -36,6 +37,20 @@ function Bars({ data }: { data: { day: string; revenue_paise: number }[] }) {
   );
 }
 
+/** Every input behind a suggested order (the API's one shared calculation), so the number can be checked by hand. */
+function ReorderExplain({ c }: { c: ReorderCalc }) {
+  return (
+    <details className="mt-1 text-xs text-fog-500" data-testid="reorder-explain">
+      <summary className="cursor-pointer text-fog-300 hover:text-fog-100">How this was worked out</summary>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        {reorderBreakdown(c).map(([k, v]) => <div key={k} className="contents"><dt className="text-fog-500">{k}</dt><dd className="break-words text-fog-200">{v}</dd></div>)}
+      </dl>
+      {c.notes.length > 0 && <ul className="mt-2 list-inside list-disc text-amberx">{c.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+      <p className="mt-2 text-fog-600">Rule: {c.rule}</p>
+    </details>
+  );
+}
+
 function Insights({ biz }: { biz: string }) {
   const q = useAsync(() => api.bizInsights(biz, 14), [biz]);
   const i = q.data;
@@ -54,8 +69,9 @@ function Insights({ biz }: { biz: string }) {
               <h3 className="mb-2 text-sm text-fog-300">Reorder suggestions</h3>
               {i.reorder.length === 0 ? <p className="text-sm text-fog-500">Nothing needs reordering.</p> : (
                 <ul className="divide-y divide-ink-700">{i.reorder.map((r) => (
-                  <li key={r.product_id} className="py-2 text-sm"><span className="text-fog-100">{r.name}</span> <span className="text-amberx">order {formatQty(r.suggested_qty_milli, r.unit)}</span>
-                    <p className="text-xs text-fog-500">{r.reason}</p></li>))}</ul>
+                  <li key={r.product_id} className="py-2 text-sm" data-testid="reorder-item"><span className="text-fog-100">{r.name}</span> <span className="text-amberx">order {formatQty(r.suggested_qty_milli, r.unit)}</span>
+                    <p className="text-xs text-fog-500">{r.reorder ? `${formatQty(r.stock_milli, r.unit)} in stock${r.days_of_cover !== null && r.days_of_cover !== undefined ? `, about ${r.days_of_cover} days left` : ''}.` : r.reason}</p>
+                    {r.reorder ? <ReorderExplain c={r.reorder} /> : null}</li>))}</ul>
               )}
             </div>
             <div>

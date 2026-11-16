@@ -459,6 +459,22 @@ function post<T>(path: string, body?: unknown): Promise<T> {
   });
 }
 
+/** Outcome of the server half of signing out. Local state is cleared either way; only a confirmed revocation (or a session
+ * the server already considers gone: 401) counts as signed out. Anything else is reported, never shown as success. */
+export type SignOutResult = { ok: true } | { ok: false; message: string };
+export async function serverSignOut(call: () => Promise<unknown>): Promise<SignOutResult> {
+  try {
+    await call();
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { ok: true };
+    const why = e instanceof ApiError && e.status === 0
+      ? 'The server could not be reached'
+      : `The server did not confirm the sign-out${e instanceof ApiError && e.status ? ` (${e.status})` : ''}`;
+    return { ok: false, message: `${why}, so your session may still be active. Sign out again to end it.` };
+  }
+}
+
 export function qs(params: Record<string, string | number | undefined | null>): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
@@ -584,7 +600,7 @@ export const api = {
     post<MeetingCapture>(`/api/meetings/${encodeURIComponent(id)}/captures/${captureId}/${decision}`),
   endMeeting: (id: string) => post<MeetingSession>(`/api/meetings/${encodeURIComponent(id)}/end`),
   importMeetTranscript: (id: string, transcript: Record<string, unknown>) =>
-    post<{ imported: number; insights: number; captures: number }>(`/api/meetings/${encodeURIComponent(id)}/import-meet-transcript`, { transcript }),
+    post<{ imported: number; duplicates: number; insights: number; captures: number }>(`/api/meetings/${encodeURIComponent(id)}/import-meet-transcript`, { transcript }),
   adminAudit: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/audit${qs({ limit })}`),
   adminToolCalls: (limit = 100) => json<{ items: Record<string, unknown>[] }>(`/api/admin/tool-calls${qs({ limit })}`),
 };

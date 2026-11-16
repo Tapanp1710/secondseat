@@ -4,6 +4,7 @@ import type {
   CaptureKind, CaptureStatus, ClientRequest, Id, IdentityStatus, InsightBasis, InsightKind, MeetingMode, MeetingParticipantIn,
 } from './api';
 import type { Tone } from './workspace';
+import { ORG_TIME_ZONE } from './format';
 
 export const MODE_QUESTION = 'What type of meeting is this?';
 
@@ -169,12 +170,12 @@ export function parseMeetExport(textContent: string): Record<string, unknown> {
  * was written on a different day (late ingestion, or the real clock running ahead of the organisation's date) that is
  * said, and a row without an event time is never presented as one. */
 export type Timed = { occurred_at: string | null; recorded_at: string | null; time_basis: 'event' | 'recorded' | string };
-export function eventTimeLabel(t: Timed, timeZone?: string): string {
+export function eventTimeLabel(t: Timed, timeZone: string = ORG_TIME_ZONE): string {
   const fmt = (s: string, withTime: boolean) => {
     const d = new Date(s);
     if (Number.isNaN(d.getTime())) return s;
     return d.toLocaleString('en-IN', {
-      day: '2-digit', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}), ...(timeZone ? { timeZone } : {}),
+      day: '2-digit', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}), timeZone: timeZone || ORG_TIME_ZONE,
     });
   };
   if (t.time_basis !== 'event') return t.recorded_at ? `${fmt(t.recorded_at, true)} (recorded time; no event time)` : '—';
@@ -183,4 +184,19 @@ export function eventTimeLabel(t: Timed, timeZone?: string): string {
   const evDay = fmt(t.occurred_at, false);
   const recDay = t.recorded_at ? fmt(t.recorded_at, false) : null;
   return recDay && recDay !== evDay ? `${ev} · recorded ${recDay}` : ev;
+}
+
+export const UNKNOWN_SPEAKER = 'Unknown speaker';
+/** Name shown for who said a turn. A missing, blank or "unknown" label is shown as Unknown speaker: never blank, never guessed. */
+export function speakerName(label: string | null | undefined): string {
+  const v = (label ?? '').trim();
+  return !v || /^unknown( speaker)?$/i.test(v) ? UNKNOWN_SPEAKER : v;
+}
+
+/** Long transcripts are capped: the latest `limit` turns are shown and the rest are behind "show earlier". */
+export const TRANSCRIPT_PAGE = 100;
+export function transcriptWindow<T>(items: T[], limit: number = TRANSCRIPT_PAGE): { visible: T[]; hidden: number } {
+  const n = Math.max(0, Math.floor(limit));
+  if (items.length <= n) return { visible: items, hidden: 0 };
+  return { visible: items.slice(items.length - n), hidden: items.length - n };
 }

@@ -94,11 +94,15 @@ export default function AlertsPage() {
   const [domain, setDomain] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanErr, setScanErr] = useState<Error | null>(null);
   const state = useAsync(() => api.alerts({ status, min_severity: sev, domain }), [status, sev, domain]);
 
   async function rescan() {
-    setScanning(true);
-    try { await api.scanAlerts(); state.reload(); } finally { setScanning(false); }
+    if (scanning) return;
+    setScanning(true); setScanErr(null);
+    try { await api.scanAlerts(); state.reload(); }
+    catch (e) { setScanErr(e instanceof Error ? e : new Error('Re-scan failed.')); }
+    finally { setScanning(false); }
   }
 
   return (
@@ -110,6 +114,7 @@ export default function AlertsPage() {
           <button className="btn-secondary" onClick={rescan} disabled={scanning}><RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} aria-hidden /> Re-scan</button>
         ) : undefined}
       />
+      {scanErr && <div className="mb-4"><ErrorBox error={scanErr} onRetry={() => void rescan()} /></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Select label="Status" value={status} onChange={setStatus} options={[
           { value: 'active', label: 'Active (open + acknowledged)' }, { value: 'open', label: 'Open' },

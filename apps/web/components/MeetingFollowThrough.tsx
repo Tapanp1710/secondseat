@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { FollowThrough, MeetingCommitment, MeetingPrep, MeProject } from '@/lib/api';
@@ -7,12 +7,13 @@ import { useAsync } from '@/lib/hooks';
 import { formatDate } from '@/lib/format';
 import { Badge, Card, Empty, ErrorBox, Loading } from './ui';
 import { insightBasisLabel } from '@/lib/meetings';
+import { singleFlight } from '@/lib/inflight';
 import { MeetingEvidenceChips, ModeBadge } from './Meetings';
 
 const listCls = 'divide-y divide-slate-100';
 const rowCls = 'min-w-0 py-2.5 first:pt-0 last:pb-0';
 
-function CommitmentRow({ c, onComplete }: { c: MeetingCommitment; onComplete?: (id: number) => void }) {
+function CommitmentRow({ c, onComplete, busy }: { c: MeetingCommitment; onComplete?: (id: number) => void; busy?: boolean }) {
   return (
     <li className={rowCls} data-testid="meeting-commitment">
       <div className="flex flex-wrap items-center gap-2">
@@ -20,7 +21,7 @@ function CommitmentRow({ c, onComplete }: { c: MeetingCommitment; onComplete?: (
           : c.overdue_days > 0 ? <Badge tone="red">{c.overdue_days} days overdue</Badge> : <Badge tone="amber">Due {formatDate(c.due_on)}</Badge>}
         <span className="min-w-0 flex-1 break-words text-sm text-slate-800">{c.description}</span>
         {onComplete && c.status === 'open' && (
-          <button className="btn-secondary !py-1" onClick={() => onComplete(c.commitment_id)} data-testid="complete-commitment">Mark done</button>
+          <button className="btn-secondary !py-1" disabled={busy} onClick={() => onComplete(c.commitment_id)} data-testid="complete-commitment">{busy ? 'Saving…' : 'Mark done'}</button>
         )}
       </div>
       <p className="mt-0.5 text-xs text-slate-500">
@@ -34,16 +35,21 @@ function CommitmentRow({ c, onComplete }: { c: MeetingCommitment; onComplete?: (
 
 export function FollowThroughView({ d, onChanged }: { d: FollowThrough; onChanged?: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const complete = async (id: number) => {
+  // One request per button at a time: a double click must not send a second request (which would come back as a 409).
+  const flight = useRef(singleFlight());
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const guarded = async (key: string, fn: () => Promise<unknown>, fallback: string) => {
+    if (flight.current.isPending(key)) return;
     setError(null);
-    try { await api.completeCommitment(id); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the commitment.'); }
+    setBusy((b) => new Set(b).add(key));
+    try { await flight.current.run(key, fn); onChanged?.(); }
+    catch (e) { setError(e instanceof Error ? e.message : fallback); }
+    finally { setBusy((b) => { const n = new Set(b); n.delete(key); return n; }); }
   };
+  const complete = (id: number) => guarded(`complete-${id}`, () => api.completeCommitment(id), 'Could not update the commitment.');
   const toMe = d.reassigned_to_me ?? [];
   const fromMe = d.reassigned_from_me ?? [];
-  const acknowledge = async (id: number) => {
-    setError(null);
-    try { await api.acknowledgeReassignment(id); onChanged?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not acknowledge.'); }
-  };
+  const acknowledge = (id: number) => guarded(`ack-${id}`, () => api.acknowledgeReassignment(id), 'Could not acknowledge.');
   if (!d.pending_captures.length && !d.commitments.length && !(d.closed ?? []).length && !toMe.length && !fromMe.length) return <Empty>Nothing outstanding from your meetings.</Empty>;
   return (
     <div className="space-y-4" data-testid="follow-through">
@@ -58,7 +64,7 @@ export function FollowThroughView({ d, onChanged }: { d: FollowThrough; onChange
                   <Badge tone={r.acknowledged ? 'emerald' : 'amber'}>{r.acknowledged ? 'Seen' : 'New to you'}</Badge>
                   <span className="min-w-0 flex-1 break-words text-sm">{r.description}</span>
                   {!r.acknowledged && (
-                    <button className="btn-secondary !py-1" onClick={() => acknowledge(r.commitment_id)} data-testid="acknowledge-reassignment">Mark as seen</button>
+                    <button className="btn-secondary !py-1" disabled={busy.has(`ack-${r.commitment_id}`)} onClick={() => void acknowledge(r.commitment_id)} data-testid="acknowledge-reassignment">Mark as seen</button>
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">From {r.from_owner} by {r.actor} · due {formatDate(r.due_on)} · reason: {r.reason}. Marking as seen is not agreeing to the deadline or scope.</p>
@@ -98,7 +104,7 @@ export function FollowThroughView({ d, onChanged }: { d: FollowThrough; onChange
       {d.commitments.length > 0 && (
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-700">What you committed to in meetings (as of {formatDate(d.as_of)})</h3>
-          <ul className={listCls}>{d.commitments.map((c) => <CommitmentRow key={c.commitment_id} c={c} onComplete={complete} />)}</ul>
+          <ul className={listCls}>{d.commitments.map((c) => <CommitmentRow key={c.commitment_id} c={c} onComplete={(id) => void complete(id)} busy={busy.has(`complete-${c.commitment_id}`)} />)}</ul>
         </section>
       )}
       {(d.closed ?? []).length > 0 && (

@@ -1,12 +1,27 @@
-import { conflictMessage } from './transcript';
+import { conflictMessage, decisionErrorMessage } from './transcript';
 // Typed fetchers for the Sunday API (docs/sunday/API.md). Same-origin /api/* via the Next rewrite; cookie auth.
 
 export type User = { id: string | number; email: string; display_name?: string; role?: string };
-export type Business = { id: string; name: string; kind: 'kirana' | 'fashion'; role: 'owner' | 'staff'; tagline: string };
+export type Business = { id: string; name: string; kind: 'kirana' | 'fashion'; role: 'owner' | 'staff'; tagline: string; demo_data?: boolean };
 export type Unit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'pack';
 export type Product = {
   id: number; sku: string; name: string; category: string; unit: Unit; price_paise: number; stock_milli: number;
-  low_stock_milli: number; low_stock: boolean; aliases: string[]; description: string; image_hint: string;
+  low_stock_milli: number; low_stock: boolean; aliases: string[]; description: string; image_hint: string | null; active?: boolean;
+};
+/** GET/PATCH of one product also carry its reorder overrides (null = the business rule / no pack) and the values in effect. */
+export type ProductReorder = {
+  reorder_cover_days: number | null; reorder_level_multiplier: number | null; pack_size_milli: number | null;
+  reorder_rule_in_effect: { cover_days: number; level_multiplier: number; pack_size_milli: number | null; source: string };
+};
+export type ProductDetail = Product & ProductReorder;
+export type ProductReorderPatch = { reorder_cover_days?: number | null; reorder_level_multiplier?: number | null; pack_size_milli?: number | null };
+/** The one shared reorder calculation (analytics.reorder_calc): every input behind a suggested quantity, in milli-units. */
+export type ReorderCalc = {
+  daily_rate_milli: number; window_days: number; history_days: number; first_record: string | null; sold_milli: number;
+  basis: string; cover_days: number; demand_milli: number; low_stock_milli: number; level_multiplier: number;
+  level_target_milli: number; target_milli: number; stock_milli: number; reserved_milli: number; usable_stock_milli: number;
+  incoming_milli: number; draft_po_milli: number; draft_po_count: number; need_milli: number; pack_size_milli: number | null;
+  rounding: string; unit: Unit; suggested_qty_milli: number; notes: string[]; explanation: string; rule: string;
 };
 export type Summary = {
   revenue_today_paise: number; revenue_7d_paise: number; orders_today: number; pending_decisions: number;
@@ -20,12 +35,18 @@ export type Order = {
   id: number; channel: 'storefront' | 'counter'; status: string; total_paise: number; created_at: string;
   customer_name: string | null; items: OrderLine[]; decision_id: number | null;
 };
-export type Movement = { id: number; product_id: number; name: string; delta_milli: number; reason: string; ref: string | null; actor: string | null; at: string };
+export type Movement = { id: number; product_id: number; name: string; unit?: Unit; delta_milli: number; reason: string; ref: string | null; actor: string | null; at: string };
 export type SpeakerRole = 'shopkeeper' | 'customer' | 'unknown' | 'participant';
 export type ConvState = 'IDLE' | 'CUSTOMER_SPEAKING' | 'SHOPKEEPER_DETECTED' | 'CONVERSATION_ACTIVE' | 'CONVERSATION_ENDED' | 'UNCERTAIN';
 export type Conversation = {
   id: string; kind: 'counter' | 'meeting'; title: string; status: 'active' | 'ended'; state: ConvState;
   started_at: string; ended_at: string | null; source: string;
+  /** set once the owner removed the conversation (consent withdrawn); its words are then the redaction marker */
+  redacted_at?: string | null;
+};
+export type RedactResult = {
+  conversation_id: string; redacted: true; redacted_at: string; redacted_by: string | null; reason: string;
+  counts: Record<string, number>; marker: string; replayed: boolean;
 };
 export type Utterance = {
   id: number; speaker_role: SpeakerRole; speaker_label: string; speaker_confidence: number | null; text: string;
@@ -38,14 +59,31 @@ export type Txn = {
   price_basis: string | null; confidence: number | null; uncertainty: string[]; evidence: number[];
 };
 export type DecisionStatus = 'pending' | 'deferred' | 'needs_clarification' | 'confirmed' | 'rejected' | 'stale';
-export type DecisionEvent = { id?: number | string; kind?: string; type?: string; actor?: string | null; at?: string; note?: string | null; [k: string]: unknown };
+/** sd.decision_events row as the API returns it: `action` (created, price_revised, confirmed, ...) and free-form `detail`. */
+export type DecisionEvent = { action: string; detail: Record<string, unknown> | null; at: string; actor: string | null };
+/** Did the customer accept these terms? Anything but "agreed" needs the owner to approve the exact terms (owner decisions 1, 2). */
+export type Agreement = 'agreed' | 'not_agreed' | 'revised_unaccepted';
+/** A price change heard after an agreement (price_revised), or the customer's acceptance of it (revision_accepted). */
+export type PriceChange = {
+  action: string; at: string; by?: string | null; from_price_paise?: number | null; to_price_paise?: number | null;
+  from_basis?: string | null; to_basis?: string | null; utterance_id?: number | null; from_utterance_id?: number | null;
+  accepted_utterance_id?: number | null;
+};
+/** A price revision heard after the sale was already recorded: an open question for the owner; nothing was changed. */
+export type DecisionClarification = {
+  at: string; utterance_id?: number; text?: string; recorded_unit_price_paise?: number; recorded_total_paise?: number;
+  heard_price_paise?: number | null; heard_basis?: string | null; by?: string | null; note?: string;
+};
+export type DecisionTerms = { product_id: number; product_name: string; qty_milli: number; unit: Unit; unit_price_paise: number; total_paise: number };
 export type Decision = {
   id: number; kind: 'record_sale'; status: DecisionStatus; version: number;
-  proposal: { product_id: number; product_name: string; qty_milli: number; unit: Unit; unit_price_paise: number; total_paise: number };
+  proposal: DecisionTerms;
   confidence: number | null; uncertainty: string[]; question: string;
   evidence: { utterance_id: number; speaker_role: SpeakerRole; text: string; start_ms: number | null }[];
-  conversation_id: string; created_at: string; decided_by: string | null; decided_at: string | null; note: string | null;
-  applied_order_id: number | null; history: DecisionEvent[];
+  conversation_id: string | null; created_at: string; decided_by: string | null; decided_at: string | null; note: string | null;
+  applied_order_id: number | null; transaction_id?: number | null; stale_reason?: string | null;
+  agreement: Agreement; requires_explicit_terms: boolean;
+  history: DecisionEvent[]; price_history: PriceChange[]; clarifications: DecisionClarification[];
 };
 export type ConversationDetail = Conversation & { utterances: Utterance[]; transactions: Txn[]; decisions: Decision[] };
 export type ProviderInfo = { provider: string; kind: string; ready: boolean; detail?: string };
@@ -84,7 +122,7 @@ export type BizInsights = {
   window_days: number; label: string; demo_data: boolean;
   basis: { orders: number; days_with_sales: number; revenue_paise: number };
   headline: string[]; best_sellers: InsightProduct[]; slow_movers: InsightProduct[]; low_stock: InsightProduct[];
-  reorder: { product_id: number; name: string; unit: Unit; stock_milli: number; daily_rate_milli: number; suggested_qty_milli: number; days_of_cover: number | null; reason: string }[];
+  reorder: { product_id: number; name: string; unit: Unit; stock_milli: number; daily_rate_milli: number; suggested_qty_milli: number; days_of_cover: number | null; reason: string; reorder?: ReorderCalc; evidence?: EvidenceRef[] }[];
   inventory_trend: { day: string; sold_milli: number; restocked_milli: number }[];
   channels: { channel: string; orders: number; revenue_paise: number }[];
   decisions: { open: number; confirmed: number; rejected: number; stale: number };
@@ -165,6 +203,18 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   return s ? `?${s}` : '';
 }
 
+/** The server half of signing out. A confirmed revocation, or a session the server already considers gone (401), counts
+ * as signed out; anything else (network failure, 5xx, 403) is reported, never shown as success. */
+export type SignOutResult = { ok: true } | { ok: false; message: string };
+export async function serverSignOut(call: () => Promise<unknown>): Promise<SignOutResult> {
+  try { await call(); return { ok: true }; }
+  catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { ok: true };
+    const why = e instanceof ApiError && e.status === 0 ? 'The server could not be reached' : 'The server did not confirm the sign-out';
+    return { ok: false, message: `${why}, so your session may still be active. Sign out again to end it.` };
+  }
+}
+
 /** Random idempotency key. Create one per user intent and reuse it on retry. */
 export function newKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -184,8 +234,9 @@ export const api = {
   bizInsights: (biz: string, days = 14) => json<BizInsights>(`${b(biz)}/insights${qs({ window_days: days })}`),
   categories: (biz: string) => json<{ items: { name: string; count: number }[] }>(`${b(biz)}/categories`),
   products: (biz: string, q?: string, category?: string) => json<{ items: Product[] }>(`${b(biz)}/products${qs({ q, category })}`),
-  patchProduct: (biz: string, id: number, body: { price_paise?: number; low_stock_milli?: number; active?: boolean }) =>
-    patch<Product>(`${b(biz)}/products/${encodeURIComponent(id)}`, body),
+  product: (biz: string, id: number) => json<ProductDetail>(`${b(biz)}/products/${encodeURIComponent(id)}`),
+  patchProduct: (biz: string, id: number, body: { price_paise?: number; low_stock_milli?: number; active?: boolean; reason?: string } & ProductReorderPatch) =>
+    patch<ProductDetail>(`${b(biz)}/products/${encodeURIComponent(id)}`, body),
   restock: (biz: string, id: number, qty_milli: number, idempotency_key: string) =>
     post<Product>(`${b(biz)}/products/${encodeURIComponent(id)}/restock`, { qty_milli, idempotency_key }),
   createOrder: (biz: string, items: { product_id: number; qty_milli: number }[], idempotency_key: string, customer_name?: string) =>
@@ -200,6 +251,9 @@ export const api = {
   utterance: (biz: string, cid: string, body: { text: string; speaker_role: SpeakerRole; client_key: string; speaker_confidence?: number; speaker_label?: string; origin?: 'typed' | 'demo_script' }) =>
     post<{ utterance: Utterance; transactions: Txn[]; decisions: Decision[]; conversation_state: ConvState }>(`${c(biz, cid)}/utterances`, body),
   endConversation: (biz: string, cid: string) => post<Conversation>(`${c(biz, cid)}/end`),
+  /** Owner only. Removes the conversation's words everywhere (cannot be undone); recorded sales are untouched. */
+  redactConversation: (biz: string, cid: string, body: { reason: string; idempotency_key: string; confirm: true }) =>
+    post<RedactResult>(`${c(biz, cid)}/redact`, body),
   uploadWav: (biz: string, cid: string, data: ArrayBuffer | Blob) => binary<{ utterances: Utterance[] }>(`${c(biz, cid)}/upload`, data),
   analyse: (biz: string, cid: string) => post<MeetingInsights>(`${c(biz, cid)}/analyse`),
   insights: (biz: string, cid: string) => json<MeetingInsights>(`${c(biz, cid)}/insights`),
@@ -218,12 +272,10 @@ export const api = {
   speakerEnrol: (biz: string, pcm: ArrayBuffer) => binary<SpeakerProfile>(`${b(biz)}/speaker/enrol`, pcm),
 
   decisions: (biz: string, status = 'all') => json<{ items: Decision[] }>(`${b(biz)}/decisions${qs({ status })}`),
-  /** `shown` binds the approval to exactly the terms on screen: the server refuses (409 terms_mismatch) if they differ. */
-  confirm: (biz: string, id: number, key: string, expected_version: number, shown?: Decision['proposal']) =>
-    post<{ decision: Decision; order: Order }>(`${d(biz, id)}/confirm`, {
-      idempotency_key: key, expected_version,
-      ...(shown ? { expected_product_id: shown.product_id, expected_qty_milli: shown.qty_milli, expected_unit_price_paise: shown.unit_price_paise, expected_total_paise: shown.total_paise } : {}),
-    }),
+  /** `shown` binds the approval to exactly the terms on screen and is ALWAYS sent: the server refuses (409 terms_mismatch) if
+   * they differ, and requires them (422 terms_required) for a decision the customer did not agree to. */
+  confirm: (biz: string, id: number, key: string, expected_version: number, shown: DecisionTerms) =>
+    post<{ decision: Decision; order: Order }>(`${d(biz, id)}/confirm`, confirmBody(key, expected_version, shown)),
   reject: (biz: string, id: number, key: string, reason?: string) =>
     post<{ decision: Decision }>(`${d(biz, id)}/reject`, { idempotency_key: key, reason }),
   defer: (biz: string, id: number, key: string) => post<{ decision: Decision }>(`${d(biz, id)}/defer`, { idempotency_key: key }),
@@ -235,10 +287,18 @@ export const api = {
   memory: (biz: string, q: string) => json<{ items: MemoryItem[] }>(`${b(biz)}/memory${qs({ q })}`),
 };
 
-/** Human message for an ApiError, with friendly text for the decision conflict cases. */
+/** The confirm request body: the version AND the exact terms shown, always. */
+export function confirmBody(key: string, expected_version: number, shown: DecisionTerms) {
+  return {
+    idempotency_key: key, expected_version, expected_product_id: shown.product_id, expected_qty_milli: shown.qty_milli,
+    expected_unit_price_paise: shown.unit_price_paise, expected_total_paise: shown.total_paise,
+  };
+}
+
+/** Human message for an ApiError, with friendly text for the decision conflict cases (by error code first). */
 export function errorText(e: unknown, fallback = 'Something went wrong.'): string {
   if (e instanceof ApiError) {
-    return conflictMessage(e.status, e.message) ?? (e.message || fallback);
+    return decisionErrorMessage(e.code) ?? conflictMessage(e.status, e.message) ?? (e.message || fallback);
   }
   return e instanceof Error ? e.message : fallback;
 }
@@ -248,9 +308,15 @@ export type EvidenceRef = { type: string; id: string | number; label?: string };
 export type DataLabel = 'synthetic_demo' | 'live' | string;
 export type MemoryStatus = 'verified' | 'user_provided' | 'inferred' | 'hypothesis' | 'outdated' | string;
 export type AskMemory = { id: number | string; kind: string; subject: string; content: string; status: MemoryStatus; confidence: number | null; source_type: string | null; source_id: string | number | null };
+export type AskOption = { intent: string; label: string; question: string };
+export type AskLanguage = { script: string; language: string; confidence: number; reply_family: string };
 export type AskResult = {
-  answer: string; intent: string; figures: { label: string; value: string | number; unit?: string | null }[];
+  question?: string; answer: string; intent: string; subject?: { product_id: number; name: string } | null;
+  figures: { label: string; value: string | number; unit?: string | null }[];
   evidence: EvidenceRef[]; memories: AskMemory[]; uncertainty: string | null; method: string; data_label: DataLabel;
+  /** intent "clarify": Sunday did not guess; each option carries a question that routes to one reading. */
+  clarification?: { options: AskOption[]; reason: string } | null;
+  language?: AskLanguage | null;
 };
 export type BizMemory = AskMemory & {
   source_label?: string | null; observed_at?: string | null; valid_until?: string | null; times_seen?: number; created_at?: string; updated_at?: string;
