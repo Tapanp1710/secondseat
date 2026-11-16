@@ -8,7 +8,9 @@ import { api, apiV2, errorText, type BizMemory, type MemoryItem } from '@/lib/ap
 import { formatDateTime } from '@/lib/format';
 import { dataLabelText } from '@/lib/sunday';
 
-const KINDS = ['', 'note', 'fact', 'preference', 'supplier', 'customer', 'product', 'pattern', 'decision'];
+// must match the API's memory kinds (routers/sunday_memory.py Kind)
+const KINDS = ['', 'note', 'customer_preference', 'negotiation_outcome', 'supplier', 'owner_decision', 'transaction', 'inventory_change',
+  'operational_issue', 'recurring_problem', 'approved_recommendation', 'decision_outcome', 'meeting'];
 const STATUSES = ['', 'verified', 'user_provided', 'inferred', 'hypothesis', 'outdated'];
 
 function MeetingMemory() {
@@ -108,7 +110,7 @@ function BusinessMemory() {
       {synth && <p className="rounded-lg border border-amberx/40 bg-amberx/10 px-3 py-2 text-xs text-amberx">{synth}</p>}
       <div className="grid gap-2 sm:grid-cols-[1fr_9rem_10rem]" role="search">
         <input aria-label="Search business memory" className={inputCls} placeholder="Search memories" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Filter by kind" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k} value={k}>{k || 'All kinds'}</option>)}</select>
+        <select aria-label="Filter by kind" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k} value={k}>{k ? k.replace(/_/g, ' ') : 'All kinds'}</option>)}</select>
         <select aria-label="Filter by status" className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES.map((k) => <option key={k} value={k}>{k ? k.replace('_', ' ') : 'All statuses'}</option>)}</select>
       </div>
       <div aria-live="polite">{msg && <p className="text-sm text-okx">{msg}</p>}</div>

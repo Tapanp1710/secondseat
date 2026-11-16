@@ -116,11 +116,12 @@ export function safeLink(link: string | null | undefined, biz?: string): string 
 }
 
 // ---------- analytics (defensive) ----------
-export const ANALYTICS_ORDER = ['summary', 'sales_trend', 'period_comparison', 'historical_comparison', 'best_sellers', 'slow_movers', 'stockouts', 'stock_outs', 'reorder', 'pricing_anomalies', 'pricing', 'demand_patterns', 'negotiation_patterns', 'product_performance', 'bottlenecks'] as const;
+export const ANALYTICS_ORDER = ['summary', 'sales_trend', 'period_comparison', 'historical_comparison', 'best_sellers', 'slow_movers', 'stockouts', 'stock_outs', 'unavailable_requests', 'reorder', 'pricing_anomalies', 'pricing', 'repeated_discounting', 'demand_patterns', 'negotiation_patterns', 'product_performance', 'bottlenecks'] as const;
 export const SECTION_TITLE: Record<string, string> = {
   summary: 'Summary', sales_trend: 'Sales trend', period_comparison: 'Compared with the previous period', best_sellers: 'Best sellers',
-  slow_movers: 'Slow movers', stockouts: 'Stockouts', stock_outs: 'Stock-outs and unavailable requests', reorder: 'Reorder', pricing_anomalies: 'Pricing anomalies',
+  slow_movers: 'Slow movers', stockouts: 'Stockouts', stock_outs: 'Stock-outs', reorder: 'Reorder', pricing_anomalies: 'Pricing anomalies',
   pricing: 'Pricing anomalies', historical_comparison: 'Compared with the previous period',
+  unavailable_requests: 'Requested but not available', repeated_discounting: 'Repeated discounting',
   demand_patterns: 'Demand patterns', negotiation_patterns: 'Negotiation patterns', product_performance: 'Product performance', bottlenecks: 'Bottlenecks',
 };
 export type Row = Record<string, unknown>;
@@ -173,8 +174,53 @@ export function normalizeSection(key: string, raw: unknown): NormSection | null 
 
 function isSectionLike(v: unknown) { return Array.isArray(v) || isObj(v); }
 
+const arr = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isObj) : []);
+/** Section evidence: the first reference of each row (rows carry their own evidence lists), at most `max`. */
+function rowEvidence(rows: Row[], max = 6): Row[] {
+  const out: Row[] = [];
+  for (const r of rows) { const e = arr(r.evidence)[0]; if (e) out.push(e); if (out.length >= max) break; }
+  return out;
+}
+/** The Sunday API's /analytics shape (sections with nested lists) → flat display sections. Unknown shapes pass through. */
+export function flattenSundayAnalytics(raw: Row): Row {
+  const g = (k: string): Row => (isObj(raw[k]) ? (raw[k] as Row) : {});
+  const st = g('sales_trend'), pp = g('product_performance'), so = g('stock_outs'), pr = g('pricing'), dp = g('demand_patterns');
+  const np = g('negotiation_patterns'), bn = g('bottlenecks'), hc = g('historical_comparison'), sm = g('summary');
+  const ur = isObj(so.unavailable_requests) ? (so.unavailable_requests as Row) : {};
+  const tw = isObj(st.this_week) ? (st.this_week as Row) : {}, lw = isObj(st.last_week) ? (st.last_week as Row) : {};
+  const cur = isObj(hc.current) ? (hc.current as Row) : {}, prev = isObj(hc.previous) ? (hc.previous as Row) : {};
+  const bnRows = ['ageing', 'expired', 'deferred_repeatedly', 'needs_clarification', 'stale_last_30_days'].flatMap((k) => arr(bn[k]));
+  const out: Row = {
+    summary: { lines: typeof sm.headline === 'string' ? [sm.headline] : Array.isArray(sm.headline) ? sm.headline : [], revenue_paise: sm.revenue_paise,
+      orders: sm.orders, open_decisions: sm.open_decisions, reorder_count: sm.reorder_count, low_stock_count: sm.low_stock_count },
+    sales_trend: { items: arr(st.daily), this_week_revenue_paise: tw.revenue_paise, last_week_revenue_paise: lw.revenue_paise,
+      change_pct: st.change_pct, rule: st.rule, evidence: arr(st.drivers).length ? rowEvidence(arr(st.drivers)) : arr(st.evidence).slice(0, 6) },
+    period_comparison: { current_revenue_paise: cur.revenue_paise, previous_revenue_paise: prev.revenue_paise, current_orders: cur.orders,
+      previous_orders: prev.orders, revenue_change_pct: hc.revenue_change_pct, orders_change_pct: hc.orders_change_pct },
+    best_sellers: { items: arr(pp.best_sellers), evidence: rowEvidence(arr(pp.best_sellers)) },
+    slow_movers: { items: arr(pp.slow_moving), evidence: rowEvidence(arr(pp.slow_moving)) },
+    stock_outs: { items: [...arr(so.currently_out_of_stock), ...arr(so.ledger_stock_outs)], rule: so.rule,
+      evidence: rowEvidence([...arr(so.currently_out_of_stock), ...arr(so.ledger_stock_outs)]) },
+    unavailable_requests: { items: arr(ur.by_product), total_requests: ur.total_requests, evidence: rowEvidence(arr(ur.by_product)) },
+    reorder: raw.reorder,
+    pricing_anomalies: { items: arr(pr.anomalies), threshold_pct: pr.threshold_pct, rule: pr.rule, evidence: rowEvidence(arr(pr.anomalies)) },
+    repeated_discounting: { items: arr(pr.repeated_discounting), evidence: rowEvidence(arr(pr.repeated_discounting)) },
+    demand_patterns: { items: arr(dp.by_weekday), peak_weekday: dp.peak_weekday, peak_hour: dp.peak_hour, rule: dp.rule },
+    negotiation_patterns: { items: arr(np.by_product), total: np.total, agreed_pct: np.agreed_pct, walked_away_pct: np.walked_away_pct, rule: np.rule,
+      evidence: rowEvidence(arr(np.by_product)) },
+    bottlenecks: { items: bnRows, open_decisions: bn.open_decisions, evidence: rowEvidence(bnRows) },
+    product_performance: { items: arr(pp.items), rule: pp.rule },
+  };
+  // drop undefined scalars so they are not shown as blank facts
+  for (const s of Object.values(out)) if (isObj(s)) for (const [k, v] of Object.entries(s)) if (v === undefined || v === null) delete s[k];
+  return out;
+}
+
 /** Ordered, defensive list of sections; unknown keys are kept after known ones, missing/empty ones skipped. */
 export function normalizeAnalytics(raw: unknown): { sections: NormSection[]; dataLabel: string | null } {
+  if (!isObj(raw)) return { sections: [], dataLabel: null };
+  const sunday = !isObj(raw.sections) && isObj(raw.product_performance) && isObj(raw.sales_trend);
+  if (sunday) raw = { sections: flattenSundayAnalytics(raw as Row), data_label: (raw as Row).data_label };
   if (!isObj(raw)) return { sections: [], dataLabel: null };
   const src: Row = isObj(raw.sections) ? raw.sections : raw;
   const known = ANALYTICS_ORDER as readonly string[];

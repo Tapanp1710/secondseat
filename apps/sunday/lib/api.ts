@@ -218,12 +218,12 @@ export type BizMemory = AskMemory & {
 };
 export type OperationItem = {
   id: number; kind: string; status: string; title: string; rationale: string | null; evidence: EvidenceRef[]; payload: Record<string, unknown> | null;
-  payload_hash: string; version: number; created_by: string | null; created_at: string; updated_at: string; result: unknown; due_at: string | null; expires_at: string | null;
+  payload_hash: string; version: number; verified?: boolean | null; created_by: string | null; created_at: string; updated_at: string; result: unknown; due_at: string | null; expires_at: string | null;
 };
 export type OperationEvent = { event: string; actor: string | null; actor_label?: string | null; at?: string; created_at?: string; detail?: unknown };
 export type OperationDetail = OperationItem & { events: OperationEvent[] };
-export type ReportItem = { id: number; kind?: string; title?: string; created_at?: string; body?: unknown; data_label?: DataLabel; [k: string]: unknown };
-export type PurchaseOrder = { id: number; status?: string; supplier?: string | null; lines?: unknown[]; total_paise?: number; created_at?: string; [k: string]: unknown };
+export type ReportItem = { id: number; kind?: string; title?: string; report_date?: string; created_at?: string; body?: unknown; data_label?: DataLabel; [k: string]: unknown };
+export type PurchaseOrder = { id: number; status?: string; supplier?: string | null; supplier_name?: string | null; sent?: boolean; lines?: unknown[]; total_paise?: number; created_at?: string; [k: string]: unknown };
 export type NotificationItem = { id: number; kind: string; severity: string; title: string; body: string | null; link: string | null; created_at: string; read_at: string | null };
 export type AlertSettings = Record<string, number | boolean | string | null>;
 

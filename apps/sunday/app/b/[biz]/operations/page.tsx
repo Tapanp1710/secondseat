@@ -20,7 +20,7 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
   const [err, setErr] = useState('');
   const st = operationStatusInfo(op.status);
   const draft = isDraftKind(op.kind);
-  const verified = resultVerified(op.result);
+  const verified = typeof (op as { verified?: unknown }).verified === 'boolean' ? (op as { verified?: boolean }).verified! : resultVerified(op.result);
 
   async function toggle() {
     const next = !open; setOpen(next);
@@ -80,6 +80,8 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
   );
 }
 
+const ALERT_EDITABLE = ['low_stock_days_cover', 'sales_change_pct', 'decision_age_hours', 'price_deviation_pct', 'cooldown_hours'];
+
 function AlertSettingsCard({ biz }: { biz: string }) {
   const q = useAsync(() => apiV2.alertSettings(biz), [biz]);
   const [vals, setVals] = useState<AlertSettings>({});
@@ -93,10 +95,11 @@ function AlertSettingsCard({ biz }: { biz: string }) {
       setVals({ ...((o && typeof o === 'object' ? o : d) as AlertSettings) });
     }
   }, [q.data]);
-  const keys = Object.keys(vals).filter((k) => ['number', 'boolean', 'string'].includes(typeof vals[k]));
+  // only the settings the API accepts are editable; read-only fields (updated_at, defaults, business_id) are not shown
+  const keys = ALERT_EDITABLE.filter((k) => k in vals);
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg(''); setErr('');
-    try { await apiV2.saveAlertSettings(biz, vals); setMsg('Alert settings saved.'); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await apiV2.saveAlertSettings(biz, Object.fromEntries(keys.filter((k) => typeof vals[k] === 'number' && (vals[k] as number) > 0).map((k) => [k, vals[k]]))); setMsg('Alert settings saved.'); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   }
   return (
     <Card>
@@ -112,7 +115,7 @@ function AlertSettingsCard({ biz }: { biz: string }) {
               const v = vals[k];
               return typeof v === 'boolean'
                 ? <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v} onChange={(e) => setVals({ ...vals, [k]: e.target.checked })} />{label}</label>
-                : <Field key={k} label={label}><input className={inputCls} type={typeof v === 'number' ? 'number' : 'text'} value={String(v ?? '')} onChange={(e) => setVals({ ...vals, [k]: typeof v === 'number' ? (e.target.value === '' ? 0 : Number(e.target.value)) : e.target.value })} /></Field>;
+                : <Field key={k} label={label}><input className={inputCls} type="number" min={1} value={v === null || v === undefined ? '' : String(v)} onChange={(e) => setVals({ ...vals, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></Field>;
             })}
           </div>
           <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</Button>
@@ -142,7 +145,7 @@ function Reports({ biz }: { biz: string }) {
         <ul className="divide-y divide-ink-700">
           {r.data?.items.map((x) => (
             <li key={x.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-              <span className="min-w-0 truncate">{x.title || `Report ${x.id}`}<span className="ml-2 text-xs text-fog-500">{x.created_at ? formatDateTime(x.created_at) : ''}</span></span>
+              <span className="min-w-0 truncate">{x.title || (x.report_date ? `Daily report for ${String(x.report_date)}` : `Report ${x.id}`)}<span className="ml-2 text-xs text-fog-500">{x.created_at ? formatDateTime(x.created_at) : ''}</span></span>
               <Button variant="ghost" className="!py-1 text-xs" onClick={() => void view(x.id)}>View</Button>
             </li>))}
         </ul>
@@ -158,7 +161,7 @@ function Reports({ biz }: { biz: string }) {
         <ul className="space-y-2">
           {po.data?.items.map((p) => (
             <li key={p.id} className="rounded-lg bg-ink-900 px-3 py-2 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span>Order {p.id}{p.supplier ? ` · ${p.supplier}` : ''}</span><Badge tone="amber">Draft, not sent</Badge></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span>Order {p.id}{(p.supplier_name ?? p.supplier) ? ` · ${String(p.supplier_name ?? p.supplier)}` : ''}</span><Badge tone="amber">Draft, not sent</Badge></div>
               {p.status && <p className="text-xs text-fog-500">Status: {p.status}</p>}
               {Array.isArray(p.lines) && p.lines.length > 0 && <Json v={p.lines} />}
             </li>))}
@@ -184,7 +187,7 @@ export default function Operations() {
   const load = useCallback(async () => {
     const mine = ++seq.current;
     setLoading(true);
-    try { const r = await apiV2.operations(id, status || undefined); if (mine === seq.current) { setItems(Array.isArray(r.items) ? r.items : []); setError(''); } }
+    try { const r = await apiV2.operations(id, status || 'all'); if (mine === seq.current) { setItems(Array.isArray(r.items) ? r.items : []); setError(''); } }
     catch (e) { if (mine === seq.current) setError(errorText(e)); }
     finally { if (mine === seq.current) setLoading(false); }
   }, [id, status]);

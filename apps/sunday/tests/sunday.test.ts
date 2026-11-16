@@ -121,3 +121,22 @@ describe('meetings', () => {
     expect(displaySpeaker('Asha')).toBe('Asha');
   });
 });
+
+// The real /analytics response (captured from the Sunday API on synthetic demo data) renders its nested lists.
+import analyticsFixture from './fixtures/analytics_kirana.json';
+describe('normalizeAnalytics on the Sunday API shape', () => {
+  it('flattens nested lists into sections with rows and evidence', () => {
+    const r = normalizeAnalytics(analyticsFixture);
+    const by = Object.fromEntries(r.sections.map((s) => [s.key, s]));
+    expect(r.dataLabel).toBe('synthetic_demo');
+    expect(by.summary.lines[0]).toMatch(/This week/);
+    expect(by.sales_trend.rows.length).toBeGreaterThan(0);
+    expect(by.best_sellers.rows[0].name).toBeTruthy();
+    expect(by.best_sellers.evidence.length).toBeGreaterThan(0);
+    expect(by.unavailable_requests.rows.length).toBeGreaterThan(0);
+    expect(by.pricing_anomalies.rows.length).toBeGreaterThan(0);
+    expect(by.negotiation_patterns.facts.some(([k]) => k === 'agreed pct')).toBe(true);
+    // the order follows ANALYTICS_ORDER: summary first
+    expect(r.sections[0].key).toBe('summary');
+  });
+});

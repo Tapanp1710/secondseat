@@ -264,7 +264,7 @@ test('8. WovenWhale meeting: analyse and memory search', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Open questions' }).getByText(/autumn campaign/i)).toBeVisible();
 
   await nav(page, 'Memory');
-  await page.getByLabel('Search memory').fill('linen');
+  await page.getByLabel('Search conversation memory').fill('linen');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: /linen/i }).first()).toBeVisible();
 });

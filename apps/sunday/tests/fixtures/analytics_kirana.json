@@ -1,0 +1,3461 @@
+{
+ "business_id": "kirana",
+ "days": 7,
+ "data_label": "synthetic_demo",
+ "note": "Figures are computed from synthetic demo data; treat patterns as illustrative.",
+ "summary": {
+  "headline": [
+   "This week ₹12,634 from 73 orders (+484.9% vs last week).",
+   "Best seller over 7 days: Ghee (₹4,030).",
+   "6 customer request(s) for unavailable items in 7 days.",
+   "17 sale decision(s) waiting for you.",
+   "25 sale(s) priced 10%+ away from list price."
+  ],
+  "revenue_paise": 1263400,
+  "orders": 73,
+  "open_decisions": 17,
+  "reorder_count": 0,
+  "low_stock_count": 0
+ },
+ "sales_trend": {
+  "daily": [
+   {
+    "day": "2026-11-10",
+    "orders": 5,
+    "revenue_paise": 46300
+   },
+   {
+    "day": "2026-11-11",
+    "orders": 5,
+    "revenue_paise": 106100
+   },
+   {
+    "day": "2026-11-12",
+    "orders": 8,
+    "revenue_paise": 387800
+   },
+   {
+    "day": "2026-11-13",
+    "orders": 7,
+    "revenue_paise": 109100
+   },
+   {
+    "day": "2026-11-14",
+    "orders": 7,
+    "revenue_paise": 201050
+   },
+   {
+    "day": "2026-11-15",
+    "orders": 8,
+    "revenue_paise": 156000
+   },
+   {
+    "day": "2026-11-16",
+    "orders": 33,
+    "revenue_paise": 257050
+   }
+  ],
+  "this_week": {
+   "revenue_paise": 1263400,
+   "orders": 73
+  },
+  "last_week": {
+   "revenue_paise": 216000,
+   "orders": 5
+  },
+  "change_paise": 1047400,
+  "change_pct": 484.9,
+  "days_with_sales_this_week": 7,
+  "drivers": [
+   {
+    "product_id": 18,
+    "name": "Ghee",
+    "this_week_paise": 403000,
+    "last_week_paise": 124000,
+    "change_paise": 279000,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "18",
+      "label": "Ghee"
+     }
+    ]
+   },
+   {
+    "product_id": 16,
+    "name": "Sunflower oil",
+    "this_week_paise": 126000,
+    "last_week_paise": 0,
+    "change_paise": 126000,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "16",
+      "label": "Sunflower oil"
+     }
+    ]
+   },
+   {
+    "product_id": 1,
+    "name": "Potatoes",
+    "this_week_paise": 117300,
+    "last_week_paise": 0,
+    "change_paise": 117300,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     }
+    ]
+   },
+   {
+    "product_id": 10,
+    "name": "Rice (Sona Masoori)",
+    "this_week_paise": 62250,
+    "last_week_paise": 0,
+    "change_paise": 62250,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "10",
+      "label": "Rice (Sona Masoori)"
+     }
+    ]
+   },
+   {
+    "product_id": 14,
+    "name": "Moong dal",
+    "this_week_paise": 58500,
+    "last_week_paise": 0,
+    "change_paise": 58500,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "14",
+      "label": "Moong dal"
+     }
+    ]
+   }
+  ],
+  "evidence": [
+   {
+    "type": "order",
+    "id": "127",
+    "label": "order 127 ₹45 at 2026-11-16 10:32"
+   },
+   {
+    "type": "order",
+    "id": "126",
+    "label": "order 126 ₹55 at 2026-11-16 10:32"
+   },
+   {
+    "type": "order",
+    "id": "125",
+    "label": "order 125 ₹110 at 2026-11-16 10:32"
+   },
+   {
+    "type": "order",
+    "id": "124",
+    "label": "order 124 ₹55 at 2026-11-16 10:32"
+   },
+   {
+    "type": "order",
+    "id": "123",
+    "label": "order 123 ₹45 at 2026-11-16 10:31"
+   },
+   {
+    "type": "order",
+    "id": "121",
+    "label": "order 121 ₹40 at 2026-11-16 10:31"
+   },
+   {
+    "type": "order",
+    "id": "119",
+    "label": "order 119 ₹40 at 2026-11-16 10:31"
+   },
+   {
+    "type": "order",
+    "id": "118",
+    "label": "order 118 ₹50 at 2026-11-16 10:31"
+   },
+   {
+    "type": "order",
+    "id": "116",
+    "label": "order 116 ₹50 at 2026-11-16 10:31"
+   },
+   {
+    "type": "order",
+    "id": "115",
+    "label": "order 115 ₹50 at 2026-11-16 10:31"
+   }
+  ],
+  "rule": "completed orders by Asia/Kolkata calendar day; this week = last 7 days incl. today, last week = the 7 days before; change % = (this − last) ÷ last"
+ },
+ "product_performance": {
+  "items": [
+   {
+    "product_id": 18,
+    "name": "Ghee",
+    "unit": "l",
+    "category": "Oil & Ghee",
+    "sold_milli": 6500,
+    "revenue_paise": 403000,
+    "orders": 5,
+    "prev_revenue_paise": 124000,
+    "change_pct": 225.0,
+    "stock_milli": 500000,
+    "price_paise": 62000,
+    "days_of_cover": 538.7,
+    "last_sale": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "18",
+      "label": "Ghee"
+     },
+     {
+      "type": "order",
+      "id": "99",
+      "label": "order 99"
+     },
+     {
+      "type": "order",
+      "id": "37",
+      "label": "order 37"
+     },
+     {
+      "type": "order",
+      "id": "32",
+      "label": "order 32"
+     },
+     {
+      "type": "order",
+      "id": "20",
+      "label": "order 20"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     }
+    ],
+    "share_pct": 31.8
+   },
+   {
+    "product_id": 16,
+    "name": "Sunflower oil",
+    "unit": "l",
+    "category": "Oil & Ghee",
+    "sold_milli": 9000,
+    "revenue_paise": 126000,
+    "orders": 7,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 14000,
+    "days_of_cover": 389.1,
+    "last_sale": "2026-11-15 04:00",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "16",
+      "label": "Sunflower oil"
+     },
+     {
+      "type": "order",
+      "id": "45",
+      "label": "order 45"
+     },
+     {
+      "type": "order",
+      "id": "41",
+      "label": "order 41"
+     },
+     {
+      "type": "order",
+      "id": "43",
+      "label": "order 43"
+     },
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     },
+     {
+      "type": "order",
+      "id": "26",
+      "label": "order 26"
+     }
+    ],
+    "share_pct": 9.9
+   },
+   {
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 24500,
+    "revenue_paise": 117300,
+    "orders": 23,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 501000,
+    "price_paise": 4000,
+    "days_of_cover": 143.1,
+    "last_sale": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "126",
+      "label": "order 126"
+     },
+     {
+      "type": "order",
+      "id": "124",
+      "label": "order 124"
+     },
+     {
+      "type": "order",
+      "id": "121",
+      "label": "order 121"
+     },
+     {
+      "type": "order",
+      "id": "119",
+      "label": "order 119"
+     },
+     {
+      "type": "order",
+      "id": "118",
+      "label": "order 118"
+     }
+    ],
+    "share_pct": 9.2
+   },
+   {
+    "product_id": 10,
+    "name": "Rice (Sona Masoori)",
+    "unit": "kg",
+    "category": "Grains",
+    "sold_milli": 11500,
+    "revenue_paise": 62250,
+    "orders": 7,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 498000,
+    "price_paise": 5500,
+    "days_of_cover": 303.2,
+    "last_sale": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "10",
+      "label": "Rice (Sona Masoori)"
+     },
+     {
+      "type": "order",
+      "id": "125",
+      "label": "order 125"
+     },
+     {
+      "type": "order",
+      "id": "113",
+      "label": "order 113"
+     },
+     {
+      "type": "order",
+      "id": "112",
+      "label": "order 112"
+     },
+     {
+      "type": "order",
+      "id": "92",
+      "label": "order 92"
+     },
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     }
+    ],
+    "share_pct": 4.9
+   },
+   {
+    "product_id": 14,
+    "name": "Moong dal",
+    "unit": "kg",
+    "category": "Pulses",
+    "sold_milli": 4500,
+    "revenue_paise": 58500,
+    "orders": 4,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 13000,
+    "days_of_cover": 778.8,
+    "last_sale": "2026-11-13 23:48",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "14",
+      "label": "Moong dal"
+     },
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     },
+     {
+      "type": "order",
+      "id": "19",
+      "label": "order 19"
+     },
+     {
+      "type": "order",
+      "id": "12",
+      "label": "order 12"
+     }
+    ],
+    "share_pct": 4.6
+   },
+   {
+    "product_id": 4,
+    "name": "Ginger",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 2500,
+    "revenue_paise": 40000,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 16000,
+    "days_of_cover": 1400.5,
+    "last_sale": "2026-11-11 03:38",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "4",
+      "label": "Ginger"
+     },
+     {
+      "type": "order",
+      "id": "13",
+      "label": "order 13"
+     },
+     {
+      "type": "order",
+      "id": "9",
+      "label": "order 9"
+     }
+    ],
+    "share_pct": 3.1
+   },
+   {
+    "product_id": 8,
+    "name": "Bananas",
+    "unit": "kg",
+    "category": "Fruits",
+    "sold_milli": 6000,
+    "revenue_paise": 36000,
+    "orders": 5,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 6000,
+    "days_of_cover": 583.4,
+    "last_sale": "2026-11-14 06:02",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "8",
+      "label": "Bananas"
+     },
+     {
+      "type": "order",
+      "id": "36",
+      "label": "order 36"
+     },
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     },
+     {
+      "type": "order",
+      "id": "25",
+      "label": "order 25"
+     },
+     {
+      "type": "order",
+      "id": "14",
+      "label": "order 14"
+     },
+     {
+      "type": "order",
+      "id": "12",
+      "label": "order 12"
+     }
+    ],
+    "share_pct": 2.8
+   },
+   {
+    "product_id": 11,
+    "name": "Basmati rice",
+    "unit": "kg",
+    "category": "Grains",
+    "sold_milli": 3000,
+    "revenue_paise": 36000,
+    "orders": 2,
+    "prev_revenue_paise": 24000,
+    "change_pct": 50.0,
+    "stock_milli": 500000,
+    "price_paise": 12000,
+    "days_of_cover": 1168.2,
+    "last_sale": "2026-11-15 01:49",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "11",
+      "label": "Basmati rice"
+     },
+     {
+      "type": "order",
+      "id": "39",
+      "label": "order 39"
+     },
+     {
+      "type": "order",
+      "id": "16",
+      "label": "order 16"
+     }
+    ],
+    "share_pct": 2.8
+   },
+   {
+    "product_id": 28,
+    "name": "Tea powder",
+    "unit": "pack",
+    "category": "Beverages",
+    "sold_milli": 3000,
+    "revenue_paise": 36000,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 12000,
+    "days_of_cover": 1168.2,
+    "last_sale": "2026-11-15 04:34",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "28",
+      "label": "Tea powder"
+     },
+     {
+      "type": "order",
+      "id": "44",
+      "label": "order 44"
+     },
+     {
+      "type": "order",
+      "id": "30",
+      "label": "order 30"
+     }
+    ],
+    "share_pct": 2.8
+   },
+   {
+    "product_id": 29,
+    "name": "Soap",
+    "unit": "piece",
+    "category": "Household",
+    "sold_milli": 10000,
+    "revenue_paise": 34000,
+    "orders": 5,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 3500,
+    "days_of_cover": 350.1,
+    "last_sale": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "29",
+      "label": "Soap"
+     },
+     {
+      "type": "order",
+      "id": "113",
+      "label": "order 113"
+     },
+     {
+      "type": "order",
+      "id": "111",
+      "label": "order 111"
+     },
+     {
+      "type": "order",
+      "id": "96",
+      "label": "order 96"
+     },
+     {
+      "type": "order",
+      "id": "28",
+      "label": "order 28"
+     },
+     {
+      "type": "order",
+      "id": "25",
+      "label": "order 25"
+     }
+    ],
+    "share_pct": 2.6
+   },
+   {
+    "product_id": 13,
+    "name": "Toor dal",
+    "unit": "kg",
+    "category": "Pulses",
+    "sold_milli": 2000,
+    "revenue_paise": 30000,
+    "orders": 3,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 15000,
+    "days_of_cover": 1754.3,
+    "last_sale": "2026-11-14 07:44",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "13",
+      "label": "Toor dal"
+     },
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     },
+     {
+      "type": "order",
+      "id": "13",
+      "label": "order 13"
+     },
+     {
+      "type": "order",
+      "id": "7",
+      "label": "order 7"
+     }
+    ],
+    "share_pct": 2.3
+   },
+   {
+    "product_id": 27,
+    "name": "Eggs (tray of 6)",
+    "unit": "pack",
+    "category": "Bakery",
+    "sold_milli": 6000,
+    "revenue_paise": 28200,
+    "orders": 4,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 4800,
+    "days_of_cover": 583.4,
+    "last_sale": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "27",
+      "label": "Eggs (tray of 6)"
+     },
+     {
+      "type": "order",
+      "id": "95",
+      "label": "order 95"
+     },
+     {
+      "type": "order",
+      "id": "94",
+      "label": "order 94"
+     },
+     {
+      "type": "order",
+      "id": "12",
+      "label": "order 12"
+     },
+     {
+      "type": "order",
+      "id": "6",
+      "label": "order 6"
+     }
+    ],
+    "share_pct": 2.2
+   },
+   {
+    "product_id": 24,
+    "name": "Curd (400 g)",
+    "unit": "pack",
+    "category": "Dairy",
+    "sold_milli": 7000,
+    "revenue_paise": 28000,
+    "orders": 4,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 4000,
+    "days_of_cover": 500.0,
+    "last_sale": "2026-11-15 10:08",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "24",
+      "label": "Curd (400 g)"
+     },
+     {
+      "type": "order",
+      "id": "38",
+      "label": "order 38"
+     },
+     {
+      "type": "order",
+      "id": "19",
+      "label": "order 19"
+     },
+     {
+      "type": "order",
+      "id": "23",
+      "label": "order 23"
+     },
+     {
+      "type": "order",
+      "id": "8",
+      "label": "order 8"
+     }
+    ],
+    "share_pct": 2.2
+   },
+   {
+    "product_id": 2,
+    "name": "Onions",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 5500,
+    "revenue_paise": 24750,
+    "orders": 5,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 499000,
+    "price_paise": 4500,
+    "days_of_cover": 635.6,
+    "last_sale": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "2",
+      "label": "Onions"
+     },
+     {
+      "type": "order",
+      "id": "127",
+      "label": "order 127"
+     },
+     {
+      "type": "order",
+      "id": "98",
+      "label": "order 98"
+     },
+     {
+      "type": "order",
+      "id": "42",
+      "label": "order 42"
+     },
+     {
+      "type": "order",
+      "id": "31",
+      "label": "order 31"
+     },
+     {
+      "type": "order",
+      "id": "24",
+      "label": "order 24"
+     }
+    ],
+    "share_pct": 1.9
+   },
+   {
+    "product_id": 26,
+    "name": "Bread",
+    "unit": "pack",
+    "category": "Bakery",
+    "sold_milli": 5000,
+    "revenue_paise": 22500,
+    "orders": 3,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 499000,
+    "price_paise": 4500,
+    "days_of_cover": 698.8,
+    "last_sale": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "26",
+      "label": "Bread"
+     },
+     {
+      "type": "order",
+      "id": "123",
+      "label": "order 123"
+     },
+     {
+      "type": "order",
+      "id": "42",
+      "label": "order 42"
+     },
+     {
+      "type": "order",
+      "id": "43",
+      "label": "order 43"
+     }
+    ],
+    "share_pct": 1.7
+   },
+   {
+    "product_id": 30,
+    "name": "Detergent",
+    "unit": "kg",
+    "category": "Household",
+    "sold_milli": 2000,
+    "revenue_paise": 22000,
+    "orders": 3,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 11000,
+    "days_of_cover": 1754.3,
+    "last_sale": "2026-11-14 06:26",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "30",
+      "label": "Detergent"
+     },
+     {
+      "type": "order",
+      "id": "37",
+      "label": "order 37"
+     },
+     {
+      "type": "order",
+      "id": "24",
+      "label": "order 24"
+     },
+     {
+      "type": "order",
+      "id": "14",
+      "label": "order 14"
+     }
+    ],
+    "share_pct": 1.7
+   },
+   {
+    "product_id": 21,
+    "name": "Turmeric powder",
+    "unit": "pack",
+    "category": "Spices",
+    "sold_milli": 6000,
+    "revenue_paise": 21000,
+    "orders": 5,
+    "prev_revenue_paise": 21000,
+    "change_pct": 0.0,
+    "stock_milli": 500000,
+    "price_paise": 3500,
+    "days_of_cover": 583.4,
+    "last_sale": "2026-11-15 04:00",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "21",
+      "label": "Turmeric powder"
+     },
+     {
+      "type": "order",
+      "id": "45",
+      "label": "order 45"
+     },
+     {
+      "type": "order",
+      "id": "30",
+      "label": "order 30"
+     },
+     {
+      "type": "order",
+      "id": "23",
+      "label": "order 23"
+     },
+     {
+      "type": "order",
+      "id": "21",
+      "label": "order 21"
+     },
+     {
+      "type": "order",
+      "id": "11",
+      "label": "order 11"
+     }
+    ],
+    "share_pct": 1.6
+   },
+   {
+    "product_id": 25,
+    "name": "Paneer",
+    "unit": "kg",
+    "category": "Dairy",
+    "sold_milli": 500,
+    "revenue_paise": 19000,
+    "orders": 1,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 200000,
+    "price_paise": 38000,
+    "days_of_cover": 2816.9,
+    "last_sale": "2026-11-15 05:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "25",
+      "label": "Paneer"
+     },
+     {
+      "type": "order",
+      "id": "40",
+      "label": "order 40"
+     }
+    ],
+    "share_pct": 1.5
+   },
+   {
+    "product_id": 17,
+    "name": "Mustard oil",
+    "unit": "l",
+    "category": "Oil & Ghee",
+    "sold_milli": 1000,
+    "revenue_paise": 17000,
+    "orders": 1,
+    "prev_revenue_paise": 8500,
+    "change_pct": 100.0,
+    "stock_milli": 200000,
+    "price_paise": 17000,
+    "days_of_cover": 1408.4,
+    "last_sale": "2026-11-13 04:08",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "17",
+      "label": "Mustard oil"
+     },
+     {
+      "type": "order",
+      "id": "27",
+      "label": "order 27"
+     }
+    ],
+    "share_pct": 1.3
+   },
+   {
+    "product_id": 3,
+    "name": "Tomatoes",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 4000,
+    "revenue_paise": 14000,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 3500,
+    "days_of_cover": 875.6,
+    "last_sale": "2026-11-15 04:34",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "3",
+      "label": "Tomatoes"
+     },
+     {
+      "type": "order",
+      "id": "44",
+      "label": "order 44"
+     },
+     {
+      "type": "order",
+      "id": "27",
+      "label": "order 27"
+     }
+    ],
+    "share_pct": 1.1
+   },
+   {
+    "product_id": 6,
+    "name": "Green chillies",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 1500,
+    "revenue_paise": 12000,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 8000,
+    "days_of_cover": 2336.4,
+    "last_sale": "2026-11-14 05:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "6",
+      "label": "Green chillies"
+     },
+     {
+      "type": "order",
+      "id": "30",
+      "label": "order 30"
+     },
+     {
+      "type": "order",
+      "id": "9",
+      "label": "order 9"
+     }
+    ],
+    "share_pct": 0.9
+   },
+   {
+    "product_id": 12,
+    "name": "Wheat flour (atta)",
+    "unit": "kg",
+    "category": "Grains",
+    "sold_milli": 2500,
+    "revenue_paise": 11250,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 4500,
+    "days_of_cover": 1400.5,
+    "last_sale": "2026-11-13 05:46",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "12",
+      "label": "Wheat flour (atta)"
+     },
+     {
+      "type": "order",
+      "id": "24",
+      "label": "order 24"
+     },
+     {
+      "type": "order",
+      "id": "17",
+      "label": "order 17"
+     }
+    ],
+    "share_pct": 0.8
+   },
+   {
+    "product_id": 5,
+    "name": "Garlic",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 500,
+    "revenue_paise": 11000,
+    "orders": 1,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 22000,
+    "days_of_cover": 7042.2,
+    "last_sale": "2026-11-13 23:48",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "5",
+      "label": "Garlic"
+     },
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     }
+    ],
+    "share_pct": 0.8
+   },
+   {
+    "product_id": 19,
+    "name": "Sugar",
+    "unit": "kg",
+    "category": "Staples",
+    "sold_milli": 2500,
+    "revenue_paise": 11000,
+    "orders": 2,
+    "prev_revenue_paise": 11000,
+    "change_pct": 0.0,
+    "stock_milli": 500000,
+    "price_paise": 4400,
+    "days_of_cover": 1400.5,
+    "last_sale": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "19",
+      "label": "Sugar"
+     },
+     {
+      "type": "order",
+      "id": "92",
+      "label": "order 92"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     }
+    ],
+    "share_pct": 0.8
+   },
+   {
+    "product_id": 15,
+    "name": "Chana dal",
+    "unit": "kg",
+    "category": "Pulses",
+    "sold_milli": 1000,
+    "revenue_paise": 9500,
+    "orders": 2,
+    "prev_revenue_paise": 9500,
+    "change_pct": 0.0,
+    "stock_milli": 500000,
+    "price_paise": 9500,
+    "days_of_cover": 3521.1,
+    "last_sale": "2026-11-14 02:01",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "15",
+      "label": "Chana dal"
+     },
+     {
+      "type": "order",
+      "id": "31",
+      "label": "order 31"
+     },
+     {
+      "type": "order",
+      "id": "25",
+      "label": "order 25"
+     }
+    ],
+    "share_pct": 0.7
+   },
+   {
+    "product_id": 9,
+    "name": "Apples",
+    "unit": "kg",
+    "category": "Fruits",
+    "sold_milli": 500,
+    "revenue_paise": 9000,
+    "orders": 1,
+    "prev_revenue_paise": 18000,
+    "change_pct": -50.0,
+    "stock_milli": 500000,
+    "price_paise": 18000,
+    "days_of_cover": 7042.2,
+    "last_sale": "2026-11-15 10:08",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "9",
+      "label": "Apples"
+     },
+     {
+      "type": "order",
+      "id": "42",
+      "label": "order 42"
+     }
+    ],
+    "share_pct": 0.7
+   },
+   {
+    "product_id": 22,
+    "name": "Red chilli powder",
+    "unit": "pack",
+    "category": "Spices",
+    "sold_milli": 2000,
+    "revenue_paise": 9000,
+    "orders": 1,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 4500,
+    "days_of_cover": 1754.3,
+    "last_sale": "2026-11-12 03:48",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "22",
+      "label": "Red chilli powder"
+     },
+     {
+      "type": "order",
+      "id": "18",
+      "label": "order 18"
+     }
+    ],
+    "share_pct": 0.7
+   },
+   {
+    "product_id": 23,
+    "name": "Milk (500 ml)",
+    "unit": "pack",
+    "category": "Dairy",
+    "sold_milli": 3000,
+    "revenue_paise": 8400,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 2800,
+    "days_of_cover": 1168.2,
+    "last_sale": "2026-11-14 06:02",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "23",
+      "label": "Milk (500 ml)"
+     },
+     {
+      "type": "order",
+      "id": "36",
+      "label": "order 36"
+     },
+     {
+      "type": "order",
+      "id": "27",
+      "label": "order 27"
+     }
+    ],
+    "share_pct": 0.6
+   },
+   {
+    "product_id": 20,
+    "name": "Salt",
+    "unit": "kg",
+    "category": "Staples",
+    "sold_milli": 1500,
+    "revenue_paise": 3750,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 2500,
+    "days_of_cover": 2336.4,
+    "last_sale": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "20",
+      "label": "Salt"
+     },
+     {
+      "type": "order",
+      "id": "97",
+      "label": "order 97"
+     },
+     {
+      "type": "order",
+      "id": "29",
+      "label": "order 29"
+     }
+    ],
+    "share_pct": 0.2
+   },
+   {
+    "product_id": 7,
+    "name": "Coriander",
+    "unit": "pack",
+    "category": "Vegetables",
+    "sold_milli": 3000,
+    "revenue_paise": 3000,
+    "orders": 2,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 1000,
+    "days_of_cover": 1168.2,
+    "last_sale": "2026-11-15 01:49",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "7",
+      "label": "Coriander"
+     },
+     {
+      "type": "order",
+      "id": "39",
+      "label": "order 39"
+     },
+     {
+      "type": "order",
+      "id": "35",
+      "label": "order 35"
+     }
+    ],
+    "share_pct": 0.2
+   }
+  ],
+  "best_sellers": [
+   {
+    "product_id": 18,
+    "name": "Ghee",
+    "unit": "l",
+    "category": "Oil & Ghee",
+    "sold_milli": 6500,
+    "revenue_paise": 403000,
+    "orders": 5,
+    "prev_revenue_paise": 124000,
+    "change_pct": 225.0,
+    "stock_milli": 500000,
+    "price_paise": 62000,
+    "days_of_cover": 538.7,
+    "last_sale": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "18",
+      "label": "Ghee"
+     },
+     {
+      "type": "order",
+      "id": "99",
+      "label": "order 99"
+     },
+     {
+      "type": "order",
+      "id": "37",
+      "label": "order 37"
+     },
+     {
+      "type": "order",
+      "id": "32",
+      "label": "order 32"
+     },
+     {
+      "type": "order",
+      "id": "20",
+      "label": "order 20"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     }
+    ],
+    "rule": "top revenue in the last 7 days"
+   },
+   {
+    "product_id": 16,
+    "name": "Sunflower oil",
+    "unit": "l",
+    "category": "Oil & Ghee",
+    "sold_milli": 9000,
+    "revenue_paise": 126000,
+    "orders": 7,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 14000,
+    "days_of_cover": 389.1,
+    "last_sale": "2026-11-15 04:00",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "16",
+      "label": "Sunflower oil"
+     },
+     {
+      "type": "order",
+      "id": "45",
+      "label": "order 45"
+     },
+     {
+      "type": "order",
+      "id": "41",
+      "label": "order 41"
+     },
+     {
+      "type": "order",
+      "id": "43",
+      "label": "order 43"
+     },
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     },
+     {
+      "type": "order",
+      "id": "26",
+      "label": "order 26"
+     }
+    ],
+    "rule": "top revenue in the last 7 days"
+   },
+   {
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit": "kg",
+    "category": "Vegetables",
+    "sold_milli": 24500,
+    "revenue_paise": 117300,
+    "orders": 23,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 501000,
+    "price_paise": 4000,
+    "days_of_cover": 143.1,
+    "last_sale": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "126",
+      "label": "order 126"
+     },
+     {
+      "type": "order",
+      "id": "124",
+      "label": "order 124"
+     },
+     {
+      "type": "order",
+      "id": "121",
+      "label": "order 121"
+     },
+     {
+      "type": "order",
+      "id": "119",
+      "label": "order 119"
+     },
+     {
+      "type": "order",
+      "id": "118",
+      "label": "order 118"
+     }
+    ],
+    "rule": "top revenue in the last 7 days"
+   },
+   {
+    "product_id": 10,
+    "name": "Rice (Sona Masoori)",
+    "unit": "kg",
+    "category": "Grains",
+    "sold_milli": 11500,
+    "revenue_paise": 62250,
+    "orders": 7,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 498000,
+    "price_paise": 5500,
+    "days_of_cover": 303.2,
+    "last_sale": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "10",
+      "label": "Rice (Sona Masoori)"
+     },
+     {
+      "type": "order",
+      "id": "125",
+      "label": "order 125"
+     },
+     {
+      "type": "order",
+      "id": "113",
+      "label": "order 113"
+     },
+     {
+      "type": "order",
+      "id": "112",
+      "label": "order 112"
+     },
+     {
+      "type": "order",
+      "id": "92",
+      "label": "order 92"
+     },
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     }
+    ],
+    "rule": "top revenue in the last 7 days"
+   },
+   {
+    "product_id": 14,
+    "name": "Moong dal",
+    "unit": "kg",
+    "category": "Pulses",
+    "sold_milli": 4500,
+    "revenue_paise": 58500,
+    "orders": 4,
+    "prev_revenue_paise": 0,
+    "change_pct": null,
+    "stock_milli": 500000,
+    "price_paise": 13000,
+    "days_of_cover": 778.8,
+    "last_sale": "2026-11-13 23:48",
+    "evidence": [
+     {
+      "type": "product",
+      "id": "14",
+      "label": "Moong dal"
+     },
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     },
+     {
+      "type": "order",
+      "id": "19",
+      "label": "order 19"
+     },
+     {
+      "type": "order",
+      "id": "12",
+      "label": "order 12"
+     }
+    ],
+    "rule": "top revenue in the last 7 days"
+   }
+  ],
+  "slow_moving": [],
+  "total_revenue_paise": 1263400,
+  "rule": "order lines of completed orders in the last 7 days; previous = the 7 days before"
+ },
+ "stock_outs": {
+  "ledger_stock_outs": [
+   {
+    "product_id": 18,
+    "name": "Ghee",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "inventory_movement",
+      "id": "229",
+      "label": "stock of Ghee reached zero at 2026-11-16 10:30"
+     },
+     {
+      "type": "product",
+      "id": "18",
+      "label": "Ghee"
+     },
+     {
+      "type": "order",
+      "id": "99",
+      "label": "order 99"
+     }
+    ],
+    "rule": "running balance of the stock ledger reached zero after a sale"
+   }
+  ],
+  "currently_out_of_stock": [],
+  "unavailable_requests": {
+   "by_product": [
+    {
+     "product_id": 1,
+     "name": "Potatoes",
+     "requests": 3,
+     "evidence": [
+      {
+       "type": "product",
+       "id": "1",
+       "label": "Potatoes"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "53",
+       "label": "request for Potatoes at 2026-11-16 10:32"
+      },
+      {
+       "type": "conversation",
+       "id": "a3ef61de-a89f-405e-8257-59bd4b0ed622",
+       "label": "counter conversation at 2026-11-16 10:32"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "52",
+       "label": "request for Potatoes at 2026-11-16 10:32"
+      },
+      {
+       "type": "conversation",
+       "id": "74394185-890a-4dd7-8c82-1626b8f2661e",
+       "label": "counter conversation at 2026-11-16 10:32"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "51",
+       "label": "request for Potatoes at 2026-11-16 10:32"
+      },
+      {
+       "type": "conversation",
+       "id": "667d9bbb-a1f2-4722-888e-8ab1768e25d3",
+       "label": "counter conversation at 2026-11-16 10:32"
+      }
+     ],
+     "rule": "counter negotiation cancelled because the product was not available"
+    },
+    {
+     "product_id": 4,
+     "name": "Ginger",
+     "requests": 3,
+     "evidence": [
+      {
+       "type": "product",
+       "id": "4",
+       "label": "Ginger"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "54",
+       "label": "request for Ginger at 2026-11-16 10:32"
+      },
+      {
+       "type": "conversation",
+       "id": "8e8fed37-a836-4ca4-a541-9c9ed2ebadd1",
+       "label": "counter conversation at 2026-11-16 10:32"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "20",
+       "label": "request for Ginger at 2026-11-16 10:30"
+      },
+      {
+       "type": "conversation",
+       "id": "32fe8b7c-f7d8-49a9-b4f4-6589c1d728ec",
+       "label": "counter conversation at 2026-11-16 10:30"
+      },
+      {
+       "type": "counter_transaction",
+       "id": "2",
+       "label": "request for Ginger at 2026-11-16 10:30"
+      },
+      {
+       "type": "conversation",
+       "id": "ecbd2ea6-99f2-4c55-b299-ddf2b5224cd0",
+       "label": "counter conversation at 2026-11-16 10:30"
+      }
+     ],
+     "rule": "counter negotiation cancelled because the product was not available"
+    }
+   ],
+   "unidentified": [],
+   "total_requests": 6
+  },
+  "rule": "last 7 days: stock ledger (sd.inventory_movements) running balance; counter conversations where the shopkeeper said the product is not available"
+ },
+ "reorder": [],
+ "pricing": {
+  "anomalies": [
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 100,
+    "list_price_paise": 4000,
+    "deviation_pct": -97.5,
+    "status": "pending",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "46",
+      "label": "decision 46 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "conversation",
+      "id": "880c9575-3ad5-4378-9eb5-e72788e99c80",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 100,
+    "list_price_paise": 4000,
+    "deviation_pct": -97.5,
+    "status": "pending",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "48",
+      "label": "decision 48 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "conversation",
+      "id": "880c9575-3ad5-4378-9eb5-e72788e99c80",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5500,
+    "list_price_paise": 4000,
+    "deviation_pct": 37.5,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "2",
+      "label": "decision 2 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "93",
+      "label": "order 93"
+     },
+     {
+      "type": "conversation",
+      "id": "67c5f567-b573-4290-bd78-d31e157ac18b",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5500,
+    "list_price_paise": 4000,
+    "deviation_pct": 37.5,
+    "status": "confirmed",
+    "at": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "53",
+      "label": "decision 53 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "124",
+      "label": "order 124"
+     },
+     {
+      "type": "conversation",
+      "id": "5ababe06-b55b-4afb-ba6e-c8da47ca0ce2",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5500,
+    "list_price_paise": 4000,
+    "deviation_pct": 37.5,
+    "status": "confirmed",
+    "at": "2026-11-16 10:32",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "57",
+      "label": "decision 57 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "126",
+      "label": "order 126"
+     },
+     {
+      "type": "conversation",
+      "id": "71d445e2-1886-4374-ad83-1cea243d8e70",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "20",
+      "label": "decision 20 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "100",
+      "label": "order 100"
+     },
+     {
+      "type": "conversation",
+      "id": "6ef47f2e-7362-4781-b2ed-951564914695",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "21",
+      "label": "decision 21 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "101",
+      "label": "order 101"
+     },
+     {
+      "type": "conversation",
+      "id": "b867cf11-8f80-4031-a3cf-dc5550b84799",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "22",
+      "label": "decision 22 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "102",
+      "label": "order 102"
+     },
+     {
+      "type": "conversation",
+      "id": "1cab25f5-3740-4dc5-906d-eb9fb75835b8",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "23",
+      "label": "decision 23 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "103",
+      "label": "order 103"
+     },
+     {
+      "type": "conversation",
+      "id": "9a97fe17-572b-406f-9846-504b9a16c92c",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "24",
+      "label": "decision 24 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "104",
+      "label": "order 104"
+     },
+     {
+      "type": "conversation",
+      "id": "18d770b4-1f95-4c8d-8024-0650ed53de47",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "25",
+      "label": "decision 25 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "105",
+      "label": "order 105"
+     },
+     {
+      "type": "conversation",
+      "id": "8d7234f8-c257-4c9f-832d-eaefa8f6dbc1",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "26",
+      "label": "decision 26 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "106",
+      "label": "order 106"
+     },
+     {
+      "type": "conversation",
+      "id": "6bbc7932-34d7-4b05-81d0-8a81136fb77a",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "27",
+      "label": "decision 27 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "107",
+      "label": "order 107"
+     },
+     {
+      "type": "conversation",
+      "id": "52ea87bd-bc68-4669-a8bf-644c8e48859a",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "28",
+      "label": "decision 28 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "108",
+      "label": "order 108"
+     },
+     {
+      "type": "conversation",
+      "id": "b5123a73-1516-488a-83f2-0bd47229fffe",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "30",
+      "label": "decision 30 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "109",
+      "label": "order 109"
+     },
+     {
+      "type": "conversation",
+      "id": "413b6791-2abc-47a6-8a3a-5cd9a21a1762",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "31",
+      "label": "decision 31 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "110",
+      "label": "order 110"
+     },
+     {
+      "type": "conversation",
+      "id": "6611f690-272a-4e35-89ae-2f2bfafb7c61",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "41",
+      "label": "decision 41 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "115",
+      "label": "order 115"
+     },
+     {
+      "type": "conversation",
+      "id": "c35f6fc8-037b-4488-9f1d-45d303d0ca3f",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "42",
+      "label": "decision 42 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "116",
+      "label": "order 116"
+     },
+     {
+      "type": "conversation",
+      "id": "2db2436f-c54d-453f-a3f0-f94f3d71c56c",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "deferred",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "43",
+      "label": "decision 43 (deferred)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "conversation",
+      "id": "09d7afb7-d405-42c4-aec6-1b984177df61",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 5000,
+    "list_price_paise": 4000,
+    "deviation_pct": 25.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "45",
+      "label": "decision 45 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "118",
+      "label": "order 118"
+     },
+     {
+      "type": "conversation",
+      "id": "5800d6a4-6380-4444-9b4a-3db0ead90e4c",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "edited_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 4800,
+    "list_price_paise": 4000,
+    "deviation_pct": 20.0,
+    "status": "confirmed",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "40",
+      "label": "decision 40 (confirmed)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "order",
+      "id": "114",
+      "label": "order 114"
+     },
+     {
+      "type": "conversation",
+      "id": "c03bcfe1-8cc9-4b90-847d-059ba345bdeb",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 8,
+    "name": "Bananas",
+    "unit_price_paise": 5000,
+    "list_price_paise": 6000,
+    "deviation_pct": -16.6,
+    "status": "pending",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "9",
+      "label": "decision 9 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "8",
+      "label": "Bananas"
+     },
+     {
+      "type": "conversation",
+      "id": "61592275-2eca-41d7-a0c7-4ee58fa7ec2d",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 2,
+    "name": "Onions",
+    "unit_price_paise": 5193,
+    "list_price_paise": 4500,
+    "deviation_pct": 15.4,
+    "status": "pending",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "17",
+      "label": "decision 17 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "2",
+      "label": "Onions"
+     },
+     {
+      "type": "conversation",
+      "id": "be3dc896-32f5-4558-a8b8-71cd96eb3bee",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 1,
+    "name": "Potatoes",
+    "unit_price_paise": 4615,
+    "list_price_paise": 4000,
+    "deviation_pct": 15.3,
+    "status": "pending",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "16",
+      "label": "decision 16 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "conversation",
+      "id": "be3dc896-32f5-4558-a8b8-71cd96eb3bee",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   },
+   {
+    "kind": "negotiated_price",
+    "product_id": 3,
+    "name": "Tomatoes",
+    "unit_price_paise": 3000,
+    "list_price_paise": 3500,
+    "deviation_pct": -14.2,
+    "status": "pending",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "1",
+      "label": "decision 1 (pending)"
+     },
+     {
+      "type": "product",
+      "id": "3",
+      "label": "Tomatoes"
+     },
+     {
+      "type": "conversation",
+      "id": "ae7b97df-ee04-4e5d-9392-6594ec1cc2fe",
+      "label": "counter conversation"
+     }
+    ],
+    "rule": "price differs from the list price by 10% or more"
+   }
+  ],
+  "repeated_discounting": [
+   {
+    "product_id": 1,
+    "name": "Potatoes",
+    "times": 2,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "decision",
+      "id": "46",
+      "label": "decision 46 (pending)"
+     },
+     {
+      "type": "decision",
+      "id": "48",
+      "label": "decision 48 (pending)"
+     }
+    ],
+    "rule": "sold or agreed below list price 2+ times in the last 7 days"
+   },
+   {
+    "product_id": 29,
+    "name": "Soap",
+    "times": 2,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "29",
+      "label": "Soap"
+     },
+     {
+      "type": "decision",
+      "id": "14",
+      "label": "decision 14 (confirmed)"
+     },
+     {
+      "type": "decision",
+      "id": "37",
+      "label": "decision 37 (confirmed)"
+     }
+    ],
+    "rule": "sold or agreed below list price 2+ times in the last 7 days"
+   }
+  ],
+  "threshold_pct": 10,
+  "rule": "unit price of counter decisions vs the list price recorded when proposed/edited; agreed negotiations vs the current list price"
+ },
+ "demand_patterns": {
+  "by_weekday": [
+   {
+    "weekday": "Mon",
+    "orders": 33,
+    "revenue_paise": 257050,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "127",
+      "label": "order 127"
+     },
+     {
+      "type": "order",
+      "id": "126",
+      "label": "order 126"
+     },
+     {
+      "type": "order",
+      "id": "125",
+      "label": "order 125"
+     }
+    ],
+    "label": "Mon"
+   },
+   {
+    "weekday": "Tue",
+    "orders": 5,
+    "revenue_paise": 46300,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "10",
+      "label": "order 10"
+     },
+     {
+      "type": "order",
+      "id": "9",
+      "label": "order 9"
+     },
+     {
+      "type": "order",
+      "id": "8",
+      "label": "order 8"
+     }
+    ],
+    "label": "Tue"
+   },
+   {
+    "weekday": "Wed",
+    "orders": 5,
+    "revenue_paise": 106100,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "17",
+      "label": "order 17"
+     },
+     {
+      "type": "order",
+      "id": "14",
+      "label": "order 14"
+     },
+     {
+      "type": "order",
+      "id": "13",
+      "label": "order 13"
+     }
+    ],
+    "label": "Wed"
+   },
+   {
+    "weekday": "Thu",
+    "orders": 8,
+    "revenue_paise": 387800,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "23",
+      "label": "order 23"
+     },
+     {
+      "type": "order",
+      "id": "22",
+      "label": "order 22"
+     },
+     {
+      "type": "order",
+      "id": "21",
+      "label": "order 21"
+     }
+    ],
+    "label": "Thu"
+   },
+   {
+    "weekday": "Fri",
+    "orders": 7,
+    "revenue_paise": 109100,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     },
+     {
+      "type": "order",
+      "id": "29",
+      "label": "order 29"
+     },
+     {
+      "type": "order",
+      "id": "28",
+      "label": "order 28"
+     }
+    ],
+    "label": "Fri"
+   },
+   {
+    "weekday": "Sat",
+    "orders": 7,
+    "revenue_paise": 201050,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "37",
+      "label": "order 37"
+     },
+     {
+      "type": "order",
+      "id": "36",
+      "label": "order 36"
+     },
+     {
+      "type": "order",
+      "id": "35",
+      "label": "order 35"
+     }
+    ],
+    "label": "Sat"
+   },
+   {
+    "weekday": "Sun",
+    "orders": 8,
+    "revenue_paise": 156000,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "45",
+      "label": "order 45"
+     },
+     {
+      "type": "order",
+      "id": "44",
+      "label": "order 44"
+     },
+     {
+      "type": "order",
+      "id": "43",
+      "label": "order 43"
+     }
+    ],
+    "label": "Sun"
+   }
+  ],
+  "by_hour": [
+   {
+    "hour": 0,
+    "orders": 2,
+    "revenue_paise": 34250,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "25",
+      "label": "order 25"
+     },
+     {
+      "type": "order",
+      "id": "10",
+      "label": "order 10"
+     }
+    ],
+    "label": "00:00–00:59"
+   },
+   {
+    "hour": 1,
+    "orders": 4,
+    "revenue_paise": 40800,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "39",
+      "label": "order 39"
+     },
+     {
+      "type": "order",
+      "id": "11",
+      "label": "order 11"
+     },
+     {
+      "type": "order",
+      "id": "9",
+      "label": "order 9"
+     }
+    ],
+    "label": "01:00–01:59"
+   },
+   {
+    "hour": 2,
+    "orders": 3,
+    "revenue_paise": 24750,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "31",
+      "label": "order 31"
+     },
+     {
+      "type": "order",
+      "id": "21",
+      "label": "order 21"
+     },
+     {
+      "type": "order",
+      "id": "7",
+      "label": "order 7"
+     }
+    ],
+    "label": "02:00–02:59"
+   },
+   {
+    "hour": 3,
+    "orders": 4,
+    "revenue_paise": 82500,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "43",
+      "label": "order 43"
+     },
+     {
+      "type": "order",
+      "id": "41",
+      "label": "order 41"
+     },
+     {
+      "type": "order",
+      "id": "18",
+      "label": "order 18"
+     }
+    ],
+    "label": "03:00–03:59"
+   },
+   {
+    "hour": 4,
+    "orders": 8,
+    "revenue_paise": 222450,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "45",
+      "label": "order 45"
+     },
+     {
+      "type": "order",
+      "id": "44",
+      "label": "order 44"
+     },
+     {
+      "type": "order",
+      "id": "32",
+      "label": "order 32"
+     }
+    ],
+    "label": "04:00–04:59"
+   },
+   {
+    "hour": 5,
+    "orders": 3,
+    "revenue_paise": 48500,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "40",
+      "label": "order 40"
+     },
+     {
+      "type": "order",
+      "id": "30",
+      "label": "order 30"
+     },
+     {
+      "type": "order",
+      "id": "24",
+      "label": "order 24"
+     }
+    ],
+    "label": "05:00–05:59"
+   },
+   {
+    "hour": 6,
+    "orders": 4,
+    "revenue_paise": 108800,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "37",
+      "label": "order 37"
+     },
+     {
+      "type": "order",
+      "id": "36",
+      "label": "order 36"
+     },
+     {
+      "type": "order",
+      "id": "26",
+      "label": "order 26"
+     }
+    ],
+    "label": "06:00–06:59"
+   },
+   {
+    "hour": 7,
+    "orders": 1,
+    "revenue_paise": 48500,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "34",
+      "label": "order 34"
+     }
+    ],
+    "label": "07:00–07:59"
+   },
+   {
+    "hour": 8,
+    "orders": 2,
+    "revenue_paise": 12000,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "15",
+      "label": "order 15"
+     },
+     {
+      "type": "order",
+      "id": "8",
+      "label": "order 8"
+     }
+    ],
+    "label": "08:00–08:59"
+   },
+   {
+    "hour": 9,
+    "orders": 2,
+    "revenue_paise": 36000,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "35",
+      "label": "order 35"
+     },
+     {
+      "type": "order",
+      "id": "19",
+      "label": "order 19"
+     }
+    ],
+    "label": "09:00–09:59"
+   },
+   {
+    "hour": 10,
+    "orders": 38,
+    "revenue_paise": 568850,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "127",
+      "label": "order 127"
+     },
+     {
+      "type": "order",
+      "id": "126",
+      "label": "order 126"
+     },
+     {
+      "type": "order",
+      "id": "125",
+      "label": "order 125"
+     }
+    ],
+    "label": "10:00–10:59"
+   },
+   {
+    "hour": 23,
+    "orders": 2,
+    "revenue_paise": 36000,
+    "evidence": [
+     {
+      "type": "order",
+      "id": "33",
+      "label": "order 33"
+     },
+     {
+      "type": "order",
+      "id": "17",
+      "label": "order 17"
+     }
+    ],
+    "label": "23:00–23:59"
+   }
+  ],
+  "peak_weekday": "Mon",
+  "peak_hour": 10,
+  "rule": "completed orders in the last 7 days grouped by Asia/Kolkata weekday and hour"
+ },
+ "negotiation_patterns": {
+  "total": 56,
+  "outcomes": {
+   "agreed": 40,
+   "walked_away": 0,
+   "unavailable": 6,
+   "cancelled": 0,
+   "rejected": 3,
+   "open": 7
+  },
+  "agreed_pct": 71.4,
+  "walked_away_pct": 0.0,
+  "by_product": [
+   {
+    "product_id": 1,
+    "name": "Potatoes",
+    "negotiations": 27,
+    "agreed": 23,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "1",
+      "label": "Potatoes"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "3",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "7",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "18",
+      "label": "negotiation on Potatoes (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "23",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "24",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "25",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "26",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "27",
+      "label": "negotiation on Potatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "28",
+      "label": "negotiation on Potatoes (agreed)"
+     }
+    ],
+    "avg_discount_pct": -24.5,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 2,
+    "name": "Onions",
+    "negotiations": 9,
+    "agreed": 7,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "2",
+      "label": "Onions"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "5",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "19",
+      "label": "negotiation on Onions (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "21",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "22",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "37",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "38",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "48",
+      "label": "negotiation on Onions (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "50",
+      "label": "negotiation on Onions (rejected)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "56",
+      "label": "negotiation on Onions (agreed)"
+     }
+    ],
+    "avg_discount_pct": 0.3,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 29,
+    "name": "Soap",
+    "negotiations": 6,
+    "agreed": 3,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "29",
+      "label": "Soap"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "14",
+      "label": "negotiation on Soap (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "15",
+      "label": "negotiation on Soap (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "16",
+      "label": "negotiation on Soap (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "17",
+      "label": "negotiation on Soap (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "40",
+      "label": "negotiation on Soap (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "42",
+      "label": "negotiation on Soap (rejected)"
+     }
+    ],
+    "avg_discount_pct": 3.2,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 4,
+    "name": "Ginger",
+    "negotiations": 4,
+    "agreed": 0,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "4",
+      "label": "Ginger"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "2",
+      "label": "negotiation on Ginger (unavailable)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "12",
+      "label": "negotiation on Ginger (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "20",
+      "label": "negotiation on Ginger (unavailable)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "54",
+      "label": "negotiation on Ginger (unavailable)"
+     }
+    ],
+    "avg_discount_pct": null,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 3,
+    "name": "Tomatoes",
+    "negotiations": 3,
+    "agreed": 2,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "3",
+      "label": "Tomatoes"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "1",
+      "label": "negotiation on Tomatoes (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "6",
+      "label": "negotiation on Tomatoes (rejected)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "39",
+      "label": "negotiation on Tomatoes (agreed)"
+     }
+    ],
+    "avg_discount_pct": 14.3,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 10,
+    "name": "Rice (Sona Masoori)",
+    "negotiations": 2,
+    "agreed": 1,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "10",
+      "label": "Rice (Sona Masoori)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "4",
+      "label": "negotiation on Rice (Sona Masoori) (open)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "41",
+      "label": "negotiation on Rice (Sona Masoori) (agreed)"
+     }
+    ],
+    "avg_discount_pct": 9.1,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 27,
+    "name": "Eggs (tray of 6)",
+    "negotiations": 2,
+    "agreed": 2,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "27",
+      "label": "Eggs (tray of 6)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "8",
+      "label": "negotiation on Eggs (tray of 6) (agreed)"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "9",
+      "label": "negotiation on Eggs (tray of 6) (agreed)"
+     }
+    ],
+    "avg_discount_pct": 3.1,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 8,
+    "name": "Bananas",
+    "negotiations": 1,
+    "agreed": 1,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "8",
+      "label": "Bananas"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "10",
+      "label": "negotiation on Bananas (agreed)"
+     }
+    ],
+    "avg_discount_pct": 16.7,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 19,
+    "name": "Sugar",
+    "negotiations": 1,
+    "agreed": 0,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "19",
+      "label": "Sugar"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "13",
+      "label": "negotiation on Sugar (open)"
+     }
+    ],
+    "avg_discount_pct": null,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   },
+   {
+    "product_id": 25,
+    "name": "Paneer",
+    "negotiations": 1,
+    "agreed": 1,
+    "walked_away": 0,
+    "evidence": [
+     {
+      "type": "product",
+      "id": "25",
+      "label": "Paneer"
+     },
+     {
+      "type": "counter_transaction",
+      "id": "11",
+      "label": "negotiation on Paneer (agreed)"
+     }
+    ],
+    "avg_discount_pct": 5.3,
+    "rule": "average of (list − agreed) ÷ list over agreed negotiations; list = current catalogue price"
+   }
+  ],
+  "by_customer": [],
+  "customers_identified": false,
+  "rule": "counter negotiations updated in the last 7 days (sd.counter_transactions)"
+ },
+ "bottlenecks": {
+  "open_decisions": 17,
+  "ageing": [],
+  "expired": [],
+  "deferred_repeatedly": [],
+  "needs_clarification": [
+   {
+    "decision_id": 4,
+    "name": "Onions",
+    "status": "needs_clarification",
+    "age_hours": 0,
+    "deferrals": 1,
+    "total_paise": 4500,
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "4",
+      "label": "decision 4: Onions (needs_clarification, 0 h)"
+     }
+    ],
+    "rule": "waiting for a clarification"
+   }
+  ],
+  "stale_last_30_days": [
+   {
+    "decision_id": 56,
+    "name": "Sugar",
+    "reason": "test",
+    "at": "2026-11-13 10:32",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "56",
+      "label": "decision 56 became stale: test"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 36,
+    "name": "Tomatoes",
+    "reason": "not enough stock",
+    "at": "2026-11-16 10:31",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "36",
+      "label": "decision 36 became stale: not enough stock"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 35,
+    "name": "Onions",
+    "reason": "the product's list price changed since this was proposed",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "35",
+      "label": "decision 35 became stale: the product's list price changed since this was proposed"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 34,
+    "name": "Onions",
+    "reason": "product is no longer available",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "34",
+      "label": "decision 34 became stale: product is no longer available"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 33,
+    "name": "Potatoes",
+    "reason": "older than 48 hours: review and record it again if it is still right",
+    "at": "2026-11-14 09:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "33",
+      "label": "decision 33 became stale: older than 48 hours: review and record it again if it is still right"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 32,
+    "name": "Potatoes",
+    "reason": "older than 48 hours: review and record it again if it is still right",
+    "at": "2026-11-14 09:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "32",
+      "label": "decision 32 became stale: older than 48 hours: review and record it again if it is still right"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   },
+   {
+    "decision_id": 10,
+    "name": "Paneer",
+    "reason": "not enough stock",
+    "at": "2026-11-16 10:30",
+    "evidence": [
+     {
+      "type": "decision",
+      "id": "10",
+      "label": "decision 10 became stale: not enough stock"
+     }
+    ],
+    "rule": "decision marked stale in the last 30 days"
+   }
+  ],
+  "rule": "open = pending, deferred or needs_clarification; ages from decision creation"
+ },
+ "historical_comparison": {
+  "current": {
+   "revenue_paise": 1263400,
+   "orders": 73,
+   "avg_order_paise": 17306,
+   "units_milli": 137500
+  },
+  "previous": {
+   "revenue_paise": 216000,
+   "orders": 5,
+   "avg_order_paise": 43200,
+   "units_milli": 15000
+  },
+  "revenue_change_pct": 484.9,
+  "orders_change_pct": 1360.0,
+  "rule": "last 7 days (incl. today) vs the 7 days before; avg order = revenue ÷ orders (integer paise)"
+ }
+}
