@@ -28,7 +28,13 @@ SETS = {"dev": FIXTURES / "wovenwhale_meetings_eval.json",          # the rules 
                                                                     # written before the rules for them
         "dev3": FIXTURES / "wovenwhale_meetings_dev3.json",         # R3: decision lifecycle (withdrawals, corrections,
                                                                     # replacements, agreements with content), written first
-        "dev4": FIXTURES / "wovenwhale_meetings_dev4.json"}         # R3 robustness: paraphrases, written before running on it
+        "dev4": FIXTURES / "wovenwhale_meetings_dev4.json",         # R3 robustness: paraphrases, written before running on it
+        # R3c: written by an independent author who never saw the code. d5-01..d5-20 are used for development; d5-21..d5-30
+        # are a check set scored only in aggregate (their per-item problems are never printed)
+        "dev5": FIXTURES / "wovenwhale_meetings_dev5.json",
+        "dev5-dev": FIXTURES / "wovenwhale_meetings_dev5.json",
+        "dev5-check": FIXTURES / "wovenwhale_meetings_dev5.json"}
+DEV5_DEV = {f"d5-{i:02d}" for i in range(1, 21)}
 CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 
 # Minimum precision / recall per category on this set. Set from the measured values (see the module docstring for how
@@ -50,6 +56,13 @@ CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 # 1.000/1.000, 0 kept, lifecycle 1.000. dev decisions 1.000/0.933 -> 1.000/1.000 (m15), dev2 unchanged 1.000/0.933 (d13).
 # Holdout (aggregates only): decisions 1.000/0.875 -> 1.000/1.000 (strict, exact evidence line: 0.875/0.875), actions
 # 1.000/0.857 unchanged, deadlines 1.000/0.909 unchanged.
+# R3c (dev5, an independent author who never saw the code; meeting-level decision_alt and decisions_optional are scored).
+# First pass on the unchanged code, all 30 meetings (the honest generalisation estimate): decisions 0.700/0.318 (strict
+# 0.500/0.227), actions 0.929/0.684, open questions 0.556/1.000, 2 withdrawn kept, 3 false active, 0 invented. Developed on
+# d5-01..d5-20 only: dev5-dev 0.857/0.400 -> 1.000/1.000, actions 0.895/0.739 -> 1.000/1.000. Check set d5-21..d5-30 (never
+# inspected per item, scored only at the end): decisions 0.333/0.143 -> 0.500/0.286, actions 1.000/0.600 -> 1.000/0.667,
+# open questions 0.714 -> 0.833 precision, withdrawn kept 2 -> 2. dev..dev4 unchanged; holdout unchanged (strict 0.875).
+# The check-set thresholds below only guard against regression; they are far from the targets (see XFAIL_REVERSED).
 THRESHOLDS = {
     "dev": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
             "open_questions": (0.9, 0.9)},
@@ -61,11 +74,26 @@ THRESHOLDS = {
              "open_questions": (0.9, 0.9)},
     "dev4": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
              "open_questions": (0.9, 0.9)},
+    "dev5-dev": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+                 "open_questions": (0.9, 0.9)},
+    "dev5": {"decisions": (0.85, 0.75), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.9, 0.95)},
+    "dev5-check": {"decisions": (0.5, 0.28), "actions": (0.95, 0.65), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+                   "open_questions": (0.8, 0.95)},
 }
+# Withdrawn decisions still reported as current on the dev5 check set (measured once at the end, never inspected per item,
+# so not fixed): listed rather than weakening the check.
+XFAIL_REVERSED = {"dev5": "2 withdrawn decisions of the untuned check set (d5-21..d5-30) are still kept",
+                  "dev5-check": "2 withdrawn decisions of the untuned check set are still kept"}
 
 
 def meetings(which: str = "dev") -> list[dict]:
-    return json.loads(SETS[which].read_text(encoding="utf-8"))["meetings"]
+    ms = json.loads(SETS[which].read_text(encoding="utf-8"))["meetings"]
+    if which == "dev5-dev":
+        return [m for m in ms if m["id"] in DEV5_DEV]
+    if which == "dev5-check":
+        return [m for m in ms if m["id"] not in DEV5_DEV]
+    return ms
 
 
 def run(m: dict) -> dict:
@@ -92,13 +120,19 @@ def evaluate(m: dict) -> dict:
     # A predicted decision matches a labelled one when its evidence utterance is the labelled utterance or another line of the
     # same decision chain (decision_alt: the proposal it ratifies or the agreeing line), or when its evidence lines include
     # the labelled utterance. Evidence attribution = the predicted evidence utterance is exactly the labelled one.
+    # decision_alt: in truth {gold: [alternatives]}, or at meeting level (dev5) {agreement_u: proposal_u}
     alt = {int(k): set(v) for k, v in t.get("decision_alt", {}).items()}
+    for k, v in m.get("decision_alt", {}).items():
+        alt.setdefault(int(k), set()).update(v if isinstance(v, list) else [v])
     gold_d = set(t["decisions"])
+    opt_d = set(t.get("decisions_optional", [])) - gold_d  # acceptable either way: neither a hit nor a false positive
     pred_d: dict[int, int | None] = {}
     for d in out["decisions"]:
         ev = {d["utterance_id"], *(d.get("evidence") or []), (d.get("ratified_by") or {}).get("utterance_id")}
         g = next((g for g in sorted(gold_d) if d["utterance_id"] == g), None)
         g = g or next((g for g in sorted(gold_d) if d["utterance_id"] in alt.get(g, ()) or g in ev), None)
+        if g is None and (d["utterance_id"] in opt_d or ev & opt_d):
+            continue
         pred_d[d["utterance_id"]] = g
     hit = {g for g in pred_d.values() if g is not None}
     c["decisions"]["tp"] += len(hit)
@@ -176,7 +210,7 @@ def evaluate(m: dict) -> dict:
             "strict_tp": strict_tp, "pred_decisions": len(pred_d), "gold_decisions": len(gold_d)}
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=16)
 def totals(which: str = "dev") -> dict:
     tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES}
     agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0, "false_active": 0,
@@ -250,7 +284,9 @@ def test_no_invented_owners_or_deadlines_anywhere(which):
 
 
 @pytest.mark.parametrize("which", list(SETS))
-def test_reversed_decisions_are_not_reported_as_decisions(which):
+def test_reversed_decisions_are_not_reported_as_decisions(which, request):
+    if which in XFAIL_REVERSED:
+        request.node.add_marker(pytest.mark.xfail(reason=XFAIL_REVERSED[which], strict=True))
     assert totals(which)["reversed_kept"] == 0
 
 
@@ -263,7 +299,7 @@ XFAIL: dict[str, str] = {
 }
 
 
-@pytest.mark.parametrize("which,mid", [(w, m["id"]) for w in ("dev", "dev2", "dev3", "dev4") for m in meetings(w)])
+@pytest.mark.parametrize("which,mid", [(w, m["id"]) for w in ("dev", "dev2", "dev3", "dev4", "dev5-dev") for m in meetings(w)])
 def test_meeting_exact(which, mid, request):
     if mid in XFAIL:
         request.node.add_marker(pytest.mark.xfail(reason=XFAIL[mid], strict=True))
@@ -294,7 +330,7 @@ def test_dev3_and_dev4_cover_every_lifecycle_family_and_language():
 
 
 def test_every_decision_and_action_carries_source_evidence():
-    for m in meetings("dev") + meetings("holdout") + meetings("dev2"):
+    for m in meetings("dev") + meetings("holdout") + meetings("dev2") + meetings("dev5"):
         out = run(m)
         texts = {i + 1: (spk, text) for i, (spk, text) in enumerate(m["utterances"])}
         for x in out["decisions"] + out["action_items"] + out["open_questions"]:
@@ -330,7 +366,7 @@ if __name__ == "__main__":
             print(f"{k:15s} P={v['precision']:.3f} R={v['recall']:.3f} (tp={v['tp']} fp={v['fp']} fn={v['fn']})")
         print({k: t[k] for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "reversed_kept")})
         print("report:", report(which))
-        if which == "holdout":
+        if which in ("holdout", "dev5", "dev5-check"):
             continue  # aggregates only: per-item misses of the held-out set are never printed, so they cannot be tuned on
         for mid, e in t["per_meeting"].items():
             for p in e["problems"]:
