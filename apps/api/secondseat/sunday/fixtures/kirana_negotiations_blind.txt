@@ -1,0 +1,133 @@
+# Kirana counter negotiations: BLIND SYNTHETIC multilingual fixtures (written by hand without reading the engine code).
+# Same format and conventions as apps/api/secondseat/sunday/fixtures/kirana_negotiations.txt, against the seeded Kirana
+# catalogue (scripts/seed_sunday.py, incl. LOCAL_ALIASES). Expectations state the CORRECT outcome (no xfail lines).
+#
+# Format
+#   ## <id> | <lang> | ended=<true|false>       lang: en, hi-rom, hi (Devanagari), te-rom, te (Telugu script), mix
+#   C: / S: / U@<conf>: <text>                  customer / shopkeeper / unknown speaker (speaker confidence)
+#   expect: <SKU> <STATE> [qty=<milli>] [unit=<paise per catalogue unit>] [total=<paise>] [decision=yes|no] [maxconf=<x>]
+#   expect: none                                no transaction at all
+#   unresolved: <n>                             at least n unresolved mentions
+# Every expect line is one transaction; the transaction count must match exactly.
+# Conventions used: a bare price is the total for the line's quantity; "<n> kilo"/"a kilo" is per kilo; ONE price for
+# several products (a bundle) cannot be split, so each product stays NEGOTIATING (as en-16 / hi-17 in the source file);
+# a price revised after agreement updates the SAME transaction (no second sale).
+
+# ───────────────────────────── Distributive quantities ─────────────────────────────
+
+## bd-01 "aadha aadha kilo", separate prices | hi-rom | ended=false
+C: aadha aadha kilo aloo aur pyaaz dena
+S: aloo bees, pyaaz baais
+C: theek hai
+expect: VEG-POT AGREED qty=500 unit=4000 total=2000 decision=yes
+expect: VEG-ONI AGREED qty=500 unit=4400 total=2200 decision=yes
+
+## bd-02 "ek ek kilo", per-kilo prices | hi-rom | ended=false
+C: ek ek kilo tamatar aur pyaaz
+S: tamatar paintis kilo, pyaaz paintalis kilo
+C: theek hai, de do
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## bd-03 "do do packet" | mix | ended=false
+C: do do packet milk aur bread
+S: milk 56, bread 90
+C: ok
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+expect: BAK-BRD AGREED qty=2000 unit=4500 total=9000 decision=yes
+
+## bd-04 Telugu "chero kilo" (one kilo each) | te-rom | ended=false
+C: tamata, ullipayalu chero kilo ivvandi
+S: tamata muppai aidu, ullipayalu nalabhai aidu
+C: sare
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## bd-05 "आधा आधा किलो" with one price for both | hi | ended=false
+C: आधा आधा किलो अदरक और लहसुन
+S: एक सौ नब्बे
+C: ठीक है
+expect: VEG-GIN NEGOTIATING qty=500
+expect: VEG-GAR NEGOTIATING qty=500
+
+# ───────────────────────────── Bundle price in a later turn ─────────────────────────────
+
+## bd-06 bundle price for two products | en | ended=false
+C: one kg sugar and one packet of tea
+S: hundred and sixty for both
+C: ok
+expect: SPC-SUG NEGOTIATING qty=1000 decision=yes
+expect: BEV-TEA NEGOTIATING qty=1000 decision=yes
+
+## bd-07 bundle price, Telugu script | te | ended=false
+C: ఒక కిలో బియ్యం, ఒక కిలో పంచదార
+S: రెండూ కలిపి వంద
+C: సరే
+expect: GRN-RIC NEGOTIATING qty=1000 decision=yes
+expect: SPC-SUG NEGOTIATING qty=1000 decision=yes
+
+# ───────────────────────────── Price revised after agreement ─────────────────────────────
+
+## bd-08 "wait, onions 50 now" | en | ended=false
+C: 1 kg onions
+S: 45
+C: ok
+S: wait, onions 50 now, the new lot is costlier
+C: ok fine
+expect: VEG-ONI AGREED qty=1000 unit=5000 total=5000 decision=yes
+
+## bd-09 "ruko, tamatar ab chalis ka hai" | hi-rom | ended=false
+C: ek kilo tamatar
+S: paintis
+C: theek hai
+S: ruko, tamatar ab chalis ka hai, naya maal aaya hai
+C: chalo theek hai
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes
+
+## bd-10 Telugu-English revision after "sare" | mix | ended=false
+C: 2 kg potatoes
+S: 80 rupees
+C: sare
+S: oka nimisham, potatoes ippudu 90, rate perigindi
+C: sare, ivvandi
+expect: VEG-POT AGREED qty=2000 unit=4500 total=9000 decision=yes
+
+# ───────────────────────────── Negative controls ─────────────────────────────
+
+## bd-11 control: "aadha kilo X aur ek kilo Y" is not distributive | hi-rom | ended=false
+C: aadha kilo aloo aur ek kilo pyaaz
+S: aloo bees, pyaaz paintalis
+C: theek hai
+expect: VEG-POT AGREED qty=500 unit=4000 total=2000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## bd-12 control: separate prices in a later turn are not a bundle | en | ended=false
+C: two packets of milk and one bread
+S: milk 56, bread 45
+C: ok
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+expect: BAK-BRD AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## bd-13 control: shopkeeper revises BEFORE agreement | en | ended=false
+C: 1 kg tomatoes
+S: 35
+S: wait, 40, new stock
+C: ok
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes
+
+## bd-14 control: same price restated after agreement | hi-rom | ended=false
+C: ek kilo cheeni
+S: chavalis
+C: theek hai
+S: haan, cheeni chavalis, yeh lo
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+
+## bd-15 control: a NEW product after agreement is a real second sale | mix | ended=false
+C: 1 kg onions
+S: 45
+C: ok
+C: aur aadha kilo adrak bhi
+S: 80
+C: ok
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-GIN AGREED qty=500 unit=16000 total=8000 decision=yes
