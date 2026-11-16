@@ -71,6 +71,25 @@ LOCAL_ALIASES = {
     "SPC-TUR": ["हल्दी", "pasupu"], "SPC-CHL": ["लाल मिर्च", "karam"], "DAI-MLK": ["दूध", "paalu"], "DAI-CUR": ["दही", "perugu"],
     "DAI-PAN": ["पनीर"], "BAK-EGG": ["अंडे", "अंडा", "gudlu"], "BEV-TEA": ["चाय", "tea podi"], "HOU-SOP": ["साबुन", "sabbu"],
 }
+# Round 3c: Devanagari and Telugu-script names for every product (and common romanised spellings) that lacked them.
+# Data only: no price, stock or unit changes.
+_MORE_ALIASES = {
+    "VEG-POT": ["ఆలుగడ్డ"], "VEG-ONI": ["ఉల్లిగడ్డ", "प्याज़"], "VEG-TOM": ["టమాట", "टमाटा"],
+    "VEG-GIN": ["అల్లం"], "VEG-GAR": ["వెల్లుల్లి", "लहसन", "lahsan"],
+    "VEG-CHI": ["పచ్చిమిర్చి", "మిర్చి", "मिर्ची", "हरी मिर्ची", "pachi mirchi"], "VEG-COR": ["కొత్తిమీర", "धनिया पत्ती"],
+    "FRU-BAN": ["అరటిపండు", "అరటిపండ్లు", "అరటి పండ్లు"], "FRU-APP": ["ఆపిల్", "एप्पल", "aapil"],
+    "GRN-RIC": ["బియ్యము"], "GRN-BAS": ["बासमती", "బాస్మతి", "basmathi"], "GRN-ATT": ["గోధుమ పిండి", "गेहूं का आटा"],
+    "PUL-TOO": ["కందిపప్పు", "तूर दाल", "toor"], "PUL-MOO": ["పెసరపప్పు", "मूंग", "mung", "moong daal"],
+    "PUL-CHA": ["శనగపప్పు", "चना", "chana daal"], "OIL-SUN": ["రిఫైండ్ ఆయిల్", "రిఫైండ్", "रिफाइंड", "सूरजमुखी तेल", "నూనె"],
+    "OIL-MUS": ["ఆవ నూనె", "सरसों तेल", "sarson tel"], "OIL-GHE": ["నెయ్యి", "देसी घी"],
+    "SPC-SUG": ["పంచదార", "చక్కెర", "cheeni"], "SPC-SAL": ["ఉప్పు"], "SPC-TUR": ["పసుపు"],
+    "SPC-CHL": ["కారం", "लाल मिर्च पाउडर", "mirchi powder"], "DAI-MLK": ["పాలు"], "DAI-CUR": ["పెరుగు"],
+    "DAI-PAN": ["పనీర్", "paneeru"], "BAK-BRD": ["ब्रेड", "బ్రెడ్", "pav roti"], "BAK-EGG": ["గుడ్లు", "కోడిగుడ్లు", "अंडों"],
+    "BEV-TEA": ["चाय पत्ती", "టీ పొడి", "చాయ్ పత్తి", "teapodi"], "HOU-SOP": ["సబ్బు"],
+    "HOU-DET": ["डिटर्जेंट", "सर्फ", "వాషింగ్ పౌడర్", "డిటర్జెంట్", "సర్ఫ్", "kapde dhone ka powder"],
+}
+for _sku, _extra in _MORE_ALIASES.items():
+    LOCAL_ALIASES[_sku] = LOCAL_ALIASES.get(_sku, []) + [x for x in _extra if x not in LOCAL_ALIASES.get(_sku, [])]
 KIRANA = [(s, n, c, u, pr, st, lo, al + [x for x in LOCAL_ALIASES.get(s, []) if x not in al]) for s, n, c, u, pr, st, lo, al in KIRANA]
 WOVENWHALE = [
     ("WW-KUR-LIN", "Linen kurta (autumn)", "Kurtas", "piece", 1899, 42, 10, ["linen kurta", "kurta"]),

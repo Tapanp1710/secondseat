@@ -1,0 +1,322 @@
+# Kirana counter negotiations, DEVELOPMENT set dev5: SYNTHETIC, written by hand by an independent author (not recorded speech).
+# Same format and catalogue (scripts/seed_sunday.py incl. LOCAL_ALIASES) as fixtures/kirana_negotiations.txt.
+#   ## <id> | <lang> | ended=<true|false>
+#   C: / S: / U@<conf>: <text>
+#   expect: <SKU> <STATE> [qty=<milli>] [unit=<paise per catalogue unit>] [total=<paise>] [decision=yes|no] [maxconf=<x>] [agreement=...]
+#   expect: none / unresolved: <n>
+# Labelling rules: an unagreed quote at conversation end is NEGOTIATING decision=yes agreement=not_agreed; a price revised after
+# agreement reopens (NEGOTIATING, revised_unaccepted) until the customer accepts, then AGREED at the new price (one transaction);
+# a product-less revision applies to the single product in context, with two plausible products nothing is applied (unresolved: 1).
+# Fields that are omitted are not asserted (e.g. qty for "ek darjan" bananas, which the kg catalogue cannot express exactly).
+
+# ───────────────────────────── English ─────────────────────────────
+
+## en-d5-01 three products, counter on one, blanket acceptance | en | ended=false
+C: Bhaiya, one kilo onions, half kilo tomatoes and a packet of haldi
+S: Onions 45, tomatoes 20 for the half, haldi 35
+C: Make the onions 40 na, I come here every day
+S: Okay okay, 40 for you
+C: Done, pack it all
+expect: VEG-ONI AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+expect: VEG-TOM AGREED qty=500 unit=4000 total=2000 decision=yes agreement=agreed
+expect: SPC-TUR AGREED qty=1000 unit=3500 total=3500 decision=yes agreement=agreed
+
+## en-d5-02 self-interrupted quantity, quote left hanging at close | en | ended=true
+C: How much for one, no, make it two litres of sunflower oil?
+S: Two eighty for two litres, sir.
+C: Hmm, let me check with my wife and come back.
+expect: OIL-SUN NEGOTIATING qty=2000 decision=yes agreement=not_agreed
+
+## en-d5-03 revision after agreement, re-accepted grudgingly | en | ended=false
+C: One kg of moong dal please
+S: One thirty
+C: Fine
+S: Oh sorry, I just checked the new bag, it's one forty now
+C: Arre, okay, one forty, what to do
+expect: PUL-MOO AGREED qty=1000 unit=14000 total=14000 decision=yes agreement=agreed
+
+## en-d5-04 product-less revision with two agreed products: nothing applied | en | ended=false
+C: Half kilo ginger and quarter kilo green chillies
+S: Ginger eighty, chillies twenty
+C: Alright
+S: Hold on, it's ninety now
+expect: VEG-GIN AGREED qty=500 unit=16000 total=8000 decision=yes agreement=agreed
+expect: VEG-CHI AGREED qty=250 unit=8000 total=2000 decision=yes agreement=agreed
+unresolved: 1
+
+## en-d5-05 counter accepted, then customer backs out | en | ended=false
+C: A litre of ghee, what's the rate?
+S: Six twenty
+C: Six hundred?
+S: Okay six hundred
+C: Actually you know what, leave it, I'll get it next week
+expect: OIL-GHE CANCELLED decision=no
+
+## en-d5-06 grams, price only after small talk | en | ended=false
+C: Do you have paneer today?
+S: Yes, fresh one came in the morning
+C: Give me 500 grams
+S: That'll be one ninety
+C: One eighty and I'll take it
+S: Chalo, one eighty
+expect: DAI-PAN AGREED qty=500 unit=36000 total=18000 decision=yes agreement=agreed
+
+## en-d5-07 unknown voice interrupts, shopkeeper's counter unanswered at close | en | ended=true
+C: Two packets of curd
+S: Eighty
+U@0.2: Uncle, do you have change for five hundred?
+C: Seventy for both?
+S: Seventy-six, can't go lower than that
+expect: DAI-CUR NEGOTIATING qty=2000 decision=yes agreement=not_agreed
+
+## en-d5-08 bundle price for bread and eggs, accepted | en | ended=false
+C: One bread and one tray of eggs
+S: Both together ninety
+C: Okay, ninety is fine
+expect: BAK-BRD NEGOTIATING decision=yes agreement=agreed
+expect: BAK-EGG NEGOTIATING decision=yes agreement=agreed
+
+# ───────────────────────────── Hindi (romanised) ─────────────────────────────
+
+## hi-d5-01 dozen bananas, numbers in words | hi-rom | ended=false
+C: bhaiya ek darjan kela kitne ka diya?
+S: saath rupaye darjan
+C: pachpan laga lo na
+S: chalo pachpan
+expect: FRU-BAN AGREED total=5500 decision=yes agreement=agreed
+
+## hi-d5-02 product-less revision, not accepted yet | hi-rom | ended=false
+C: do kilo chini dena
+S: athasi rupaye
+C: theek hai
+S: arre ruko, naya rate aaya hai, ab chhiyanve lagenge
+expect: SPC-SUG NEGOTIATING qty=2000 decision=yes agreement=revised_unaccepted
+
+## hi-d5-03 shopkeeper holds, "rehne do phir" | hi-rom | ended=true
+C: aadha kilo lehsun kitne ka
+S: ek sau das
+C: sau kar do
+S: nahi bhai, ek sau das hi hai
+C: rehne do phir
+expect: VEG-GAR CANCELLED decision=no
+
+## hi-d5-04 partial agreement, still haggling on the other (live) | hi-rom | ended=false
+C: ek kilo moong aur ek kilo chana dal
+S: moong ek sau tees, chana pachaanve
+C: chana theek hai, moong thoda kam karo
+S: moong ek sau pachees
+expect: PUL-CHA AGREED qty=1000 unit=9500 total=9500 decision=yes agreement=agreed
+expect: PUL-MOO NEGOTIATING qty=1000 decision=no
+
+## hi-d5-05 revision naming the product, re-accepted | hi-rom | ended=false
+C: teen packet doodh
+S: chaurasi
+C: thik
+S: ek minute, doodh ka rate badh gaya, nabbe
+C: achha chalo nabbe sahi
+expect: DAI-MLK AGREED qty=3000 unit=3000 total=9000 decision=yes agreement=agreed
+
+## hi-d5-06 product-less revision with two agreed products | hi-rom | ended=false
+C: ek kilo atta aur ek kilo chawal
+S: atta paintalis, chawal pachpan
+C: haan de do
+S: suno, ab saath lagega
+expect: GRN-ATT AGREED qty=1000 unit=4500 total=4500 decision=yes agreement=agreed
+expect: GRN-RIC AGREED qty=1000 unit=5500 total=5500 decision=yes agreement=agreed
+unresolved: 1
+
+## hi-d5-07 interruption by a stranger, shopkeeper's counter accepted | hi-rom | ended=false
+C: ek kilo detergent, surf wala
+S: ek sau das
+U@0.3: bhaiya bus kitne baje aati hai?
+C: sau mein doge?
+S: ek sau paanch, isse kam nahi
+C: chalo theek hai, ek sau paanch
+expect: HOU-DET AGREED qty=1000 unit=10500 total=10500 decision=yes agreement=agreed
+
+## hi-d5-08 inquiry only, customer leaves | hi-rom | ended=true
+C: chai patti hai kya? taaza wali?
+S: haan hai, abhi aayi
+C: achha, shaam ko aake leta hoon
+expect: BEV-TEA PENDING decision=no
+
+# ───────────────────────────── Hindi (Devanagari) ─────────────────────────────
+
+## hd-d5-01 mustard oil, counter accepted | hi | ended=false
+C: एक लीटर सरसों का तेल चाहिए
+S: एक सौ सत्तर
+C: एक सौ साठ में दे दो भैया
+S: चलो ठीक है, एक सौ साठ
+expect: OIL-MUS AGREED qty=1000 unit=16000 total=16000 decision=yes agreement=agreed
+
+## hd-d5-02 paav kilo, counter left unanswered at close | hi | ended=true
+C: पाव किलो अदरक कितने का?
+S: चालीस रुपये
+C: बहुत ज़्यादा है, पैंतीस?
+expect: VEG-GIN NEGOTIATING qty=250 decision=yes agreement=not_agreed
+
+## hd-d5-03 revision after agreement, accepted | hi | ended=false
+C: दो पैकेट ब्रेड
+S: नब्बे
+C: ठीक है
+S: रुकिए, अब सौ लगेंगे, कंपनी ने रेट बढ़ा दिया
+C: अच्छा ठीक है, सौ
+expect: BAK-BRD AGREED qty=2000 unit=5000 total=10000 decision=yes agreement=agreed
+
+## hd-d5-04 agreed then withdrawn | hi | ended=false
+C: एक किलो सेब
+S: एक सौ अस्सी
+C: ठीक है, तौल दो
+C: नहीं भैया, रहने दीजिए, घर पे अभी पड़े हैं
+expect: FRU-APP CANCELLED decision=no
+
+## hd-d5-05 product-less revision with two agreed products | hi | ended=false
+C: एक किलो आलू और एक किलो प्याज
+S: आलू चालीस, प्याज पैंतालीस
+C: ठीक है
+S: रुको, अब पचास
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes agreement=agreed
+unresolved: 1
+
+## hd-d5-06 dedh kilo, total-price counter | hi | ended=false
+C: डेढ़ किलो चना दाल
+S: एक सौ पैंतालीस
+C: एक सौ चालीस कर दो
+S: ठीक है
+expect: PUL-CHA AGREED qty=1500 unit=9333 total=14000 decision=yes agreement=agreed
+
+# ───────────────────────────── Telugu (romanised) ─────────────────────────────
+
+## tr-d5-01 counter accepted, numbers in words | te-rom | ended=false
+C: rendu kilolu bangaladumpa ivvandi
+S: enabhai
+C: debbai aidu ki ivvandi
+S: sare, debbai aidu
+expect: VEG-POT AGREED qty=2000 unit=3750 total=7500 decision=yes agreement=agreed
+
+## tr-d5-02 refusal then "vaddu le" | te-rom | ended=true
+C: oka litre neyyi entha?
+S: aaru vandala iravai
+C: aaru vandalu chestara?
+S: ledu andi, kudaradu
+C: aithe vaddu le
+expect: OIL-GHE CANCELLED decision=no
+
+## tr-d5-03 product-less revision, not re-accepted | te-rom | ended=false
+C: oka kilo pesara pappu
+S: vanda muppai
+C: sare
+S: aagandi, kotha rate vachindi, vanda nalabhai
+expect: PUL-MOO NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted
+
+## tr-d5-04 partial agreement at close | te-rom | ended=true
+C: oka kilo ullipaya, ara kilo tamata
+S: ullipaya nalabhai aidu, tamata iravai
+C: ullipaya ok, tamata ekkuva
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes agreement=agreed
+expect: VEG-TOM NEGOTIATING qty=500 decision=yes agreement=not_agreed
+
+## tr-d5-05 milk packets, counter accepted by an unknown voice | te-rom | ended=false
+C: naalugu packets paalu
+S: vanda pannendu
+C: vanda ki ivvandi
+U@0.35: sare
+expect: DAI-MLK AGREED qty=4000 unit=2500 total=10000 decision=yes maxconf=0.5 agreement=agreed
+
+## tr-d5-06 product-less revision with two agreed products | te-rom | ended=false
+C: oka kilo panchadara, oka kilo uppu
+S: panchadara nalabhai naalugu, uppu iravai aidu
+C: sare
+S: oka nimisham, ippudu yabhai
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes agreement=agreed
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes agreement=agreed
+unresolved: 1
+
+## tr-d5-07 inquiry only | te-rom | ended=true
+C: kothimeera unda?
+S: undi andi, fresh
+C: sare, tarvata vastanu
+expect: VEG-COR PENDING decision=no
+
+# ───────────────────────────── Telugu (script) ─────────────────────────────
+
+## ts-d5-01 counter accepted | te | ended=false
+C: రెండు కిలోల బియ్యం ఇవ్వండి
+S: నూట పది
+C: వంద చేయండి
+S: సరే, వంద
+expect: GRN-RIC AGREED qty=2000 unit=5000 total=10000 decision=yes agreement=agreed
+
+## ts-d5-02 product-less revision, re-accepted | te | ended=false
+C: ఒక కిలో ఉల్లిపాయ
+S: నలభై ఐదు
+C: సరే
+S: ఆగండి, ఇప్పుడు యాభై
+C: సరే, యాభై ఇవ్వండి
+expect: VEG-ONI AGREED qty=1000 unit=5000 total=5000 decision=yes agreement=agreed
+
+## ts-d5-03 ara kilo paneer, counter unanswered at close | te | ended=true
+C: అర కిలో పనీర్ ఎంత?
+S: నూట తొంభై
+C: నూట డెబ్భై కి ఇస్తారా?
+expect: DAI-PAN NEGOTIATING qty=500 decision=yes agreement=not_agreed
+
+## ts-d5-04 agreed then "vaddu" | te | ended=false
+C: రెండు కిలోల బంగాళాదుంప
+S: ఎనభై
+C: సరే
+C: వద్దు అండి, ఇంట్లో ఉన్నాయి
+expect: VEG-POT CANCELLED decision=no
+
+## ts-d5-05 two products, different quantities, one acceptance | te | ended=false
+C: రెండు కిలోల టమాటా, అర కిలో ఉల్లిపాయ
+S: టమాటా డెబ్భై, ఉల్లిపాయ ఇరవై ఐదు
+C: సరే, కట్టండి
+expect: VEG-TOM AGREED qty=2000 unit=3500 total=7000 decision=yes agreement=agreed
+expect: VEG-ONI AGREED qty=500 unit=5000 total=2500 decision=yes agreement=agreed
+
+# ───────────────────────────── Code-switching ─────────────────────────────
+
+## cs-d5-01 Hinglish product-less revision, re-accepted | mix | ended=false
+C: bhaiya one kg basmati dena
+S: one twenty
+C: ok done
+S: sorry yaar, new stock hai, ab one thirty
+C: chalo fine, one thirty
+expect: GRN-BAS AGREED qty=1000 unit=13000 total=13000 decision=yes agreement=agreed
+
+## cs-d5-02 Tenglish egg trays | mix | ended=false
+C: rendu trays eggs kavali
+S: ninety six
+C: ninety ki ivvandi
+S: ok ninety
+expect: BAK-EGG AGREED qty=2000 unit=4500 total=9000 decision=yes agreement=agreed
+
+## cs-d5-03 ambiguous "upar wala packet" | mix | ended=false
+C: woh upar wala packet dena, kitne ka hai?
+S: forty five
+expect: none
+unresolved: 1
+
+## cs-d5-04 both accepted, then one withdrawn | mix | ended=false
+C: ek kg sugar aur half kg tea powder
+S: sugar forty four, chai patti sixty
+C: ok both
+C: actually tea rehne do, sugar le leta hoon
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes agreement=agreed
+expect: BEV-TEA CANCELLED decision=no
+
+## cs-d5-05 Tenglish bundle, counter accepted | mix | ended=false
+C: oka kilo atta, oka packet perugu
+S: rendu kalipi eighty
+C: seventy five chesthe teesukunta
+S: sare seventy five
+expect: GRN-ATT NEGOTIATING decision=yes agreement=agreed
+expect: DAI-CUR NEGOTIATING decision=yes agreement=agreed
+
+## cs-d5-06 Hinglish quote, counter unanswered at close | mix | ended=true
+C: two litre refined oil, kitna hua?
+S: do sau assi
+C: too much yaar, two sixty?
+expect: OIL-SUN NEGOTIATING qty=2000 decision=yes agreement=not_agreed

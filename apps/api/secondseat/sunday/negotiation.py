@@ -63,6 +63,14 @@ Multilingual (Telugu, Hindi, English and code-switching between them)
   * Telugu "ledu"/"levu" (there is none / no): from the shopkeeper BEFORE any price was stated it means "not available"
     (CANCELLED, out_of_stock); once offers exist it is a rejection, never a stock-out.
   * "leda" (Telugu "or") marks two alternatives like "or"/"ya": no confident price.
+  * Round 3c (unseen phrasing): Indian-English hundreds ("one forty" = 140, "two eighty" = 280); a bare word "one" is
+    never a price ("a fresh one came"); romanised Hindi/Telugu number spellings are vowel-folded onto the tables
+    ("pachaanve" = 95); "paav kilo"/"quarter kilo" = 250 g ("pav" alone stays bread); egg "trays" are packs; "do" after
+    a verb stem ("rehne do", "taul do") is "give", not 2; "rehne dijiye"/"nahi lena" withdraw; "alright", "kattandi"
+    accept; "naya rate"/"new price"/"kotha rate" are revision cues (still product-less only with one product in
+    context); numbers next to "change"/"chhutta"/"chillara" are money changing hands, not prices; an agreed product
+    named again without numbers is the same sale, not a second transaction. Local-script product names are catalogue
+    data (scripts/seed_sunday.py LOCAL_ALIASES), not code.
 
 Confidence (0..1, rounded to 2 dp)
   AGREED     start 0.90; -0.15 quantity not stated (assumed 1 unit);
@@ -222,7 +230,10 @@ _FRACTIONS = {
     "pauna": Fraction(3, 4), "paune": Fraction(3, 4),
     # Telugu: "ara kilo" = half a kilo, "pavu kilo" = a quarter kilo
     "ara": Fraction(1, 2), "arra": Fraction(1, 2), "pavu": Fraction(1, 4), "paavu": Fraction(1, 4),
+    "quarter": Fraction(1, 4),
 }
+# Hindi "paav" (a quarter): a fraction only right before a unit ("paav kilo"), since "pav" is also bread.
+_PAAV = {"paav", "pao", "paao", "pau", "paaw", "paw"}
 
 # Telugu numbers (romanised; the Telugu-script forms are mapped onto these in ``_NATIVE``).
 _TE_ONES = {
@@ -263,16 +274,18 @@ _TE_SMALL = _te_fused()
 _TE_WORDS = set(_TE_ONES) | set(_TE_SMALL) | set(_TE_HUNDRED) | _TE_HUNDREDS_PL | _TE_HUNDRED_PREFIX
 
 _UNITS = {
-    "kg": "kg", "kgs": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg",
+    "kg": "kg", "kgs": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg", "kilu": "kg",
     "kilograms": "kg", "kilogm": "kg",
-    "g": "g", "gm": "g", "gms": "g", "gram": "g", "grams": "g", "grm": "g", "gr": "g",
+    "g": "g", "gm": "g", "gms": "g", "gram": "g", "grams": "g", "grm": "g", "gr": "g", "graam": "g",
     "l": "l", "lt": "l", "ltr": "l", "ltrs": "l", "litre": "l", "litres": "l",
     "liter": "l", "liters": "l",
     "ml": "ml", "millilitre": "ml", "millilitres": "ml", "milliliter": "ml",
     "piece": "piece", "pieces": "piece", "pc": "piece", "pcs": "piece",
     "dana": "piece", "nag": "piece",
     "pack": "pack", "packs": "pack", "packet": "pack", "packets": "pack",
-    "pkt": "pack", "pkts": "pack", "pouch": "pack",
+    "pkt": "pack", "pkts": "pack", "pouch": "pack", "paket": "pack", "pakit": "pack", "packit": "pack",
+    "tray": "pack", "trays": "pack",  # eggs are sold by the tray (catalogue unit pack)
+    "litar": "l", "leetar": "l",
     "dozen": "dozen", "dozens": "dozen", "darjan": "dozen", "darjen": "dozen", "dajan": "dozen", "dajanu": "dozen",
     "dazan": "dozen", "dazanu": "dozen", "dozenlu": "dozen",
     # Telugu inflections ("rendu kilolu", "aidu vandala gramulu", "packetlu")
@@ -321,9 +334,27 @@ _TIME_WORDS = {unicodedata.normalize("NFC", w).replace("़", "").replace("ँ",
     "నిమిషం నిమిషాలు నిమిషాల్లో నిమిషంలో గంట గంటలు గంటల్లో రోజు రోజులు రోజుల్లో").split()}
 # Trailing particles after a final Hindi "do" (= "give"): "aloo ek kilo do", "ek kilo do na", "do bhai".
 _DO_TAIL = {"na", "naa", "bhai", "bhaiya", "ji", "please", "jaldi", "yaar", "?", ","}
+# Hindi "do" right after a verb stem is the imperative "give / let" ("rehne do", "taul do", "chhod do", "jaane do",
+# "pack kar do"), never the number 2.
+_DO_VERB_PREV = {"rehne", "rahne", "chhod", "chod", "jaane", "jane", "hone", "taul", "tol", "dikha", "bata", "pack",
+                 "bandh", "baandh", "nikal", "nikaal", "rakh", "bhej", "laga"}
+
+
+# "aur aloo", "one more", Telugu "inka"/"innoka": asking for more of a product already agreed (a new transaction)
+_MORE_WORDS = {"aur", "and", "also", "bhi", "more", "another", "extra", "inka", "inko", "innoka", "marokati", "kuda",
+               "kooda", "plus", "+", "&"}
+_CHANGE_WORDS = {"change", "chhutta", "chhutte", "chutta", "chutte", "khulla", "khulle", "chillara", "chilara"}
+_CHANGE_GLUE = {"for", "of", "ka", "ke", "ki", "a", "the", "rs", "rupees", "rupaye", "note", "notes", "ku"}
+
+
+def _vowel_fold(w: str) -> str:
+    """Romanised spelling fold: long vowels written doubled or single ("pachaanve" / "pachanve", "naalugu" / "nalugu")."""
+    return re.sub(r"(aa|ee|ii|oo|uu)", lambda m: m.group(0)[0] if m.group(0) != "ee" else "i", w)
 
 _CANCEL_RE = re.compile(
-    r"\b(nahi chahiye|nahin chahiye|nahi chahie|leave it|rehne do|rahne do|rehnedo|"
+    r"\b(nahi chahiye|nahin chahiye|nahi chahie|leave it|rehne do|rahne do|rehnedo|rehne dijiye|rehne dijie|"
+    r"rahne dijiye|rehne de|rahne de|chhod dijiye|chod dijiye|jaane do|jane do|nahi lena|nahin lena|nahi lunga|"
+    r"nahi lungi|nahi lenge|let it be|skip it|"
     r"cancel|forget it|chhod do|chod do|chhodo|no thanks|never mind|nevermind|mat do|"
     r"not buying|don t want|dont want|do not want|don t need|"
     # Telugu: "vaddu" (don't want), "akkarledu" / "avasaram ledu" (not needed)
@@ -334,13 +365,15 @@ _REJECT_RE = re.compile(
     # Telugu: "kaadu" (no / not so), "ledu"/"levu" (no), "ekkuva" (too much), "kudaradu"/"avvadu" (not possible)
     r"kaadu|kadu|ledu|levu|ekkuva|chala ekkuva|kudaradu|kudharadu|kudaledu|avvadu|avvadhu)\b")
 _STRONG_RE = re.compile(
-    r"\b(okay|ok|okey|theek hai|thik hai|theek|thik|done|deal|agreed|fine|pakka|"
+    r"\b(okay|ok|okey|theek hai|thik hai|theek|thik|done|deal|agreed|fine|pakka|alright|all right|sahi hai|"
     # Telugu "sare"/"sari"/"saru"/"alage" (okay, fine)
     r"sare|sari|saru|alage|alaage)\b")
 _WEAK_RE = re.compile(
     r"\b(haan|han|haa|yes|yeah|sure|chalo|chalega|le lo|lelo|de do|dedo|manzoor|"
     # Telugu "avunu" (yes), "teesukunta(nu)" (I'll take it), "istanu" (I'll give it)
-    r"avunu|teesukunta|teesukuntanu|tiskunta|tiskuntanu|thisukunta|istanu|isthanu|istha|ista)\b")
+    r"avunu|teesukunta|teesukuntanu|tiskunta|tiskuntanu|thisukunta|istanu|isthanu|istha|ista|"
+    # "pack it", "de dijiye", Telugu "kattandi" (pack it)
+    r"pack it|pack kar do|de dijiye|de dijie|kattandi|kattu)\b")
 _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|abhi nahin)\b")
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
@@ -384,7 +417,9 @@ _CORR_RE = re.compile(
 # price applies only if exactly one product is under discussion (see analyse).
 _WAIT_RE = re.compile(
     r"\b(wait|hold on|one sec|one second|ek second|ruko|rukiye|rukie|ruk jao|thahro|"
-    r"aagandi|agandi|aagandee|aagu|aapandi)\b")
+    r"aagandi|agandi|aagandee|aagu|aapandi|"
+    # "the rate went up": "naya rate", "rate badh gaya", "new price", Telugu "kotha rate"
+    r"naya rate|nayi rate|naya bhav|rate badh gaya|rate badha|new rate|new price|kotha rate|kottha rate|kotha dhara)\b")
 _EARLIER_RE = re.compile(r"\b(earlier|previous|previously|pehle|pichle|pichhle|pehla|last time)\b")
 _DEMO_RE = re.compile(
     r"\b((that|this|those|these) ones?|(woh|wo|yeh|ye|wahi|vo|vah|yah) (wala|wali|wale)|same one|wahi)\b")
@@ -422,6 +457,10 @@ _TELUGU_NUMS = {
     "అరవై": "aravai", "డెబ్బై": "debbai", "ఎనభై": "enabhai", "తొంభై": "tombhai", "వంద": "vanda", "నూరు": "nooru",
     "వందలు": "vandalu", "వందల": "vandala", "నూట": "nuta", "మున్నూరు": "munnooru", "నన్నూరు": "nannooru",
     "ఐనూరు": "ainooru",
+    # common alternative spellings
+    "డెబ్భై": "debbai", "డెబ్బయి": "debbai", "తొంబై": "tombhai", "తొంభయి": "tombhai", "ఎనబై": "enabhai",
+    "నలబై": "nalabhai", "ముప్పయి": "muppai", "ఇరవయి": "iravai", "యాబై": "yabhai", "అరవయి": "aravai",
+    "నాల్గు": "naalugu",
 }
 _NATIVE_WORDS = {
     # Hindi (Devanagari)
@@ -435,6 +474,9 @@ _NATIVE_WORDS = {
     "ढाई": "dhai", "साढ़े": "saade", "साढे": "saade", "मत": "mat", "दे": "de", "दो": "do", "या": "ya", "पक्का": "pakka", "रहने": "rehne", "भैया": "bhaiya",
     "जी": "ji", "और": "aur", "लो": "lo", "ले": "le", "सस्ता": "sasta", "मिलेगा": "milega", "कहीं": "kahin",
     "जा": "ja", "रहा": "raha", "प्रति": "per", "रुको": "ruko", "रुकिए": "rukiye", "रुकिये": "rukiye", "अब": "ab",
+    "पाव": "paav", "तौल": "taul", "तोल": "taul", "छोड़ो": "chhodo", "छोड़": "chhod", "लेना": "lena",
+    "लूंगा": "lunga", "लूंगी": "lungi", "लेंगे": "lenge", "सही": "sahi", "लिटर": "litre", "किग्रा": "kg", "ट्रे": "tray",
+    "जाने": "jaane", "पैक": "pack", "पॅकेट": "packet",
     # Telugu
     "సరే": "sare", "సరి": "sari", "ఓకే": "ok", "ఓకె": "ok", "డీల్": "deal", "డన్": "done", "కిలో": "kilo",
     "కిలోలు": "kilolu", "కిలోల": "kilola", "కేజీ": "kg", "కేజీలు": "kg", "గ్రాములు": "gram", "గ్రాము": "gram",
@@ -448,6 +490,7 @@ _NATIVE_WORDS = {
     "ఇస్తా": "ista", "లేదా": "leda", "అలాగే": "alage", "కావాలి": "kavali", "తగ్గించండి": "tagginchandi",
     "కుదరదు": "kudaradu", "అవ్వదు": "avvadu", "దొరకదు": "dorakadu", "ఎంత": "entha", "కిలోకి": "kilo ki",
     "చొప్పున": "choppuna", "ఆగండి": "aagandi", "ఆగు": "aagu", "ఇప్పుడు": "ippudu",
+    "కట్టండి": "kattandi", "కట్టు": "kattu", "ట్రే": "tray", "ట్రేలు": "trays",
 }
 
 
@@ -472,6 +515,31 @@ def _native_table() -> dict[str, str]:
 
 
 _NATIVE = _native_table()
+
+
+def _num_canon_table() -> dict[str, str]:
+    """Vowel-folded spelling -> a canonical romanised Hindi/Telugu number word, for spellings the tables lack
+    ("pachaanve" -> 95, "nalgu" -> 4). Folded forms that are ordinary words ("sath" = with, "noru" = mouth, "tin") are
+    excluded, and so is any fold shared by two different values."""
+    vals: dict[str, set[int]] = {}
+    canon: dict[str, str] = {}
+    for tab in (_HI, _TE_ONES, _TE_SMALL, _TE_HUNDRED):
+        for w, v in tab.items():
+            f = _vowel_fold(w)
+            vals.setdefault(f, set()).add(v)
+            canon.setdefault(f, w)
+    block = {"sat", "sath", "tin", "idu", "noru", "modu"}
+    return {f: w for f, w in canon.items() if len(vals[f]) == 1 and f not in block}
+
+
+_NUM_CANON = _num_canon_table()
+_NUM_KNOWN = set(_HI) | _TE_WORDS | set(_EN_ONES) | set(_EN_TENS) | set(_UNITS) | set(_FRACTIONS) | {"sau", "hundred"}
+
+
+def _canon_num(w: str) -> str:
+    if w in _NUM_KNOWN or not w.isascii() or not w.isalpha():
+        return w
+    return _NUM_CANON.get(_vowel_fold(w), w)
 _OPEN = ("PENDING", "NEGOTIATING")
 _ROLES = ("shopkeeper", "customer")
 
@@ -517,11 +585,17 @@ def _parse_en(raw: list[str], i: int):
             elif last == "tens" and v < 10:
                 val += v
                 last = "ones"
+            elif last == "ones" and j == i + 1 and v >= 10:
+                val = val * 100 + v  # Indian English price: "one fifteen" = 115
+                last = "teen"
             else:
                 break
         elif w in _EN_TENS:
             if last in ("start", "hundred"):
                 val += _EN_TENS[w]
+                last = "tens"
+            elif last == "ones" and j == i + 1:
+                val = val * 100 + _EN_TENS[w]  # "one forty" = 140, "two eighty" = 280, "six twenty five" = 625
                 last = "tens"
             else:
                 break
@@ -605,6 +679,7 @@ def _parse_te(raw: list[str], i: int):
 
 
 def _merge_numbers(raw: list[str]) -> list[_Tok]:
+    raw = [_canon_num(w) for w in raw]
     out: list[_Tok] = []
     i, n = 0, len(raw)
     while i < n:
@@ -622,6 +697,10 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
         if w in _FRACTIONS and i + 1 < n and raw[i + 1] == "sau" and _FRACTIONS[w] > 1:
             out.append(_Tok(f"{w} sau", _FRACTIONS[w] * 100))  # "dedh sau" = 150, "dhai sau" = 250
             i += 2
+            continue
+        if w in _PAAV and i + 1 < n and raw[i + 1] in _UNITS:
+            out.append(_Tok(w, Fraction(1, 4), True))  # "paav kilo" = a quarter kilo
+            i += 1
             continue
         if w in _FRACTIONS:
             out.append(_Tok(w, _FRACTIONS[w], True))
@@ -641,7 +720,7 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
                 i = j
                 continue
         if w in _AMBIG_NUM and (
-                (w == "do" and i > 0 and raw[i - 1] in _QTY_FIRST_EXCLUDE)
+                (w == "do" and i > 0 and (raw[i - 1] in _QTY_FIRST_EXCLUDE or raw[i - 1] in _DO_VERB_PREV))
                 # a final "do" with no unit/price word after it is the verb "give" ("aloo ek kilo do")
                 or (w == "do" and i > 0 and all(x in _DO_TAIL for x in raw[i + 1:]))
                 or (i > 0 and raw[i - 1] in _ENG_PREV)
@@ -874,6 +953,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     prices: list[tuple[int, Fraction, bool]] = []
     info = _Info()
 
+    # pass 0: money changed hands, not a price: "change for five hundred", "500 ka chhutta", "vanda ki chillara"
+    for i in range(n):
+        if toks[i].val is None and toks[i].text in _CHANGE_WORDS:
+            for d in (-3, -2, -1, 1, 2, 3):
+                k = i + d
+                if 0 <= k < n and toks[k].val is not None and all(
+                        toks[x].val is None and toks[x].text in _CHANGE_GLUE for x in range(min(i, k) + 1, max(i, k))):
+                    used[k] = True
     # pass 0: negated numbers ("2 kg not 1") and ambiguous alternatives ("fifty or sixty", "2 or 3 kg")
     for i in range(n - 1):
         if toks[i].val is None and toks[i].text in ("not", "nahi", "nahin") and toks[i + 1].val is not None:
@@ -984,6 +1071,8 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
             qtys.append((i, t.val, None))
         elif (i + 1) in prod_starts and t.val <= 25:
             qtys.append((i, t.val, None))
+        elif t.val == 1 and t.text in ("one", "ek", "okati", "okkati"):
+            pass  # a bare word "one" is a pronoun / article ("a fresh one came"), never a price of Rs 1
         else:
             prices.append((i, t.val, False))
         used[i] = True
@@ -1545,6 +1634,13 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         and eff in ("customer", "unknown")):
                     withdraw(ct, eff, uid)  # "aloo rehne do" after agreeing on aloo
                     last_decisive = eff
+                    continue
+                if (ct is not None and ct.state == "AGREED" and not has_num and bundle_price is None
+                        and not (info.cancel or info.oos or info.reject or info.discount or info.unclear)
+                        and not any(x.text in _MORE_WORDS for x in clause.toks)):
+                    # the agreed product named again without numbers ("sugar le leta hoon", "onions, pack them"): a
+                    # reference to the same sale, never a second (empty) transaction. "aur aloo" / "one more" asks
+                    # for more and still opens a new transaction.
                     continue
                 if (ct is not None and ct.state == "AGREED" and ct.bundle is None and info.price is not None
                         and info.qty is None and not (info.cancel or info.oos or info.oos_any or info.reject
