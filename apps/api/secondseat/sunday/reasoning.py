@@ -41,7 +41,7 @@ from .core import Member
 
 MAX_QUESTION = 500
 INTENTS = ("sales_change", "unavailable_demand", "reorder", "negotiators", "past_decisions", "recurring_problems", "attention_today",
-           "product_question", "meeting_question", "unknown")
+           "product_question", "meeting_question", "unknown", "clarify")
 CONFIRMED_MEMORY = ("verified", "user_provided")  # memory_engine.STATUSES; inferred/hypothesis/outdated are not facts
 # memory kinds that hold one current value per subject (a supplier, a preference, a standing note); event kinds (transactions,
 # decisions, negotiation outcomes, meetings, issues) legitimately have many different memories per subject
@@ -111,7 +111,7 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
                 best = (len(n), p)
     if best or not fuzzy:
         return best[1] if best else None
-    keys, words = NL.word_keys(q), NL.words(q)
+    keys, words = NL.word_keys(q, skip_function_words=True), NL.words(q)
     for p in prods:
         for name in [p["name"], *(p["aliases"] or [])]:
             nk, nw = NL.word_keys(name), NL.words(name)
@@ -125,20 +125,126 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
     return best[1] if best else None
 
 
-def _classify(conn: Connection, b: str, n: NL.Normalised) -> tuple[str, dict | None]:
-    q = n.text  # the question with recognised Hindi / Telugu words glossed into English (unchanged for English questions)
-    product = _match_product(conn, b, n.original, fuzzy=n.indic)
-    scores = {k: sum(1 for rx in v if rx.search(q)) for k, v in _CUE_RX.items()}
+# ───────────── routing: scores, confidence, clarification ─────────────
+# English questions are scored exactly as before (one point per distinct cue hit, ties broken by _PRIORITY). Hindi / Telugu
+# questions (lang.identify: not confidently English) are scored on their gloss with the same cues PLUS the weighted rules
+# below, which encode what the head of a Hindi / Telugu question is when two cue families meet ("who asked for a discount" is
+# negotiation, not unavailable demand; "which discounts did I approve" is a decision; "most important work" is today's
+# attention, not meeting tasks). A Hindi / Telugu question whose best intents tie (outside the pairs below whose order is
+# reliable), that joins two topics ("stock and sales"), or that only names a broad topic ("orders?", "goods?") gets a
+# clarification with the likely options instead of a guess.
+_INDIC_RULES: list[tuple[str, str, float]] = [
+    ("negotiators", r"\bwho\b.*\b(?:discounts?|negotiat\w*|bargain\w*)\b|\b(?:discounts?|negotiat\w*)\b.*\bwho\b", 2),
+    ("negotiators", r"\b(?:asked for|ask for)\b.{0,25}\bdiscounts?\b|\bdiscounts?\b.{0,25}\b(?:asked for|ask for)\b", 1),
+    ("past_decisions", r"\b(?:approved|pending approval|rejected)\b", 2),
+    ("attention_today", r"\b(?:urgent|important|priority|priorities)\b.{0,12}\btasks\b|\bmost (?:urgent|important)\b", 3),
+    ("attention_today", r"\b(?:important|priorities)\b", 1),
+    ("attention_today", r"\bfirst\b.{0,30}\bwhat should i\b|\b(?:today|now)\b.{0,30}\bfirst\b|\bfirst\b.{0,30}\btoday\b", 2),
+    ("unavailable_demand", r"\b(?:missed|lost|went away)\b", 2),
+    ("unavailable_demand", r"\bnot available\b.{0,40}\b(?:orders?|customers|sales?)\b|\b(?:orders?|customers)\b.{0,40}\bnot available\b", 1),
+    ("reorder", r"\babout to run out\b|\bsoon\b.{0,20}\b(?:running low|out of stock|run out)\b", 2),
+    ("recurring_problems", r"\bagain and again\b.{0,40}\b(?:out of stock|not available|running low)\b"
+                           r"|\b(?:out of stock|not available)\b.{0,40}\bagain and again\b", 2),
+    ("meeting_question", r"\bmeetings?\b", 1),
+]
+_INDIC_RX = [(k, re.compile(p), w) for k, p, w in _INDIC_RULES]
+_MEETING_WORDS = re.compile(r"\bmeetings?\b")
+_DECISION_WORDS = re.compile(r"\b(?:decided|decisions?|approved|rejected|pending approval)\b")
+_PRODUCT_DETAIL = re.compile(r"\b(?:left|kg|how many|how much|stock|price of|stock of|how is it selling)\b")
+# a broad topic named on its own: the intents it could mean
+_BROAD = {"order": ("reorder", "sales_change", "unavailable_demand"), "orders": ("reorder", "sales_change", "unavailable_demand"),
+          "products": ("sales_change", "reorder"), "items": ("sales_change", "reorder"), "stock": ("reorder", "unavailable_demand"),
+          "sales": ("sales_change",), "sold": ("sales_change",), "discount": ("negotiators", "past_decisions"),
+          "decisions": ("past_decisions", "meeting_question"), "customers": ("negotiators", "unavailable_demand")}
+_TOPIC = r"(order|orders|products|items|stock|sales|sold|discount|decisions|customers)"
+_JOINED = re.compile(rf"\b{_TOPIC}\b\s*(?:,|and|aur|और|mariyu|మరియు|&)\s*\b{_TOPIC}\b")
+# tied pairs whose order (_PRIORITY) is reliable: the first-listed intent is the more specific reading of the same question
+_RELIABLE_TIES = {frozenset(p) for p in [
+    ("meeting_question", "past_decisions"), ("meeting_question", "attention_today"), ("meeting_question", "sales_change"),
+    ("unavailable_demand", "sales_change"), ("reorder", "sales_change"), ("reorder", "attention_today"),
+    ("negotiators", "sales_change"), ("past_decisions", "attention_today"), ("recurring_problems", "sales_change"),
+    ("recurring_problems", "attention_today"), ("sales_change", "attention_today"), ("sales_change", "product_question"),
+    ("past_decisions", "product_question"), ("unavailable_demand", "attention_today"), ("negotiators", "attention_today"),
+    ("reorder", "product_question"), ("meeting_question", "reorder"), ("meeting_question", "recurring_problems"),
+    ("negotiators", "recurring_problems")]}
+
+
+class Route:
+    """How a question was routed: intent ("clarify" when Sunday will not guess), subject product, the per-intent scores, the
+    winning margin and a 0..1 confidence, the options offered for a clarification, and the language identification."""
+
+    def __init__(self, intent: str, product: dict | None, scores: dict, n: NL.Normalised, options: list[str] | None = None,
+                 reason: str = ""):
+        self.intent, self.product, self.scores, self.n = intent, product, scores, n
+        self.options = options or []
+        self.reason = reason
+        ranked = sorted(scores.values(), reverse=True) + [0, 0]
+        self.margin = ranked[0] - ranked[1]
+        self.confidence = 0.0 if intent in ("clarify", "unknown") or not ranked[0] else round(min(1.0, self.margin / ranked[0] + 0.5), 2)
+
+
+def _scores(q: str, product: dict | None, indic: bool) -> dict[str, float]:
+    scores: dict[str, float] = {k: sum(1 for rx in v if rx.search(q)) for k, v in _CUE_RX.items()}
     if product:
         scores["product_question"] += 1
+    if indic:
+        for k, rx, w in _INDIC_RX:
+            if rx.search(q):
+                scores[k] += w
+        if _DECISION_WORDS.search(q) and not _MEETING_WORDS.search(q):
+            # the decision is the head of the question ("what did I decide about potato price"); a decision taken IN a
+            # meeting stays a meeting question
+            scores["past_decisions"] += 1
+            if product:
+                scores["past_decisions"] += 1
+        if product and _PRODUCT_DETAIL.search(q) and not _DECISION_WORDS.search(q):
+            scores["product_question"] += 1  # "how many kg of rice are left": a question about that product
+    return scores
+
+
+def route(conn: Connection, b: str, n: NL.Normalised) -> Route:
+    q = n.text  # the question with recognised Hindi / Telugu words glossed into English (unchanged for English questions)
+    product = _match_product(conn, b, n.original, fuzzy=n.indic)
+    scores = _scores(q, product, n.indic)
     top = max(scores.values())
+    if not n.indic:  # English: exactly the routing it always had
+        if top == 0:
+            return Route("unknown", None, scores, n)
+        return Route(next(k for k in _PRIORITY if scores[k] == top), product, scores, n)
+    tied = [k for k in _PRIORITY if scores[k] == top and top > 0]
+    joined = _JOINED.search(q)
+    if joined and joined.group(1) != joined.group(2):
+        opts = list(dict.fromkeys(_BROAD[joined.group(1)][:2] + _BROAD[joined.group(2)][:2]))
+        # two topics joined ("stock and sales") are two questions, unless one clear head outside them wins by 2+
+        clear_head = bool(tied) and tied[0] not in opts and top - max(scores[o] for o in opts) >= 2
+        if len(opts) > 1 and not clear_head:
+            return Route("clarify", product, scores, n, opts[:3], "two topics joined")
     if top == 0:
-        return "unknown", None
-    intent = next(k for k in _PRIORITY if scores[k] == top)
-    return intent, product
+        broad = [w for w in re.findall(r"[a-z]+", q) if w in _BROAD]
+        if not broad:
+            return Route("unknown", None, scores, n)
+        opts = list(dict.fromkeys(o for w in broad for o in _BROAD[w]))
+        if product:
+            opts = ["product_question", *opts]
+        if len(opts) == 1:
+            return Route(opts[0], product, scores, n)
+        return Route("clarify", product, scores, n, opts[:3], "only a broad topic")
+    if len(tied) > 1 and not all(frozenset((tied[0], t)) in _RELIABLE_TIES for t in tied[1:]):
+        return Route("clarify", product, scores, n, tied[:3], "tie")
+    ranked = sorted((k for k in _PRIORITY if scores[k] > 0), key=lambda k: -scores[k])
+    if n.lang is not None and n.lang.strong == 0 and top < 2 and len(ranked) > 1:
+        # only fuzzy Hindi / Telugu evidence (unlisted spellings) and a weak, contested intent: ask instead of guessing
+        return Route("clarify", product, scores, n, ranked[:3], "low language confidence")
+    return Route(tied[0], product, scores, n)
+
+
+def _classify(conn: Connection, b: str, n: NL.Normalised) -> tuple[str, dict | None]:
+    r = route(conn, b, n)
+    return r.intent, r.product
 
 
 def classify(conn: Connection, b: str, question: str) -> tuple[str, dict | None]:
+    """(intent, subject product). The intent is "clarify" when a Hindi / Telugu question is ambiguous (see route)."""
     return _classify(conn, b, NL.normalise(question))
 
 
@@ -170,7 +276,12 @@ def _sales_change(conn, m, q, product, r: R):
         r.lines.append(f"Today ({td['day']} IST): {rupees(td['revenue_paise'])} from {td['orders']} completed order(s).")
         r.fig("revenue today", td["revenue_paise"], "paise")
         r.fig("orders today", td["orders"], "orders")
-    if re.search(r"\byesterday\b", q) and len(t["daily"]) >= 2:  # also "kal" / "ninna" read as yesterday (lang.normalise)
+    if re.search(r"\bday before yesterday\b", q) and len(t["daily"]) >= 3:  # also "parso" (past tense) / "monna"
+        bd = t["daily"][-3]
+        r.lines.append(f"Day before yesterday ({bd['day']} IST): {rupees(bd['revenue_paise'])} from {bd['orders']} completed order(s).")
+        r.fig("revenue day before yesterday", bd["revenue_paise"], "paise")
+        r.fig("orders day before yesterday", bd["orders"], "orders")
+    elif re.search(r"\byesterday\b", q) and len(t["daily"]) >= 2:  # also "kal" / "ninna" read as yesterday (lang.normalise)
         yd = t["daily"][-2]
         r.lines.append(f"Yesterday ({yd['day']} IST): {rupees(yd['revenue_paise'])} from {yd['orders']} completed order(s).")
         r.fig("revenue yesterday", yd["revenue_paise"], "paise")
@@ -756,9 +867,16 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     reasoning provider (None when unconfigured); pass None to force deterministic, or a stub in tests."""
     q = " ".join((question or "").split())[:MAX_QUESTION]
     n = NL.normalise(q)  # Hindi / Telugu words -> the English words the cues and handlers read (English: unchanged)
-    intent, product = _classify(conn, m.business_id, n)
+    rt = route(conn, m.business_id, n)
+    intent, product = rt.intent, rt.product
+    lang_info = _lang_info(n)
+    if intent == "clarify":
+        return _clarification(conn, m, q, rt, lang_info)
     r = R()
     r.lang = n
+    if intent == "unknown" and n.unsupported:
+        r.lines.append("Sunday keeps no records of " + " or ".join(_UNSUPPORTED_LABEL[u] for u in n.unsupported)
+                       + ", so I can't answer that from this business's data.")
     years = {int(y) for y in re.findall(r"\b((?:19|20)\d{2})\b", n.text)}
     if intent not in ("unknown", "meeting_question", "attention_today") and (years - {_today(conn).year} or re.search(r"\b(last|previous|pichle|pichhle|gata) (year|saal|samvatsaram)\b", n.text)):
         # every answer covers at most the last 30 days: never answer a question about another period with today's figures
@@ -771,6 +889,12 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
         r.uncertainty.append(f"“kal” can mean yesterday or tomorrow; I read it as {n.kal} ({day:%Y-%m-%d} IST)"
                              + (" because nothing else in the question gives the tense." if n.kal_ambiguous else " from the tense of the question.")
                              + (" Sunday does not forecast sales; the figures are recorded sales." if n.kal == "tomorrow" and intent == "sales_change" else ""))
+    if n.parso and intent != "unknown":  # "parso": day before yesterday or day after tomorrow, by tense
+        day = _today(conn) + timedelta(days=2 if n.parso == "day after tomorrow" else -2)
+        r.uncertainty.append(f"“parso” can mean the day before yesterday or the day after tomorrow; I read it as the {n.parso} "
+                             f"({day:%Y-%m-%d} IST)"
+                             + (" because nothing else in the question gives the tense." if n.parso_ambiguous else " from the tense of the question.")
+                             + (" Sunday does not forecast sales; the figures are recorded sales." if n.parso == "day after tomorrow" and intent == "sales_change" else ""))
     label = A.data_label(conn, m.business_id)
     if label == "synthetic_demo" and intent != "unknown":
         r.uncertainty.append("This business's records are synthetic demo data; patterns are illustrative.")
@@ -793,4 +917,113 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
             answer, method = phrased, meth
     return {"question": q, "answer": answer, "intent": intent, "subject": {"product_id": product["id"], "name": product["name"]} if product else None,
             "figures": r.figures, "evidence": r.evidence, "memories": memories,
-            "uncertainty": " ".join(r.uncertainty) or None, "method": method, "data_label": label}
+            "uncertainty": " ".join(r.uncertainty) or None, "method": method, "data_label": label,
+            "clarification": None, "language": lang_info}
+
+
+# ───────────── clarification (read-only; never guesses, never calls the LLM) ─────────────
+
+_UNSUPPORTED_LABEL = {"credit": "credit (udhaar / appu)", "expenses": "expenses (kharcha / kharchu)"}
+_CLARIFY_HEADER = {
+    "en": "I'm not sure which of these you mean, so I haven't guessed. Please ask one of these:",
+    "hi-deva": "मुझे पक्का नहीं पता कि आप इनमें से क्या पूछ रहे हैं, इसलिए मैंने अंदाज़ा नहीं लगाया। इनमें से कोई एक पूछिए:",
+    "hi-rom": "Mujhe pakka nahi pata ki aap inmein se kya poochh rahe hain, isliye maine andaaza nahi lagaya. Inmein se ek poochhiye:",
+    "te-tel": "మీరు వీటిలో ఏది అడుగుతున్నారో నాకు ఖచ్చితంగా తెలియలేదు, అందుకే ఊహించలేదు. వీటిలో ఒకటి అడగండి:",
+    "te-rom": "Meeru veetilo edi adugutunnaro naaku khachitanga teliyaledu, anduke oohinchaledu. Veetilo okati adagandi:",
+}
+# per intent and language family: (label, a question in that language that routes to the intent)
+_CLARIFY_OPTIONS: dict[str, dict[str, tuple[str, str]]] = {
+    "sales_change": {"en": ("Sales and how they changed", "How were sales this week?"),
+                     "hi-deva": ("बिक्री और उसमें बदलाव", "इस हफ्ते बिक्री कैसी रही?"),
+                     "hi-rom": ("Bikri aur usmein badlaav", "is hafte bikri kaisi rahi?"),
+                     "te-tel": ("అమ్మకాలు, వాటి మార్పు", "ఈ వారం అమ్మకాలు ఎలా ఉన్నాయి?"),
+                     "te-rom": ("Ammakalu, vaati maarpu", "ee vaaram ammakalu ela unnayi?")},
+    "unavailable_demand": {"en": ("What customers asked for that was not available",
+                                  "which products did customers ask for that were not available"),
+                           "hi-deva": ("ग्राहकों ने जो माँगा पर नहीं था", "ग्राहकों ने क्या मांगा जो हमारे पास नहीं था?"),
+                           "hi-rom": ("Grahakon ne jo maanga par nahi tha", "grahakon ne kya maanga jo stock mein nahi tha?"),
+                           "te-tel": ("కస్టమర్లు అడిగినా మన దగ్గర లేనివి", "కస్టమర్లు అడిగినవి కానీ మన దగ్గర లేనివి ఏవి?"),
+                           "te-rom": ("Customers adiginavi kaani mana daggara levu", "customers adiginavi kaani mana daggara levu, avi enti?")},
+    "reorder": {"en": ("What to reorder / what is running low", "What should I reorder and why?"),
+                "hi-deva": ("क्या दोबारा मंगाना है, क्या कम पड़ रहा है", "मुझे क्या मंगाना चाहिए और क्यों?"),
+                "hi-rom": ("Kya mangwana hai, kya kam pad raha hai", "mujhe kya mangwana chahiye aur kyun?"),
+                "te-tel": ("ఏమి మళ్ళీ ఆర్డర్ చేయాలి", "ఏమి మళ్ళీ ఆర్డర్ చేయాలి, ఎందుకు?"),
+                "te-rom": ("Emi malli order cheyali", "emi malli order cheyali, enduku?")},
+    "negotiators": {"en": ("Who negotiates / asks for discounts", "who bargains the most?"),
+                    "hi-deva": ("कौन मोलभाव करता है, छूट माँगता है", "सबसे ज़्यादा छूट कौन माँगता है?"),
+                    "hi-rom": ("Kaun mol bhav karta hai, chhoot maangta hai", "sabse zyada chhoot kaun maangta hai?"),
+                    "te-tel": ("ఎవరు బేరమాడుతారు, డిస్కౌంట్ అడుగుతారు", "ఎవరు ఎక్కువగా బేరమాడుతారు?"),
+                    "te-rom": ("Evaru beram aadutaru, discount adugutaru", "evaru ekkuva beram aadutaru?")},
+    "past_decisions": {"en": ("Your decisions: made, approved or still pending", "Which decisions are still pending?"),
+                       "hi-deva": ("आपके फैसले: लिए गए या बाकी", "कौन से फैसले अभी बाकी हैं?"),
+                       "hi-rom": ("Aapke faisle: liye gaye ya baaki", "kaunse faisle abhi baaki hain?"),
+                       "te-tel": ("మీ నిర్ణయాలు: తీసుకున్నవి, పెండింగ్‌లో ఉన్నవి", "ఏ నిర్ణయాలు ఇంకా పెండింగ్‌లో ఉన్నాయి?"),
+                       "te-rom": ("Mee nirnayalu: teesukunnavi, pending lo unnavi", "ye decisions inka pending lo unnayi?")},
+    "recurring_problems": {"en": ("Recurring problems", "any recurring problems?"),
+                           "hi-deva": ("बार बार होने वाली दिक्कतें", "बार बार कौन सी दिक्कतें आ रही हैं?"),
+                           "hi-rom": ("Baar baar hone wali dikkatein", "baar baar kya dikkat aa rahi hai?"),
+                           "te-tel": ("మళ్ళీ మళ్ళీ వచ్చే సమస్యలు", "ఏ ఇబ్బందులు పదే పదే వస్తున్నాయి?"),
+                           "te-rom": ("Malli malli vache samasyalu", "ye ibbandulu pade pade vastunnayi?")},
+    "attention_today": {"en": ("What needs your attention today", "what needs my attention today"),
+                        "hi-deva": ("आज किस पर ध्यान देना है", "आज सबसे ज़रूरी क्या है?"),
+                        "hi-rom": ("Aaj kis par dhyan dena hai", "mujhe aaj kis cheez par dhyan dena chahiye?"),
+                        "te-tel": ("ఈ రోజు దేనిపై దృష్టి పెట్టాలి", "ఈ రోజు నేను ఏమి చూసుకోవాలి?"),
+                        "te-rom": ("Ivala deni meeda drushti pettali", "ivala nenu emi choosukovali?")},
+    "meeting_question": {"en": ("Meeting decisions and action items", "What did we decide in the previous meeting?"),
+                         "hi-deva": ("मीटिंग के फैसले और काम", "पिछली मीटिंग में क्या तय हुआ?"),
+                         "hi-rom": ("Meeting ke faisle aur kaam", "pichhli meeting mein kya tay hua tha?"),
+                         "te-tel": ("మీటింగ్ నిర్ణయాలు, పనులు", "గత సమావేశంలో ఏమి నిర్ణయించాం?"),
+                         "te-rom": ("Meeting nirnayalu, panulu", "gatha meeting lo emi nirnayinchamu?")},
+}
+_PRODUCT_OPTION = {"en": ("{n}: price, stock and sales", "what is the stock of {n}"),
+                   "hi-deva": ("{n}: दाम, स्टॉक, बिक्री", "{n} का स्टॉक कितना है?"),
+                   "hi-rom": ("{n}: daam, stock, bikri", "{n} ka stock kitna hai?"),
+                   "te-tel": ("{n}: ధర, స్టాక్, అమ్మకాలు", "{n} స్టాక్ ఎంత ఉంది?"),
+                   "te-rom": ("{n}: dhara, stock, ammakalu", "{n} stock entha undi?")}
+
+
+def _reply_family(n: NL.Normalised) -> str:
+    """Language family for a reply: en, hi-deva, hi-rom, te-tel, te-rom (script questions get script replies)."""
+    lid = n.lang
+    if lid is None or lid.english:
+        return "en"
+    if lid.script == "devanagari":
+        return "hi-deva"
+    if lid.script == "telugu":
+        return "te-tel"
+    fam = lid.family
+    if lid.script == "mixed":
+        return "hi-deva" if fam == "hi" else "te-tel"
+    return "hi-rom" if fam == "hi" else "te-rom"
+
+
+def _lang_info(n: NL.Normalised) -> dict:
+    lid = n.lang
+    return {"script": n.script, "language": lid.lang if lid else "en", "confidence": lid.confidence if lid else 1.0,
+            "reply_family": _reply_family(n)}
+
+
+def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: dict) -> dict:
+    """The question is kept as asked; 2-3 likely readings are offered in the asker's language family, each with a question that
+    Sunday routes to it. Nothing is read beyond the catalogue / data label and nothing is written; no LLM is called."""
+    fam = lang_info["reply_family"]
+    opts = []
+    for o in rt.options[:3]:
+        if o == "product_question":
+            if not rt.product:
+                continue
+            label, ex = (t.format(n=rt.product["name"]) for t in _PRODUCT_OPTION[fam])
+        else:
+            label, ex = _CLARIFY_OPTIONS[o][fam]
+        opts.append({"intent": o, "label": label, "question": ex})
+    lines = [_CLARIFY_HEADER[fam]] + [f"{i}. {o['label']} — “{o['question']}”" for i, o in enumerate(opts, 1)]
+    if fam != "en":
+        lines.append("(" + _CLARIFY_HEADER["en"] + " " + "; ".join(_CLARIFY_OPTIONS[o["intent"]]["en"][0] if o["intent"] in _CLARIFY_OPTIONS
+                                                                   else "the product's price, stock and sales" for o in opts) + ".)")
+    readings = ", ".join(o["intent"].replace("_", " ") for o in opts)
+    return {"question": q, "answer": "\n".join(lines), "intent": "clarify",
+            "subject": {"product_id": rt.product["id"], "name": rt.product["name"]} if rt.product else None,
+            "figures": [], "evidence": [], "memories": [],
+            "uncertainty": f"The question could mean {readings}; Sunday did not guess ({rt.reason}).",
+            "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
+            "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}
