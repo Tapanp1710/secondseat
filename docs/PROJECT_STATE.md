@@ -11,6 +11,11 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
+**Final local product completion, 2026-11-16 (latest):** see **docs/sunday/FINAL_EXECUTION_REPORT.md**, with
+FINAL_PRODUCT_STATUS.md, FINAL_ACCEPTANCE_MATRIX.md, FINAL_TEST_REPORT.md, FINAL_KIRANA_VALIDATION.md and
+FINAL_WOVENWHALE_VALIDATION.md. Both demo businesses complete their full workflows locally (synthetic inputs); no
+real-world, Sarvam or hosted verification.
+
 | Document | Purpose |
 |---|---|
 | docs/sunday/FINAL_BUILD_AUDIT.md | Starting audit (state before the final mission) |

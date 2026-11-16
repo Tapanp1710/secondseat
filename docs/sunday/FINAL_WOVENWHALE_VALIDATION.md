@@ -1,0 +1,82 @@
+# Sunday: final WovenWhale validation
+
+Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence types are kept apart:
+
+- **Tested in code**: unit, API and browser tests on an isolated local Postgres.
+- **Synthetic**: hand-written meeting transcripts and synthesised speech.
+- **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
+  mocked; live Sarvam accuracy is **not verified**.
+
+## 1. Workflow
+
+| Step | Status | Evidence |
+|---|---|---|
+| Meeting audio input: upload | COMPLETE LOCALLY | `test_sunday_meetings_pipeline` |
+| Meeting audio input: live chunks | COMPLETE LOCALLY | `test_sunday_meetings_live` |
+| Typed meeting lines | COMPLETE LOCALLY | browser `workflows.spec` |
+| Audio validation: not WAV, MP3, bad RIFF, header-only, 8-bit, 3 channels, 96 kHz → 422; > 300 s → 413; > 25 MB → 413; wrong type → 415; silent/empty → 422 no_speech | COMPLETE LOCALLY | pipeline tests (the transcriber is never called) |
+| Truncated WAV decodes its complete frames (was HTTP 500) | COMPLETE LOCALLY | `test_truncated_wav_decodes_its_complete_frames_instead_of_a_500` |
+| Transcription: local faster-whisper | COMPLETE LOCALLY | upload test on synthesised Windows speech |
+| Transcription and diarisation: Sarvam | BLOCKED BY EXTERNAL DEPENDENCY | mocked batch job; needs a key |
+| Speaker attribution: never invented ("Unknown speaker" without diarisation or enrolment; "Speaker 1/2" from diarisation) | COMPLETE LOCALLY | pipeline tests |
+| Transcript timestamps increase, never overlap, within 300 ms of the speech | COMPLETE LOCALLY | pipeline tests |
+| Meeting summary (rule-based) | COMPLETE LOCALLY | extractor tests |
+| Decision extraction: confirmed vs proposal, hedge, past reference, reversal | PARTIALLY COMPLETE | held-out recall 0.625 (section 2) |
+| Action items | PARTIALLY COMPLETE | held-out recall 0.714, precision 1.0 |
+| Owners only when stated; deadlines only when stated, resolved against the IST meeting date | COMPLETE LOCALLY | 0 invented owners and deadlines on all 32 meetings |
+| Open questions vs commitments | COMPLETE LOCALLY | P/R 1.0 on dev and held-out |
+| Every decision, action and question keeps its source line (verbatim, speaker, time) | COMPLETE LOCALLY | extractor tests; browser test shows the evidence |
+| Failed transcription creates no utterance or summary | COMPLETE LOCALLY | pipeline tests (`analysed=false`) |
+| Searchable meeting history by keyword, person and date | COMPLETE LOCALLY | `test_meeting_history_search_by_keyword_person_and_date` |
+| Source-linked answers through Ask Sunday ("previous meeting", "overdue tasks", "needs attention") | COMPLETE LOCALLY | `test_sunday_ai_regression`, `test_sunday_meetings_pipeline` |
+| Real meetings | NOT TESTED | protocol and thresholds in WOVENWHALE_REAL_WORLD_VALIDATION.md |
+
+## 2. Synthetic meeting evaluation
+
+`fixtures/wovenwhale_meetings_eval.json` (24 meetings, used while fixing) and `fixtures/wovenwhale_meetings_holdout.json` (8
+meetings, not used while fixing). English plus Hindi and Telugu code-mixing. Hard negatives: tentative proposals, "let's
+think about it", questions phrased like tasks, a decision reversed in the same meeting, deadlines without owners, owners
+without deadlines, unattributed speakers. Test: `test_sunday_meetings_eval.py`.
+
+| Category | Dev before fixes P / R | Dev after P / R | Held-out P / R |
+|---|---|---|---|
+| Decisions | 0.611 / 0.733 | 1.000 / 0.933 | 1.000 / 0.625 |
+| Action items | 0.795 / 0.745 | 1.000 / 1.000 | 1.000 / 0.714 |
+| Owners | 0.969 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 |
+| Deadlines | 1.000 / 0.933 | 1.000 / 1.000 | 1.000 / 0.889 |
+| Open questions | 0.800 / 0.800 | 1.000 / 1.000 | 1.000 / 1.000 |
+
+Before the fixes the dev set had 5 invented owners and 3 reversed decisions kept; after, 0 and 0 on both sets.
+**The held-out column is the realistic estimate.** The extractor misses phrasings it was not written for ("the plan is
+settled", "I agree", bare imperatives, "bhej do", "forget that, we're switching to …"). Missing a decision is the safe
+failure: nothing is invented, but the owner must check the transcript.
+
+## 3. Defects fixed in this mission
+
+Two-digit dates ("by 20 November") were missed; status statements and percentages ("went up by 8 percent") became tasks;
+questions with a deadline became tasks; vocative questions ("Rohit, will the batch arrive…?") invented owners; "let me
+know", "I'm going to be travelling" and "we'll …" invented owners; requirements, hedges and past references became
+decisions; reversed decisions were kept; Hindi/Telugu code-mixed meetings extracted nothing; a truncated WAV gave HTTP 500;
+meeting history could not be searched by person or date; "Which tasks are overdue?" and "What did we decide in the
+previous meeting?" could get no answer or an answer from an older meeting. Found by the independent QA pass: a decision
+reversed after a first analysis stayed in business memory as a fact; memories that a re-analysis of the same meeting no
+longer produces are now marked outdated with an audit event (`test_reversed_meeting_decision_is_not_kept_as_a_fact_in_memory`).
+
+## 4. Invariants
+
+| Invariant | Status |
+|---|---|
+| Never invent speaker identities | COMPLETE LOCALLY |
+| Never invent owners or deadlines (0 on 32 meetings) | COMPLETE LOCALLY (synthetic) |
+| Proposals are not decisions; questions are not commitments | COMPLETE LOCALLY, with the recall limits above |
+| Every decision and action keeps source evidence | COMPLETE LOCALLY |
+| Failed transcription creates no fabricated summary | COMPLETE LOCALLY |
+
+## 5. Known limitations
+
+1. Uploaded audio has no speaker names unless Sarvam diarisation (key required) or typed lines are used.
+2. A withdrawn (reversed) decision is excluded from stored outputs but not stored as its own record (that would need a
+   migration).
+3. `scripts/validate_recordings.py` measures the Kirana counter flow only; meeting scoring for real recordings uses the
+   protocol in WOVENWHALE_REAL_WORLD_VALIDATION.md.
+4. Recall on unseen phrasing (section 2).
