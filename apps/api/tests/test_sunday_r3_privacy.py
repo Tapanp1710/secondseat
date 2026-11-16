@@ -141,10 +141,13 @@ def meeting(app):
     owner("update sd.conversations set started_at = %s where id = %s", started, cid)
     assert c.post(f"/api/sunday/b/wovenwhale/conversations/{cid}/analyse").status_code == 200
     assert c.post(f"/api/sunday/b/wovenwhale/conversations/{cid}/end").status_code == 200
-    assert c.post("/api/sunday/b/wovenwhale/memories/extract").status_code == 200
     with get_engine().connect() as conn:
         from secondseat.db import acting_for
+        from secondseat.sunday import memory_engine as ME
         with acting_for(conn, "wovenwhale"):
+            # the extraction the meeting_analysed job runs (extract_recent only visits the 20 newest conversations, and
+            # this one is backdated a month)
+            assert ME.extract_from_meeting(conn, "wovenwhale", cid) >= 1
             J.HANDLERS["proactive.scan"](conn, "wovenwhale", {})
         conn.commit()
     return {"client": c, "cid": cid}
@@ -243,6 +246,13 @@ def test_a_redacted_meeting_is_never_analysed_or_remembered_again(meeting):
     r = c.post(f"/api/sunday/b/wovenwhale/conversations/{meeting['cid']}/analyse")
     assert r.status_code == 409 and r.json()["error"]["code"] == "redacted"
     assert c.post("/api/sunday/b/wovenwhale/memories/extract").status_code == 200
+    with get_engine().connect() as conn:
+        from secondseat.db import acting_for
+        from secondseat.sunday import memory_engine as ME
+        with acting_for(conn, "wovenwhale"):
+            assert ME.extract_from_meeting(conn, "wovenwhale", meeting["cid"]) == 0
+            assert ME.extract_from_conversation(conn, "wovenwhale", meeting["cid"]) == 0
+        conn.commit()
     assert owner("""select count(*) from sd.memories where source_type = 'meeting' and source_id like %s and status <> 'outdated'""",
                  f"{meeting['cid']}:%")[0][0] == 0
     r = c.post(f"/api/sunday/b/wovenwhale/conversations/{meeting['cid']}/utterances",
