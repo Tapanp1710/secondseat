@@ -53,7 +53,7 @@ export type LiveEvent = { id: number; type: string; [k: string]: unknown };
 export type LiveChunkResult = { pending_jobs?: number; ack: number; expected_seq: number; state: string; events: LiveEvent[] };
 export type SpeakerProfile = { enrolled: boolean; samples: number; updated_at: string | null; method: string; thresholds?: unknown };
 export type MeetingInsights = {
-  summary: string[]; decisions: { text: string; utterance_id: number; speaker: string }[];
+  summary: string[]; decisions: { text: string; utterance_id: number; speaker: string; ratified_by_utterance_id?: number | null }[];
   action_items: { text: string; owner: string | null; due: string | null; utterance_id: number; status: string }[];
   open_questions: { text: string; utterance_id: number }[]; method: string;
   // suggested but not agreed, and decided then withdrawn in the same meeting: never shown as decisions

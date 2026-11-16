@@ -23,7 +23,8 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
       <section aria-label="Summary"><h3 className="mb-1 text-sm text-fog-300">Summary</h3>
         {ins.summary.length ? <ul className="list-inside list-disc text-sm">{ins.summary.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="text-sm text-fog-500">No summary.</p>}</section>
       <section aria-label="Decisions"><h3 className="mb-1 text-sm text-fog-300">Decisions</h3>
-        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span><Source u={byId.get(s.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+        {ins.decisions.length ? <ul className="space-y-1 text-sm">{ins.decisions.map((s, i) => <li key={i}>{s.text} <span className="text-fog-500">({s.speaker})</span><Source u={byId.get(s.utterance_id)} />
+          {s.ratified_by_utterance_id != null ? <span className="block text-xs text-fog-500">Agreed: <Source u={byId.get(s.ratified_by_utterance_id)} /></span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
         {ins.action_items.length ? (
           <ul className="space-y-1 text-sm">{ins.action_items.map((a, i) => (

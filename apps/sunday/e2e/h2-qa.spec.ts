@@ -29,15 +29,21 @@ test('meetings page: proposals and withdrawn decisions in their own sections, no
     'Kabir: Sounds good.',
     'Priya: We decided to ship the quokka capsule through Delhivery.',
     "Kabir: Forget that, we're switching to Bluedart for the quokka capsule.",
+    "Priya: Let's launch the linen dupattas next month.",
+    "Kabir: I agree, let's do it.",
   ].join('\n'));
   await page.getByRole('button', { name: 'Add typed lines' }).click();
-  await expect(page.getByRole('log', { name: 'Live transcript' }).getByText(/switching to Bluedart/)).toBeVisible();
+  await expect(page.getByRole('log', { name: 'Live transcript' }).getByText(/I agree, let's do it/)).toBeVisible();
   await page.getByRole('button', { name: 'Analyse', exact: true }).click();
 
   const decisions = page.getByRole('region', { name: 'Decisions', exact: true });
   await expect(decisions.getByText(/Bluedart/).first()).toBeVisible({ timeout: 30_000 });
   await expect(decisions.getByText(/zebrafinch/)).toHaveCount(0);
   await expect(decisions.getByText(/through Delhivery/)).toHaveCount(0);
+  // a ratified proposal is a decision on the proposal's line, with the agreeing line shown as "Agreed"
+  await expect(decisions.getByText(/linen dupattas next month/).first()).toBeVisible();
+  await expect(decisions.getByText(/^Agreed:/)).toBeVisible();
+  await expect(decisions.getByTestId('insight-evidence').filter({ hasText: /I agree, let's do it/ })).toBeVisible();
 
   const proposals = page.getByRole('region', { name: 'Proposals, not agreed', exact: true });
   await expect(proposals.getByText(/zebrafinch launch to March/).first()).toBeVisible();
