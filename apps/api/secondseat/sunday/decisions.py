@@ -374,6 +374,12 @@ def confirm(conn: Connection, m: Member, did: int, key: str, expected_version: i
                  "total_paise": expected_total_paise}
         if any(v is not None and v != d[f] for f, v in shown.items()):
             raise ApiError(409, "terms_mismatch", "What you approved is not what this decision says. Review it again.")
+        if d["agreement"] == "revised_unaccepted":
+            # Owner decision 2: a price revised after an agreement counts only once the customer explicitly accepts it in the
+            # conversation; no approval (old or new terms) can record it before that. If the acceptance happened but was not
+            # captured, reject this card and record the sale manually.
+            raise ApiError(409, "revision_not_accepted", "The customer has not accepted the revised price yet. Wait for their "
+                                                         "acceptance, or reject this and record the sale manually.")
         if d["agreement"] != "agreed" and any(v is None for v in shown.values()):
             # Owner decisions 1 and 2: terms the customer never accepted ("Not agreed", or a revised price not accepted yet)
             # are recorded only when the owner approves the exact product, quantity, unit price and total.

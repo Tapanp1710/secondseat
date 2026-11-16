@@ -306,7 +306,10 @@ def test_api_decision2_revision_reopens_the_same_decision_and_invalidates_old_ap
     r = _confirm(c, d2, key=old_key, **{**_shown(d2), "expected_unit_price_paise": 3500, "expected_total_paise": 3500})
     assert r.status_code == 409 and _code(r) == "terms_mismatch"  # new version but the old terms
     r = _confirm(c, d2, key=old_key)  # new version, no terms: the revised price is not agreed
-    assert r.status_code == 422 and _code(r) == "terms_required"
+    assert r.status_code == 409 and _code(r) == "revision_not_accepted"
+    # owner decision 2: even the exact NEW terms cannot be approved before the customer accepts the revised price
+    r = _confirm(c, d2, key=k(), **_shown(d2))
+    assert r.status_code == 409 and _code(r) == "revision_not_accepted"
     r = _confirm(c, d2, key=deferred_key, **_shown(d2))  # a key already spent on another action
     assert r.status_code == 409 and _code(r) == "key_reused"
     assert stock(tom["id"]) == s0 and revenue() == r0 and _orders(d1["id"]) == 0
