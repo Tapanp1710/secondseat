@@ -9,13 +9,13 @@ from __future__ import annotations
 from sqlalchemy.engine import Connection
 
 from ..db import one, rows, scalar
-from .analytics import _whole_units
+from . import analytics as A
 from .core import Member
 
 TZ = "Asia/Kolkata"
 WINDOW_DAYS = 14
-LEAD_DAYS = 3          # reorder rule: cover lead time + safety at the observed daily rate
-SAFETY_DAYS = 2
+LEAD_DAYS = A.LEAD_DAYS        # the reorder rule is analytics.reorder_plan's (shared with /ask and the proactive purchase order)
+SAFETY_DAYS = A.SAFETY_DAYS
 MIN_DAYS_FOR_ADVICE = 7
 
 
@@ -38,24 +38,22 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
     short_history = basis["days_with_sales"] < MIN_DAYS_FOR_ADVICE
     label = ("illustrative: based on synthetic demo data" if demo else
              f"illustrative: only {basis['days_with_sales']} day(s) of sales" if short_history else "based on recorded sales")
+    # Reorder figures (daily rate, days of cover, suggested quantity) come from the ONE shared rule in analytics.reorder_plan:
+    # last 14 Asia/Kolkata calendar days, whatever window_days the other insight figures use, so /ask and the proactive
+    # purchase order show the same numbers for the same product.
+    plan = {r["product_id"]: r for r in A.reorder_plan(conn, b)}
     for r in per:
-        r["daily_rate_milli"] = r["sold_milli"] // window_days
-        r["days_of_cover"] = round(r["stock_milli"] / r["daily_rate_milli"], 1) if r["daily_rate_milli"] else None
+        r["days_of_cover"] = plan[r["product_id"]]["days_of_cover"] if r["product_id"] in plan else None
     best = sorted([r for r in per if r["revenue_paise"] > 0], key=lambda r: -r["revenue_paise"])[:5]
     slow = sorted([r for r in per if r["stock_milli"] > 0 and r["sold_milli"] == 0], key=lambda r: -r["stock_milli"] * r["price_paise"])[:5]
     low = [r for r in per if r["stock_milli"] <= r["low_stock_milli"]]
-    reorder = []
-    for r in per:
-        need = r["daily_rate_milli"] * (LEAD_DAYS + SAFETY_DAYS)
-        if r["daily_rate_milli"] and r["stock_milli"] < need:
-            reorder.append({"product_id": r["product_id"], "name": r["name"], "unit": r["unit"], "stock_milli": r["stock_milli"],
-                            "daily_rate_milli": r["daily_rate_milli"],
-                            # pieces and packs are ordered whole (as in analytics.reorder_recommendations): never "10.07 piece"
-                            "suggested_qty_milli": _whole_units(need - r["stock_milli"] + r["low_stock_milli"], r["unit"]),
-                            "days_of_cover": r["days_of_cover"],
-                            "reason": f"sells about {r['daily_rate_milli'] / 1000:g} {r['unit']}/day over {window_days} days; "
-                                      f"{r['days_of_cover']} days of stock left, below {LEAD_DAYS + SAFETY_DAYS} days (lead {LEAD_DAYS} + safety {SAFETY_DAYS})"})
-    reorder.sort(key=lambda x: x["days_of_cover"] if x["days_of_cover"] is not None else 0)
+    rw = A.REORDER_WINDOW_DAYS
+    reorder = [{"product_id": x["product_id"], "name": x["name"], "unit": x["unit"], "stock_milli": x["stock_milli"],
+                "daily_rate_milli": x["daily_rate_milli"], "suggested_qty_milli": x["suggested_qty_milli"], "days_of_cover": x["days_of_cover"],
+                "evidence": x["evidence"],
+                "reason": f"sells about {x['daily_rate_milli'] / 1000:g} {x['unit']}/day over the last {rw} days; "
+                          f"{x['days_of_cover']} days of stock left, below {LEAD_DAYS + SAFETY_DAYS} days (lead {LEAD_DAYS} + safety {SAFETY_DAYS})"}
+               for x in A.reorder_recommendations(conn, b)]
     trend = rows(conn, f"""select to_char(d, 'YYYY-MM-DD') as day,
                                   coalesce(sum(-v.delta_milli) filter (where v.reason in ('storefront_order', 'counter_sale')), 0)::bigint sold_milli,
                                   coalesce(sum(v.delta_milli) filter (where v.reason = 'restock'), 0)::bigint restocked_milli
@@ -85,6 +83,8 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
             "basis": {"orders": basis["orders"], "days_with_sales": basis["days_with_sales"], "revenue_paise": int(basis["revenue_paise"]),
                       "first_at": basis["first_at"], "last_at": basis["last_at"]},
             "headline": headline, "best_sellers": [strip(r) for r in best], "slow_movers": [strip(r) for r in slow],
-            "low_stock": [strip(r) for r in low], "reorder": reorder[:8], "inventory_trend": trend, "channels": channels,
-            "decisions": decisions, "rules": {"reorder": f"reorder when stock < daily rate × {LEAD_DAYS + SAFETY_DAYS} days",
-                                              "daily_rate": f"units sold in the last {window_days} days ÷ {window_days}"}}
+            "low_stock": [{**strip(r), "suggested_qty_milli": plan[r["product_id"]]["suggested_qty_milli"]} for r in low],
+            "reorder": reorder[:8], "inventory_trend": trend, "channels": channels,
+            "decisions": decisions, "rules": {"reorder": A.reorder_rule(),
+                                              "daily_rate": f"Best sellers, slow movers and totals cover the last {window_days} days; "
+                                                            f"reorder rates and days of stock use the last {rw} days."}}

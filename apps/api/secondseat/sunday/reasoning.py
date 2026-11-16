@@ -219,17 +219,27 @@ def _unavailable(conn, m, q, product, r: R):
 
 
 def _reorder(conn, m, q, product, r: R):
-    d = 14
-    recs = A.reorder_recommendations(conn, m.business_id, d)
+    d = A.REORDER_WINDOW_DAYS
+    # the one shared reorder rule (same quantities as the Insights page and the proactive purchase-order proposal); products at
+    # or below the owner's own low-stock level are listed with their suggested quantity too
+    recs = A.reorder_recommendations(conn, m.business_id, d, include_low_level=True)
     if product:
         recs = [x for x in recs if x["product_id"] == product["id"]]
     if recs:
         r.lines.append(f"Based on completed sales over the last {d} days ({_span(conn, d)}):")
     for x in recs[:6]:
-        r.lines.append(f"{x['name']}: {qty(x['stock_milli'], x['unit'])} in stock, selling about {qty(x['daily_rate_milli'], x['unit'])}/day "
-                       f"over the last {d} days (≈{x['days_of_cover']} days left). Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
+        if x["daily_rate_milli"]:
+            r.lines.append(f"{x['name']}: {qty(x['stock_milli'], x['unit'])} in stock, selling about {qty(x['daily_rate_milli'], x['unit'])}/day "
+                           f"over the last {d} days (≈{x['days_of_cover']} days left)"
+                           + (f", at or below your low-stock level of {qty(x['low_stock_milli'], x['unit'])}" if not x["below_cover"] else "")
+                           + f". Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
+            r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
+        else:
+            r.lines.append(f"{x['name']}: {qty(x['stock_milli'], x['unit'])} in stock, at or below your low-stock level of "
+                           f"{qty(x['low_stock_milli'], x['unit'])}, with no completed sales in the last {d} days. "
+                           f"Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
+            r.fig(f"low-stock level: {x['name']}", x["low_stock_milli"], f"milli-{x['unit']}")
         r.fig(f"suggested reorder: {x['name']}", x["suggested_qty_milli"], f"milli-{x['unit']}")
-        r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
         r.ev(x["evidence"][:4])
     if not recs:
         if product:
@@ -247,8 +257,9 @@ def _reorder(conn, m, q, product, r: R):
                            f"({_span(conn, d)}).")
     if not product:  # "what is running low": the owner's own low-stock level counts too, whatever the sales rate says
         _low_stock(conn, m.business_id, r, {x["product_id"] for x in recs[:6]})
-    r.uncertainty.append(f"Rule: reorder when stock < daily rate × {A.LEAD_DAYS + A.SAFETY_DAYS} days; suggestion tops up to "
-                         f"{A.TARGET_COVER_DAYS} days. Supplier lead time is assumed, not recorded.")
+    r.uncertainty.append(f"Rule: reorder when stock < daily rate × {A.LEAD_DAYS + A.SAFETY_DAYS} days or at or below your low-stock "
+                         f"level; suggestion tops up to the larger of {A.TARGET_COVER_DAYS} days of cover and twice the low-stock level. "
+                         "Supplier lead time is assumed, not recorded.")
 
 
 def _negotiators(conn, m, q, product, r: R):
