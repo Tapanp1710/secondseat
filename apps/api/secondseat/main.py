@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .config import get_settings
+from .request_safety import BodySizeLimit, install_safe_logging, log_unhandled
 from .routers.api import router
 from .routers.workspace import router as workspace_router
 from .routers.team import router as team_router
@@ -22,6 +23,7 @@ from .routers.meetings import router as meetings_router
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","msg":%(message)s}')
 log = logging.getLogger("secondseat")
+install_safe_logging()  # logged exceptions: type, SQLSTATE and frames only, never their text (transcripts, SQL parameters, URLs)
 
 settings = get_settings()
 
@@ -42,6 +44,9 @@ async def lifespan(_app):
 app = FastAPI(lifespan=lifespan, title="SecondSeat API", version=__version__,
               docs_url=None if settings.is_production else "/api/docs", redoc_url=None, openapi_url=None if settings.is_production else "/api/openapi.json")
 
+# innermost of the three: an oversized body is refused before routing/handlers, and the 413 still gets CORS and the
+# request-id/security headers of the outer layers
+app.add_middleware(BodySizeLimit, default_limit=settings.max_request_bytes)
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
@@ -57,8 +62,8 @@ async def observe(request: Request, call_next):
     t0 = time.perf_counter()
     try:
         response = await call_next(request)
-    except Exception:
-        log.exception('"unhandled error rid=%s path=%s"', rid, request.url.path)
+    except Exception as e:  # logged without the exception's text (it can hold transcripts, SQL parameters, credentials)
+        log_unhandled(log, e, rid, request.method, request.scope)
         response = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong.", "request_id": rid}}, status_code=500)
     ms = (time.perf_counter() - t0) * 1000
     response.headers["x-request-id"] = rid
