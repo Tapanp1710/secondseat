@@ -1,0 +1,1022 @@
+{
+ "_comment": "SYNTHETIC second WovenWhale dev set (H3: implicit decisions and conversational commitments): not real people or data. Written before the extractor was changed. Same format as wovenwhale_meetings_eval.json; the extra truth key 'proposals' lists utterances holding a proposal nobody ratified (never stored as a decision). A proposal ratified by another speaker ('I agree', 'sounds good, let's do it', 'haan theek hai, yahi karte hain', 'sare, alage cheddam') is labelled as a decision on the PROPOSAL's utterance: the bare acknowledgement has no content of its own. Owners and deadlines are never inferred by the labeller.",
+ "meetings": [
+  {
+   "id": "d01",
+   "lang": "en",
+   "date": "2026-11-16",
+   "title": "Courier lanes",
+   "utterances": [
+    [
+     "Rohit",
+     "Bluedart has been late on 9 of our last 40 orders."
+    ],
+    [
+     "Meera",
+     "Delhivery quoted 38 rupees per parcel for the same lanes."
+    ],
+    [
+     "Ananya",
+     "Then we move all Mumbai orders to Delhivery from 1 December. That's settled."
+    ],
+    [
+     "Rohit",
+     "I'll inform Bluedart by Thursday."
+    ],
+    [
+     "Meera",
+     "Is the Delhivery contract signed yet?"
+    ],
+    [
+     "Ananya",
+     "Not yet, the Delhivery contract goes to legal tomorrow."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-11-19"
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "6 status with a date is not a task"
+   ]
+  },
+  {
+   "id": "d02",
+   "lang": "en",
+   "date": "2026-11-17",
+   "title": "Festive returns",
+   "utterances": [
+    [
+     "Priya",
+     "Maybe we should extend the return window to 30 days for the festive season."
+    ],
+    [
+     "Ananya",
+     "I agree."
+    ],
+    [
+     "Kabir",
+     "I agree that returns are hard to track, but the warehouse can handle it."
+    ],
+    [
+     "Ananya",
+     "Priya, please update the returns page by Friday."
+    ],
+    [
+     "Kabir",
+     "I guess we could also offer free return pickup."
+    ],
+    [
+     "Meera",
+     "Let's look at the pickup costs first."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Priya",
+      "due": "2026-11-20"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     5
+    ]
+   },
+   "hard_negatives": [
+    "2 'I agree' ratifies the proposal but does not make Ananya an owner",
+    "3 'I agree that ...' is not a decision",
+    "5 hedged proposal nobody ratifies"
+   ]
+  },
+  {
+   "id": "d03",
+   "lang": "en",
+   "date": "2026-11-18",
+   "title": "Scarf bundle",
+   "utterances": [
+    [
+     "Meera",
+     "How about bundling the scarves with the winter jackets at 10 percent off?"
+    ],
+    [
+     "Rohit",
+     "Sounds good, let's do it."
+    ],
+    [
+     "Ananya",
+     "Kabir, take the old bundle offer off the site by Friday."
+    ],
+    [
+     "Kabir",
+     "Okay."
+    ],
+    [
+     "Rohit",
+     "Should we also email existing customers about the bundle?"
+    ],
+    [
+     "Ananya",
+     "Hmm, I'm not sure the list is clean enough."
+    ],
+    [
+     "Meera",
+     "Send me the final bundle images by tomorrow."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Kabir",
+      "due": "2026-11-20"
+     },
+     {
+      "u": 7,
+      "owner": null,
+      "due": "2026-11-19"
+     }
+    ],
+    "open_questions": [
+     5
+    ],
+    "proposals": [
+     5
+    ]
+   },
+   "hard_negatives": [
+    "1 question proposal ratified by another speaker",
+    "5 proposal question with a non-committal reply",
+    "7 imperative without an addressee: deadline without owner"
+   ]
+  },
+  {
+   "id": "d04",
+   "lang": "en",
+   "date": "2026-11-19",
+   "title": "Payment gateway",
+   "utterances": [
+    [
+     "Ananya",
+     "We're going with Razorpay for the new checkout."
+    ],
+    [
+     "Kabir",
+     "Razorpay's settlement takes three days for our account type."
+    ],
+    [
+     "Ananya",
+     "Forget that, we're switching to Cashfree for the checkout."
+    ],
+    [
+     "Kabir",
+     "I'll set up the Cashfree sandbox by Monday."
+    ],
+    [
+     "Priya",
+     "Do we keep the Razorpay account open for refunds?"
+    ],
+    [
+     "Ananya",
+     "Yes, keep it open until the December refunds are done."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Kabir",
+      "due": "2026-11-23"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [],
+    "reversed": [
+     1
+    ]
+   },
+   "hard_negatives": [
+    "1 decision reversed later in the same meeting",
+    "3 withdrawal plus a new decision in one sentence"
+   ]
+  },
+  {
+   "id": "d05",
+   "lang": "en",
+   "date": "2026-11-20",
+   "title": "Warehouse move",
+   "utterances": [
+    [
+     "Rohit",
+     "The plan is settled: the warehouse moves to Bhiwandi on 5 January."
+    ],
+    [
+     "Meera",
+     "Who handles the move with the transporter?"
+    ],
+    [
+     "Rohit",
+     "I'll handle the transporter myself."
+    ],
+    [
+     "Ananya",
+     "And the packing material budget stays at 40,000 rupees, it's final."
+    ],
+    [
+     "Priya",
+     "We should also hire two temporary packers for the move."
+    ],
+    [
+     "Ananya",
+     "Agreed then."
+    ],
+    [
+     "Ananya",
+     "Meera, post the job listing for the packers by Monday."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1,
+     4,
+     5
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Rohit",
+      "due": null
+     },
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-11-23"
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "3 owner without deadline",
+    "6 bare 'agreed then' ratifies the proposal before it"
+   ]
+  },
+  {
+   "id": "d06",
+   "lang": "hi-en",
+   "date": "2026-11-23",
+   "title": "Kurta photos (Hinglish)",
+   "utterances": [
+    [
+     "Ananya",
+     "Rohit, supplier ko purchase order kal tak bhej do."
+    ],
+    [
+     "Rohit",
+     "Haan, main bhej deta hoon."
+    ],
+    [
+     "Ananya",
+     "Meera, naye kurta ki photos Friday tak bhej dena."
+    ],
+    [
+     "Meera",
+     "Theek hai, main Thursday tak photos bhej deti hoon."
+    ],
+    [
+     "Kabir",
+     "Pricing sheet Wednesday tak ho jayega."
+    ],
+    [
+     "Priya",
+     "Shayad hum discount 15 percent kar sakte hain."
+    ],
+    [
+     "Ananya",
+     "Abhi nahi, pehle sales dekhte hain."
+    ],
+    [
+     "Kabir",
+     "Main kal tak GST report bana dunga."
+    ]
+   ],
+   "truth": {
+    "decisions": [],
+    "actions": [
+     {
+      "u": 1,
+      "owner": "Rohit",
+      "due": "2026-11-24"
+     },
+     {
+      "u": 3,
+      "owner": "Meera",
+      "due": "2026-11-27"
+     },
+     {
+      "u": 4,
+      "owner": "Meera",
+      "due": "2026-11-26"
+     },
+     {
+      "u": 5,
+      "owner": null,
+      "due": "2026-11-25"
+     },
+     {
+      "u": 8,
+      "owner": "Kabir",
+      "due": "2026-11-24"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     6
+    ],
+    "actions_optional": [
+     {
+      "u": 2,
+      "owner": "Rohit"
+     }
+    ]
+   },
+   "hard_negatives": [
+    "5 'ho jayega' states no owner: deadline without owner",
+    "6 proposal (shayad) rejected"
+   ]
+  },
+  {
+   "id": "d07",
+   "lang": "hi-en",
+   "date": "2026-11-24",
+   "title": "New godown (Hinglish)",
+   "utterances": [
+    [
+     "Meera",
+     "Diwali stock ke liye hum ek naya godown le sakte hain?"
+    ],
+    [
+     "Ananya",
+     "Haan theek hai, yahi karte hain."
+    ],
+    [
+     "Ananya",
+     "Rohit, godown ka agreement Friday tak final kar do."
+    ],
+    [
+     "Rohit",
+     "Kal tak teen options bhej dunga."
+    ],
+    [
+     "Kabir",
+     "Rent kitna hoga?"
+    ],
+    [
+     "Rohit",
+     "Rent lagbhag 60,000 rupees mahina hoga."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Rohit",
+      "due": "2026-11-27"
+     },
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-11-25"
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "1 proposal question ratified by 'haan theek hai, yahi karte hain'",
+    "3 'final kar do' is a request, not a decision"
+   ]
+  },
+  {
+   "id": "d08",
+   "lang": "hi-en",
+   "date": "2026-11-25",
+   "title": "Sale date (Hinglish)",
+   "utterances": [
+    [
+     "Ananya",
+     "Toh tay hua, sale 1 December se shuru hogi."
+    ],
+    [
+     "Kabir",
+     "1 December ko website maintenance hai."
+    ],
+    [
+     "Ananya",
+     "Achha, woh chhodo, sale ab 3 December se shuru hogi, yeh final hai."
+    ],
+    [
+     "Priya",
+     "Main aaj banner update kar dungi."
+    ],
+    [
+     "Kabir",
+     "Kya hum free shipping bhi de sakte hain?"
+    ],
+    [
+     "Ananya",
+     "Pata nahi, finance se poochna padega."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Priya",
+      "due": "2026-11-25"
+     }
+    ],
+    "open_questions": [
+     5
+    ],
+    "proposals": [
+     5
+    ],
+    "reversed": [
+     1
+    ]
+   },
+   "hard_negatives": [
+    "1 decision reversed later in the same meeting ('woh chhodo')",
+    "5 proposal question left open"
+   ]
+  },
+  {
+   "id": "d09",
+   "lang": "te-en",
+   "date": "2026-11-26",
+   "title": "Hyderabad pop-up (Tenglish)",
+   "utterances": [
+    [
+     "Rohit",
+     "Manam Hyderabad lo pop-up store pedadama?"
+    ],
+    [
+     "Ananya",
+     "Sare, alage cheddam."
+    ],
+    [
+     "Ananya",
+     "Rohit, venue quotes Monday lopala pampandi."
+    ],
+    [
+     "Rohit",
+     "Repu venue list pampistanu."
+    ],
+    [
+     "Meera",
+     "Kabir, stock list ivvandi."
+    ],
+    [
+     "Kabir",
+     "Bahusa manam Bangalore lo kuda cheyochu."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Rohit",
+      "due": "2026-11-30"
+     },
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-11-27"
+     },
+     {
+      "u": 5,
+      "owner": "Kabir",
+      "due": null
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     6
+    ]
+   },
+   "hard_negatives": [
+    "2 'sare, alage cheddam' ratifies the proposal",
+    "5 owner without deadline",
+    "6 proposal (bahusa = maybe)"
+   ]
+  },
+  {
+   "id": "d10",
+   "lang": "en",
+   "date": "2026-11-27",
+   "title": "Slow month",
+   "utterances": [
+    [
+     "Kabir",
+     "I guess we could just give everything away for free."
+    ],
+    [
+     "Priya",
+     "Ha, sure, and close the shop by Christmas."
+    ],
+    [
+     "Ananya",
+     "I agree it's been a rough month."
+    ],
+    [
+     "Meera",
+     "We could try a smaller clearance on the linen range."
+    ],
+    [
+     "Ananya",
+     "Will the linen stock last until January?"
+    ],
+    [
+     "Rohit",
+     "Around 120 pieces of linen are left."
+    ],
+    [
+     "Ananya",
+     "Rohit, are you going to check the damaged pieces?"
+    ],
+    [
+     "Rohit",
+     "Yes, I'll check the damaged pieces on Monday."
+    ]
+   ],
+   "truth": {
+    "decisions": [],
+    "actions": [
+     {
+      "u": 8,
+      "owner": "Rohit",
+      "due": "2026-11-30"
+     }
+    ],
+    "open_questions": [
+     5
+    ],
+    "proposals": [
+     1,
+     4
+    ]
+   },
+   "hard_negatives": [
+    "1 sarcastic hedge stays a proposal",
+    "2 sarcasm",
+    "3 'I agree it's ...' is not a decision",
+    "4 proposal nobody ratifies",
+    "7 a question is never a commitment"
+   ]
+  },
+  {
+   "id": "d11",
+   "lang": "en",
+   "date": "2026-11-30",
+   "title": "Size chart",
+   "utterances": [
+    [
+     "Ananya",
+     "Update the size chart on the kurta page by Wednesday, Meera."
+    ],
+    [
+     "Meera",
+     "Will do."
+    ],
+    [
+     "Ananya",
+     "Kabir, the GST filing went through yesterday."
+    ],
+    [
+     "Kabir",
+     "Great, thanks."
+    ],
+    [
+     "Ananya",
+     "Priya, check whether the influencer invoices are paid."
+    ],
+    [
+     "Priya",
+     "Rohit, great work on the Diwali numbers."
+    ],
+    [
+     "Rohit",
+     "Call the printer before Friday."
+    ],
+    [
+     "Ananya",
+     "Meera mentioned the courier was late again."
+    ]
+   ],
+   "truth": {
+    "decisions": [],
+    "actions": [
+     {
+      "u": 1,
+      "owner": "Meera",
+      "due": "2026-12-02"
+     },
+     {
+      "u": 5,
+      "owner": "Priya",
+      "due": null
+     },
+     {
+      "u": 7,
+      "owner": null,
+      "due": "2026-12-04"
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "3 statement to a named person is not a task",
+    "6 praise is not a task",
+    "7 imperative without addressee: no owner",
+    "8 named person in a report is not an owner"
+   ]
+  },
+  {
+   "id": "d12",
+   "lang": "en",
+   "date": "2026-12-01",
+   "title": "Winter sale length",
+   "utterances": [
+    [
+     "Priya",
+     "Let's run the winter sale for ten days instead of seven."
+    ],
+    [
+     "Priya",
+     "I agree, it gives people two weekends."
+    ],
+    [
+     "Kabir",
+     "Ten days will stretch the warehouse team."
+    ],
+    [
+     "Ananya",
+     "We're going ahead with seven days this year."
+    ],
+    [
+     "Ananya",
+     "Kabir, book two extra packers for the sale week by Thursday."
+    ],
+    [
+     "Meera",
+     "Are we switching to the new banner design for the sale?"
+    ],
+    [
+     "Ananya",
+     "Yes, we're switching to the new banner design from Friday."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     7
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Kabir",
+      "due": "2026-12-03"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     1
+    ]
+   },
+   "hard_negatives": [
+    "2 the proposer agreeing with herself does not ratify",
+    "6 a question is not a decision"
+   ]
+  },
+  {
+   "id": "d13",
+   "lang": "en",
+   "date": "2026-12-02",
+   "title": "Cash on delivery",
+   "utterances": [
+    [
+     null,
+     "I propose we stop the cash on delivery option for orders above 5,000 rupees."
+    ],
+    [
+     "Ananya",
+     "I agree."
+    ],
+    [
+     null,
+     "I'll tell the payments team today."
+    ],
+    [
+     "Ananya",
+     "Rohit, send the COD numbers to finance by the 5th."
+    ],
+    [
+     null,
+     "What about orders from repeat customers?"
+    ],
+    [
+     "Rohit",
+     "Repeat customers keep cash on delivery for now."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": null,
+      "due": "2026-12-02"
+     },
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-12-05"
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "1 unattributed proposal ratified by a named speaker",
+    "3 unattributed first-person commitment has no owner"
+   ]
+  },
+  {
+   "id": "d14",
+   "lang": "en",
+   "date": "2026-12-03",
+   "title": "Vendor shortlist",
+   "utterances": [
+    [
+     "Meera",
+     "Nothing is settled on the new logo yet."
+    ],
+    [
+     "Kabir",
+     "Is the vendor list final?"
+    ],
+    [
+     "Ananya",
+     "The vendor list is not final, two quotes are pending."
+    ],
+    [
+     "Priya",
+     "I agree."
+    ],
+    [
+     "Rohit",
+     "Maybe we should wait for the third quote."
+    ],
+    [
+     "Kabir",
+     "Sounds good."
+    ],
+    [
+     "Ananya",
+     "Priya, email the third vendor today."
+    ]
+   ],
+   "truth": {
+    "decisions": [],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Priya",
+      "due": "2026-12-03"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     5
+    ]
+   },
+   "hard_negatives": [
+    "1 'nothing is settled' is not a decision",
+    "2 question containing 'final'",
+    "3 'not final'",
+    "4 'I agree' with no proposal to ratify",
+    "6 a bare 'sounds good' is an acknowledgement, not a ratification"
+   ]
+  },
+  {
+   "id": "d15",
+   "lang": "te-en",
+   "date": "2026-12-04",
+   "title": "Reels campaign (Tenglish)",
+   "utterances": [
+    [
+     "Priya",
+     "Manam reels campaign December 15 nunchi start cheddam."
+    ],
+    [
+     "Ananya",
+     "Sare, alage cheddam."
+    ],
+    [
+     "Priya",
+     "Nenu Monday lopala script pampistanu."
+    ],
+    [
+     "Kabir",
+     "Reels budget enta untundi?"
+    ],
+    [
+     "Ananya",
+     "Reels budget 30,000 rupees untundi."
+    ],
+    [
+     "Ananya",
+     "Kabir, editor ki brief ivvandi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     1
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Priya",
+      "due": "2026-12-07"
+     },
+     {
+      "u": 6,
+      "owner": "Kabir",
+      "due": null
+     }
+    ],
+    "open_questions": [],
+    "proposals": []
+   },
+   "hard_negatives": [
+    "1 proposal ('cheddam' = let's) ratified by another speaker",
+    "6 owner without deadline"
+   ]
+  },
+  {
+   "id": "d16",
+   "lang": "hi-en",
+   "date": "2026-12-07",
+   "title": "Packaging sample (Hinglish)",
+   "utterances": [
+    [
+     "Kabir",
+     "Main sochta hoon ki discount zyada hai."
+    ],
+    [
+     "Rohit",
+     "Haan, discount thoda zyada hai."
+    ],
+    [
+     "Meera",
+     "Rohit, kya tum kal tak report bhej sakte ho?"
+    ],
+    [
+     "Rohit",
+     "Haan, ho jayega."
+    ],
+    [
+     "Priya",
+     "Pehle sab sales dekh lete hain, phir decide karenge."
+    ],
+    [
+     "Ananya",
+     "Theek hai."
+    ],
+    [
+     "Ananya",
+     "Meera, Wednesday tak packaging ka sample mangwa do."
+    ]
+   ],
+   "truth": {
+    "decisions": [],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Rohit",
+      "due": "2026-12-08"
+     },
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-12-09"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [],
+    "actions_optional": [
+     {
+      "u": 4,
+      "owner": null
+     }
+    ]
+   },
+   "hard_negatives": [
+    "1 'main sochta hoon' (I think) is not a commitment",
+    "5 'decide karenge' defers, it does not decide",
+    "6 bare 'theek hai' ratifies nothing"
+   ]
+  },
+  {
+   "id": "d17",
+   "lang": "en",
+   "date": "2026-12-08",
+   "title": "Spring catalogue",
+   "utterances": [
+    [
+     "Ananya",
+     "We've decided to drop the linen range from the spring catalogue."
+    ],
+    [
+     "Priya",
+     "Linen was our third best seller in October."
+    ],
+    [
+     "Ananya",
+     "On second thought, we keep linen in the spring catalogue."
+    ],
+    [
+     "Meera",
+     "Okay, I'll update the catalogue draft by Thursday."
+    ],
+    [
+     "Kabir",
+     "Shall we drop the silk scarves instead?"
+    ],
+    [
+     "Ananya",
+     "No, let's keep them too."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Meera",
+      "due": "2026-12-10"
+     }
+    ],
+    "open_questions": [],
+    "proposals": [
+     5
+    ],
+    "reversed": [
+     1
+    ],
+    "questions_optional": [
+     5
+    ]
+   },
+   "hard_negatives": [
+    "1 decision reversed later in the same meeting",
+    "5 proposal rejected with 'no'"
+   ]
+  }
+ ]
+}

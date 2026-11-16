@@ -33,8 +33,10 @@ def test_fixture_decisions():
     texts = [d["text"] for d in r["decisions"]]
     assert any("keep the linen kurta at ₹1,899" in t for t in texts)
     assert any("Let's go with Saturday 5 December" in t for t in texts)
-    assert "Agreed." in texts
-    assert len(texts) == 3
+    # Meera's bare "Agreed." right after the kurta-price decision carries no content of its own: it is an acknowledgement,
+    # not a second (content-free) decision (H3: bare acknowledgements only ratify what came before)
+    assert "Agreed." not in texts
+    assert len(texts) == 2
     d = next(d for d in r["decisions"] if "₹1,899" in d["text"])
     assert d["speaker"] == "Ananya" and d["utterance_id"] == 10
 

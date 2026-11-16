@@ -23,7 +23,9 @@ from secondseat.sunday.meeting_extract import analyse_meeting
 
 FIXTURES = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtures"
 SETS = {"dev": FIXTURES / "wovenwhale_meetings_eval.json",          # the rules were fixed against this set
-        "holdout": FIXTURES / "wovenwhale_meetings_holdout.json"}   # written afterwards, never tuned on
+        "holdout": FIXTURES / "wovenwhale_meetings_holdout.json",   # written afterwards, never tuned on
+        "dev2": FIXTURES / "wovenwhale_meetings_dev2.json"}         # H3: implicit decisions / conversational commitments,
+                                                                    # written before the rules for them
 CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 
 # Minimum precision / recall per category on this set. Set from the measured values (see the module docstring for how
@@ -33,11 +35,18 @@ CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 # 1.000/1.000, deadlines 1.000/1.000, open questions 1.000/1.000; holdout decisions 1.000/0.625, actions 1.000/0.714,
 # owners 1.000/1.000, deadlines 1.000/0.889, open questions 1.000/1.000. The holdout recall is the honest estimate:
 # unseen phrasings ("the plan is settled", "I agree", bare imperatives "Kabir, take them off ...") are missed, never invented.
+# H3 (ratified proposals, settling phrases, bare imperatives, Hindi/Telugu commitment forms, withdraw-and-replace), rules
+# written against dev2 only: dev unchanged; dev2 before decisions 0.000/0.000, actions 1.000/0.419, deadlines 1.000/0.917,
+# open questions 0.500/1.000 -> after 1.000/0.933, 1.000/1.000, 1.000/1.000, 1.000/1.000; holdout (aggregates only, never
+# inspected per item) decisions 1.000/0.875, actions 1.000/0.857, owners 1.000/1.000, deadlines 1.000/0.909, open
+# questions 1.000/1.000.
 THRESHOLDS = {
     "dev": {"decisions": (0.95, 0.9), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
             "open_questions": (0.9, 0.9)},
-    "holdout": {"decisions": (0.95, 0.6), "actions": (0.95, 0.7), "owners": (1.0, 0.95), "deadlines": (1.0, 0.85),
+    "holdout": {"decisions": (0.95, 0.85), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.9),
                 "open_questions": (0.9, 0.9)},
+    "dev2": {"decisions": (0.95, 0.9), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.9, 0.9)},
 }
 
 
@@ -112,7 +121,7 @@ def evaluate(m: dict) -> dict:
             "reversed_kept": sorted(set(t.get("reversed", [])) & {d["utterance_id"] for d in out["decisions"]})}
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=4)
 def totals(which: str = "dev") -> dict:
     tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES}
     agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0}
@@ -132,6 +141,20 @@ def totals(which: str = "dev") -> dict:
         r = v["tp"] / (v["tp"] + v["fn"]) if v["tp"] + v["fn"] else 1.0
         scores[k] = {**v, "precision": round(p, 3), "recall": round(r, 3)}
     return {"scores": scores, **agg, "per_meeting": per}
+
+
+def test_dev2_set_shape():
+    ms = meetings("dev2")
+    assert len(ms) >= 15 and len({m["id"] for m in ms}) == len(ms)
+    assert {"en", "hi-en", "te-en"} <= {m["lang"] for m in ms}
+    for m in ms:
+        t, n = m["truth"], len(m["utterances"])
+        assert all(1 <= i <= n for i in t["decisions"] + t.get("reversed", []) + t["proposals"] + [a["u"] for a in t["actions"]])
+        assert not set(t["proposals"]) & set(t["decisions"]), m["id"]  # a proposal is never also a decision
+    hard = " ".join(h for m in ms for h in m.get("hard_negatives", []))
+    for kind in ("ratifies", "I agree that", "proposal nobody ratifies", "sarcas", "question is never a commitment",
+                 "imperative without", "withdrawal", "reversed", "unattributed"):
+        assert kind in hard, kind
 
 
 def test_fixture_set_shape():
@@ -176,19 +199,21 @@ def test_reversed_decisions_are_not_reported_as_decisions(which):
 XFAIL: dict[str, str] = {
     "m15": "Telugu 'Final ga, ...' (finally / officially) is ambiguous between a decision and a sequence marker, so it is "
            "deliberately not a decision cue; the labelled decision is missed (recall, never an invented decision).",
+    "d13": "An unattributed proposal followed by 'I agree': the extractor cannot verify that the two speakers differ (the "
+           "unattributed line may be the same person), so the proposal is kept as a proposal, not a ratified decision.",
 }
 
 
-@pytest.mark.parametrize("mid", [m["id"] for m in meetings()])
-def test_meeting_exact(mid, request):
+@pytest.mark.parametrize("which,mid", [(w, m["id"]) for w in ("dev", "dev2") for m in meetings(w)])
+def test_meeting_exact(which, mid, request):
     if mid in XFAIL:
         request.node.add_marker(pytest.mark.xfail(reason=XFAIL[mid], strict=True))
-    e = totals()["per_meeting"][mid]
+    e = totals(which)["per_meeting"][mid]
     assert e["problems"] == [] and e["reversed_kept"] == []
 
 
 def test_every_decision_and_action_carries_source_evidence():
-    for m in meetings("dev") + meetings("holdout"):
+    for m in meetings("dev") + meetings("holdout") + meetings("dev2"):
         out = run(m)
         texts = {i + 1: (spk, text) for i, (spk, text) in enumerate(m["utterances"])}
         for x in out["decisions"] + out["action_items"] + out["open_questions"]:
@@ -206,6 +231,8 @@ if __name__ == "__main__":
         for k, v in t["scores"].items():
             print(f"{k:15s} P={v['precision']:.3f} R={v['recall']:.3f} (tp={v['tp']} fp={v['fp']} fn={v['fn']})")
         print({k: t[k] for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "reversed_kept")})
+        if which == "holdout":
+            continue  # aggregates only: per-item misses of the held-out set are never printed, so they cannot be tuned on
         for mid, e in t["per_meeting"].items():
             for p in e["problems"]:
                 print(f"  {mid}: {p}")
