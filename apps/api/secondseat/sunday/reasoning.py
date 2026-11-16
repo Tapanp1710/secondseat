@@ -53,24 +53,27 @@ _CUES: dict[str, list[str]] = {
                      r"increas\w*", r"grow\w*", r"bikri", r"bikree", r"becha", r"kamai", r"dhanda", r"dhandha", r"kam kyun", r"kam kyu",
                      r"ghat\w*", r"badh\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa",
                      r"chang(?:e|ed|es)", r"compar\w*", r"vs\.? last week", r"top[- ]selling", r"best[- ]sell\w*",
-                     r"sell(?:s|ing)? (?:the )?best", r"best sellers?", r"earn\w* (?:the )?most", r"most (?:revenue|money|sales)"],
+                     r"sell(?:s|ing)? (?:the )?best", r"best sellers?", r"earn\w* (?:the )?most", r"most (?:revenue|money|sales)",
+                     r"how did (?:we|i|the (?:shop|store|business)) do", r"versus"],
     "unavailable_demand": [r"not available", r"unavailable", r"out of stock", r"stock ?out", r"didn'?t have", r"did not have",
                            r"asked for(?! (?:a |any |more |the )?discounts?)", r"requested",  # "asked for a discount" is bargaining r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha",
-                           r"nahi mila", r"nahin mila", r"khatam", r"stock nahi", r"maang", r"ledu", r"dorakaledu", r"adigaru"],
+                           r"nahi mila", r"nahin mila", r"khatam", r"stock nahi", r"maang", r"ledu", r"dorakaledu", r"adigaru",
+                           r"asking for(?! (?:a |any |more |the )?discounts?)", r"(?:didn'?t|did not|don'?t|do not) (?:stock|carry)",
+                           r"turn(?:ed)? (?:\w+ ){0,2}away", r"went away"],
     "reorder": [r"re-?order", r"restock", r"order more", r"buy more", r"run(?:ning)? out", r"replenish", r"how much (?:to|should i) (?:buy|order)",
                 r"stock up", r"mangana", r"mangwa\w*", r"mangau", r"kharid\w*", r"stock la\w*", r"konali", r"teppinchali", r"order cheyali",
                 r"running low", r"low stock", r"low on", r"stock kam", r"kam stock", r"stock takkuva", r"takkuva stock"],
     "negotiators": [r"negotiat\w*", r"bargain\w*", r"haggl\w*", r"discount\w*", r"mol ?bhav", r"bhav", r"kam karo", r"kam kar",
-                    r"beram\w*", r"tagginchu\w*", r"who asks? for less"],
+                    r"beram\w*", r"tagginchu\w*", r"who asks? for less", r"(?:lower|cheaper|better) (?:rates?|prices?)"],
     "past_decisions": [r"decisions?", r"decided", r"approv\w*", r"confirm\w*", r"reject\w*", r"what did i (?:do|decide)", r"faisl[ae]",
                        r"nirnay\w*", r"nirnayam\w*", r"tirmanam", r"pending",
                        # approving or rejecting a discount is a decision the owner took, not a question about who bargains
-                       r"(?:approv\w*|reject\w*|accept(?:ed)?|allow(?:ed)?) (?:\w+ ){0,3}discounts?",
-                       r"discounts? (?:\w+ ){0,3}(?:approv\w*|reject\w*|accepted|allowed)"],
+                       r"(?:approv\w*|reject\w*|accept(?:ed)?|allow(?:ed)?|sign(?:ed)? off on|okay(?:ed)?) (?:\w+ ){0,3}discounts?",
+                       r"discounts? (?:\w+ ){0,3}(?:approv\w*|reject\w*|accepted|allowed|signed off|okayed)", r"sign(?:ed)? off"],
     "recurring_problems": [r"recurring", r"repeat\w*", r"again and again", r"keeps? happening", r"problems?", r"issues?", r"pattern",
-                           r"baar baar", r"har baar", r"dikkat", r"samasya", r"pareshani", r"malli malli", r"marala", r"ibbandi"],
+                           r"baar baar", r"har baar", r"dikkat", r"samasya", r"pareshani", r"malli malli", r"marala", r"ibbandi", r"complaints?"],
     "attention_today": [r"today", r"attention", r"focus", r"priorit\w*", r"urgent", r"what should i", r"to ?do", r"aaj", r"abhi kya",
-                        r"kya karna", r"ivala", r"ee roju", r"eeroju", r"emi cheyali", r"morning brief"],
+                        r"kya karna", r"ivala", r"ee roju", r"eeroju", r"emi cheyali", r"morning brief", r"right away", r"deal with"],
     "product_question": [r"price of", r"how much is", r"stock of", r"how is .* selling", r"kitne ka", r"kitna hai", r"daam", r"dhara",
                          r"enta"],
     "meeting_question": [r"meetings?", r"action items?", r"follow[- ]?ups?", r"open questions?", r"who owns", r"owner", r"deadline",
@@ -126,6 +129,10 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
             for i in range(len(hay) - len(needle) + 1):
                 if hay[i:i + len(needle)] == needle and (best is None or sum(map(len, nk)) > best[0]):
                     best = (sum(map(len, nk)), p)
+            # a two-word name written as one compound word ("కందిపప్పు" = "kandi pappu")
+            joined = NL.skeleton(NL.translit("".join(nw))) if len(nw) > 1 else ""
+            if len(joined) >= 4 and joined in keys and (best is None or len(joined) > best[0]):
+                best = (len(joined), p)
     return best[1] if best else None
 
 
@@ -150,6 +157,9 @@ _INDIC_RULES: list[tuple[str, str, float]] = [
     ("recurring_problems", r"\bagain and again\b.{0,40}\b(?:out of stock|not available|running low)\b"
                            r"|\b(?:out of stock|not available)\b.{0,40}\bagain and again\b", 2),
     ("meeting_question", r"\bmeetings?\b", 1),
+    ("past_decisions", r"\bdeals\b", 1),  # "which deals did I approve / are stuck" (sauda / beram)
+    ("negotiators", r"\bwho\b.{0,40}\b(?:price of|rate)\b|\b(?:price of|rate)\b.{0,40}\bwho\b", 1),
+    ("attention_today", r"\b(?:urgent|now)\b.{0,30}\bwhat should i\b|\bwhat should i\b.{0,30}\b(?:urgent|now)\b", 1),
 ]
 _INDIC_RX = [(k, re.compile(p), w) for k, p, w in _INDIC_RULES]
 _MEETING_WORDS = re.compile(r"\bmeetings?\b")
@@ -170,7 +180,16 @@ _RELIABLE_TIES = {frozenset(p) for p in [
     ("recurring_problems", "attention_today"), ("sales_change", "attention_today"), ("sales_change", "product_question"),
     ("past_decisions", "product_question"), ("unavailable_demand", "attention_today"), ("negotiators", "attention_today"),
     ("reorder", "product_question"), ("meeting_question", "reorder"), ("meeting_question", "recurring_problems"),
-    ("negotiators", "recurring_problems")]}
+    ("negotiators", "recurring_problems"), ("unavailable_demand", "product_question"), ("negotiators", "product_question"),
+    ("recurring_problems", "product_question")]}
+# topics outside the business (weather, cricket, school fees ...): a question naming one, with no more than one weak business
+# cue and no product, is not routed to a business intent ("aaj mausam kaisa hai" names "today" but is not about today's work)
+_OUT_OF_SCOPE = re.compile(
+    r"(?<![\w\u0900-\u097f\u0c00-\u0c7f])(?:weather|rain\w*|temperature|cricket|ipl|football|match|movies?|films?|cinema|songs?"
+    r"|jokes?|news|politics|elections?|school|college|fees?|exams?|homework|doctor|hospital|medicine|train|flight|bus|recipe"
+    r"|horoscope|electricity|bijli|mausam|baarish|barish|varsham|vaana|vatavaranam|vaatavaranam|khabar|samachar|vartalu|sinima"
+    r"|gaana|paata|मौसम|बारिश|क्रिकेट|मैच|फ़िल्म|फिल्म|स्कूल|फीस|फ़ीस|ख़बर|खबर|बिजली|चुनाव"
+    r"|వర్షం|వాతావరణం|క్రికెట్|మ్యాచ్|సినిమా|పాట|స్కూల్|ఫీజు|వార్తలు|కరెంట్|ఎన్నికలు)(?![\w\u0900-\u097f\u0c00-\u0c7f])")
 
 
 class Route:
@@ -211,6 +230,8 @@ def route(conn: Connection, b: str, n: NL.Normalised) -> Route:
     product = _match_product(conn, b, n.original, fuzzy=n.indic)
     scores = _scores(q, product, n.indic)
     top = max(scores.values())
+    if top <= 1 and not product and (_OUT_OF_SCOPE.search(q) or _OUT_OF_SCOPE.search(n.original)):
+        return Route("unknown", None, scores, n, reason="outside the business")
     if not n.indic:  # English: exactly the routing it always had
         if top == 0:
             return Route("unknown", None, scores, n)
