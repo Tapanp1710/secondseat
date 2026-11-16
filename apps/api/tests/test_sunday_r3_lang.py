@@ -280,3 +280,12 @@ def test_credit_and_expense_questions_say_sunday_has_no_such_records():
     for q in ("उधार कितना बाकी है?", "appu entha raavali?", "is mahine kharcha kitna hua?"):
         out = _direct("kirana", q, None)
         assert out["intent"] == "unknown" and "Sunday keeps no records of" in out["answer"] and not out["figures"], out
+
+
+def test_unavailable_demand_cues_are_all_active():
+    """Regression: a '#' comment placed mid-line in the cue list had silently disabled four unavailable_demand cues."""
+    rx = [r.pattern for r in RZ._CUE_RX["unavailable_demand"]]
+    for cue in (r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha"):
+        assert any(cue in p for p in rx), cue
+    assert _old_english_intent("which products did we lose sales on because we couldn't serve them?", False) == "unavailable_demand"
+    assert _old_english_intent("what demand did we miss this week?", False) == "unavailable_demand"

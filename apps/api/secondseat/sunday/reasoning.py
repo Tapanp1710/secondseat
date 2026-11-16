@@ -56,7 +56,9 @@ _CUES: dict[str, list[str]] = {
                      r"sell(?:s|ing)? (?:the )?best", r"best sellers?", r"earn\w* (?:the )?most", r"most (?:revenue|money|sales)",
                      r"how did (?:we|i|the (?:shop|store|business)) do", r"versus"],
     "unavailable_demand": [r"not available", r"unavailable", r"out of stock", r"stock ?out", r"didn'?t have", r"did not have",
-                           r"asked for(?! (?:a |any |more |the )?discounts?)", r"requested",  # "asked for a discount" is bargaining r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha",
+                           # "asked for a discount" is bargaining, not demand for an item we did not have
+                           r"asked for(?! (?:a |any |more |the )?discounts?)", r"requested",
+                           r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha",
                            r"nahi mila", r"nahin mila", r"khatam", r"stock nahi", r"maang", r"ledu", r"dorakaledu", r"adigaru",
                            r"asking for(?! (?:a |any |more |the )?discounts?)", r"(?:didn'?t|did not|don'?t|do not) (?:stock|carry)",
                            r"turn(?:ed)? (?:\w+ ){0,2}away", r"went away"],
