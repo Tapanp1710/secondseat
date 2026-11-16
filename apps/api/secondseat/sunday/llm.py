@@ -404,19 +404,37 @@ def novel_names(out: str, source: str) -> set[str]:
     return found
 
 
-def validate_structured(raw: str, schema, facts: Any):
-    """Parse a JSON reply (``` fences tolerated), validate it against a pydantic model and reject any number that is not in
-    the grounding facts. Returns the model instance, or None (the caller then uses its deterministic result)."""
-    from pydantic import ValidationError
-    if not isinstance(raw, str):
-        note_rejected()
-        return None
+MAX_STRUCTURED_CHARS = 8000  # a structured reply larger than this is rejected unread (no parsing of oversized output)
+
+
+def _json_reply(raw: Any) -> Any:
+    """The JSON value of a model reply (``` fences tolerated), or a sentinel `_BAD` when it is not a string, is oversized or
+    is not valid JSON."""
+    if not isinstance(raw, str) or len(raw) > MAX_STRUCTURED_CHARS:
+        return _BAD
     s = raw.strip()
     m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", s, re.S)
     if m:
         s = m.group(1)
     try:
-        data = json.loads(s)
+        return json.loads(s)
+    except ValueError:
+        return _BAD
+
+
+_BAD = object()
+
+
+def validate_structured(raw: str, schema, facts: Any):
+    """Parse a JSON reply (``` fences tolerated), validate it against a pydantic model and reject any number that is not in
+    the grounding facts. Returns the model instance, or None (the caller then uses its deterministic result). A reply that
+    is not a string, longer than MAX_STRUCTURED_CHARS or not JSON is rejected."""
+    from pydantic import ValidationError
+    data = _json_reply(raw)
+    if data is _BAD:
+        note_rejected()
+        return None
+    try:
         obj = schema.model_validate(data)
     except (ValueError, ValidationError):
         note_rejected()
@@ -425,6 +443,53 @@ def validate_structured(raw: str, schema, facts: Any):
         note_rejected()
         return None
     return obj
+
+
+def _business_refs(value: Any) -> set[str]:
+    """Every value under a key that names a business ("business_id", "business", "tenant", ...), recursively."""
+    out: set[str] = set()
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str) and re.fullmatch(r"(business|tenant|org|organisation|organization)(_?id|_?slug)?", k.lower()):
+                out.add(str(v))
+            out |= _business_refs(v)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            out |= _business_refs(v)
+    return out
+
+
+def validate_tool_call(raw: Any, tools: dict, *, business_id: str, facts: Any) -> dict | None:
+    """A model's suggestion to use one of Sunday's tools, or None (rejected and counted). The model never executes anything:
+    a valid call is only a suggestion the caller re-derives from the database and turns into a PROPOSAL that the owner must
+    approve (actions.propose_from_model). Rejected unless ALL hold:
+    * the reply is a JSON object of exactly {"tool": <name>, "args": {...}} within MAX_STRUCTURED_CHARS;
+    * <name> is a key of `tools` (unknown tools are refused, never looked up dynamically);
+    * args validate against that tool's pydantic model in strict mode (no type coercion: "5" is not 5) with no extra fields;
+    * every business reference in args (business_id, tenant, ...) equals `business_id` (the caller's verified business);
+    * every number in args appears in `facts` (ids and quantities must come from the computed facts, never invented)."""
+    from pydantic import ValidationError
+    data = _json_reply(raw)
+    ok = (isinstance(data, dict) and set(data) == {"tool", "args"} and isinstance(data.get("tool"), str)
+          and data["tool"] in tools and isinstance(data.get("args"), dict))
+    if ok:
+        schema = tools[data["tool"]]
+        args = data["args"]
+        fields = set(getattr(schema, "model_fields", {}))
+        refs = _business_refs(args)
+        if set(args) - fields or (refs and refs != {business_id}):
+            ok = False
+        else:
+            try:
+                schema.model_validate(args, strict=True)
+            except (ValueError, ValidationError):
+                ok = False
+        if ok and not numbers_in({k: v for k, v in args.items() if k != "business_id"}) <= numbers_in(facts):
+            ok = False
+    if not ok:
+        note_rejected()
+        return None
+    return {"tool": data["tool"], "args": dict(data["args"])}
 
 
 # ───────────── meeting summary rewrite (unchanged contract) ─────────────

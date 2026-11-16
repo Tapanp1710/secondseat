@@ -250,7 +250,9 @@ def test_enqueue_after_event_queues_extraction_once_and_never_raises():
     with get_engine().connect() as c:
         J.set_business_context(c, "kirana")  # the request path is scoped by core.member() (row-level security, 0029)
         oid = c.execute(text("select max(id) from sd.orders where business_id = 'kirana'")).scalar()
-        ref = oid + 10_000_000  # a reference no other test uses
+        # a reference no other test (and no earlier run on this persistent database) uses: an earlier run's job for the same
+        # ref is dead-lettered at the end, and a dead job does not suppress its key, so a repeated ref was queued again
+        ref = oid + 10_000_000 + uuid.uuid4().int % 1_000_000_000
         ids = J.enqueue_after_event(c, "kirana", "order_created", ref)
         c.commit()
         again = J.enqueue_after_event(c, "kirana", "order_created", ref, commit=True)

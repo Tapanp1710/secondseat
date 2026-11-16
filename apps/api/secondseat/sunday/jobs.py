@@ -33,6 +33,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from ..db import acting_for, business_ids, clear_business, one, rows, scalar, set_business
+from .faults import fault
 
 log = logging.getLogger("secondseat.sunday.jobs")
 
@@ -90,6 +91,7 @@ def enqueue(conn: Connection, kind: str, business_id: str | None, payload: dict 
     the work can be queued again). Returns the job id (None if nothing was queued)."""
     if kind not in HANDLERS:
         raise ValueError(f"no handler for job kind {kind!r}")
+    fault("enqueue", kind)
     k = _key(business_id, dedupe_key)
     if k is not None:
         cond = "status <> 'dead'" if once else "status in ('queued', 'running')"
@@ -161,6 +163,7 @@ def claim(conn: Connection, wid: str, limit: int = 5) -> list[dict]:
                         update sd.jobs j set status = 'running', attempts = j.attempts + 1, locked_by = :w, locked_at = now(), updated_at = now()
                         from c where j.id = c.id
                         returning j.id, j.business_id, j.kind, j.payload, j.attempts, j.max_attempts""", n=limit, w=wid)
+    fault("claim")
     conn.commit()
     return sorted(got, key=lambda j: j["id"])
 
@@ -223,7 +226,9 @@ def _run_job(conn: Connection, job: dict, wid: str) -> str:
         set_business_context(conn, job["business_id"])
         tok = CURRENT_JOB.set({k: job.get(k) for k in ("id", "kind", "attempts", "max_attempts")})
         try:
+            fault("handler_start")
             result = fn(conn, job["business_id"], dict(job["payload"] or {}))
+            fault("after_commit")  # the handler's own commits (actions.run) are durable; the job is not yet marked done
         finally:
             CURRENT_JOB.reset(tok)
         n = conn.execute(text("""update sd.jobs set status = 'done', locked_by = null, locked_at = null, finished_at = now(), updated_at = now(),
@@ -232,6 +237,11 @@ def _run_job(conn: Connection, job: dict, wid: str) -> str:
             conn.rollback()
             log.warning('"job %s lost its lease; work rolled back"', job["id"])
             return "lost"
+        tok = CURRENT_JOB.set({k: job.get(k) for k in ("id", "kind", "attempts", "max_attempts")})
+        try:
+            fault("mark_done")
+        finally:
+            CURRENT_JOB.reset(tok)
         conn.commit()
         if result:
             log.info('{"event":"job.done","id":%d,"kind":"%s"}', job["id"], job["kind"])
@@ -493,6 +503,14 @@ def _execute(conn: Connection, business_id: str | None, payload: dict):
         return actions.run(conn, business_id, aid)
     except ApiError:  # not an action of THIS business (or gone): never looked up anywhere else
         raise PermanentJobError("action not found for this business") from None
+    except actions.TransientExecError as e:
+        # a dropped connection / failover / serialisation failure: the action stays `executing` and this job retries it with
+        # backoff (the effect is keyed by the action, so a retry never applies twice). On the job's last attempt the action is
+        # recorded as failed, so the sweep does not requeue it for ever.
+        cur = CURRENT_JOB.get() or {}
+        if cur.get("attempts") is not None and cur.get("attempts") >= (cur.get("max_attempts") or 0):
+            actions.mark_failed(conn, business_id, aid, f"{e} (gave up after {cur['attempts']} attempts)")
+        raise JobError(str(e)) from None
 
 
 @handler("transcripts.redact_all")

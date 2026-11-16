@@ -19,6 +19,7 @@ from sqlalchemy.engine import Connection
 from ..db import one, rows, scalar
 from ..errors import ApiError
 from .core import Member
+from .faults import fault
 
 TZ = "Asia/Kolkata"
 IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
@@ -68,6 +69,7 @@ def notify(conn: Connection, business_id: str, kind: str, severity: str, title: 
     if scalar(conn, """select 1 from sd.notifications where business_id = :b and dedupe_key = :d
                        and created_at > now() - make_interval(hours => :h)""", b=business_id, d=dedupe_key, h=cooldown_hours):
         return None
+    fault("notification")
     return conn.execute(text("""insert into sd.notifications(business_id, kind, severity, title, body, link, dedupe_key, evidence)
                                 values (:b, :k, :s, :t, :body, :l, :d, cast(:e as jsonb)) returning id"""),
                         {"b": business_id, "k": kind, "s": severity, "t": title[:200], "body": body[:2000], "l": link, "d": dedupe_key[:200],

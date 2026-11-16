@@ -691,11 +691,16 @@ def _referenced(text: str) -> set[tuple[str, str]]:
     return {(w.lower(), n) for w, n in _REF_RX.findall(text)}
 
 
+_STRUCTURED = re.compile(r"[{}]|^\s*\[|\"\s*:\s*")  # JSON objects, a leading array, "key": value
+
+
 def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | None) -> bool:
     """The grounding rules for a rephrased answer (module docstring, step 5). True = acceptable."""
     from . import llm as L
     if not 20 <= len(out) <= 1500 or L.unsafe_text(out, facts) or not L.grounded_display(out, facts):
         return False
+    if _STRUCTURED.search(out) and not _STRUCTURED.search(answer):
+        return False  # raw JSON / a tool call / a truncated structure is not an answer the owner can read (and never an action)
     src = json.dumps(facts, ensure_ascii=False, default=str)
     if L.unclaimed_actions(out, answer) or L.novel_names(out, src):
         return False  # claims a record changed, or names someone/something absent from the facts (invented or injected)
