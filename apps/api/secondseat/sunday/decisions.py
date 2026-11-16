@@ -470,7 +470,7 @@ def clarify(conn, m, did, key, note):
 
 def edit(conn: Connection, m: Member, did: int, key: str, expected_version: int, product_id: int | None, qty_milli: int | None,
          unit_price_paise: int | None) -> dict:
-    """A correction by the person: a new version, still pending. It must be confirmed separately. A decision past its 48 h
+    """A correction by the person: a new version, still pending (needs_clarification while a revised price is not accepted). It must be confirmed separately. A decision past its 48 h
     window cannot be revived by an edit: it becomes stale (with its reason), as a confirm would make it."""
     prior = _replay(conn, m, did, key, "edited")
     if prior:
@@ -496,7 +496,11 @@ def edit(conn: Connection, m: Member, did: int, key: str, expected_version: int,
         total = line_total(pr, q)
         if total <= 0:  # 1 g at ₹0.01/kg rounds to nothing; a zero sale would violate the total > 0 check
             raise ApiError(422, "invalid_request", "The total must be at least one paisa.")
-        conn.execute(text("""update sd.decisions set version = version + 1, status = 'pending', product_id = :p, qty_milli = :q,
+        # a revised price the customer has not accepted stays needs_clarification (owner decision 2): the owner's correction
+        # changes the terms, not the customer's answer; the customer's acceptance makes it pending (propose / _transition)
+        conn.execute(text("""update sd.decisions set version = version + 1,
+                             status = case when agreement = 'revised_unaccepted' then 'needs_clarification' else 'pending' end,
+                             product_id = :p, qty_milli = :q,
                              unit_price_paise = :pr, total_paise = :t, confidence = 1.0, uncertainty = '{}', question = :qq,
                              note = 'corrected by the owner' where id = :d"""),
                      {"p": pid, "q": q, "pr": pr, "t": total, "qq": question_for(p["name"], p["unit"], q, pr, total), "d": did})
