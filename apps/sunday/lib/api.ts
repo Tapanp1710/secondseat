@@ -52,13 +52,30 @@ export type ProviderInfo = { provider: string; kind: string; ready: boolean; det
 export type LiveEvent = { id: number; type: string; [k: string]: unknown };
 export type LiveChunkResult = { pending_jobs?: number; ack: number; expected_seq: number; state: string; events: LiveEvent[] };
 export type SpeakerProfile = { enrolled: boolean; samples: number; updated_at: string | null; method: string; thresholds?: unknown };
+// Decision lifecycle (migration 0034): only `accepted` decisions are current; the rest is history, never a fact.
+export type MeetingDecisionStatus = 'proposed' | 'accepted' | 'rejected' | 'withdrawn' | 'superseded' | 'needs_clarification';
+export type MeetingEvidence = { utterance_id: number; start_ms: number | null; at: string | null; speaker: string | null };
+/** A related transcript line, possibly in another meeting of the same business (same_meeting false). */
+export type MeetingLineRef = {
+  utterance_id: number; conversation_id: string | null; meeting_title?: string | null; meeting_at?: string;
+  same_meeting: boolean | null; text?: string; speaker?: string | null;
+};
 export type MeetingInsights = {
-  summary: string[]; decisions: { text: string; utterance_id: number; speaker: string; ratified_by_utterance_id?: number | null }[];
-  action_items: { text: string; owner: string | null; due: string | null; utterance_id: number; status: string }[];
+  summary: string[];
+  decisions: {
+    text: string; utterance_id: number; speaker: string; ratified_by_utterance_id?: number | null;
+    status?: MeetingDecisionStatus; current?: boolean; evidence?: MeetingEvidence[]; supersedes?: MeetingLineRef | null;
+  }[];
+  action_items: { text: string; owner: string | null; due: string | null; utterance_id: number; status: string; cancelled_by_utterance_id?: number | null }[];
   open_questions: { text: string; utterance_id: number }[]; method: string;
-  // suggested but not agreed, and decided then withdrawn in the same meeting: never shown as decisions
-  proposals?: { text: string; utterance_id: number; speaker: string }[];
-  withdrawn_decisions?: { text: string; utterance_id: number; speaker: string; withdrawn_by_utterance_id: number | null }[];
+  // suggested but not agreed (open or rejected), withdrawn / superseded, and disputed: never shown as decisions
+  proposals?: { text: string; utterance_id: number; speaker: string; status?: MeetingDecisionStatus; rejected_by_utterance_id?: number | null; corrects_utterance_id?: number | null }[];
+  withdrawn_decisions?: {
+    text: string; utterance_id: number; speaker: string; withdrawn_by_utterance_id: number | null;
+    status?: MeetingDecisionStatus; superseded_by?: MeetingLineRef | null; by_later_meeting?: boolean; evidence?: MeetingEvidence[];
+  }[];
+  disputed_decisions?: { text: string; utterance_id: number; speaker: string; status: MeetingDecisionStatus; disputed_by_utterance_id: number | null; evidence?: MeetingEvidence[] }[];
+  withdrawals?: { text: string; utterance_id: number; speaker: string; withdraws: MeetingLineRef | null }[];
 };
 export type MemoryItem = { conversation_id: string; title: string; kind: 'utterance' | 'decision' | 'action_item' | 'summary'; text: string; at: string };
 

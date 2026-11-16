@@ -528,9 +528,39 @@ def _meeting(conn, m, q, product, r: R):
                                  to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
                           from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
                           where o.business_id = :b and o.kind in ('decision', 'action_item', 'open_question')
+                            and coalesce(o.status, '') <> 'cancelled'
                           order by c.started_at desc, o.id limit 60""", b=b)
     if not outs:
         r.lines.append("I don't have any analysed meetings for this business yet.")
+        return
+    # Only accepted, current decisions are answered as decisions. Withdrawn / superseded ones are history: shown only when
+    # the question asks about changes, labelled, with what replaced them (migration 0034 lifecycle).
+    if re.search(r"\b(withdrawn|withdrew|superseded|replaced|reversed|changed|cancell?ed|dropped|history|badla|badli|"
+                 r"cancel|marchesam|marchindi)\b", q):
+        hist = rows(conn, f"""select o.id, o.text, o.status, o.conversation_id::text conversation_id, c.title,
+                                     to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day, u.text by_text,
+                                     u.conversation_id::text by_conv, k2.title by_title
+                              from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
+                              left join sd.utterances u on u.business_id = o.business_id and u.id = o.superseded_by_utterance_id
+                              left join sd.conversations k2 on k2.business_id = u.business_id and k2.id = u.conversation_id
+                              where o.business_id = :b and o.kind = 'withdrawn_decision'
+                              order by c.started_at desc, o.id limit 8""", b=b)
+        r.fig("withdrawn or superseded meeting decisions", len(hist), "items")
+        if hist:
+            r.lines.append(f"Earlier meeting decisions that are no longer current ({len(hist)}), kept as history:")
+            for x in hist:
+                how = "replaced" if x["status"] == "superseded" else "withdrawn"
+                where = "" if x["by_conv"] == x["conversation_id"] else f" in '{x['by_title'] or 'a later meeting'}'"
+                r.lines.append(f"• [{how}] {x['day']} ({x['title'] or 'meeting'}): {x['text'][:160]}"
+                               + (f" — {how} by{where}: \"{x['by_text'][:120]}\"" if x["by_text"] else ""))
+                r.ev([ev("meeting_output", x["id"], f"{how} decision in '{x['title'] or 'meeting'}'"),
+                      ev("conversation", x["conversation_id"], x["title"] or "meeting")])
+        else:
+            r.lines.append("No meeting decision has been withdrawn or replaced.")
+        cur = [o for o in outs if o["kind"] == "decision"][:5]
+        if cur:
+            r.lines.append("Current meeting decisions: " + "; ".join(f"{o['text'][:120]} ({o['day']})" for o in cur))
+            r.ev([ev("meeting_output", o["id"], f"decision: {o['text'][:60]}") for o in cur])
         return
     if re.search(r"\b(overdue|late|pending|tasks?)\b", q):
         today = _today(conn)
@@ -578,6 +608,10 @@ def _meeting(conn, m, q, product, r: R):
                 o["text"][:140] + (f" (owner {o['owner']}" + (f", due {o['due_on'].isoformat()}" if o["due_on"] else "") + ")" if o["owner"] else "")
                 for o in xs[:5]))
             r.ev([ev("meeting_output", o["id"], f"{kind.replace('_', ' ')}: {o['text'][:60]}") for o in xs[:5]])
+    gone = scalar(conn, """select count(*) from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid)
+                           and kind = 'withdrawn_decision'""", b=b, c=latest) or 0
+    if gone:  # history, never listed as a decision
+        r.lines.append(f"{gone} earlier decision(s) of this meeting were withdrawn or replaced (kept as history, not current).")
     r.ev([ev("conversation", latest, cur[0]["title"] or "meeting")])
     overdue = [a for a in open_actions(conn, m) if a["overdue"]]
     if overdue:

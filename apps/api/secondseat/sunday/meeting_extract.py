@@ -563,14 +563,16 @@ class _Tracker:
         new["supersedes"] = old
 
     def _link_support(self, c, s):
-        """Earlier lines that state the accepted value ("25 percent should be enough") are evidence of the decision."""
-        if not s["vals"]:
-            return
+        """Statements in the two turns before that state the accepted value ("25 percent should be enough") or name its
+        subject ("Shiprocket is the cheapest for Pune") are evidence of the decision (evidence only, never its text). A
+        shared month alone ("13 December" / "15 December") is not support."""
+        sv = {v for v in s["vals"] if v not in _MONTH_WORDS}
         for p in self.sents[:s["i"]]:
-            if s["u"] - p["u"] > 2:
+            if s["u"] - p["u"] > 2 or p["q"] or p.get("cand") is not None or p["act_kind"] not in ("statement", "ack"):
                 continue
-            if p["vals"] & s["vals"] and not p["q"] and p.get("cand") is None and p["act_kind"] in ("statement", "ack"):
-                self.add(c, p)
+            if (sv & p["vals"]) or (c["topic"] & p["topic"]):
+                c["sents"].append(p)
+                p["cand"] = c
 
     def live(self, s, statuses=("accepted", "proposed", "needs_clarification"), window=REVERSAL_WINDOW):
         return [c for c in self.cands if c["status"] in statuses and c is not s.get("cand")
@@ -607,7 +609,9 @@ class _Tracker:
             replace = _replacement(s, kind)
             # "Never mind, I found the file." / "Chhodo, koi baat nahi.": a remark about something else withdraws nothing
             unrelated = len(_content(tail)) >= 2 and not replace and not (near and s["topic"] & near["topic"])
-            target = None if unrelated else near if near in live else (self.latest(live) if replace else None)
+            bare = len(_content(tail)) < 2  # "Rehne do." alone: the latest live decision of the last two turns
+            recent = self.latest([c for c in live if s["u"] - self.sents[c["last_i"]]["u"] <= 2])
+            target = None if unrelated else near if near in live else (self.latest(live) if replace else recent if bare else None)
             if target is None:
                 return False
         elif kind == "targeted":
@@ -692,7 +696,7 @@ class _Tracker:
         for c in reversed(self.live(s, ("proposed",), window=LINK_WINDOW)):
             gap = s["u"] - self.sents[c["last_i"]]["u"]
             shared = s["topic"] & c["topic"]
-            if c["kind"] in ("proposal", "counter") and (len(shared) >= 2 or (gap <= 2 and s["vals"] & c["values"])
+            if c["kind"] in ("proposal", "counter", "ask") and (len(shared) >= 2 or (gap <= 2 and s["vals"] & c["values"])
                                                          or (gap <= 1 and shared)):
                 self.add(c, s, primary=True)
                 c["kind"] = "decision"
@@ -763,7 +767,7 @@ class _Tracker:
         if c is not None and c["status"] == "proposed":
             if self._may_ratify(c, s, settle):
                 self.add(c, s)
-                if c["kind"] in ("proposal", "counter"):
+                if c["kind"] in ("proposal", "counter", "ask"):
                     c["kind"] = "decision"
                 self.accept(c, s)
                 self.last_accept = (c, s)
@@ -803,7 +807,7 @@ class _Tracker:
         settle = re.search(r"\b(?:settled|final|pakka|done)\b", s["n"].lower()) is not None
         if self._may_ratify(c, s, settle):
             self.add(c, s, primary=True)
-            if c["kind"] in ("proposal", "counter"):
+            if c["kind"] in ("proposal", "counter", "ask"):
                 c["kind"] = "decision"
             self.accept(c, s)
             return True
@@ -872,7 +876,10 @@ class _Tracker:
             if k in ("injected", "reported", "question_plain"):
                 continue
             if k == "question":  # a proposal phrased as a question ("Should we run a year-end sale?")
-                self.new(s, "proposed", "proposal")
+                # "Can we get the samples before Diwali?" may be a request or a proposal: it becomes a decision only if
+                # someone agrees, and is otherwise reported as an open question, not listed as a proposal
+                ask = not _PROPOSE.search(re.sub(r"(?i)\b(?:can|could) we\b", "", s["n"]))
+                self.new(s, "proposed", "ask" if ask else "proposal")
                 continue
             if self.withdrawal(s) or self.correction(s):
                 continue
@@ -1035,8 +1042,12 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         qw = set(q["toks"])
         # "Should we ...?" -> "I agree." is settled, not open; so is a question a decision answers within the next turns
         # ("What discount do we give?" ... "Okay, 25 percent it is.")
+        # The decision must be about the question: shared topic words, or a quantity question ("what discount", "kitna",
+        # "enta") answered by a decision stating a value. "Who handles the courier?" is not answered by a launch-date decision.
+        qty = re.search(r"\b(?:what|which|how much|how many|kitna|kitne|kitni|kaun sa|enta|entha|enni)\b", q["n"], re.I) is not None
         answered = bool(q["cand"] is not None and q["cand"]["status"] in ("accepted", "superseded", "withdrawn")) or any(
-            c["status"] == "accepted" and any(q["u"] < x["u"] <= q["u"] + ANSWER_WINDOW for x in c["sents"]) for c in cands)
+            c["status"] == "accepted" and any(q["u"] < x["u"] <= q["u"] + ANSWER_WINDOW for x in c["sents"])
+            and (any(set(q["topic"]) & x["topic"] for x in c["sents"]) or (qty and c["values"])) for c in cands)
         for v in ([] if answered else utts[q["u"] + 1: q["u"] + 1 + ANSWER_WINDOW]):
             if v["speaker"] == q["spk"] or v["text"].strip().endswith("?"):
                 continue
@@ -1154,8 +1165,9 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -
                  for c in sorted(cands, key=lambda c: c["ended_by"]["i"] if c["ended_by"] else 0)
                  if c["was_accepted"] and c["status"] in ("withdrawn", "superseded")]
     props = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"], "status": c["status"],
-              **({"corrects": _ref(c["corrects"]["primary"])} if c["corrects"] is not None else {})}
-             for c in order if c["status"] in ("proposed", "rejected") and not c["was_accepted"]]
+              **({"corrects": _ref(c["corrects"]["primary"])} if c["corrects"] is not None else {}),
+              **({"rejected_by": _ref(c["ended_by"])} if c["status"] == "rejected" and c["ended_by"] is not None else {})}
+             for c in order if c["status"] in ("proposed", "rejected") and not c["was_accepted"] and c["kind"] != "ask"]
     disputed = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
                  "status": "needs_clarification", "evidence": _evidence(c), "disputed_by": _ref(c["ended_by"])}
                 for c in order if c["status"] == "needs_clarification"]
