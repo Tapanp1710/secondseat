@@ -56,6 +56,21 @@ The steps below assume Supabase (A or B).
 3. Deploy (auto-deploy is off on purpose: migrate first, then deploy).
 4. Check: `https://<api>/api/health` → ok; `https://<api>/api/sunday/health/worker` → mode inline, recent heartbeat.
 
+**Request-body limits at the proxy (owner decision 4).** The API itself refuses bodies above 1 MiB (`MAX_REQUEST_BYTES`)
+on every route except the validated audio routes: recording upload `POST /api/sunday/b/{biz}/conversations/{cid}/upload`
+(25 MiB, transport cap 32 MiB), voice samples (≈1.9 MB, cap 4 MiB) and live chunks (64 kB). Its answer is always a JSON
+413 in the API error shape (`request_too_large` or the route's own `too_large`), and nothing is ever truncated. Every
+proxy in front of the API (the Vercel rewrite, Render's edge, or nginx/Caddy if self-hosted) must therefore accept **at
+least 32 MiB on the upload route and at least 1 MiB on all other routes**, and must not buffer-and-truncate: e.g. nginx
+`client_max_body_size 32m;` on `/api/sunday/b/` (1m elsewhere is fine), Caddy `request_body { max_size 32MB }`. A proxy
+with a lower cap refuses the request with its own, usually non-JSON, 413 before the API sees it, which the web app can
+only show as "Request failed (413)". **Unverified:** Vercel documents a 4.5 MB request-body limit for Functions; whether it
+also applies to an external rewrite like ours must be checked on the account before relying on uploads above 4.5 MB through
+the web origin (calling the API origin directly does not help: the session cookie is SameSite=Lax on the web origin). Do not
+add a Next.js `middleware.ts` to `apps/sunday` without checking its request-body limit (Next.js buffers bodies for middleware
+up to a fixed size). The start command passes `--forwarded-allow-ips='*'`, so per-address rate limits use a client-chosen
+`X-Forwarded-For`; sign-in is therefore also limited per account (`LOGIN_ACCOUNT_FAILURES_PER_MINUTE`, default 10).
+
 ## 3. Web (Vercel)
 1. Vercel → Add New Project → import the repository → **Root Directory `apps/sunday`** → Framework Next.js.
 2. Environment variable `API_ORIGIN = https://<api>.onrender.com` (Production and Preview). No other variable; no

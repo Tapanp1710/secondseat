@@ -3,11 +3,11 @@
 ## Controls implemented
 | Area | Control | Where |
 |---|---|---|
-| Authentication | bcrypt (12 rounds) password hashes; HS256-signed session JWT (12 h) in an `httpOnly`, `Secure`, `SameSite=Lax` cookie; role re-read from the DB on every request | `apps/api/secondseat/auth.py` |
+| Authentication | bcrypt (12 rounds) password hashes; HS256-signed session JWT (12 h; `exp`, `sub`, `jti` required; only HS256 accepted) in an `httpOnly`, `Secure`, `SameSite=Lax` cookie; role re-read from the DB on every request; logout revokes the token server-side (`ss.revoked_sessions`, migration 0036) | `apps/api/secondseat/auth.py` |
 | Authorisation | Role ranks viewer < analyst < manager < executive enforced per route (`require_role`) and per assistant tool (`min_role`) | `routers/api.py`, `assistant/tools.py` |
-| Rate limiting | Login 10/min/IP, chat 60/min/user, reviews 20/min, scenarios 30/min | `auth.py` |
+| Rate limiting | Login 10/min/IP **and** 10 failed attempts/min per account (the IP key comes from `X-Forwarded-For` and can be spoofed; the account key cannot), chat 60/min/user, reviews 20/min, scenarios 30/min | `auth.py`, `routers/api.py` |
 | Input validation | Pydantic models with bounds on every body/query; structured 422 errors | `routers/api.py` |
-| Transport/session | Same-origin `/api` rewrite on Vercel; CORS limited to `ALLOWED_ORIGINS`, methods GET/POST; security headers (`nosniff`, `DENY` framing, `no-store`) | `main.py`, `apps/web/next.config.mjs` |
+| Transport/session | Same-origin `/api` rewrite on Vercel; CORS limited to `ALLOWED_ORIGINS`, methods GET/POST; API security headers (`nosniff`, `DENY` framing, `no-store`, `Content-Security-Policy: default-src 'none'`); state-changing requests a browser marks `Sec-Fetch-Site: cross-site` are refused (403 `cross_site_request`, CSRF defence behind SameSite=Lax); request-body cap 1 MiB (audio routes their own, larger caps; JSON 413) | `main.py`, `request_safety.py`, `apps/sunday/next.config.mjs` (page headers). `apps/web/next.config.mjs` sets **no** page headers (corrected 2026-11-17: an earlier version of this table said it did) |
 | Secrets | Server-only env vars; the browser receives no keys; `.env*` and `.secrets/` git-ignored; CI job greps for committed credentials | `.gitignore`, `.github/workflows/ci.yml` |
 | DB least privilege | `ss_api`: SELECT + INSERT on ledger/audit/reviews/scenarios/conversations, UPDATE only on management columns of reviews. `ss_seeder`: local seeding only. Owner: migrations only. `anon`/`authenticated`: nothing | `0002_roles_and_security.sql` |
 | RLS | Enabled on every `ss` table; policies admit only `ss_api`/`ss_seeder`; `ss` schema not exposed to PostgREST | `0002_roles_and_security.sql` |
@@ -26,6 +26,8 @@ Ledger tests (forged seq/hash ignored, update/delete rejected, early evaluation 
 `tests/test_ledger.py`.
 
 ## Known limits
+- Logout revokes the presented token; there is no "sign out everywhere" and a password change does not revoke other
+  sessions (no password-change route exists). Tokens expire after `SESSION_HOURS`.
 - The database owner (Supabase `postgres`) can disable triggers. That cannot be prevented inside Postgres, but any
   edit is detected by `ss.verify_ledger()` (hash mismatch / broken link), which the UI exposes as "Verify now".
 - The rate limiter is in-process (fine for one Render instance; use a shared store if scaled out).
