@@ -40,7 +40,7 @@ CONFIRMED_MEMORY = ("verified", "user_provided")  # memory_engine.STATUSES; infe
 
 # Keyword cues per intent (English, romanised Hindi, romanised Telugu). Scored by number of distinct cue hits.
 _CUES: dict[str, list[str]] = {
-    "sales_change": [r"sales?", r"revenue", r"income", r"earning", r"turnover", r"declin\w*", r"drop\w*", r"fell", r"fall\w*", r"down",
+    "sales_change": [r"sales?", r"sell", r"sold", r"revenue", r"income", r"earning", r"turnover", r"declin\w*", r"drop\w*", r"fell", r"fall\w*", r"down",
                      r"increas\w*", r"grow\w*", r"bikri", r"bikree", r"becha", r"kamai", r"dhanda", r"dhandha", r"kam kyun", r"kam kyu",
                      r"ghat\w*", r"badh\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa"],
     "unavailable_demand": [r"not available", r"unavailable", r"out of stock", r"stock ?out", r"didn'?t have", r"did not have",
@@ -121,6 +121,11 @@ class R:
 def _sales_change(conn, m, q, product, r: R):
     t = A.sales_trend(conn, m.business_id, 7)
     tw, lw = t["this_week"], t["last_week"]
+    if re.search(r"\b(today|aaj|ivala|ee ?roju)\b", q) and t["daily"]:
+        td = t["daily"][-1]  # sales_trend's last day is today (Asia/Kolkata)
+        r.lines.append(f"Today ({td['day']}): {rupees(td['revenue_paise'])} from {td['orders']} completed order(s).")
+        r.fig("revenue today", td["revenue_paise"], "paise")
+        r.fig("orders today", td["orders"], "orders")
     if not tw["orders"] and not lw["orders"]:
         r.lines.append("I don't have records of any completed sales in the last two weeks, so I can't explain a change.")
         return
@@ -191,7 +196,7 @@ def _reorder(conn, m, q, product, r: R):
         recs = [x for x in recs if x["product_id"] == product["id"]]
     for x in recs[:6]:
         r.lines.append(f"{x['name']}: {qty(x['stock_milli'], x['unit'])} in stock, selling about {qty(x['daily_rate_milli'], x['unit'])}/day "
-                       f"(≈{x['days_of_cover']} days left). Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
+                       f"over the last {d} days (≈{x['days_of_cover']} days left). Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
         r.fig(f"suggested reorder: {x['name']}", x["suggested_qty_milli"], f"milli-{x['unit']}")
         r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
         r.ev(x["evidence"][:4])
@@ -340,6 +345,18 @@ def _attention(conn, m, q, product, r: R):
         for x in urgent[:5]:
             r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
             r.ev(x["evidence"][:2])
+    # The owner's own low-stock level counts too, whatever the sales rate says (a product can be below it with no recent sales).
+    seen = {x["product_id"] for x in urgent}
+    low = [p for p in rows(conn, """select id, name, unit, stock_milli, low_stock_milli from sd.products
+                                    where business_id = :b and active and stock_milli > 0 and stock_milli <= low_stock_milli
+                                    order by stock_milli::float / nullif(low_stock_milli, 0), id""", b=b) if p["id"] not in seen]
+    if low:
+        r.lines.append("At or below your low-stock level: " + ", ".join(
+            f"{p['name']} ({qty(p['stock_milli'], p['unit'])} left; your level {qty(p['low_stock_milli'], p['unit'])})" for p in low[:6]) + ".")
+        for p in low[:6]:
+            r.fig(f"stock: {p['name']}", p["stock_milli"], f"milli-{p['unit']}")
+            r.fig(f"low-stock level: {p['name']}", p["low_stock_milli"], f"milli-{p['unit']}")
+            r.ev([ev("product", p["id"], p["name"])])
     so = A.stock_outs(conn, b, 7)
     if so["currently_out_of_stock"]:
         r.lines.append("Out of stock now: " + ", ".join(s["name"] for s in so["currently_out_of_stock"][:6]) + ".")
@@ -355,7 +372,8 @@ def _attention(conn, m, q, product, r: R):
         for a in overdue[:4]:
             r.ev([ev("meeting_output", a["id"], a["text"][:80])])
     if not r.lines:
-        r.lines.append("Nothing in the records needs urgent attention today: no open decisions, no product about to run out, no overdue actions.")
+        r.lines.append("Nothing in the records needs urgent attention today: no open decisions, no product out of stock, at or below "
+                       "its low-stock level or expected to run out within 2 days, no overdue actions.")
 
 
 def _product(conn, m, q, product, r: R):

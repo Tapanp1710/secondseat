@@ -163,7 +163,8 @@ def _mk_decision(B, status="pending"):
 
 @pytest.fixture(scope="module")
 def world(app):
-    sql("update sd.products set stock_milli = greatest(stock_milli, 500000)")
+    # only the two demo businesses this module uses (an unscoped update rewrote every business's stock in a shared DB)
+    sql("update sd.products set stock_milli = greatest(stock_milli, 500000) where business_id in ('kirana', 'wovenwhale')")
     K = Biz("kirana", RAVI, "counter", app)
     W = Biz("wovenwhale", ANANYA, "meeting", app)
     for B, prod in ((K, "Potatoes"), (W, "Linen kurta (autumn)")):

@@ -16,6 +16,7 @@ pytestmark = [seeded]
 QUESTIONS = [
     ("why did sales decline this week", "sales_change"),
     ("bikri kam kyun hui is hafte", "sales_change"),
+    ("how much did I sell today", "sales_change"),
     ("which products did customers ask for that were not available", "unavailable_demand"),
     ("what should I reorder", "reorder"),
     ("which customers repeatedly negotiate", "negotiators"),
@@ -217,6 +218,12 @@ def test_real_memory_engine_memories_appear_in_ask(app):
     from secondseat.sunday import memory_engine as M
     tag = k()[:8]
     from secondseat.db import set_business
+    # Every run of the suite leaves Ghee memories behind (this test's decision, other tests' Ghee orders and injection notes).
+    # On a reused database they correctly outrank the 0.3 hypothesis and fill the 8 memory slots, so the test would depend on
+    # database history. Retire the earlier Ghee memories (status outdated) so only this test's two compete; assertions unchanged.
+    with psycopg.connect(OWNER_URL) as o:
+        o.execute("update sd.memories set status = 'outdated' where business_id = 'kirana' and status <> 'outdated' "
+                  "and lower(subject) = 'ghee'")
     with get_engine().connect() as cx:
         set_business(cx, "kirana")  # as the request/job path does (row-level security, 0029)
         v = M.remember(cx, "kirana", kind="owner_decision", subject="Ghee", content=f"Keep Ghee at list price ({tag})", status="verified",
@@ -236,3 +243,32 @@ def test_real_memory_engine_memories_appear_in_ask(app):
             assert o.execute("select business_id from sd.memories where id = %s", (m["id"],)).fetchone()[0] == "kirana"
     ww = ask(login(app, ANANYA), "wovenwhale", "how is ghee selling")
     assert all(m["id"] not in (v["id"], h["id"]) for m in ww["memories"])
+    with psycopg.connect(OWNER_URL) as o:
+        o.execute("update sd.memories set status = 'outdated' where id = any(%s)", ([v["id"], h["id"]],))
+
+
+# ── Phase 2 controlled-business findings (docs/sunday/PHASE_2_DEFECT_REGISTER.md D-04, D-05) ──
+def test_sell_today_question_answers_with_todays_sales(app):
+    c = login(app, RAVI)
+    out = ask(c, "kirana", "how much did I sell today")
+    assert out["intent"] == "sales_change"   # was routed to attention_today, which contains no sales figure
+    s = c.get("/api/sunday/b/kirana/summary").json()
+    figs = {f["label"]: f["value"] for f in out["figures"]}
+    assert figs["revenue today"] == s["revenue_today_paise"] and figs["orders today"] == s["orders_today"]
+    assert "Today (" in out["answer"]
+
+
+def test_attention_never_claims_nothing_is_low_when_a_product_is_at_its_low_stock_level(app):
+    c = login(app, RAVI)
+    with psycopg.connect(OWNER_URL) as o:
+        pid, name, low = o.execute("select id, name, low_stock_milli from sd.products where business_id = 'kirana' and sku = 'HOU-SOP'").fetchone()
+        o.execute("update sd.products set low_stock_milli = stock_milli where id = %s", (pid,))
+    try:
+        out = ask(c, "kirana", "what needs my attention today")
+        assert out["intent"] == "attention_today"
+        assert "low-stock level" in out["answer"] and name in out["answer"]
+        assert "no product" not in out["answer"]
+        assert any(e["type"] == "product" and str(e["id"]) == str(pid) for e in out["evidence"])
+    finally:
+        with psycopg.connect(OWNER_URL) as o:
+            o.execute("update sd.products set low_stock_milli = %s where id = %s", (low, pid))

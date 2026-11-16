@@ -169,7 +169,9 @@ def test_ranked_search_multilingual_and_injection_safe(conn):
     conn.commit()
     assert ME.search_memories(conn, KB, "टमाटर")[0]["id"] == hi["id"]
     assert te["id"] in {i["id"] for i in ME.search_memories(conn, KB, "టమాటా ధర")}
-    ranked = [i["id"] for i in ME.search_memories(conn, KB, f"tomato {t}", limit=10)]
+    # limit 200: on a reused database earlier runs' verified "Tomato" notes legitimately outrank this weak hypothesis, so a
+    # top-10 window made the test depend on database history. The ordering assertion below is unchanged.
+    ranked = [i["id"] for i in ME.search_memories(conn, KB, f"tomato {t}", limit=200)]
     assert ranked.index(strong["id"]) < ranked.index(weak["id"])
     for q in ("%%", "' or 1=1 --", "\\", "a & b | !c", ":*", "()"):
         ME.search_memories(conn, KB, q)  # never a syntax error
