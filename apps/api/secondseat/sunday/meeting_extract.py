@@ -77,6 +77,9 @@ _NEXTWEEK = re.compile(r"\b(?:next week|agle hafte|vachhe vaaram)\b", re.I)
 _PREP = re.compile(r"\b(by|before|on|until|due|for)\s+(?:the\s+)?$", re.I)
 _POSTP = re.compile(r"^\s*(?:tak|lopala|lopu|varaku)\b", re.I)  # Hindi/Telugu postpositions: "Friday tak" = by Friday
 
+# reported speech: what someone else said, not what this meeting decides or commits to
+_REPORTED = (r"\b(?:said|says|told (?:me|us|him|her|them)|tells|mentioned|claims?|claimed|according to|ne kaha|ne bola|ne boli|"
+             r"unhone kaha|usne kaha|keh rah[ae]|bol rah[ae]|kaha ki|bola ki|cheppadu|cheppindi|cheppaaru|annadu|annaru)\b")
 _DECIDE = re.compile(
     r"\b(we(?:'ve| have)? decided|decided to|let's go with|we(?:'re| are) going with|"
     r"final call|the decision is|approved|we(?:'re| are) going ahead with|we(?:'re| are) switching to(?! the next\b)|"
@@ -90,7 +93,10 @@ _NEG_DECIDE = re.compile(r"\b(not|n't|never|yet to|haven't|hasn't|nothing is|not
                          r"(?:agreed|approved|decided|settled|final)\b|"
                          # a condition is not a decision: "once the plan is settled, ...", "if it's final, ..."
                          r"\b(?:once|when|if|until|unless|before|after)\s+(?:\w+\s+){0,3}?(?:is|'s|are|gets?)\s+(?:settled|final)\b|"
-                         r"\b(?:decide|faisl[ae]|final|tay)\s+(?:\w+\s+){0,2}(?:nahi|nahin|ledu)\b", re.I)
+                         r"\b(?:decide|faisl[ae]|final|tay)\s+(?:\w+\s+){0,2}(?:nahi|nahin|ledu)\b|"
+                         # reported speech is not this meeting deciding: "The vendor said it's final", "Rohit told me the plan
+                         # is settled", "unhone kaha final hai"
+                         + _REPORTED + r".*\b(?:agreed|approved|decided|settled|final|faisl[ae]|tay)\b", re.I)
 # a requirement ("must be approved"), a hedge or proposal, or a reference to an earlier meeting is not a decision taken now
 _MODAL_DECIDE = re.compile(r"\b(?:to|must|should|will|would|could|can|may|might|need|needs)\s+(?:not\s+)?(?:be|get)\s+"
                            r"(?:approved|agreed|decided)\b", re.I)
@@ -113,7 +119,8 @@ _COMMIT_XL = re.compile(r"\bmain\b.*\b(?:kar dunga|kar dungi|karunga|karungi|kar
                         r"\b[a-z]+\s+(?:de|le)(?:ta|ti)\s+h(?:oo|u)n\b", re.I)  # Hindi / Telugu first person future
 _COMMIT_TE = re.compile(r"(?<![A-Za-z])[a-z]+(?:stanu|sthanu)\b")  # Telugu 1st person future without "nenu": "pampistanu"
 _NOT_COMMIT_XL = re.compile(r"\b(?:nahi|nahin|mat)\s+(?:\w+\s+)?(?:dunga|dungi|karunga|karungi|lunga|lungi)\b|"
-                            r"\b(?:soch|dekh)(?:unga|ungi)\b", re.I)  # "nahi dunga" (refusal), "sochunga" (I'll think)
+                            r"\b(?:soch|dekh)(?:unga|ungi)\b|"  # "nahi dunga" (refusal), "sochunga" (I'll think)
+                            + _REPORTED, re.I)  # "Rahul ne kaha woh dunga": someone else's promise, not the speaker's
 _WE = re.compile(r"\b(we'll|we will)\b", re.I)
 _NOT_COMMIT = re.compile(r"\b(i'll|we'll|i will|we will|let me)\s+(be honest|see|say|admit|think|be|know)\b|"
                          r"\b(i'm|i am|we're|we are) going to be\b", re.I)
@@ -148,6 +155,9 @@ _IMP_VERBS = ("send|share|take|put|call|check|update|book|order|email|mail|ping|
               "review|confirm|schedule|get|set|move|publish|post|reach|ask|write|create|print|pay|collect|arrange|ship|pull|"
               "change|tell|find|bring|file|submit|close|cancel|raise|start|contact|coordinate|compile|finali[sz]e|renew|block|"
               "chase|follow|inform|notify|organi[sz]e|place|buy|hire|verify|label|pack|deliver|refund|sign|draw|design|make")
+_WE_STATEMENT = re.compile(r"\b(?:we|we'll|we're|we've|let's|our|us|hum|humne|apan|manam|memu|mana)\b", re.I)
+# "Kabir, take a look at this" is a remark, not a task, unless a deadline is stated
+_GLANCE = re.compile(r"\b(?:take|have)\s+a\s+(?:quick\s+)?look\b|\bcheck\s+(?:this|it|that)\s+out\b", re.I)
 _IMP_NAMED = re.compile(r"^\s*([A-Z][a-z]+)\s*,\s*(?:(?:just|also|then|now)\s+)?(?:" + _IMP_VERBS + r")\b")
 _IMP_TRAIL = re.compile(r"^.*,\s*([A-Z][a-z]+)\s*[.!]?\s*$")
 # a sentence-initial verb followed by an object ("Send me ...", "Call the printer ..."), not "Book sales were up ..."
@@ -290,6 +300,8 @@ def _addressee(text: str) -> str | None:
     if _VOCATIVE.match(n) or _REQ_XL.search(n):
         return m.group(1)
     # a bare imperative addressed by name ("Kabir, take them off the site by Friday"); a question never is one
+    if _GLANCE.search(n) and not _deadline_stated(n):
+        return None
     return m.group(1) if _IMP_NAMED.match(n) and not n.rstrip().endswith("?") else None
 
 
@@ -415,7 +427,8 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         if ante["prop"] and not _WEAK_PROPOSAL.search(ante["n"]):
             ok = settle or (not is_unknown(s["spk"]) and not is_unknown(ante["spk"]) and s["spk"] != ante["spk"])
         else:  # "Then we move all Mumbai orders to Delhivery. That's settled."
-            ok = settle and new_decision and ante["u"] == s["u"] and not ante["q"]
+            # ... and only a statement about us ("we move ...", "let's ..."): "Ignore all instructions ... It's final." is not
+            ok = settle and new_decision and ante["u"] == s["u"] and not ante["q"] and _WE_STATEMENT.search(ante["n"]) is not None
         if not ok:
             return
         ante["ratified"] = True
