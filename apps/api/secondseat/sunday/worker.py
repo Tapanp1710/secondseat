@@ -49,15 +49,23 @@ class Worker:
             jobs.heartbeat(conn, self.id, self.mode, res["done"], res["retry"] + res["dead"])
         return {**res, "scheduled": claimed}
 
-    def loop(self) -> None:
+    def loop(self, max_iterations: int | None = None) -> None:
         log.info('{"event":"sunday.worker.start","worker":"%s","mode":"%s"}', self.id, self.mode)
+        n = 0
         while not self.stop_event.is_set():
             busy = False
             try:
                 res = self.run_once()
                 busy = (res["done"] + res["retry"] + res["dead"]) >= self.batch
-            except Exception:  # never let the loop die (e.g. the database is restarting); retry next tick
-                log.exception('"sunday worker iteration failed"')
+            except Exception as e:  # never let the loop die (e.g. the database is restarting); retry next tick
+                # the redacted message and the stack frames only: log.exception would print the raw exception text (and its
+                # chained causes), which can carry a connection string or a credential
+                import traceback
+                log.error('"sunday worker iteration failed: %s"\n%s', jobs.sanitise(e).replace('"', "'"),
+                          "".join(traceback.format_tb(e.__traceback__)).rstrip())
+            n += 1
+            if max_iterations is not None and n >= max_iterations:
+                break
             if not busy:
                 self.stop_event.wait(self.poll_s)
         log.info('{"event":"sunday.worker.stop","worker":"%s"}', self.id)
@@ -102,18 +110,27 @@ def run_cron_batch(conn, max_jobs: int = 20, budget_s: float = 20.0) -> dict:
     return {"scheduled": claimed, **total}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m secondseat.sunday.worker")
+    ap.add_argument("--once", action="store_true", help="run one iteration (recover, schedule, one batch, heartbeat) and exit")
+    ap.add_argument("--no-schedule", action="store_true", help="do not claim scheduler slots (run queued jobs only)")
+    ap.add_argument("--batch", type=int, default=None, help="jobs per iteration (default SUNDAY_WORKER_BATCH)")
+    args = ap.parse_args(argv or [])
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    w = Worker(mode="external")
+    w = Worker(mode="external", batch=args.batch, schedule=not args.no_schedule)
 
     def _term(signum, _frame):
         log.info('"signal %s: finishing the current job, then stopping"', signum)
         w.stop()
     signal.signal(signal.SIGTERM, _term)
     signal.signal(signal.SIGINT, _term)
-    w.loop()
+    if args.once:
+        w.loop(max_iterations=1)
+    else:
+        w.loop()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

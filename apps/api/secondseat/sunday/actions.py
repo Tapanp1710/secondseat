@@ -13,6 +13,18 @@ Rules that never bend (docs/sunday/OPERATIONS_ENGINE.md):
 * Purchase orders are stored DRAFT documents: never sent to anyone, never a stock change. Supplier messages are drafts
   only. Stock changes only through the append-only ledger with a conditional update (never below zero).
 * Lock order: action row, then product rows in id order.
+
+The pipeline, stage by stage (docs/sunday/OPERATIONS_ENGINE.md §2):
+  interpretation    proactive.py detectors / the scheduler / an explicit owner request (`request`) / a model's suggestion
+                    (`propose_from_model`, validated by llm.validate_tool_call); never the model's own terms
+  evidence          each proposal carries `evidence` [{type, id, label}] pointing at this business's rows
+  validation        `normalise`: every id is looked up in THIS business, prices/names/units come from the database
+  business decision `propose`: exact terms + `payload_hash`; new terms = new version
+  approval          `approve`: owner role, expected version + hash, idempotency key, expiry, and `revalidate` (the underlying
+                    condition and the terms are recomputed now; stale -> 409 `stale`, the proposal becomes `expired`)
+  execution         `run`: deterministic executor per kind, effect keyed by the action id (a retry never applies twice);
+                    a transient database error leaves it approved/executing for a retry (TransientExecError), a defect -> `failed`
+  persisted outcome `executed` + verified result and the append-only sd.action_events history
 """
 from __future__ import annotations
 
@@ -28,6 +40,7 @@ from sqlalchemy.exc import IntegrityError
 from ..db import one, rows, scalar
 from ..errors import ApiError
 from .core import Member, line_total
+from .faults import fault
 
 KINDS = ("purchase_order_draft", "inventory_adjustment", "daily_report", "price_flag", "supplier_message_draft", "reminder", "follow_up")
 USER_KINDS = ("daily_report", "purchase_order_draft", "reminder", "inventory_adjustment", "supplier_message_draft")
@@ -39,6 +52,25 @@ DRAFT_LABEL = "DRAFT: not sent. Sunday never sends messages or orders to supplie
 
 class ExecError(Exception):
     """An execution failure whose message is safe to show and store."""
+
+
+class TransientExecError(Exception):
+    """Execution was interrupted by a transient database error (dropped connection, failover, serialisation failure or
+    deadlock). Nothing was committed by the interrupted step; the action stays approved/executing and is retried."""
+
+
+_TRANSIENT_SQLSTATES = ("40001", "40P01", "57P01", "57P02", "57P03", "08000", "08001", "08003", "08004", "08006")
+
+
+def _transient(e: BaseException) -> bool:
+    from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+    if isinstance(e, (OperationalError, InterfaceError)):
+        return True
+    if isinstance(e, DBAPIError):
+        if getattr(e, "connection_invalidated", False):
+            return True
+        return getattr(getattr(e, "orig", None), "sqlstate", None) in _TRANSIENT_SQLSTATES
+    return False
 
 
 def payload_hash(kind: str, payload: dict) -> str:
@@ -304,9 +336,70 @@ def _lock(conn: Connection, business_id: str, aid: int) -> dict:
     return a
 
 
-def _expire(conn: Connection, a: dict) -> None:
+def _expire(conn: Connection, a: dict, reason: str | None = None) -> None:
     conn.execute(text("update sd.actions set status = 'expired', updated_at = now() where id = :a and status = 'proposed'"), {"a": a["id"]})
-    _event(conn, a["business_id"], a["id"], "expired", None, "sunday", None, {"version": a["version"]})
+    _event(conn, a["business_id"], a["id"], "expired", None, "sunday", None,
+           {"version": a["version"], **({"reason": reason[:300], "stale": True} if reason else {})})
+
+
+def _params_from(kind: str, p: dict) -> dict:
+    """The request that would produce these terms (so `normalise` can recompute them from today's data)."""
+    lines = [{"product_id": x.get("product_id"), "qty_milli": x.get("qty_milli")} for x in (p.get("lines") or [])]
+    if kind == "purchase_order_draft":
+        return {"supplier_id": p.get("supplier_id"), "lines": lines, "note": p.get("note") or ""}
+    if kind == "supplier_message_draft":
+        return {"supplier_id": p.get("supplier_id"), "lines": lines}
+    if kind == "inventory_adjustment":
+        return {"product_id": p.get("product_id"), "delta_milli": p.get("delta_milli"), "reason": p.get("reason")}
+    if kind == "daily_report":
+        return {"date": p.get("date")}
+    if kind in ("reminder", "follow_up"):
+        return {k: p[k] for k in ("text", "due_at", "owner", "source") if k in p}
+    return dict(p)
+
+
+def revalidate(conn: Connection, business_id: str, a: dict) -> str | None:
+    """Re-check, at approval time, that the reason for a proposal still holds and that its exact terms are still what today's
+    data gives. Returns why it is stale, or None. Read-only.
+    * detector proposals: the detector's condition is evaluated again for that subject (low stock still below the shared
+      reorder rule with the same quantity; the price deviation still there with the same prices; the meeting action item
+      still open and overdue);
+    * every user-requestable kind: `normalise` recomputes the terms (ids must still exist in this business; names, units,
+      list prices and supplier are re-read) and the hash must be identical."""
+    from . import proactive as P
+    kind, p, det = a["kind"], a["payload"] or {}, a.get("detector")
+    try:
+        if det == "low_stock" and kind == "purchase_order_draft":
+            pid = (p.get("lines") or [{}])[0].get("product_id")
+            f = next((f for f in P._low_stock(conn, business_id, P.settings(conn, business_id)) if f["product"]["id"] == pid), None)
+            if f is None or f["qty"] <= 0:
+                return "the product is no longer below its reorder level"
+            params = {"supplier_id": f["product"]["supplier_id"], "lines": [{"product_id": pid, "qty_milli": f["qty"]}],
+                      "note": p.get("note") or ""}
+        elif det == "price_anomaly" and kind == "price_flag":
+            f = next((f for f in P._price_anomaly(conn, business_id, P.settings(conn, business_id))
+                      if f["decision"]["id"] == p.get("decision_id")), None)
+            if f is None:
+                return "the flagged price no longer deviates from the list price (or the decision was rejected or superseded)"
+            d = f["decision"]
+            now = {"decision_id": d["id"], "product_id": d["product_id"], "product_name": d["name"],
+                   "agreed_unit_price_paise": d["unit_price_paise"], "list_price_paise": f["list_price"], "deviation_pct": f["deviation"]}
+            return None if payload_hash(kind, now) == a["payload_hash"] else "the prices behind this flag changed"
+        elif det == "follow_up" and kind == "follow_up":
+            if a.get("dedupe_key") not in {f["key"] for f in P._follow_ups(conn, business_id, P.settings(conn, business_id))}:
+                return "the meeting action item is no longer open and overdue"
+            return None
+        elif kind not in USER_KINDS:
+            return None
+        else:
+            params = _params_from(kind, p)
+        payload = normalise(conn, business_id, kind, params)[0]
+    except ApiError as e:
+        d = e.detail if isinstance(e.detail, dict) else {}
+        return str(d.get("message") or "its terms are no longer valid").rstrip(".")[:200]
+    if payload_hash(kind, payload) != a["payload_hash"]:
+        return "its terms no longer match the current records (prices, names, quantities or supplier changed)"
+    return None
 
 
 def approve(conn: Connection, m: Member, aid: int, key: str, expected_version: int, expected_payload_hash: str) -> dict:
@@ -329,6 +422,11 @@ def approve(conn: Connection, m: Member, aid: int, key: str, expected_version: i
             raise ApiError(409, "version_mismatch", "This proposal changed since you looked at it. Review it again.")
         if expected_payload_hash != a["payload_hash"] or payload_hash(a["kind"], a["payload"]) != a["payload_hash"]:
             raise ApiError(409, "terms_mismatch", "What you approved is not what this proposal says. Review it again.")
+        stale = revalidate(conn, m.business_id, a)
+        if stale:  # never approve terms computed from data that has changed since: the owner must look again
+            _expire(conn, a, stale)
+            conn.commit()
+            raise ApiError(409, "stale", f"This proposal is out of date: {stale}. Ask Sunday to look again.")
         n = conn.execute(text("""update sd.actions set status = 'approved', approved_by = cast(:u as uuid), approved_at = now(), updated_at = now()
                                  where id = :a and status = 'proposed' and version = :v and payload_hash = :h"""),
                          {"u": m.user_id, "a": aid, "v": expected_version, "h": expected_payload_hash}).rowcount
@@ -351,7 +449,20 @@ def approve(conn: Connection, m: Member, aid: int, key: str, expected_version: i
         conn.rollback()
         raise
     if not due or due <= datetime.now(timezone.utc):
-        run(conn, m.business_id, aid)
+        try:
+            run(conn, m.business_id, aid)
+        except TransientExecError:
+            # the approval is committed; execution is handed to the worker (the actions sweep also picks it up)
+            try:
+                conn.rollback()
+                from . import jobs
+                jobs.enqueue(conn, "action.execute", m.business_id, {"action_id": aid}, dedupe_key=f"action.execute:{aid}")
+                conn.commit()
+            except Exception:  # noqa: BLE001
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
     return {"action": _get(conn, m.business_id, aid), "replayed": False}
 
 
@@ -424,6 +535,7 @@ def run(conn: Connection, business_id: str, aid: int) -> dict:
                 conn.rollback()
                 return {"status": a["status"], "ran": False}
         result = EXECUTORS[a["kind"]](conn, business_id, a)
+        fault("mid_write")
         ok, check = VERIFIERS[a["kind"]](conn, business_id, a, result)
         if not ok:
             raise ExecError(f"verification failed: {check}")
@@ -432,13 +544,22 @@ def run(conn: Connection, business_id: str, aid: int) -> dict:
                      {"r": json.dumps(result, default=str), "a": aid})
         _event(conn, business_id, aid, "executed", None, "worker", None, {"result": result})
         _event(conn, business_id, aid, "verified", None, "worker", None, {"verified": True, "check": check})
+        fault("commit")
         conn.commit()
         return {"status": "executed", "ran": True, "result": result}
     except ApiError:
         conn.rollback()
         raise
     except Exception as e:  # noqa: BLE001
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001 - a dead connection: the server rolled the transaction back already
+            if _transient(e):
+                raise TransientExecError("transient database error during execution; it will be retried") from None
+            raise
+        if _transient(e):  # nothing of this step committed: leave the action approved/executing for a retry
+            from ..request_safety import safe_summary
+            raise TransientExecError(f"transient database error during execution ({safe_summary(e)[:120]}); it will be retried") from None
         msg = str(e)[:300] if isinstance(e, ExecError) else f"{type(e).__name__}: execution error"
         a = one(conn, "select status, version from sd.actions where business_id = :b and id = :a for update", b=business_id, a=aid)
         if a and a["status"] in ("approved", "executing"):
@@ -447,6 +568,23 @@ def run(conn: Connection, business_id: str, aid: int) -> dict:
             _event(conn, business_id, aid, "failed", None, "worker", None, {"error": msg, "verified": False})
         conn.commit()
         return {"status": "failed", "ran": True, "error": msg}
+
+
+def mark_failed(conn: Connection, business_id: str, aid: int, msg: str) -> None:
+    """Record a terminal execution failure (e.g. transient errors on every attempt). Commits."""
+    try:
+        conn.rollback()
+        a = one(conn, "select status from sd.actions where business_id = :b and id = :a for update", b=business_id, a=aid)
+        if a and a["status"] in ("approved", "executing"):
+            conn.execute(text("update sd.actions set status = 'failed', verified = false, error = :e, updated_at = now() where id = :a"),
+                         {"e": msg[:500], "a": aid})
+            _event(conn, business_id, aid, "failed", None, "worker", None, {"error": msg[:300], "verified": False, "dead_lettered": True})
+        conn.commit()
+    except Exception:  # noqa: BLE001 - the database is still unreachable: the sweep will find it executing
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _exec_po(conn: Connection, b: str, a: dict) -> dict:
@@ -556,6 +694,7 @@ def _notify_for(conn: Connection, b: str, a: dict, kind: str, severity: str, tit
     nid = scalar(conn, "select id from sd.notifications where action_id = :a", a=a["id"])
     if nid:
         return nid
+    fault("notification")
     return conn.execute(text("""insert into sd.notifications(business_id, kind, severity, title, body, link, dedupe_key, evidence, action_id)
                                 values (:b, :k, :s, :t, :body, :l, :d, cast(:e as jsonb), :a) returning id"""),
                         {"b": b, "k": kind, "s": severity, "t": title[:200], "body": body[:2000], "l": f"/operations/{a['id']}",
@@ -636,7 +775,13 @@ def scheduled_daily_report(conn: Connection, business_id: str, d: str | None, *,
                    {"policy": "scheduled read-only report", "retry": True, "attempt": attempt, "previous_error": cur["error"]})
     conn.commit()
     set_business_context(conn, business_id)
-    out = run(conn, business_id, aid)
+    try:
+        out = run(conn, business_id, aid)
+    except TransientExecError as e:
+        if attempt is None or max_attempts is None or attempt < max_attempts:
+            raise JobError(f"daily report {day}: {e}") from None
+        mark_failed(conn, business_id, aid, str(e))  # the last attempt: a terminal, recorded failure
+        out = {"status": "failed", "error": str(e)}
     if out["status"] != "executed":
         err = out.get("error") or f"the report is {out['status']}"
         if attempt is not None and max_attempts is not None and attempt >= max_attempts:
@@ -647,6 +792,56 @@ def scheduled_daily_report(conn: Connection, business_id: str, d: str | None, *,
             conn.commit()
         raise JobError(f"daily report {day} failed: {err}")
     return {"action_id": aid, "created": created, **out}
+
+
+# ───────────── a model's suggestion → at most a proposal ─────────────
+
+def _model_tools() -> dict:
+    from pydantic import BaseModel, ConfigDict
+
+    class Line(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        product_id: int
+        qty_milli: int
+
+    class PurchaseOrder(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        lines: list[Line]
+        supplier_id: int | None = None
+        business_id: str | None = None
+
+    class Reminder(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        text: str
+        business_id: str | None = None
+    return {"propose_purchase_order": ("purchase_order_draft", PurchaseOrder), "propose_reminder": ("reminder", Reminder)}
+
+
+MODEL_TOOLS = _model_tools()
+
+
+def propose_from_model(conn: Connection, business_id: str, raw, facts) -> dict | None:
+    """The only door from a model's output to the action engine, and it opens onto a PROPOSAL. The reply is validated by
+    llm.validate_tool_call (known tool, strict types, this business only, numbers grounded in `facts`); the terms are then
+    recomputed by `normalise` from this business's records (names, units, prices, supplier); the proposal must still be
+    approved by the owner with its version and payload hash (and is revalidated at approval). Never executes, never commits.
+    A repeat of the same suggestion returns the same open proposal (dedupe on the payload hash). None = rejected."""
+    from . import llm as L
+    call = L.validate_tool_call(raw, {k: v[1] for k, v in MODEL_TOOLS.items()}, business_id=business_id, facts=facts)
+    if call is None:
+        return None
+    kind = MODEL_TOOLS[call["tool"]][0]
+    params = {k: v for k, v in call["args"].items() if k != "business_id"}
+    if kind == "purchase_order_draft":
+        params["note"] = "Suggested by the assistant; quantities and prices recomputed from your records."
+    try:
+        payload, title, _r, evidence, due = normalise(conn, business_id, kind, params)
+    except ApiError:
+        L.note_rejected()
+        return None
+    return propose(conn, business_id, kind, title, "Suggested by the assistant. Nothing happens until you approve these exact terms.",
+                   evidence, payload, source="detector", detector="assistant", dedupe_key=f"assistant:{payload_hash(kind, payload)[:32]}",
+                   due_at=due)
 
 
 # ───────────── read models ─────────────
