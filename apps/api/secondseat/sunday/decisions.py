@@ -76,9 +76,16 @@ def listing(conn: Connection, m: Member, status: str = "open") -> list[dict]:
     return [_shape(conn, r) for r in rs]
 
 
+def _num(n: int, scale: int) -> str:
+    """An exact decimal of an integer amount (paise → rupees, milli-units → units): never rounded, never exponent notation."""
+    whole, frac = divmod(abs(int(n)), scale)
+    width = len(str(scale)) - 1
+    return f"{'-' if n < 0 else ''}{whole}" + (f".{frac:0{width}d}".rstrip("0") if frac else "")
+
+
 def question_for(name: str, unit: str, qty_milli: int, unit_price_paise: int, total_paise: int) -> str:
-    q = f"{qty_milli / 1000:g} {unit}"
-    return f"Should I record this sale: {q} of {name} at ₹{unit_price_paise / 100:g}/{unit} = ₹{total_paise / 100:g}?"
+    q = f"{_num(qty_milli, 1000)} {unit}"
+    return f"Should I record this sale: {q} of {name} at ₹{_num(unit_price_paise, 100)}/{unit} = ₹{_num(total_paise, 100)}?"
 
 
 def propose(conn: Connection, business_id: str, conversation_id: str | None, transaction_id: int | None, product: dict,
@@ -104,8 +111,8 @@ def propose(conn: Connection, business_id: str, conversation_id: str | None, tra
         if last_terms == "edited" and (cur["product_id"], cur["qty_milli"], cur["unit_price_paise"], cur["total_paise"]) != (
                 product["id"], qty_milli, unit_price_paise, total):
             # The owner corrected this decision; later speech never overwrites a human correction. It is noted instead.
-            note = (f"after your correction the conversation suggested {qty_milli / 1000:g} {product['unit']} of {product['name']} "
-                    f"at ₹{unit_price_paise / 100:g}/{product['unit']}; your corrected terms are kept")
+            note = (f"after your correction the conversation suggested {_num(qty_milli, 1000)} {product['unit']} of {product['name']} "
+                    f"at ₹{_num(unit_price_paise, 100)}/{product['unit']}; your corrected terms are kept")
             conn.execute(text("""update sd.decisions set evidence = cast(:e as jsonb),
                                  uncertainty = case when :n = any(uncertainty) then uncertainty else array_append(uncertainty, :n) end
                                  where id = :d"""), {"e": json.dumps(evidence), "n": note, "d": cur["id"]})
