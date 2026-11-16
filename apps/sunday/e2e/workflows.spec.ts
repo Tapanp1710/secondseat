@@ -60,7 +60,8 @@ test('Kirana workflow: negotiation → clarify → edit (validated) → confirm 
   await clearActive(page, /onion/i);
   const onion0 = (await get(page, '/api/sunday/b/kirana/products?q=onion')).items[0];
   const sum0 = await get(page, '/api/sunday/b/kirana/summary');
-  const orders0 = (await get(page, '/api/sunday/b/kirana/orders')).items.length;
+  // ids, not a count: the orders list shows the newest 100, so a count stops growing once the business has 100 orders
+  const orders0 = new Set(((await get(page, '/api/sunday/b/kirana/orders')).items as { id: number }[]).map((o) => o.id));
 
   await negotiate(page, ['customer: I need one kg of onions for 40 rupees', 'shopkeeper: It is 50', 'customer: 45?', 'shopkeeper: Okay, 45']);
 
@@ -112,7 +113,9 @@ test('Kirana workflow: negotiation → clarify → edit (validated) → confirm 
   // orders history lists the counter sale with its line
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Orders' }).click();
   const orders = (await get(page, '/api/sunday/b/kirana/orders')).items;
-  expect(orders.length).toBe(orders0 + 1);
+  const added = (orders as { id: number; total_paise: number }[]).filter((o) => !orders0.has(o.id));
+  expect(added.map((o) => o.total_paise)).toEqual([8800]); // exactly one new order: this sale
+  expect(orders[0].id).toBe(added[0].id);
   const first = page.getByRole('listitem').filter({ hasText: '₹88.00' }).first();
   await expect(first.getByText('counter', { exact: true })).toBeVisible();
   await first.getByRole('button').click();
