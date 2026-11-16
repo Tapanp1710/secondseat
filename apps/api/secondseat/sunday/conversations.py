@@ -429,9 +429,14 @@ def _reconcile_across(conn: Connection, business_id: str) -> None:
     want: dict = {}
     for ln in links:
         want.setdefault(ln["tgt"], ("superseded" if ln["kind"] == "decision" else "withdrawn", ln["src"]))
+    # A meeting removed at the owner's request (consent withdrawn) keeps the lifecycle it had when it was redacted: its
+    # words are gone, so a later meeting's re-analysis can no longer find the link (_link_across skips it), and that must
+    # never bring its superseded / withdrawn decision back as current.
     cur = rows(conn, """select o.id, o.utterance_id, o.status, o.superseded_by_utterance_id by_uid from sd.meeting_outputs o
                         join sd.utterances u on u.business_id = o.business_id and u.id = o.superseded_by_utterance_id
-                        where o.business_id = :b and o.kind = 'withdrawn_decision' and u.conversation_id <> o.conversation_id""",
+                        join sd.conversations k on k.business_id = o.business_id and k.id = o.conversation_id
+                        where o.business_id = :b and o.kind = 'withdrawn_decision' and u.conversation_id <> o.conversation_id
+                          and k.redacted_at is null""",
                b=business_id)
     for r in cur:
         if want.get(r["utterance_id"]) != (r["status"], r["by_uid"]):
