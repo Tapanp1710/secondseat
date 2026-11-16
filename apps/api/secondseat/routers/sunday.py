@@ -278,7 +278,9 @@ class KeyIn(BaseModel):
 
 class ConfirmIn(KeyIn):
     expected_version: int = Field(..., ge=1)
-    # Optional: bind the confirmation to exactly the terms the person saw (409 terms_mismatch otherwise).
+    # Bind the confirmation to exactly the terms the person saw (409 terms_mismatch otherwise). Optional for an agreed
+    # decision; REQUIRED (all four, 422 terms_required otherwise) when the decision's `agreement` is not "agreed"
+    # ("Not agreed" quote at the end of a conversation, or a price revised after agreement and not yet accepted).
     expected_product_id: int | None = None
     expected_qty_milli: int | None = Field(None, gt=0)
     expected_unit_price_paise: int | None = Field(None, gt=0)

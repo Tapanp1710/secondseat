@@ -162,6 +162,7 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
     state = a.conversation_state if not ended else "CONVERSATION_ENDED"
     conn.execute(text("update sd.conversations set state = :s where id = :c"), {"s": state, "c": c["id"]})
     _bundle_shares(a.transactions, {ci.product_id: ci.price_paise for ci in _catalogue(conn, m)})
+    post_completion: list[dict] = []
     for t in a.transactions:
         _plausible(t)
         if getattr(t, "cancel_reason", None):
@@ -172,6 +173,18 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
         new_state = cur_state if cur_state in ("COMPLETED", "REJECTED") else t.state  # human outcomes are never overwritten
         vals = {"s": new_state, "q": t.qty_milli, "ap": t.agreed_price_paise, "at": t.agreed_total_paise, "o": json.dumps(offers),
                 "cf": round(t.confidence, 2), "u": list(t.uncertainty), "e": list(t.evidence), "p": t.product_id}
+        if cur_state == "COMPLETED":
+            # The sale is recorded: its terms are history. A revision heard afterwards never rewrites them (nor stock,
+            # revenue or the order); it becomes a clarification item on the confirmed decision instead.
+            for rev in getattr(t, "revisions", []) or []:
+                if D.record_revision_after_completion(conn, m.business_id, tid, rev, (by_id.get(rev.get("utterance_id")) or {}).get("text")):
+                    post_completion.append({"utterance_id": rev.get("utterance_id"), "price_paise": rev.get("to_price_paise"),
+                                            "reason": "price revised after the sale was recorded; nothing was changed",
+                                            "text": ((by_id.get(rev.get("utterance_id")) or {}).get("text") or "")[:120]})
+            conn.execute(text("""update sd.counter_transactions set offers = cast(:o as jsonb), uncertainty = :u, evidence = :e,
+                                 updated_at = now() where id = :t"""),
+                         {"o": vals["o"], "u": vals["u"], "e": vals["e"], "t": tid})
+            continue
         if tid:
             conn.execute(text("""update sd.counter_transactions set state = case when state in ('COMPLETED', 'REJECTED') then state else :s end,
                                  qty_milli = :q, agreed_price_paise = :ap, agreed_total_paise = :at,
@@ -184,6 +197,11 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
                                {**vals, "b": m.business_id, "c": c["id"], "k": t.key}).scalar()
         if t.needs_decision and new_state not in ("COMPLETED", "REJECTED", "CANCELLED"):
             _propose(conn, m, c, tid, t, by_id)
+        elif new_state == "CANCELLED":
+            # withdrawn after agreeing, or the customer left during a revision: a decision already proposed for this
+            # negotiation is never left confirmable as if agreed; it goes back to the owner as "Not agreed"
+            D.withdraw(conn, m.business_id, tid, CANCEL_TEXT.get(t.cancel_reason, t.cancel_reason or "cancelled"),
+                       t.evidence[-1] if t.evidence else None)
     for cmd in a.commands:  # spoken commands: only from a confidently identified shopkeeper, never an execution
         u = by_id.get(cmd.get("utterance_id"))
         if cmd.get("type") == "defer" and u and u["speaker_role"] == "shopkeeper" and float(u["speaker_confidence"]) >= COMMAND_MIN_CONFIDENCE \
@@ -194,11 +212,12 @@ def _reanalyse(conn: Connection, m: Member, c: dict, ended: bool, latest_uid: in
                                          and status in ('pending', 'needs_clarification')"""), {"d": d["id"]}).rowcount
                 if n:  # a decision confirmed or rejected meanwhile is left alone
                     D._event(conn, m.business_id, d["id"], "deferred", m.user_id, None, {"by_voice": True, "utterance_id": u["id"]})
-    return {"conversation_state": state, "commands": a.commands, "unresolved": list(getattr(a, "unresolved", []) or [])}
+    return {"conversation_state": state, "commands": a.commands,
+            "unresolved": list(getattr(a, "unresolved", []) or []) + post_completion}
 
 
 CANCEL_TEXT = {"out_of_stock": "the shopkeeper said it is not available", "customer_left": "the customer left",
-               "customer_declined": "the customer declined"}
+               "customer_declined": "the customer declined", "customer_withdrew": "the customer withdrew after agreeing"}
 
 
 def _bundle_shares(txns, list_price: dict) -> None:
@@ -253,20 +272,33 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
         price = max(1, (share * 1000 + qty // 2) // qty)
         uncertainty.append(f"bundle price ₹{t.bundle_total_paise / 100:g} for several products; this line's share (₹{share / 100:g}) "
                            "is proposed in proportion to list prices: check it before confirming")
+    agreement = getattr(t, "agreement", None) or ("agreed" if t.agreed_price_paise else "not_agreed")
+    revisions = list(getattr(t, "revisions", []) or [])
     if not price and not share:  # no agreed price: propose the last offer on the table, else the list price, and say so
         last = t.offers[-1] if t.offers else None
         if last:
             price = last.price_paise if last.basis == "per_unit" else max(1, (last.price_paise * 1000 + qty // 2) // qty)
             total = last.price_paise if last.basis == "total" else None
-            uncertainty.append(f"final price was not agreed; proposed the last offer (₹{price / 100:g}/{p['unit']})")
+            if agreement != "revised_unaccepted":
+                uncertainty.append(f"final price was not agreed; proposed the last offer (₹{price / 100:g}/{p['unit']})")
         else:
             price = p["price_paise"]
             uncertainty.append(f"no price was discussed; proposed the list price (₹{price / 100:g}/{p['unit']})")
+    # Owner decisions 1 and 2: the label a person reads first, and the machine-readable `agreement` on the decision.
+    if agreement == "not_agreed":
+        uncertainty.insert(0, "Not agreed: the customer did not accept a final price; nothing is recorded until you confirm "
+                              "the exact terms")
+    elif agreement == "revised_unaccepted":
+        r = revisions[-1] if revisions else {}
+        was, now = r.get("from_price_paise"), r.get("to_price_paise")
+        change = f" (₹{was / 100:g} → ₹{now / 100:g})" if was and now else ""
+        uncertainty.insert(0, f"Not agreed: the price was revised after the agreement{change}; the earlier approval no longer "
+                              "applies and the new price needs the customer's acceptance")
     # start_ms (None for typed lines) lets the decision card show when each line was said.
     evidence = [{"utterance_id": i, "speaker_role": by_id[i]["speaker_role"], "text": by_id[i]["text"][:300],
                  "start_ms": by_id[i].get("start_ms")} for i in t.evidence if i in by_id]
     D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), round(float(t.confidence), 2), uncertainty, evidence,
-              total_paise=int(total) if total else None)
+              total_paise=int(total) if total else None, agreement=agreement, revisions=revisions)
 
 
 # ───────────── meetings (WovenWhale) ─────────────

@@ -135,6 +135,13 @@ class Txn:
     cancel_reason: str | None = None  # CANCELLED only: customer_declined | customer_left | out_of_stock
     bundle_total_paise: int | None = None  # price said for several products together (split NOT stated)
     bundle_id: str | None = None  # same value on every Txn that shares one bundle price
+    # Owner decisions 1 and 2. "agreed": the other party accepted these terms; "not_agreed": a price is on the table
+    # but nobody accepted it; "revised_unaccepted": the price was revised after an earlier agreement and the new price
+    # has not been accepted (or only by an unidentified speaker).
+    agreement: str = "not_agreed"
+    # Every price revision after an agreement, in order: {from_price_paise, from_basis, from_utterance_id,
+    # to_price_paise, to_basis, utterance_id, by, accepted_utterance_id?}. Never rewritten, only appended.
+    revisions: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -373,6 +380,11 @@ _DISC_RE = re.compile(
     r"takkuva|thakkuva|tagginchandi|thagginchandi|taggistara|thaggistara|tagginchu|konchem takkuva)\b")
 _CORR_RE = re.compile(
     r"\b(sorry|oops|my bad|galti|i mean|no wait|wait no|correction|matlab|maaf|nahi nahi|actually)\b")
+# "Wait, 40 now" / "ruko, ab 40" / "aagandi, ippudu 40": a revision cue. With no product named it never guesses: the
+# price applies only if exactly one product is under discussion (see analyse).
+_WAIT_RE = re.compile(
+    r"\b(wait|hold on|one sec|one second|ek second|ruko|rukiye|rukie|ruk jao|thahro|"
+    r"aagandi|agandi|aagandee|aagu|aapandi)\b")
 _EARLIER_RE = re.compile(r"\b(earlier|previous|previously|pehle|pichle|pichhle|pehla|last time)\b")
 _DEMO_RE = re.compile(
     r"\b((that|this|those|these) ones?|(woh|wo|yeh|ye|wahi|vo|vah|yah) (wala|wali|wale)|same one|wahi)\b")
@@ -422,7 +434,7 @@ _NATIVE_WORDS = {
     "ख़त्म": "khatam", "बाय": "bye", "चलता": "chalta", "हूं": "hu", "हूँ": "hu", "आधा": "aadha", "डेढ़": "dedh",
     "ढाई": "dhai", "साढ़े": "saade", "साढे": "saade", "मत": "mat", "दे": "de", "दो": "do", "या": "ya", "पक्का": "pakka", "रहने": "rehne", "भैया": "bhaiya",
     "जी": "ji", "और": "aur", "लो": "lo", "ले": "le", "सस्ता": "sasta", "मिलेगा": "milega", "कहीं": "kahin",
-    "जा": "ja", "रहा": "raha", "प्रति": "per",
+    "जा": "ja", "रहा": "raha", "प्रति": "per", "रुको": "ruko", "रुकिए": "rukiye", "रुकिये": "rukiye", "अब": "ab",
     # Telugu
     "సరే": "sare", "సరి": "sari", "ఓకే": "ok", "ఓకె": "ok", "డీల్": "deal", "డన్": "done", "కిలో": "kilo",
     "కిలోలు": "kilolu", "కిలోల": "kilola", "కేజీ": "kg", "కేజీలు": "kg", "గ్రాములు": "gram", "గ్రాము": "gram",
@@ -435,7 +447,7 @@ _NATIVE_WORDS = {
     "వెళ్తున్నా": "veltunna", "వేరే": "vere", "షాప్": "shop", "కొట్టు": "kottu", "ఇస్తాను": "istanu",
     "ఇస్తా": "ista", "లేదా": "leda", "అలాగే": "alage", "కావాలి": "kavali", "తగ్గించండి": "tagginchandi",
     "కుదరదు": "kudaradu", "అవ్వదు": "avvadu", "దొరకదు": "dorakadu", "ఎంత": "entha", "కిలోకి": "kilo ki",
-    "చొప్పున": "choppuna",
+    "చొప్పున": "choppuna", "ఆగండి": "aagandi", "ఆగు": "aagu", "ఇప్పుడు": "ippudu",
 }
 
 
@@ -814,6 +826,7 @@ class _Info:
     oos: bool = False
     discount: bool = False
     corr: bool = False
+    revise: bool = False  # "wait" / "ruko" / "aagandi": the speaker is changing something already said
     earlier: bool = False
     demo: bool = False
     unclear: str | None = None  # 'price' | 'quantity'
@@ -987,6 +1000,7 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
 
     s = " ".join(t.text for t in toks)
     info.corr = bool(_CORR_RE.search(s))
+    info.revise = bool(_WAIT_RE.search(s))
     info.earlier = bool(_EARLIER_RE.search(s) and re.search(
         r"\b(was|were|tha|thi|thay|the|not|nahi|nahin|galat|wrong|mistake)\b", s))
     info.discount = bool(_DISC_RE.search(s))
@@ -1071,6 +1085,8 @@ class _T:
     cancel_reason: str | None = None
     bundle: _B | None = None
     reopened: bool = False  # was AGREED, then a different price was put on the table; not accepted again (yet)
+    accept_uid: int | None = None
+    revisions: list[dict] = field(default_factory=list)
 
     def note(self, s: str) -> None:
         if s not in self.notes:
@@ -1179,7 +1195,7 @@ def _try_accept(t: _T, eff: str, uid: int, price: int | None, basis: str) -> boo
                 break
     if k is None:
         return False
-    t.state, t.agreed_idx, t.accept_eff = "AGREED", k, eff
+    t.state, t.agreed_idx, t.accept_eff, t.accept_uid = "AGREED", k, eff, uid
     t.ev(uid)
     t.ev(t.offers[k].uid)
     return True
@@ -1280,6 +1296,21 @@ def _finalise(t: _T, ended: bool) -> Txn:
     ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING") or (t.reopened and t.state == "NEGOTIATING")
     if t.reopened and t.state == "NEGOTIATING":
         notes.append("price changed after agreement; the new price is not agreed yet")
+    revisions = [dict(r) for r in t.revisions]
+    if t.state == "AGREED":
+        agreement = "agreed"
+        if revisions:
+            revisions[-1]["accepted_utterance_id"] = t.accept_uid
+            if t.accept_eff == "unknown":
+                # a revised price must be accepted by the customer explicitly; an unidentified voice is not enough
+                agreement = "revised_unaccepted"
+                notes.append("the revised price was accepted by an unidentified speaker; confirm it with the customer")
+    elif bnd is not None and bnd.status == "accepted" and t.state == "NEGOTIATING":
+        agreement = "agreed"  # the bundle total was accepted; only its split per product is unstated
+    elif t.reopened and t.state == "NEGOTIATING":
+        agreement = "revised_unaccepted"
+    else:
+        agreement = "not_agreed"
     seen: list[str] = []
     for s in notes:
         if s not in seen:
@@ -1292,6 +1323,7 @@ def _finalise(t: _T, ended: bool) -> Txn:
         needs_decision=needs, cancel_reason=t.cancel_reason if t.state == "CANCELLED" else None,
         bundle_total_paise=(bnd.offers[-1].price if bnd and bnd.offers else None),
         bundle_id=("+".join(m.key for m in bnd.members) if bnd else None),
+        agreement=agreement, revisions=revisions,
     )
 
 
@@ -1342,6 +1374,17 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     m.note(note)
                 m.ev(uid)
 
+    def withdraw(t: _T, eff: str, uid: int) -> None:
+        """The customer takes back an agreement ("rehne do", "vaddu", "leave it" after "ok"): the same transaction is
+        cancelled (never a second, separate cancelled line); a decision proposed for it goes back to the owner."""
+        t.state, t.cancel_eff, t.cancel_reason = "CANCELLED", eff, "customer_withdrew"
+        t.agreed_idx = None
+        t.note("customer withdrew after agreeing")
+        t.ev(uid)
+        if t in touched:
+            touched.remove(t)
+        touched.append(t)
+
     def correct(t: _T, info: _Info, eff: str, role: str, uid: int) -> None:
         """Later correction of an earlier (usually agreed) transaction; key stays stable."""
         t.ev(uid)
@@ -1360,7 +1403,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             else:  # a bare price: per unit or the total, whichever fits the agreed unit price ("2 kg ... 80 ok ... 45 now")
                 basis = _bare_basis(price, t.qty, _ref_unit_price(t), cur.basis)
             if not _same_price(cur, price, basis, t.qty):
-                t.state, t.agreed_idx, t.accept_eff = "NEGOTIATING", None, None
+                t.revisions.append({"from_price_paise": cur.price, "from_basis": cur.basis, "from_utterance_id": cur.uid,
+                                    "to_price_paise": price, "to_basis": basis, "utterance_id": uid, "by": role})
+                t.state, t.agreed_idx, t.accept_eff, t.accept_uid = "NEGOTIATING", None, None, None
                 t.reopened = True
                 t.offers.append(_O(role, eff, price, basis, uid, t.qty))
                 t.note(f"price corrected after agreement (was Rs {cur.price / 100:g})")
@@ -1496,6 +1541,11 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         last_decisive = eff
                         continue
                 ct = latest_closed(pid) if open_for(pid) is None and bundle_price is None else None
+                if (ct is not None and ct.state == "AGREED" and info.cancel and not has_num
+                        and eff in ("customer", "unknown")):
+                    withdraw(ct, eff, uid)  # "aloo rehne do" after agreeing on aloo
+                    last_decisive = eff
+                    continue
                 if (ct is not None and ct.state == "AGREED" and ct.bundle is None and info.price is not None
                         and info.qty is None and not (info.cancel or info.oos or info.oos_any or info.reject
                                                       or info.unclear or info.discount)):
@@ -1518,11 +1568,47 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     t.note("one quantity was said for several products (each)")
             else:
                 t = latest_open()
-                if t is None and (info.earlier or info.corr) and has_num and touched \
-                        and touched[-1].state == "AGREED":
-                    correct(touched[-1], info, eff, role, uid)
-                    last_decisive = eff
+                if t is None and info.cancel and not has_num and eff in ("customer", "unknown"):
+                    # "rehne do" / "vaddu" / "leave it" after an agreement, no product named: withdraws the one agreed
+                    # sale under discussion; with several agreed sales it is not guessed (unresolved).
+                    agreed_now = [x for x in txns if x.state == "AGREED"]
+                    if len(agreed_now) == 1:
+                        withdraw(agreed_now[0], eff, uid)
+                        last_decisive = eff
+                    elif agreed_now:
+                        unresolved.append({"utterance_id": uid, "text": text[:120],
+                                           "reason": "the customer withdrew but several agreed products are under discussion"})
                     continue
+                if has_num and (info.earlier or info.corr or info.revise) and not (
+                        info.cancel or info.oos or info.unclear or info.demo or _unknown_product(clause.toks)):
+                    # A correction or revision that names no product ("wait, 40 now", "ruko, ab 40", "aagandi, ippudu
+                    # 40", "sorry, 58"): it applies only when exactly one product context is plausible (one agreed sale,
+                    # or one open negotiation, or one bundle). Several or none: never guessed, recorded as unresolved.
+                    ctx: list = []
+                    for x in txns:
+                        if x.state == "AGREED" or x.state in _OPEN:
+                            g = x.bundle if (x.bundle is not None and x.bundle.status != "cancelled") else x
+                            if not any(g is y for y in ctx):
+                                ctx.append(g)
+                    if len(ctx) != 1:
+                        rec = {"utterance_id": uid, "text": text[:120],
+                               "reason": ("a correction names no product and several products are under discussion"
+                                          if ctx else "a correction names no product and no product is under discussion")}
+                        if info.qty is not None:
+                            rec["qty_milli"] = _round_half_up(info.qty[0] * 1000)
+                        if info.price is not None:
+                            rec["price_paise"] = _paise(info.price)
+                        unresolved.append(rec)
+                        continue
+                    one = ctx[0]
+                    if isinstance(one, _T) and one.state == "AGREED":
+                        correct(one, info, eff, role, uid)
+                        last_decisive = eff
+                        continue
+                    if isinstance(one, _B):
+                        t = next((m for m in reversed(touched) if m.bundle is one), one.members[-1])
+                    else:
+                        t = one
                 unk = _unknown_product(clause.toks)
                 if (has_num or unk or info.demo) and (
                         t is None or unk or (info.demo and n_open() > 1)):
