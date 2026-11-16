@@ -27,7 +27,7 @@ from sqlalchemy import text
 from ..config import get_settings
 from ..db import get_engine, one, set_business
 from ..errors import ApiError
-from ..live.audio import SAMPLE_RATE, Segmenter
+from ..live.audio import SAMPLE_RATE, Segmenter, resample
 from ..live.streams import LiveManager
 from ..live.stt import TranscriptionError, audio_problem, batch_client, diarized_segments, get_provider
 from . import conversations as C
@@ -35,7 +35,41 @@ from . import speaker as SPK
 from .core import Member
 
 log = logging.getLogger("secondseat.sunday.live")
-MANAGER = LiveManager()
+
+
+class _SundayManager(LiveManager):
+    """The Sunday page sends audio only while someone is speaking (browser VAD gate), so a quiet counter sends nothing for
+    minutes. The shared manager pauses a stream after IDLE_PAUSE_S without audio and a paused stream refuses audio with
+    409 `stream_paused`, which the page treats as terminal: capture used to die at the first word after a quiet minute.
+    Here an IDLE pause (never an explicit one) is resumed by the next chunk, and while the page is still open and polling
+    (`stream()` calls `touch`), an idle-paused stream is not expired. A closed tab stops polling, so its stream is still
+    paused after IDLE_PAUSE_S and stopped (audio dropped) after PAUSED_STOP_S, exactly as before."""
+
+    def pause(self, st, reason: str = "organiser") -> None:
+        with st.cond:
+            was_active = st.state == "active"
+        super().pause(st, reason)
+        if was_active:
+            st.pause_reason = reason
+
+    def _idle_paused(self, st) -> bool:
+        return st.state == "paused" and getattr(st, "pause_reason", None) == "idle"
+
+    def receive(self, st, seq: int, offset_ms: int, pcm: bytes) -> dict:
+        with st.cond:
+            idle = self._idle_paused(st)
+        if idle:
+            self.resume(st)
+        return super().receive(st, seq, offset_ms, pcm)
+
+    def touch(self, st) -> None:
+        import time
+        with st.cond:
+            if self._idle_paused(st):
+                st.paused_at = time.monotonic()
+
+
+MANAGER = _SundayManager()
 _STREAMS: dict[str, dict] = {}   # stream id → {"business_id", "conversation_id", "user": {...}, "kind"}
 _LOCK = threading.Lock()
 MAX_UPLOAD_SECONDS = 300
@@ -211,6 +245,7 @@ def stream(m: Member, cid: str, sid: str):
     st = MANAGER.get(sid)
     if st is None:
         raise ApiError(409, "stream_lost", "This capture stream is no longer running. Start listening again.")
+    MANAGER.touch(st)  # the page is still there (chunk or event poll): a quiet stream is not expired
     return st
 
 
@@ -254,8 +289,9 @@ def decode_wav(data: bytes) -> bytes:
     if len(x) / rate > MAX_UPLOAD_SECONDS:
         raise ApiError(413, "too_long", f"Recordings are limited to {MAX_UPLOAD_SECONDS // 60} minutes.")
     if rate != SAMPLE_RATE:
-        n_out = int(len(x) * SAMPLE_RATE / rate)
-        x = np.interp(np.linspace(0, len(x) - 1, n_out), np.arange(len(x)), x)
+        # band-limited polyphase resampling (D-15): no aliasing of > 8 kHz content into the speech band; length
+        # floor(n * 16000 / rate) and zero delay, so segment timestamps are unchanged. 16 kHz input is untouched.
+        x = np.rint(resample(x, rate, SAMPLE_RATE))
     return np.clip(x, -32768, 32767).astype("<i2").tobytes()
 
 
