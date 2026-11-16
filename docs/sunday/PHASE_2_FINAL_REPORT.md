@@ -91,4 +91,6 @@ types; scheduled jobs need the workflow on `main`; no backups on Supabase free. 
    meeting validation.
 
 ## Git
-GIT_STATUS
+Phase 2 commits on `hackathon/sunday-autonomous-build`: `522a26e` (/ask fixes + tests), `a5183bd` (tools, docs), and the
+commit that adds this line (the branch head; see `git log`). Each was pushed to `origin`; no force-push, no merge into
+`main`. A push triggers CI on `hackathon/**`; its result must be read in GitHub → Actions (not visible from here).
