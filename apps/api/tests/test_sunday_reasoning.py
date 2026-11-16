@@ -124,7 +124,9 @@ def _direct(biz, q, provider):
     from secondseat.db import get_engine
     from secondseat.sunday import reasoning as RZ
     from test_sunday_meetings_intel import member
+    from secondseat.db import set_business
     with get_engine().connect() as cx:
+        set_business(cx, biz)  # what core.member() does for a request (row-level security, 0029)
         return RZ.ask(cx, member(biz), q, provider=provider)
 
 
@@ -214,7 +216,9 @@ def test_real_memory_engine_memories_appear_in_ask(app):
     from secondseat.db import get_engine
     from secondseat.sunday import memory_engine as M
     tag = k()[:8]
+    from secondseat.db import set_business
     with get_engine().connect() as cx:
+        set_business(cx, "kirana")  # as the request/job path does (row-level security, 0029)
         v = M.remember(cx, "kirana", kind="owner_decision", subject="Ghee", content=f"Keep Ghee at list price ({tag})", status="verified",
                        confidence=1.0, source_type="user", source_id=None, source_label="owner note")
         h = M.remember(cx, "kirana", kind="note", subject="Ghee", content=f"Ghee may sell more on Fridays ({tag})", status="hypothesis",

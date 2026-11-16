@@ -76,11 +76,18 @@ class ProductPatch(BaseModel):
     price_paise: int | None = Field(None, gt=0, le=10_000_000)
     low_stock_milli: int | None = Field(None, ge=0, le=10_000_000_000)
     active: bool | None = None
+    reason: str | None = Field(None, max_length=300)  # recorded in the price/availability audit
 
 
 @router.patch("/b/{biz}/products/{pid}")
 def patch_product(biz: str, pid: int, body: ProductPatch, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     return core.update_product(conn, _m(conn, user, biz), pid, body.model_dump())
+
+
+@router.get("/b/{biz}/products/{pid}/history")
+def product_history(biz: str, pid: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    """Owner only: who changed this product's price, low-stock threshold or availability, when, old → new, and why."""
+    return core.product_history(conn, _m(conn, user, biz), pid)
 
 
 class Restock(BaseModel):
@@ -166,7 +173,9 @@ def end_conv(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dic
 
 @router.post("/b/{biz}/conversations/{cid}/analyse")
 def analyse(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return C.analyse_meeting(conn, _m(conn, user, biz), cid)
+    m = _m(conn, user, biz)
+    limiter.check(f"sunday-analyse:{user['id']}", 20)  # re-runs extraction (and the optional LLM rewrite) on the whole meeting
+    return C.analyse_meeting(conn, m, cid)
 
 
 @router.get("/b/{biz}/conversations/{cid}/insights")
@@ -177,9 +186,10 @@ def insights(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dic
 @router.post("/b/{biz}/conversations/{cid}/upload")
 async def upload(biz: str, cid: str, request: Request, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     limiter.check(f"sunday-upload:{user['id']}", 10)
-    data = await _body(request, 25 * 1024 * 1024)
     from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(lambda: L.upload(conn, _m(conn, user, biz), cid, data))
+    m = await run_in_threadpool(lambda: _m(conn, user, biz))  # a non-member is refused before 25 MB is read
+    data = await _body(request, 25 * 1024 * 1024)
+    return await run_in_threadpool(lambda: L.upload(conn, m, cid, data))
 
 
 @router.get("/b/{biz}/actions/open")

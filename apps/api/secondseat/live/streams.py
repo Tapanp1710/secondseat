@@ -83,6 +83,7 @@ class LiveStream:
     latencies_ms: deque = field(default_factory=lambda: deque(maxlen=200))
     cond: threading.Condition = field(default_factory=threading.Condition)
     worker: threading.Thread | None = None
+    group: str | None = None    # tenant key for a per-tenant capacity cap (Sunday: the business id)
 
 
 class LiveManager:
@@ -99,12 +100,15 @@ class LiveManager:
 
     def create(self, *, session_id: str, user_id: str, user_email: str, source_kind: str, speaker_policy: str,
                provider: TranscriptionProvider, language: str | None, stream_id: str | None = None,
-               seg_cfg: SegmenterConfig | None = None, max_active: int | None = None) -> LiveStream:
+               seg_cfg: SegmenterConfig | None = None, max_active: int | None = None, group: str | None = None,
+               max_per_group: int | None = None) -> LiveStream:
         st = LiveStream(id=stream_id or str(uuid.uuid4()), session_id=session_id, user_id=user_id, user_email=user_email,
                         source_kind=source_kind, speaker_policy=speaker_policy, provider=provider, language=language,
-                        started_wall=datetime.now(timezone.utc), segmenter=Segmenter(seg_cfg or SegmenterConfig()))
+                        started_wall=datetime.now(timezone.utc), segmenter=Segmenter(seg_cfg or SegmenterConfig()), group=group)
         st.worker = threading.Thread(target=self._work, args=(st,), name=f"live-{st.id[:8]}", daemon=True)
-        with self.lock:  # the capacity check and the registration are one step
+        with self.lock:  # the capacity checks and the registration are one step
+            if max_per_group is not None and group is not None and self._live_count(group) >= max_per_group:
+                raise ApiError(503, "business_capacity", "This business is already transcribing its maximum number of live streams.")
             if max_active is not None and self._live_count() >= max_active:
                 raise ApiError(503, "capacity", "The server is already transcribing the maximum number of streams.")
             self.streams[st.id] = st
@@ -117,10 +121,12 @@ class LiveManager:
         with self.lock:
             return self.streams.get(stream_id)
 
-    def _live_count(self) -> int:
-        """Streams that hold a capacity slot: active and receiving audio recently (call with self.lock held)."""
+    def _live_count(self, group: str | None = None) -> int:
+        """Streams that hold a capacity slot: active and receiving audio recently (call with self.lock held); with `group`,
+        only that tenant's streams."""
         now = time.monotonic()
-        return sum(1 for s in self.streams.values() if s.state == "active" and now - s.last_audio <= CAPACITY_STALE_S)
+        return sum(1 for s in self.streams.values() if s.state == "active" and now - s.last_audio <= CAPACITY_STALE_S
+                   and (group is None or s.group == group))
 
     def active_count(self) -> int:
         with self.lock:

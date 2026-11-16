@@ -22,21 +22,26 @@ it. So the queue lives in Postgres (no Redis) and the worker runs in the API pro
 * **Done is atomic with the work**: the handler runs in a transaction that also sets `status = 'done'` *guarded by the lease*
   (`where locked_by = me and status = 'running'`). If the lease was lost, the handler's work is rolled back.
 * **Stuck leases**: `locked_at` older than `SUNDAY_JOB_LOCK_TIMEOUT_MIN` → back to `queued` (or `dead` when attempts are used).
+* **Leases within a batch**: `claim` leases up to `SUNDAY_WORKER_BATCH` jobs with one `locked_at` and they run one after
+  another, so before each job `run_batch` renews its lease (`renew_lease`: `update … set locked_at = now() where id = …
+  and locked_by = me and status = 'running'`). If that updates no row the lease was recovered meanwhile (possibly by
+  another worker) and the job is skipped (`lost`), never run a second time (tested).
 * **Dead letters**: after `max_attempts`, or at once for `PermanentJobError` (e.g. "action not found for this business").
 * **Business context**: before a handler runs, `set_config('sunday.business_id', …, true)` pins the transaction and the
   handler receives `(conn, business_id, payload)`; every query is scoped by that id, so an id from another business in a
   payload is simply "not found" (tested).
 * `enqueue(conn, kind, business_id, payload, *, dedupe_key=None, delay_s=0, max_attempts=5, once=False)` – no commit;
-  `once=True` also suppresses a key that already finished (used for memory extraction and scheduled slots).
+  `once=True` also suppresses a key whose job is queued, running or done (used for memory extraction, daily reports and
+  scheduled slots). A **dead** job does not suppress its key: the hook or a sweep may queue that work again.
 
 ### Handlers
 
 | kind | scope | does |
 |---|---|---|
 | `memory.extract_conversation / decision / meeting / order` | business | `memory_engine.extract_from_X(conn, business_id, id)` (imported lazily; a missing engine fails the job with a clear error) |
-| `memory.sweep` | global | queues extraction (once per item) for the last 2 days of ended conversations, confirmed decisions, orders; then `expire_stale(conn, None)` |
+| `memory.sweep` | global | queues extraction (once per item; again if its job died) for the last 2 days of ended conversations, decided decisions (confirmed, rejected or stale), orders, and the latest analysis generation of recently analysed meetings; then `expire_stale(conn, None)` |
 | `proactive.scan_all` → `proactive.scan` | global → business | runs the detectors (§3) |
-| `report.daily_all` → `report.daily` | global → business | the scheduled daily report (§2) |
+| `report.daily_all` → `report.daily` | global → business | the scheduled daily report (§2) for each listed complete IST day (never today), once per business and day |
 | `actions.sweep` | global | expires stale proposals, queues execution of approved actions that are due (reminders) or were interrupted |
 | `action.execute` | business | `actions.run` (idempotent) |
 
@@ -46,7 +51,10 @@ it. So the queue lives in Postgres (no Redis) and the worker runs in the API pro
 `insert … on conflict (name) do update … where slot < excluded.slot returning name`, and its job is enqueued in the same
 transaction with the key `sched:<name>:<slot>`. Restarts and several instances never double-schedule (tested with 5
 concurrent instances). Slots: proactive scan every `SUNDAY_SCAN_INTERVAL_MIN`, memory sweep every `SUNDAY_MEMORY_SWEEP_MIN`,
-actions sweep every 5 min, daily report once per IST date at or after `SUNDAY_DAILY_REPORT_HOUR_IST`.
+actions sweep every 5 min, daily report once per IST run day at or after `SUNDAY_DAILY_REPORT_HOUR_IST` (default 7). The
+report covers the **previous complete IST day** (00:00–24:00 Asia/Kolkata, so evening sales are included), and the same job
+backfills the two days before it (`REPORT_BACKFILL_DAYS = 3`): an instance that slept through a morning, or a report job
+that died, still gets that day reported, once (the `report.daily:<date>` once-key and the existing-report check).
 
 ### Worker
 
@@ -88,8 +96,9 @@ are logged; the sweeps catch up).
 | `order_created` | `core.create_order` after the order insert | `memory.extract_order` (once), debounced `proactive.scan` |
 | `decision_created` | `conversations._propose` / `decisions.propose` when a decision is created | debounced `proactive.scan` |
 | `decision_confirmed` | `decisions.confirm` before its commit | `memory.extract_decision` (once), scan |
+| `decision_closed` | `decisions.reject` (`_simple`) and `_mark_stale`, before their commit | `memory.extract_decision` (once), scan |
 | `conversation_ended` | `conversations.end` | `memory.extract_conversation` (once), scan |
-| `meeting_analysed` | `conversations.analyse_meeting` | `memory.extract_meeting` (once), scan |
+| `meeting_analysed` | `conversations.analyse_meeting` (with `version` = the analysis generation) | `memory.extract_meeting` (once per generation: key `memory.extract_meeting:<id>:g<n>`), scan |
 
 ## 2. Autonomous action engine (`sd.actions`, `sd.action_events`)
 
@@ -119,7 +128,9 @@ OBSERVE → UNDERSTAND → RECOMMEND → APPROVE → EXECUTE → VERIFY → RECO
   and a sanitised `error` (the effect is rolled back; e.g. "stock cannot go below zero"). An interrupted `executing`
   action is re-run by the sweep; the effect check makes that safe.
 * **Scheduled daily report**: the one exception to owner approval: a read-only computation stored as a report. Its history
-  records `approved` by actor `policy`. One per business per IST date.
+  records `approved` by actor `policy`. One per business per IST date, for complete days only (see Scheduler).
+* **Dates and times are IST** (`Asia/Kolkata`): a reminder `due_at` without an offset (`2026-11-20T09:00:00`) is IST wall-clock
+  time and is stored as UTC; day boundaries everywhere are Asia/Kolkata calendar days.
 * **Expiry**: proposals expire after `SUNDAY_PROPOSAL_TTL_HOURS` (event `expired`).
 * **No nagging**: a detector does not re-propose a subject the owner rejected/cancelled within the cooldown (price flags and
   follow-ups: never again for the same subject).
@@ -191,7 +202,7 @@ numbers, `.invalid` e-mail domains); Sunday never contacts anyone.
 | `SUNDAY_CRON_TOKEN` | unset | ≥ 24 chars; unset disables the cron route |
 | `SUNDAY_SCAN_INTERVAL_MIN` | 15 | proactive scan period |
 | `SUNDAY_MEMORY_SWEEP_MIN` | 60 | memory sweep period |
-| `SUNDAY_DAILY_REPORT_HOUR_IST` | 21 | daily report hour (IST) |
+| `SUNDAY_DAILY_REPORT_HOUR_IST` | 7 | IST hour from which the previous complete IST day is reported (plus a 2-day backfill) |
 | `SUNDAY_PROPOSAL_TTL_HOURS` | 72 | proposal expiry |
 
 Tests: `apps/api/tests/test_sunday_jobs.py`, `test_sunday_actions.py`, `test_sunday_proactive.py`, and the generated

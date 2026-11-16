@@ -65,9 +65,11 @@ def member(biz="wovenwhale"):
     return Member(biz, "x", biz, "owner", "00000000-0000-0000-0000-000000000000")
 
 
-def conn():
-    from secondseat.db import get_engine
-    return get_engine().connect()
+def conn(biz="wovenwhale"):
+    from secondseat.db import get_engine, set_business
+    c = get_engine().connect()
+    set_business(c, biz)  # scoped like a request for member(biz) (row-level security, 0029)
+    return c
 
 
 @seeded
@@ -207,7 +209,13 @@ class Stub:
     def complete(self, system, user):
         if self.boom:
             raise TimeoutError("down")
-        return self.reply if self.reply is not None else "- " + user.splitlines()[0]
+        if self.reply is not None:
+            return self.reply
+        import json
+        try:  # the bullets arrive as a JSON array of untrusted data; echo the first one
+            return "- " + next(iter(json.loads(user).values()))[0]
+        except ValueError:
+            return "- " + user.splitlines()[0]
 
 
 def test_llm_absent_by_default_and_failures_fall_back():

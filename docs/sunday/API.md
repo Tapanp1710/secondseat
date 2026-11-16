@@ -94,3 +94,25 @@ Reuses the SecondSeat live pipeline (16 kHz mono PCM16, 500 ms chunks):
 - `GET /b/{biz}/actions/open` → `{items: [{id, text, owner, owner_evidence, due, overdue, days_overdue, source: {conversation_id,
    title, utterance_id, speaker, meeting_at}}]}`
 - `GET /b/{biz}/memory?q=` (ranked; items carry `score`, `speaker`, `utterance_id`, `due`) → `{items: [{conversation_id, title, kind: "utterance"|"decision"|"action_item"|"summary", text, at}]}`
+
+## Final build additions (all under `/api/sunday`; membership-checked; a foreign id is 404)
+Shapes and rules are documented next to each engine; this list is the contract index.
+
+| Route | Who | Doc |
+|---|---|---|
+| `PATCH /b/{biz}/products/{pid}` gains optional `reason` (≤ 300 chars; written to the price/availability audit) | owner | FINAL_SECURITY_REVIEW.md |
+| `GET /b/{biz}/products/{pid}/history` → price / low-stock / active changes (who, when, old → new, reason) | owner | FINAL_SECURITY_REVIEW.md |
+| `GET /b/{biz}/memories?q=&kind=&status=&limit=`, `POST /b/{biz}/memories`, `POST /b/{biz}/memories/{mid}/verify`, `.../outdated`, `POST /b/{biz}/memories/extract` | member; verify/outdated/extract owner | MEMORY_ENGINE.md |
+| `GET /b/{biz}/analytics?days=7\|14\|30` | member | INTELLIGENCE_AND_REASONING.md |
+| `POST /b/{biz}/ask {question}` → `{answer, intent, figures, evidence, memories, uncertainty, method, data_label}` | member | INTELLIGENCE_AND_REASONING.md |
+| `GET /intel/llm` (provider status, counters; no secrets) | signed in | INTELLIGENCE_AND_REASONING.md |
+| `GET/POST /b/{biz}/operations`, `GET /b/{biz}/operations/{aid}`, `POST .../{aid}/approve\|reject\|cancel` | member reads; owner writes | OPERATIONS_ENGINE.md |
+| `GET /b/{biz}/reports?kind=daily`, `GET /b/{biz}/reports/{rid}`, `GET /b/{biz}/purchase-orders` | member | OPERATIONS_ENGINE.md |
+| `GET /b/{biz}/notifications?unread=1`, `POST /b/{biz}/notifications/{nid}/read`, `POST /b/{biz}/notifications/read-all` | member | OPERATIONS_ENGINE.md |
+| `GET/POST /b/{biz}/alert-settings` | member reads; owner writes | OPERATIONS_ENGINE.md |
+| `GET /health/worker` (queue counts, heartbeat age; no business data) | public, rate-limited | OPERATIONS_ENGINE.md |
+| `POST /internal/scheduled` (header `X-Sunday-Cron-Token`; 404 when no token is configured) | scheduler | OPERATIONS_ENGINE.md |
+| `GET /live/provider/health` (no secrets; `verified_live` is false until a real call succeeds) | signed in | SARVAM.md, VOICE_PIPELINE.md |
+| `GET /b/{biz}/live/usage` (requests, audio ms, failures) | owner | VOICE_PIPELINE.md |
+| Upload: silent/empty audio → 422 `no_speech` (nothing billed); live events carry `language_probability`; diarised meeting uploads label speakers "Speaker 1/2…" | member | VOICE_PIPELINE.md |
+| Live start: 503 `business_capacity` when the business already has `SUNDAY_LIVE_MAX_STREAMS_PER_BUSINESS` streams | member | FINAL_SECURITY_REVIEW.md |

@@ -85,6 +85,12 @@ inferred 0.6, hypothesis 0.3, outdated 0) + a small log bonus for `times_seen`.
 | meeting decision / action item (latest analysis generation) | `meeting`, inferred; `user_provided` when the evidence utterance states it explicitly ("we decided", "final", "agreed"; for actions also an owner named/speaking) |
 | completed order | `transaction` verified; for a named customer, one `customer_preference` (inferred) per product |
 
+When extraction runs (jobs.py, docs/sunday/OPERATIONS_ENGINE.md): events queue it in the same transaction — order created,
+conversation ended, decision confirmed, decision **rejected or stale** (`decision_closed`), meeting analysed (once per
+analysis **generation**, so a re-analysis is extracted again). The `memory.sweep` catches up on the last 2 days, including
+rejected/stale decisions and the latest meeting generation. Each extraction is queued once per key, but a key whose job
+died can be queued again.
+
 ## HTTP routes (prefix `/api/sunday`)
 
 | method | path | who | body / query | response |

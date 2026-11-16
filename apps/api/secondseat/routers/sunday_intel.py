@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/sunday")
 @router.get("/b/{biz}/analytics")
 def analytics(biz: str, days: int = Query(7), conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     m = core.member(conn, user, biz)
+    limiter.check(f"sunday-analytics:{user['id']}", get_settings().sunday_analytics_per_minute)  # several aggregate queries
     if days not in A.ALLOWED_DAYS:
         raise ApiError(422, "invalid_request", "days must be 7, 14 or 30.")
     return A.analytics(conn, m.business_id, days)

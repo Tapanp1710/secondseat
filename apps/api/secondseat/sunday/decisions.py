@@ -205,6 +205,7 @@ def _mark_stale(conn: Connection, m: Member, d: dict, reason: str, detail: dict,
     on the event, so a retry of the same request gets the same refusal. Nothing else is written."""
     conn.execute(text("update sd.decisions set status = 'stale', note = :n where id = :d"), {"n": reason, "d": d["id"]})
     _event(conn, m.business_id, d["id"], "stale", m.user_id, key, {"reason": reason, "version": d["version"], **detail})
+    _event_hook(conn, m.business_id, "decision_closed", d["id"])  # memory of the outcome (in the same transaction)
     conn.commit()
 
 
@@ -295,6 +296,8 @@ def _simple(conn: Connection, m: Member, did: int, key: str, action: str, status
         if status == "rejected" and d["transaction_id"]:
             conn.execute(text("update sd.counter_transactions set state = 'REJECTED', updated_at = now() where id = :t"), {"t": d["transaction_id"]})
         _event(conn, m.business_id, did, action, m.user_id, key, {**detail, "version": d["version"], "from_status": d["status"]})
+        if status == "rejected":  # a closed decision: its outcome becomes memory (deferred / clarification stay open)
+            _event_hook(conn, m.business_id, "decision_closed", did)
         conn.commit()
     except IntegrityError:
         conn.rollback()

@@ -400,3 +400,64 @@ def test_compound_number_forms(text, value):
                                   "chala ekkuva", "vere kottu", "thank you"])
 def test_no_false_number_reads(text):
     assert [t.val for t in _merge_numbers(_normalise(text)) if t.val is not None] == []
+
+
+# ───────────────── time words are not prices / quantities (regression: review 2026-11-16) ─────────────────
+
+def _no_agreement(a, pid, offers):
+    t = one(a, pid)
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.agreed_total_paise is None, t
+    assert [(o.by, o.price_paise) for o in t.offers] == offers, t.offers
+    return t
+
+
+@pytest.mark.parametrize("wait", ["rendu nimishalu aagandi", "aidu nimishallo vastanu", "రెండు నిమిషాలు ఆగండి",
+                                  "padi nimishalu", "oka ganta tarvata", "rendu rojulu tarvata vastanu"])
+def test_telugu_time_words_are_not_a_price(wait):
+    a = run((C, "biyyam oka kilo"), (S, "kilo aravai"), (C, wait), (S, "sare"))
+    t = _no_agreement(a, RIC, [(S, 6000)])
+    assert t.qty_milli == 1000
+
+
+@pytest.mark.parametrize("wait", ["paanch minute ruko", "do minute", "das minute mein aata hu", "do ghante baad",
+                                  "do din baad", "5 baje aaunga", "5 o'clock", "2 min"])
+def test_hindi_time_words_are_not_a_price(wait):
+    a = run((C, "aloo ek kilo"), (S, "kilo pachaas"), (C, wait), (S, "ok" if "o'clock" in wait else "theek hai"))
+    _no_agreement(a, POT, [(S, 5000)])
+
+
+@pytest.mark.parametrize("wait", ["पांच मिनट रुको", "दो मिनट", "दो घंटे बाद", "दो दिन बाद"])
+def test_devanagari_time_words_are_not_a_price(wait):
+    a = run((C, "आलू एक किलो"), (S, "किलो पचास"), (C, wait), (S, "ठीक है"), cat=CAT_HI)
+    _no_agreement(a, POT, [(S, 5000)])
+
+
+@pytest.mark.parametrize("text", ["paanch minute", "do minute", "rendu nimishalu", "aidu nimishallo", "5 minutes",
+                                  "दो मिनट", "రెండు నిమిషాలు", "రెండు గంటలు", "do din", "das baje", "aadha ghanta"])
+def test_time_phrases_have_no_number(text):
+    assert [t.val for t in _merge_numbers(_normalise(text)) if t.val is not None] == []
+
+
+def test_final_hindi_do_is_give_not_two():
+    a = run((C, "aloo ek kilo do"))
+    t = one(a, POT)
+    assert t.offers == [] and t.qty_milli == 1000 and t.state == "NEGOTIATING"
+    a = run((C, "aloo ek kilo do na"), (S, "pachaas"), (C, "theek hai"))
+    agreed(a, POT, 1000, 5000, 5000)
+    a = run((C, "आलू एक किलो दो"), cat=CAT_HI)
+    assert one(a, POT).offers == []
+    a = run((C, "aloo ek kilo"), (S, "pachaas do"))  # "give (it for) 50": not Rs 2
+    assert [o.price_paise for o in one(a, POT).offers] == [5000]
+
+
+def test_time_word_fix_keeps_true_positives():
+    agreed(run((C, "do kilo aloo"), (S, "pachaas rupaye kilo"), (C, "theek hai")), POT, 2000, 5000, 10000)
+    agreed(run((C, "aloo ek kilo"), (S, "paanch sau"), (C, "ok")), POT, 1000, 50000, 50000)
+    a = run((C, "aloo ek kilo"), (S, "kilo pachaas"), (C, "do minute ruko"), (C, "55 rupaye"), (S, "theek hai"))
+    t = agreed(a, POT, 1000, 5500, 5500)
+    assert [(o.by, o.price_paise) for o in t.offers] == [(S, 5000), (C, 5500)]
+    a = run((C, "biyyam oka kilo"), (S, "kilo aravai"), (C, "aidu nimishallo vastanu"), (C, "yabhai aidu"), (S, "sare"))
+    t = agreed(a, RIC, 1000, 5500, 5500)
+    assert [(o.by, o.price_paise) for o in t.offers] == [(S, 6000), (C, 5500)]
+    agreed(run((C, "rendu kilolu biyyam"), (S, "kilo aravai"), (C, "sare")), RIC, 2000, 6000, 12000)
+    assert _num("do kilo") == 2 and _num("paanch sau") == 500

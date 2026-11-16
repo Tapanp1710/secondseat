@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
@@ -31,7 +32,7 @@ from .core import Member, line_total
 KINDS = ("purchase_order_draft", "inventory_adjustment", "daily_report", "price_flag", "supplier_message_draft", "reminder", "follow_up")
 USER_KINDS = ("daily_report", "purchase_order_draft", "reminder", "inventory_adjustment", "supplier_message_draft")
 OPEN = ("proposed", "approved", "executing")
-IST = timezone(timedelta(hours=5, minutes=30))
+IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
 TZ = "Asia/Kolkata"
 DRAFT_LABEL = "DRAFT: not sent. Sunday never sends messages or orders to suppliers."
 
@@ -46,8 +47,11 @@ def payload_hash(kind: str, payload: dict) -> str:
 
 
 def _ts(v) -> datetime | None:
-    if v is None or isinstance(v, datetime):
-        return v
+    """An aware datetime. A naive value (from JSON "2026-11-20T09:00:00" or a parsed datetime) is IST wall-clock time."""
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=IST)
     try:
         d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
     except ValueError:
@@ -388,11 +392,14 @@ def cancel(conn, m, aid, key, reason=None):
 
 def expire_stale(conn: Connection) -> int:
     """Proposals past their expiry become `expired` (with a history event). No commit."""
+    from ..db import acting_for, business_ids
     n = 0
-    for a in rows(conn, """select id, business_id, version from sd.actions where status = 'proposed' and expires_at < now()
-                           order by id for update skip locked limit 500"""):
-        _expire(conn, a)
-        n += 1
+    for b in business_ids(conn):  # row-level security (0029): one business at a time
+        with acting_for(conn, b):
+            for a in rows(conn, """select id, business_id, version from sd.actions where business_id = :b and status = 'proposed'
+                                   and expires_at < now() order by id for update skip locked limit 500""", b=b):
+                _expire(conn, a)
+                n += 1
     return n
 
 

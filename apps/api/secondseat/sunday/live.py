@@ -25,7 +25,7 @@ import numpy as np
 from sqlalchemy import text
 
 from ..config import get_settings
-from ..db import get_engine, one
+from ..db import get_engine, one, set_business
 from ..errors import ApiError
 from ..live.audio import SAMPLE_RATE, Segmenter
 from ..live.streams import LiveManager
@@ -77,6 +77,7 @@ def record_usage(business_id: str, conversation_id: str | None, provider: str, a
              api, source, audio_ms, outcome, error_code or "-")
     try:
         with get_engine().connect() as conn:
+            set_business(conn, business_id)  # row-level security (0029): this background write acts for one business
             conn.execute(text("""insert into sd.provider_usage(business_id, conversation_id, provider, api, source, audio_ms, outcome,
                                  error_code) values (:b, cast(:c as uuid), :p, :a, :s, :ms, :o, :e)"""),
                          {"b": business_id, "c": conversation_id, "p": provider, "a": api, "s": source, "ms": max(0, int(audio_ms)),
@@ -194,7 +195,8 @@ def start(conn, m: Member, cid: str, consent: bool) -> dict:
     sid = str(uuid.uuid4())
     st = MANAGER.create(session_id=cid, user_id=m.user_id, user_email="", source_kind="microphone", speaker_policy="unknown",
                         provider=_Metered(prov, m.business_id, cid, "live"), language="en", stream_id=sid,
-                        max_active=get_settings().live_max_streams)
+                        max_active=get_settings().live_max_streams, group=m.business_id,
+                        max_per_group=get_settings().sunday_live_max_streams_per_business)
     with _LOCK:
         _STREAMS[sid] = {"business_id": m.business_id, "conversation_id": cid, "user_id": m.user_id, "kind": c["kind"]}
     conn.execute(text("update sd.conversations set source = 'live_audio' where id = :c"), {"c": c["id"]})

@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     sunday_cron_token: str | None = Field(None, alias="SUNDAY_CRON_TOKEN", min_length=24)
     sunday_scan_interval_min: int = Field(15, alias="SUNDAY_SCAN_INTERVAL_MIN", ge=1, le=1440)
     sunday_memory_sweep_min: int = Field(60, alias="SUNDAY_MEMORY_SWEEP_MIN", ge=5, le=1440)
-    sunday_daily_report_hour_ist: int = Field(21, alias="SUNDAY_DAILY_REPORT_HOUR_IST", ge=0, le=23)
+    sunday_daily_report_hour_ist: int = Field(7, alias="SUNDAY_DAILY_REPORT_HOUR_IST", ge=0, le=23)
     sunday_proposal_ttl_hours: int = Field(72, alias="SUNDAY_PROPOSAL_TTL_HOURS", ge=1, le=720)
 
     # Sarvam extras (voice pipeline, docs/sunday/SARVAM.md). REST: ask for chunk timestamps. Batch (uploads only):
@@ -95,6 +95,14 @@ class Settings(BaseSettings):
     sarvam_base_url: str = Field("https://api.sarvam.ai", alias="SARVAM_BASE_URL", pattern=r"^https://")
     sarvam_num_speakers: int | None = Field(None, alias="SARVAM_NUM_SPEAKERS", ge=1, le=20)
     sarvam_batch_timeout_s: float = Field(300.0, alias="SARVAM_BATCH_TIMEOUT_S", gt=0, le=1800)
+
+    # Sunday security (docs/sunday/FINAL_SECURITY_REVIEW.md). Per-business share of LIVE_MAX_STREAMS, so one business cannot
+    # take every live-transcription slot. Transcript retention: unset = keep transcripts; N = a scheduled job replaces the
+    # text of utterances older than N days in ended conversations with "[redacted after N days]" (amounts, decisions,
+    # orders and the stock ledger are kept).
+    sunday_live_max_streams_per_business: int = Field(2, alias="SUNDAY_LIVE_MAX_STREAMS_PER_BUSINESS", ge=1, le=8)
+    sunday_transcript_retention_days: int | None = Field(None, alias="SUNDAY_TRANSCRIPT_RETENTION_DAYS", ge=1, le=36500)
+    sunday_analytics_per_minute: int = Field(60, alias="SUNDAY_ANALYTICS_PER_MINUTE", ge=1, le=600)
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")

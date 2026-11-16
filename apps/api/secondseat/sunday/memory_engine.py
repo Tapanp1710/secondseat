@@ -243,7 +243,15 @@ def mark(conn: Connection, business_id: str, memory_id: int, status: str, user_i
 
 
 def expire_stale(conn: Connection, business_id: str | None = None) -> int:
-    """Mark every memory past its valid_until as outdated (audited as 'expired'). Returns how many were expired."""
+    """Mark every memory past its valid_until as outdated (audited as 'expired'). Returns how many were expired.
+    business_id=None (the scheduler's sweep) visits every business in turn under its own row-level-security scope."""
+    if business_id is None:
+        from ..db import acting_for, business_ids
+        n = 0
+        for b in business_ids(conn):
+            with acting_for(conn, b):
+                n += expire_stale(conn, b)
+        return n
     rs = rows(conn, """update sd.memories set status = 'outdated', updated_at = now()
                        where status <> 'outdated' and valid_until is not null and valid_until <= now()
                          and (cast(:b as text) is null or business_id = cast(:b as text))

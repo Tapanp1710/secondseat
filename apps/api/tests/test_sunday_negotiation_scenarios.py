@@ -583,3 +583,57 @@ def test_adv_backward_compatible_defaults():
     t = one(run([(C, "1 kg potatoes for 50"), (S, "ok")]))
     assert t.cancel_reason is None and t.bundle_total_paise is None and t.bundle_id is None
     assert run([]).unresolved == []
+
+
+# --------------------------------------------------------------------------- #
+# Regression (review 2026-11-16): refusing a discount is not out of stock;
+# time words ("paanch minute") are not prices
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("refusal", [
+    "discount nahi hai bhai", "usse kam nahi milega", "isse kam nahi hai", "nahi milega", "nahi hai", "khatam",
+    "rate kam nahi hoga", "last price hai, kam nahi milega", "discount not available",
+])
+def test_reg_refusing_a_discount_is_not_out_of_stock(refusal):
+    t = one(run([(C, "aloo ek kilo"), (S, "40 rupaye kilo"), (C, "thoda kam karo"), (S, refusal)]))
+    assert t.state == "NEGOTIATING" and t.cancel_reason is None and t.agreed_price_paise is None
+    assert seq(t) == [(S, 4000, 2)]
+
+
+def test_reg_price_stands_and_customer_can_still_accept():
+    t = one(run([(C, "aloo ek kilo"), (S, "40 rupaye kilo"), (C, "thoda kam karo"), (S, "usse kam nahi milega"),
+                 (C, "theek hai")]))
+    assert (t.state, t.qty_milli, t.agreed_price_paise, t.agreed_total_paise) == ("AGREED", 1000, 4000, 4000)
+
+
+def test_reg_discount_refusal_before_any_offer_is_not_stock():
+    t = one(run([(C, "1 kg potatoes"), (C, "thoda kam karo"), (S, "discount nahi hai bhai")]))
+    assert t.state != "CANCELLED" and t.cancel_reason is None
+
+
+@pytest.mark.parametrize("line", [
+    "aloo stock nahi hai", "stock nahi hai", "aloo khatam ho gaya", "maal nahi hai", "nahi hai abhi stock",
+    "sorry, out of stock", "sold out", "not available", "we don't have it",
+])
+def test_reg_explicit_stock_phrase_after_offers_is_out_of_stock(line):
+    t = one(run([(C, "1 kg potatoes"), (S, "40 rupaye kilo"), (C, "thoda kam karo"), (S, line)]))
+    assert t.state == "CANCELLED" and t.cancel_reason == "out_of_stock"
+
+
+def test_reg_generic_nahi_hai_before_any_offer_is_still_out_of_stock():
+    for line in ("nahi hai", "nahi milega", "khatam"):
+        t = one(run([(C, "1 kg potatoes"), (S, line)]))
+        assert t.state == "CANCELLED" and t.cancel_reason == "out_of_stock", line
+
+
+@pytest.mark.parametrize("wait,ok", [("paanch minute ruko", "ok"), ("do minute", "theek hai"),
+                                     ("5 minute ruko", "ok"), ("das minute mein aata hu", "ok")])
+def test_reg_minutes_are_not_a_price(wait, ok):
+    t = one(run([(C, "aloo ek kilo"), (S, "kilo 50"), (C, wait), (S, ok)]))
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and seq(t) == [(S, 5000, 2)]
+
+
+def test_reg_final_do_is_give():
+    t = one(run([(C, "aloo ek kilo do")]))
+    assert t.offers == [] and t.qty_milli == 1000
+    t = one(run([(C, "aloo do kilo"), (S, "50 rupaye kilo"), (C, "theek hai")]))
+    assert (t.state, t.qty_milli, t.agreed_price_paise, t.agreed_total_paise) == ("AGREED", 2000, 5000, 10000)

@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from ..db import one, rows, scalar
 from ..errors import ApiError
 from . import decisions as D
-from .core import Member, _event_hook
+from .core import Member, _event_hook, ist_date
 
 COMMAND_MIN_CONFIDENCE = 0.6
 MAX_COUNTER_UTTERANCES = 200    # a counter conversation is a few exchanges; longer ones must be split (bounded analysis)
@@ -285,7 +285,7 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
         raise ApiError(422, "invalid_request", "Only meetings can be analysed.")
     us = _utterances(conn, cid)
     out = extract([{"id": u["id"], "speaker": u["speaker_label"] if u["speaker_label"] and u["speaker_role"] == "participant" else UNKNOWN_SPEAKER,
-                    "text": u["text"]} for u in us], c["started_at"].date())
+                    "text": u["text"]} for u in us], ist_date(c["started_at"]))
     items = out.get("summary_items") or []
     lines, s_method = L.rewrite_summary(out.get("summary", []), llm if llm is not None else L.get_provider())
     gen = (scalar(conn, "select max(generation) from sd.meeting_outputs where conversation_id = :c", c=c["id"]) or 0) + 1
@@ -312,7 +312,7 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
     for tp in out.get("topics", []):
         ins("topic", tp)
-    _event_hook(conn, m.business_id, "meeting_analysed", c["id"])
+    _event_hook(conn, m.business_id, "meeting_analysed", c["id"], version=gen)  # each analysis generation is extracted again
     conn.commit()
     return insights(conn, m, cid)
 
@@ -425,7 +425,7 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
 def open_actions(conn: Connection, m: Member, today: date | None = None) -> list[dict]:
     """Action items across this business's analysed meetings (always the latest analysis of each). Overdue first, then by
     due date, then undated. There is no completion tracking yet, so every listed item is open."""
-    today = today or date.today()
+    today = today or ist_date()
     rs = rows(conn, """select o.id, o.conversation_id::text conversation_id, c.title, c.started_at, o.text, o.owner, o.owner_evidence, o.due_on,
                               o.utterance_id, o.speaker
                        from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id

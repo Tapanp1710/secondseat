@@ -31,7 +31,10 @@ Extra rules (scenario hardening)
     correction reopens the txn (NEGOTIATING, agreed only if the other party accepts the new price); a quantity
     correction updates the txn in place, keeps its key and notes "quantity corrected later".
   * Stock: a shopkeeper turn without digits saying "not available"/"stock nahi hai" -> CANCELLED, cancel_reason
-    out_of_stock.  A customer walk-away ("bye", "chalta hu", "leave it", "nahi chahiye") -> CANCELLED (customer_left /
+    out_of_stock.  Generic "nahi hai"/"nahi milega"/"khatam" is a stock-out only before any offer and without
+    price/discount words; "discount nahi hai", "usse kam nahi milega" refuse a discount (the price stands).
+  * Time: a number followed by a time word ("paanch minute", "rendu nimishalu", "5 baje") is neither price nor
+    quantity; a final Hindi "do" ("aloo ek kilo do") is the verb "give".  A customer walk-away ("bye", "chalta hu", "leave it", "nahi chahiye") -> CANCELLED (customer_left /
     customer_declined).  Silence at ``ended=True`` -> NEGOTIATING + "final price was not agreed" + needs_decision.
   * Discount requests without a number never create an offer.  "fifty or sixty" -> no offer, "price unclear".
   * Unknown product / "that one" / "woh wala" -> no Txn; reported in ``Analysis.unresolved``.
@@ -285,6 +288,16 @@ _ENG_NEXT = {"you", "i", "we", "a", "an", "the", "it", "that", "this", "little",
              "less", "something", "anything", "me", "us", "they", "he", "she", "your", "my", "have", "want",
              "need", "know", "think", "like", "sell", "stock", "mind", "so", "not", "with", "without"}
 _CONNECTORS = {"and", "aur", ",", "&", "+", "also", "plus"}
+# A number directly followed by one of these is a duration / clock time, never a price or quantity
+# ("paanch minute ruko", "rendu nimishalu aagandi", "do din", "5 baje"); "o clock" is checked as a pair.
+_TIME_WORDS = {unicodedata.normalize("NFC", w).replace("़", "").replace("ँ", "ं") for w in (
+    "minute minutes minut minat mins min sec secs second seconds hour hours hr hrs ghanta ghante ghanton gante "
+    "din dino dinon day days baje bajje oclock nimisham nimishalu nimishallo nimishaalu nimishamlo nimisam "
+    "nimishala ganta gantalu gantallo gantalo gantaku roju rojulu rojullo rojulo "
+    "मिनट मिनिट घंटे घंटा घंटों दिन दिनों बजे सेकंड "
+    "నిమిషం నిమిషాలు నిమిషాల్లో నిమిషంలో గంట గంటలు గంటల్లో రోజు రోజులు రోజుల్లో").split()}
+# Trailing particles after a final Hindi "do" (= "give"): "aloo ek kilo do", "ek kilo do na", "do bhai".
+_DO_TAIL = {"na", "naa", "bhai", "bhaiya", "ji", "please", "jaldi", "yaar", "?", ","}
 
 _CANCEL_RE = re.compile(
     r"\b(nahi chahiye|nahin chahiye|nahi chahie|leave it|rehne do|rahne do|rehnedo|"
@@ -315,6 +328,20 @@ _OOS_RE = re.compile(
     r"nahi milega|nahi milegi|available nahi|available nahin|"
     # Telugu: "stock ledu", "ayipoyindi" (it's finished), "dorakadu" (not to be had)
     r"stock ledu|stock levu|ayipoyindi|aipoyindi|ayipoyayi|aipoyayi|dorakadu|dorakavu|available ledu)\b")
+# ``_OOS_RE`` alone ("nahi hai", "nahi milega", "khatam", "finished") is a stock-out only from the shopkeeper before any
+# offer and without price/discount words; afterwards it refuses a discount ("discount nahi hai", "usse kam nahi
+# milega"). Explicit stock phrases below are a stock-out even once prices are on the table.
+_OOS_STOCK_RE = re.compile(
+    r"\b(out of stock|no stock|not in stock|stock nahi|stock nahin|stock khatam|stock finish|stock ledu|stock levu|"
+    r"khatam ho gaya|khatam ho gayi|maal nahi|maal nahin|maal khatam|nahi hai abhi stock|nahin hai abhi stock|"
+    r"sold out|ayipoyindi|aipoyindi|ayipoyayi|aipoyayi|dorakadu|dorakavu)\b")
+# "Available" phrases: a stock-out unless the turn is about the price ("discount not available").
+_OOS_AVAIL_RE = re.compile(
+    r"\b(not available|unavailable|available nahi|available nahin|available ledu|we don t have|we dont have|"
+    r"we do not have)\b")
+_PRICE_CTX_RE = re.compile(
+    r"\b(kam|kum|discount|rate|price|daam|dam|bhav|bhaav|usse|isse|isase|usase|ekkuva|takkuva|thakkuva|"
+    r"tagginchu\w*|thagginchu\w*|last price|lowest|final price|cheaper|less|rupees|rupaye|rs)\b")
 # Telugu "ledu"/"levu" alone: "not available" only from the shopkeeper before any price was stated (see analyse).
 _OOS_WEAK_RE = re.compile(r"\b(ledu|levu)\b")
 _LEAVE_RE = re.compile(
@@ -565,6 +592,8 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
             continue
         if w in _AMBIG_NUM and (
                 (w == "do" and i > 0 and raw[i - 1] in _QTY_FIRST_EXCLUDE)
+                # a final "do" with no unit/price word after it is the verb "give" ("aloo ek kilo do")
+                or (w == "do" and i > 0 and all(x in _DO_TAIL for x in raw[i + 1:]))
                 or (i > 0 and raw[i - 1] in _ENG_PREV)
                 or (i + 1 < n and raw[i + 1] in _ENG_NEXT)):
             out.append(_Tok(w))
@@ -578,6 +607,13 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
             continue
         out.append(_Tok(w))
         i += 1
+    # a number followed by a time word is a duration / clock time: neither price nor quantity
+    for k in range(len(out) - 1):
+        nx = out[k + 1]
+        if out[k].val is not None and nx.val is None and (
+                nx.text in _TIME_WORDS
+                or (nx.text == "o" and k + 2 < len(out) and out[k + 2].text == "clock")):
+            out[k] = _Tok(out[k].text)
     return out
 
 
@@ -729,6 +765,8 @@ class _Info:
     demo: bool = False
     unclear: str | None = None  # 'price' | 'quantity'
     oos_weak: bool = False  # Telugu "ledu"/"levu" with no number: out of stock only if no price was stated yet
+    oos_soft: bool = False  # "nahi hai"/"nahi milega"/"khatam", no price words: out of stock only before any offer
+    oos_any: bool = False  # any generic stock phrase (a customer turn with one is ignored, as before)
 
 
 def _is_unit(toks: list[_Tok], k: int) -> bool:
@@ -891,9 +929,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         r"\b(was|were|tha|thi|thay|the|not|nahi|nahin|galat|wrong|mistake)\b", s))
     info.discount = bool(_DISC_RE.search(s))
     info.demo = bool(_DEMO_RE.search(s))
-    if _OOS_RE.search(s) and not re.search(r"[0-9]", s) and info.price is None:
-        info.oos = True
-        return info
+    if not re.search(r"[0-9]", s) and info.price is None:
+        price_ctx = bool(_PRICE_CTX_RE.search(s))
+        if _OOS_STOCK_RE.search(s) or (_OOS_AVAIL_RE.search(s) and not price_ctx):
+            info.oos = True
+            return info
+        # generic "nahi hai" / "nahi milega" / "khatam": decided in analyse (stock-out only before any offer)
+        info.oos_soft = bool(_OOS_RE.search(s)) and not price_ctx
+        info.oos_any = bool(_OOS_RE.search(s))
     if _CANCEL_RE.search(s):
         info.cancel = True
         return info
@@ -1365,6 +1408,11 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if (info.oos_weak and role != "customer" and not t.offers and not (t.bundle and t.bundle.offers)
                     and not info.accept):
                 info.oos = True  # "ledu" before any price: the item is not available (afterwards it is a "no")
+            if (info.oos_soft and role != "customer" and not t.offers and not (t.bundle and t.bundle.offers)
+                    and not info.accept):
+                info.oos = True  # "nahi hai" before any price; once offers exist it refuses a discount
+            if info.oos_any and role == "customer":
+                continue  # "mere paas paise nahi hai": never a stock-out, never a counter move (unchanged)
             if info.oos:
                 if role != "customer":
                     cancel(t, eff, "out_of_stock", "shopkeeper said the item is not available", uid)

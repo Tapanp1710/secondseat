@@ -10,13 +10,26 @@ row locks and conditional updates here). Every stock change writes an append-onl
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.engine import Connection
 
-from ..db import one, rows, scalar
+from ..db import one, rows, scalar, set_business
 from ..errors import ApiError
+
+IST_ZONE = ZoneInfo("Asia/Kolkata")  # every Sunday business day is an Asia/Kolkata calendar day
+
+
+def ist_date(ts: datetime | None = None) -> date:
+    """The Asia/Kolkata calendar date of `ts` (now when None). A naive datetime is taken as UTC (how Postgres timestamptz
+    values never arrive, but defensive for callers)."""
+    ts = ts or datetime.now(timezone.utc)
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(IST_ZONE).date()
 
 
 @dataclass(frozen=True)
@@ -37,16 +50,18 @@ def member(conn: Connection, user: dict, biz: str) -> Member:
                      where m.business_id = :b and m.user_id = cast(:u as uuid)""", b=biz, u=user["id"])
     if not r:
         raise ApiError(404, "not_found", "Business not found.")
+    set_business(conn, r["id"])  # database row-level security: from here on this connection sees only this business (0029)
     return Member(r["id"], r["kind"], r["name"], r["role"], user["id"])
 
 
-def _event_hook(conn: Connection, business_id: str, event: str, ref_id) -> None:
-    """Queue background work (memory extraction, a debounced proactive scan) in the same transaction. Never raises."""
+def _event_hook(conn: Connection, business_id: str, event: str, ref_id, *, version=None) -> None:
+    """Queue background work (memory extraction, a debounced proactive scan) in the same transaction. Never raises.
+    `version` (e.g. a meeting's analysis generation) makes a new version of the same object queue its extraction again."""
     try:
         from .jobs import enqueue_after_event
     except ImportError:  # pragma: no cover
         return
-    enqueue_after_event(conn, business_id, event, ref_id)
+    enqueue_after_event(conn, business_id, event, ref_id, version=version)
 
 
 def require_owner(m: Member) -> None:
@@ -104,9 +119,24 @@ def update_product(conn: Connection, m: Member, pid: int, body: dict) -> dict:
             sets.append(f"{k} = :{k}")
             params[k] = body[k]
     if sets:
+        # sd.product_changes (migration 0029) is written by a trigger; these transaction-local settings name who and why
+        conn.execute(text("select set_config('sunday.actor_id', :u, true), set_config('sunday.change_reason', :r, true)"),
+                     {"u": str(m.user_id), "r": (str(body.get("reason") or "").strip())[:300]})
         conn.execute(text(f"update sd.products set {', '.join(sets)}, updated_at = now() where business_id = :b and id = :p"), params)
     conn.commit()
     return product(conn, m, p["id"])
+
+
+def product_history(conn: Connection, m: Member, pid: int, limit: int = 100) -> dict:
+    """Append-only audit of price / low-stock threshold / availability changes for one product (owner only)."""
+    require_owner(m)
+    product(conn, m, pid)  # 404 for another business's product
+    items = rows(conn, """select c.id, c.changed_at, c.actor, u.display_name actor_name, c.reason, c.old_price_paise, c.new_price_paise,
+                                 c.old_low_stock_milli, c.new_low_stock_milli, c.old_active, c.new_active
+                          from sd.product_changes c left join ss.app_users u on u.id = c.actor
+                          where c.business_id = :b and c.product_id = :p order by c.changed_at desc, c.id desc limit :n""",
+                 b=m.business_id, p=pid, n=max(1, min(limit, 500)))
+    return {"product_id": pid, "items": items}
 
 
 def restock(conn: Connection, m: Member, pid: int, qty_milli: int, key: str) -> dict:

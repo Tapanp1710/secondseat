@@ -1,11 +1,12 @@
 # Sunday negotiation extractor: scenario evaluation
 
 Module: `apps/api/secondseat/sunday/negotiation.py` (deterministic, pure Python, no I/O, no LLM).
-Tests: `apps/api/tests/test_sunday_negotiation.py` (77, unchanged), `apps/api/tests/test_sunday_negotiation_scenarios.py` (107, unchanged)
-and `apps/api/tests/test_sunday_multilingual.py` (80 test cases, new).
+Tests: `apps/api/tests/test_sunday_negotiation.py` (77, unchanged), `apps/api/tests/test_sunday_negotiation_scenarios.py` (133: 107 original + 26 regression)
+and `apps/api/tests/test_sunday_multilingual.py` (111: 80 original + 31 regression).
 
 Final run (2026-11-16): `cd apps/api && ../../.venv/Scripts/python.exe -m pytest tests/test_sunday_negotiation.py tests/test_sunday_negotiation_scenarios.py tests/test_sunday_multilingual.py -q -p no:cacheprovider`
-Result: **264 passed, 0 failed** (77 + 107 existing, unchanged and not weakened, + 80 multilingual).
+Result: **321 passed, 0 failed** (77 + 133 + 111; every earlier assertion kept, none weakened). The 57 new cases are the
+regressions from the 2026-11-16 review (see "Review fixes" below).
 
 Agreement is never `COMPLETED`; only the backend completes a sale after a human confirms.
 
@@ -31,7 +32,9 @@ Pass counts are parametrised test cases (several English and Hinglish phrasings 
 | 14 | Earlier transaction corrected later | qty updated, "corrected later", key stable | Txn keeps key, qty updated, unit price kept, total rescaled and flagged; price correction reopens | 7/7 |
 | - | Adversarial (repeated numbers, word prices, Rs/₹/rs./INR/55/-/1,200, quantities that are not prices, garbage, 300-char statements, evidence ids, determinism, defaults) | no crash, correct parse | all pass; worst case per statement well under 20 ms | 21/21 |
 
-Total scenarios and adversarial: 107/107.
+| R | Review regressions: refusing a discount is not a stock-out; minutes are not a price; final "do" = give | "discount nahi hai bhai" / "usse kam nahi milega" / "nahi milega" / "khatam" after an offer -> NEGOTIATING, offer unchanged, a later "theek hai" agrees at 40; explicit stock phrases ("stock nahi hai", "khatam ho gaya", "maal nahi hai", "nahi hai abhi stock", "out of stock", "sold out", "not available", "we don't have it") after offers -> CANCELLED out_of_stock; generic "nahi hai" before any offer still out_of_stock; "paanch minute ruko" + "ok" -> no agreement; "aloo ek kilo do" -> no offer | as expected | 26/26 |
+
+Total scenarios and adversarial: 133/133 (107 original + 26 regression).
 
 ## Multilingual scenarios (test_sunday_multilingual.py)
 
@@ -50,7 +53,9 @@ agreed per-unit and total price (paise) and that the result is a decision (`need
 | Ambiguity -> pending decision with a reason | "yabhai leda aravai" (price unclear; a later "sare" agrees nothing; at end: needs_decision, conf <= 0.5); "rendu leda moodu kilolu" (quantity unclear); "konchem takkuva cheyandi" (discount, no offer); unfinished at end ("final price was not agreed"); unknown Telugu product (unresolved, no Txn); Devanagari product with no catalogue alias (no Txn) | as stated | 6/6 |
 | Number words, exhaustive | Telugu 1-100 romanised and Telugu script (tens+ones written apart); Hindi 1-99 romanised and Devanagari 1-99 + सौ; 11 compound forms | every value exact | 13/13 |
 
-Total multilingual: 80/80 (parametrised cases counted individually).
+| Time words and "do" = give (review regressions) | Telugu "rendu nimishalu aagandi", "aidu nimishallo vastanu", "రెండు నిమిషాలు ఆగండి", "padi nimishalu", "oka ganta", "rendu rojulu" + "sare"; Hindi "paanch minute ruko", "do minute", "das minute", "do ghante", "do din", "5 baje", "5 o'clock", "2 min"; Devanagari "पांच मिनट", "दो मिनट", "दो घंटे", "दो दिन"; 11 time phrases with no number; final "do" ("aloo ek kilo do", "आलू एक किलो दो", "pachaas do"); true positives kept ("do kilo aloo" = 2 kg, "paanch sau" = Rs 500, "55 rupaye" after "do minute ruko" agrees at 55, "yabhai aidu" after "aidu nimishallo" agrees at 55, "rendu kilolu") | no agreement / no number; true positives agree exactly | 31/31 |
+
+Total multilingual: 111/111 (80 original + 31 regression; parametrised cases counted individually).
 
 What was added to the extractor (all deterministic):
 * Devanagari and Telugu tokens; native digits; a word map from native script onto the romanised lexicon (numbers, units, rupees,
@@ -75,6 +80,27 @@ Known multilingual gaps (honest):
 * Telugu "sari" also means "saree"; it is read as "okay" (Kirana counter context).
 * Dozen prices said per dozen ("dozen ki 400") are read as a per-unit price on the piece unit; use a total ("400 rupayalu").
 
+## Review fixes (2026-11-16)
+
+Bugs reproduced by an independent review by calling `analyse()`, now fixed and pinned by tests:
+
+* **Time words read as prices/quantities (high).** "biyyam oka kilo" / "kilo aravai" / "rendu nimishalu aagandi" / "sare" was AGREED
+  at Rs 2/kg; "paanch minute ruko" + "ok" AGREED at Rs 5/kg. Now a number directly followed by a time word (minute(s)/min/sec/
+  ghanta/ghante/din/day/baje/o'clock, nimisham/nimishalu/nimishallo, ganta/gantalu, roju/rojulu, and मिनट घंटे दिन बजे /
+  నిమిషం నిమిషాలు గంట రోజు) is neither price nor quantity. A final Hindi "do"/"दो" (only particles like "na", "bhai" after it) is the
+  verb "give": "aloo ek kilo do" no longer records a Rs 2 offer.
+* **Refusing a discount read as out of stock (high/medium).** "discount nahi hai bhai" / "usse kam nahi milega" after an offer
+  CANCELLED the sale as out_of_stock. Now generic phrases ("nahi hai", "nahi milega", "khatam", "finished") are a stock-out only from
+  the shopkeeper before any offer and without price/discount words (kam, discount, rate, price, daam, usse, isse, ekkuva, takkuva,
+  tagginchu, last price ...); otherwise they are a rejection and the price stands. Explicit stock phrases ("stock nahi hai",
+  "khatam ho gaya", "maal nahi hai", "nahi hai abhi stock", "stock ledu", "ayipoyindi", "sold out", "out of stock", "not available",
+  "we don't have") still cancel with out_of_stock after prices are on the table ("not available" only without price words, so
+  "discount not available" is a refusal). A customer turn with these words is still ignored, as before.
+* **Proactive unavailable-demand matching (low, `proactive.py`).** `(alias)` never matched after a Devanagari/Telugu vowel sign
+  ("मुझे घी चाहिए"), and a product whose names were all shorter than 3 chars produced `()`, matching every utterance. Now
+  lookarounds treat letters and combining marks as word characters, native-script terms of 2+ chars are allowed ("घी"), and a product
+  with no usable term is skipped. Tests in `test_sunday_proactive.py` (2 new, DB-backed module: 11 passed).
+
 ## Definitions chosen
 
 * **Scenario 13**: while the call is live nothing needs a decision. At `ended=True`, an unfinished negotiation with an offer or quantity stays NEGOTIATING with "final price was not agreed" and `needs_decision=True` so a human decides. If the customer explicitly leaves ("bye", "chalta hu", "kahin aur", "leave it", "nahi chahiye") every open Txn becomes CANCELLED (`cancel_reason` customer_left / customer_declined) and needs no decision. A leave word in an accepting turn ("ok bye") is an acceptance, not a walk-away. A shopkeeper "bye" is ignored.
@@ -94,6 +120,8 @@ Known multilingual gaps (honest):
 * Unknown-product detection is a heuristic ("<number> <unit> <unfamiliar word>"); an unknown word outside that shape (e.g. "sugar 2 kg") is not flagged and a bare price attaches to the open Txn.
 * "do/char/das" disambiguation is a stop-word list around the word, not a language model. "do" as Hindi 2 in English-neighbour contexts ("do the") is treated as a verb.
 * Correction detection needs a cue word; a silent re-statement ("2 kg" after an agreed 1 kg) opens a new Txn for the same product.
+* The time-word list is finite (e.g. "hafta", "mahina" are not in it), and a number with a time word is dropped even when the
+  speaker meant both ("55 minute mein dunga" loses 55; restate the price).
 * The leave and out-of-stock lexicons are finite; unlisted phrasings fall back to NEGOTIATING (safe: a human decides at end).
 * Hindi number words above 100 and large mixed forms ("do sau pachaas") are partly handled (Hindi 1-100, compounds with "sau", English to 999).
 * Backend prices above Rs 1,00,000/unit are dropped by `conversations.py`, not by the extractor; the backend must also persist the new optional fields if it wants to show bundles, reasons and unresolved mentions.

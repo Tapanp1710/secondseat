@@ -62,3 +62,24 @@ def _fresh_rate_limits():
     from secondseat.auth import limiter
     limiter.hits.clear()
     yield
+
+
+class scoped:
+    """Test helper for calling Sunday engine functions directly (not through a route or a job). In production the connection
+    is scoped to one business by core.member() or by the job runner before any engine function runs (row-level security,
+    migration 0029); this proxy does the same for a direct call `mod.fn(conn, business_id, ...)` before delegating."""
+
+    def __init__(self, module):
+        self._m = module
+
+    def __getattr__(self, name):
+        fn = getattr(self._m, name)
+        if not callable(fn) or isinstance(fn, type):
+            return fn
+
+        def call(*a, **kw):
+            if len(a) >= 2 and isinstance(a[1], str) and hasattr(a[0], "info"):
+                from secondseat.db import set_business
+                set_business(a[0], a[1])
+            return fn(*a, **kw)
+        return call

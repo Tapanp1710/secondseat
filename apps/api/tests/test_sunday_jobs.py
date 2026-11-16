@@ -248,6 +248,7 @@ def test_memory_handlers_call_the_engine_and_fail_clearly_without_it(monkeypatch
 
 def test_enqueue_after_event_queues_extraction_once_and_never_raises():
     with get_engine().connect() as c:
+        J.set_business_context(c, "kirana")  # the request path is scoped by core.member() (row-level security, 0029)
         oid = c.execute(text("select max(id) from sd.orders where business_id = 'kirana'")).scalar()
         ref = oid + 10_000_000  # a reference no other test uses
         ids = J.enqueue_after_event(c, "kirana", "order_created", ref)

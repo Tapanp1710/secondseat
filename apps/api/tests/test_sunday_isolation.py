@@ -45,6 +45,7 @@ ROUTES = {
     ("GET", "/products"): {},
     ("GET", "/products/{pid}"): {},
     ("PATCH", "/products/{pid}"): dict(json=lambda B: {"low_stock_milli": 1}, owner=True, write=True),
+    ("GET", "/products/{pid}/history"): dict(owner=True),
     ("POST", "/products/{pid}/restock"): dict(json=lambda B: {"qty_milli": 1000, "idempotency_key": k()}, owner=True, write=True),
     ("POST", "/orders"): dict(json=lambda B: {"items": [{"product_id": B.pid, "qty_milli": 1000}], "idempotency_key": k()}, write=True),
     ("GET", "/orders"): {},
@@ -339,7 +340,7 @@ OWNER_ONLY = [x for x in MATRIX if ROUTES[x].get("owner")]
 
 
 def test_d_owner_only_catalogue_is_what_the_api_documents():
-    assert {x[1] for x in OWNER_ONLY} == {"/products/{pid}", "/products/{pid}/restock", "/speaker/enrol",
+    assert {x[1] for x in OWNER_ONLY} == {"/products/{pid}", "/products/{pid}/history", "/products/{pid}/restock", "/speaker/enrol",
                                                  "/memories/{mid}/verify", "/memories/{mid}/outdated", "/memories/extract",
                                                  "/operations", "/operations/{aid}/approve", "/operations/{aid}/reject",
                                                  "/operations/{aid}/cancel", "/alert-settings", "/live/usage"}

@@ -162,7 +162,9 @@ def save_alert_settings(biz: str, body: AlertSettingsIn, conn: Connection = Depe
 # ───────────── worker health and cron trigger (no business data) ─────────────
 
 @router.get("/health/worker")
-def worker_health(conn: Connection = Depends(get_conn)):
+def worker_health(request: Request, conn: Connection = Depends(get_conn)):
+    """Unauthenticated liveness probe: queue counts and heartbeat age only (no ids, kinds, errors or business names)."""
+    limiter.check(f"sunday-health:{client_key(request)}", 60)
     from ..sunday import jobs
     return jobs.health(conn)
 

@@ -4,7 +4,8 @@
   queued or running; keys are always prefixed with the business id, so business A's key can never block business B.
 * `claim` takes due jobs with `FOR UPDATE SKIP LOCKED` (many workers never take the same job) and leases them
   (locked_by / locked_at). A lease older than the lock timeout is recovered by `recover_stuck` (back to queued, or dead
-  when its attempts are used up).
+  when its attempts are used up). A batch is leased together but run one by one, so `run_batch` renews each job's lease
+  (`renew_lease`, conditional on id + locked_by + status) right before running it and skips a job whose lease is gone.
 * `run_job` runs the handler and marks the job done in the SAME transaction, guarded by the lease: if the lease was lost
   (another worker recovered it) the handler's work is rolled back instead of being committed twice.
 * Failures retry with exponential backoff; after `max_attempts` the job is dead-lettered. Errors are stored sanitised.
@@ -25,15 +26,17 @@ import os
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from ..db import one, rows, scalar
+from ..db import acting_for, business_ids, clear_business, one, rows, scalar, set_business
 
 log = logging.getLogger("secondseat.sunday.jobs")
 
-IST = timezone(timedelta(hours=5, minutes=30))
+IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
+REPORT_BACKFILL_DAYS = 3  # yesterday and the two days before it
 BACKOFF_BASE_S = 30
 BACKOFF_CAP_S = 3600
 Handler = Callable[[Connection, "str | None", dict], "dict | None"]
@@ -70,15 +73,22 @@ def _key(business_id: str | None, dedupe_key: str | None) -> str | None:
 
 # ───────────── enqueue ─────────────
 
+def _ref_key(kind: str, ref_id, version=None) -> str:
+    """The once-key of an extraction job: per object, and per version where an object has versions (a meeting's analysis
+    generation). A decision closes once (confirmed / rejected / stale are final), so its key needs no version."""
+    return f"{kind}:{ref_id}" if version is None else f"{kind}:{ref_id}:g{version}"
+
+
 def enqueue(conn: Connection, kind: str, business_id: str | None, payload: dict | None = None, *, dedupe_key: str | None = None,
             delay_s: float = 0, max_attempts: int = 5, once: bool = False) -> int | None:
     """Queue a job (no commit). With a dedupe key, an existing queued/running job with the same key is returned instead of a new
-    one; with `once=True` any earlier job with that key (even finished) also suppresses it. Returns the job id."""
+    one; with `once=True` any earlier queued, running or done job with that key also suppresses it (a dead job does not:
+    the work can be queued again). Returns the job id (None if nothing was queued)."""
     if kind not in HANDLERS:
         raise ValueError(f"no handler for job kind {kind!r}")
     k = _key(business_id, dedupe_key)
     if k is not None:
-        cond = "true" if once else "status in ('queued', 'running')"
+        cond = "status <> 'dead'" if once else "status in ('queued', 'running')"
         prior = scalar(conn, f"select id from sd.jobs where dedupe_key = :k and {cond} order by id desc limit 1", k=k)
         if prior:
             return prior
@@ -93,13 +103,16 @@ def enqueue(conn: Connection, kind: str, business_id: str | None, payload: dict 
     return jid
 
 
-def enqueue_after_event(conn: Connection, business_id: str, event: str, ref_id, *, commit: bool = False) -> list[int]:
+def enqueue_after_event(conn: Connection, business_id: str, event: str, ref_id, *, commit: bool = False, version=None) -> list[int]:
     """Hook for the request paths. Call it in the same transaction as the event (before commit), or pass commit=True after.
     Never raises: a queue problem must not break a sale or a confirmation (it is logged; the periodic sweeps catch up).
+    `version` is part of the once-key (a meeting's analysis generation): a re-analysis is extracted again.
 
-    events: decision_created, decision_confirmed, conversation_ended, meeting_analysed, order_created."""
+    events: decision_created, decision_confirmed, decision_closed (rejected or stale), conversation_ended, meeting_analysed,
+    order_created."""
     plan = {
         "decision_confirmed": [("memory.extract_decision", {"decision_id": ref_id})],
+        "decision_closed": [("memory.extract_decision", {"decision_id": ref_id})],
         "decision_created": [],
         "conversation_ended": [("memory.extract_conversation", {"conversation_id": str(ref_id)})],
         "meeting_analysed": [("memory.extract_meeting", {"conversation_id": str(ref_id)})],
@@ -112,7 +125,7 @@ def enqueue_after_event(conn: Connection, business_id: str, event: str, ref_id, 
     try:
         with conn.begin_nested():
             for kind, payload in plan[event]:
-                out.append(enqueue(conn, kind, business_id, payload, dedupe_key=f"{kind}:{ref_id}", once=True))
+                out.append(enqueue(conn, kind, business_id, payload, dedupe_key=_ref_key(kind, ref_id, version), once=True))
             # a short debounce: many events in a burst produce one proactive scan
             out.append(enqueue(conn, "proactive.scan", business_id, {"trigger": event, "ref": str(ref_id)},
                                dedupe_key="proactive.scan", delay_s=5))
@@ -165,14 +178,26 @@ def backoff_s(attempts: int) -> float:
 
 
 def set_business_context(conn: Connection, business_id: str | None) -> None:
-    """Pin the transaction to one business (or to none for a global job). Handlers must still scope every query by it."""
-    conn.execute(text("select set_config('sunday.business_id', :b, true)"), {"b": business_id or ""})
+    """Pin the connection to one business (or to none for a global job): database row-level security then shows only that
+    business's rows (migration 0029). Handlers must still scope every query by it."""
+    set_business(conn, business_id)
     if business_id is not None and not scalar(conn, "select 1 from sd.businesses where id = :b", b=business_id):
         raise PermanentJobError("unknown business")
 
 
 def run_job(conn: Connection, job: dict, wid: str) -> str:
-    """Run one leased job. Returns its new status."""
+    """Run one leased job. Returns its new status. The connection is scoped to the job's business while it runs and is
+    unscoped again afterwards (the next claim is a system query)."""
+    try:
+        return _run_job(conn, job, wid)
+    finally:
+        try:
+            clear_business(conn)
+        except Exception:  # pragma: no cover - the next transaction starts unscoped anyway
+            conn.info.pop("sunday.business_id", None)
+
+
+def _run_job(conn: Connection, job: dict, wid: str) -> str:
     fn = HANDLERS.get(job["kind"])
     try:
         if fn is None:
@@ -214,10 +239,24 @@ def heartbeat(conn: Connection, wid: str, mode: str, done: int = 0, failed: int 
     conn.commit()
 
 
+def renew_lease(conn: Connection, job: dict, wid: str) -> bool:
+    """Refresh the lease of a job this worker leased, right before running it. False (and nothing changes) when the lease was
+    lost meanwhile: recovered by `recover_stuck` and possibly claimed by another worker. Commits."""
+    n = conn.execute(text("""update sd.jobs set locked_at = now(), updated_at = now()
+                             where id = :i and locked_by = :w and status = 'running'"""), {"i": job["id"], "w": wid}).rowcount
+    conn.commit()
+    return n == 1
+
+
 def run_batch(conn: Connection, wid: str, limit: int = 5, lock_timeout_min: int = 10) -> dict:
     recovered = recover_stuck(conn, lock_timeout_min)
     out = {"recovered": recovered, "done": 0, "retry": 0, "dead": 0, "lost": 0}
     for job in claim(conn, wid, limit):
+        # the batch shares one locked_at; earlier jobs may have run long enough for this lease to expire and be recovered
+        if not renew_lease(conn, job, wid):
+            log.warning('"job %s lost its lease before it ran; skipped"', job["id"])
+            out["lost"] += 1
+            continue
         s = run_job(conn, job, wid)
         out[{"done": "done", "queued": "retry", "dead": "dead", "lost": "lost"}[s]] += 1
     return out
@@ -236,9 +275,16 @@ def _slots(now: datetime, s) -> list[tuple[str, str, str | None, dict]]:
     out.append(("memory.sweep", datetime.fromtimestamp(m * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M"), "memory.sweep", {}))
     m = int(now.timestamp() // 60) // 5 * 5
     out.append(("actions.sweep", datetime.fromtimestamp(m * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M"), "actions.sweep", {}))
+    days = getattr(s, "sunday_transcript_retention_days", None)
+    if days:  # transcript retention (SUNDAY_TRANSCRIPT_RETENTION_DAYS): once per UTC hour
+        out.append(("transcripts.retention", now.strftime("%Y-%m-%dT%H"), "transcripts.redact_all", {"days": int(days)}))
     local = now.astimezone(IST)
     if local.hour >= int(s.sunday_daily_report_hour_ist):
-        out.append(("report.daily_all", local.date().isoformat(), "report.daily_all", {"date": local.date().isoformat()}))
+        # the slot is the IST run day; the report is for the previous COMPLETE IST day, plus a bounded backfill of the days
+        # before it (an instance asleep at the report hour, or a dead run, still gets those days reported, once)
+        run_day = local.date()
+        days = [(run_day - timedelta(days=i)).isoformat() for i in range(1, REPORT_BACKFILL_DAYS + 1)]
+        out.append(("report.daily_all", run_day.isoformat(), "report.daily_all", {"date": days[0], "dates": days}))
     return out
 
 
@@ -305,19 +351,30 @@ for _kind, _fn, _field in (("memory.extract_conversation", "extract_from_convers
 
 @handler("memory.sweep")
 def _memory_sweep(conn: Connection, business_id: str | None, payload: dict):
-    """Global: catch up on extraction for recent events that were never queued (each key runs once), then expire stale memory."""
+    """Global: catch up on extraction for recent events that were never queued (each key runs once; a dead job's key may be
+    queued again), then expire stale memory. Covers ended conversations, decided decisions (confirmed, rejected or stale),
+    orders, and the latest analysis generation of recently analysed meetings."""
     n = 0
-    for r in rows(conn, """select business_id, id::text ref, 'conversation' k from sd.conversations
-                           where status = 'ended' and ended_at > now() - interval '2 days'
-                           union all select business_id, id::text, 'decision' from sd.decisions
-                           where status = 'confirmed' and decided_at > now() - interval '2 days'
-                           union all select business_id, id::text, 'order' from sd.orders where created_at > now() - interval '2 days'
-                           limit 2000"""):
-        kind = f"memory.extract_{r['k']}"
-        field = {"conversation": "conversation_id", "decision": "decision_id", "order": "order_id"}[r["k"]]
-        ref = r["ref"] if r["k"] == "conversation" else int(r["ref"])
-        if enqueue(conn, kind, r["business_id"], {field: ref}, dedupe_key=f"{kind}:{ref}", once=True):
-            n += 1
+    for b in business_ids(conn):
+        with acting_for(conn, b):  # business rows are visible one business at a time (row-level security, 0029)
+            refs = rows(conn, """select id::text ref, 'conversation' k from sd.conversations
+                                 where business_id = :b and status = 'ended' and ended_at > now() - interval '2 days'
+                                 union all select d.id::text, 'decision' from sd.decisions d
+                                 where d.business_id = :b and d.status in ('confirmed', 'rejected', 'stale')
+                                   and (d.decided_at > now() - interval '2 days' or exists (
+                                        select 1 from sd.decision_events e where e.business_id = d.business_id and e.decision_id = d.id
+                                        and e.action in ('confirmed', 'rejected', 'stale') and e.at > now() - interval '2 days'))
+                                 union all select id::text, 'order' from sd.orders where business_id = :b and created_at > now() - interval '2 days'
+                                 limit 2000""", b=b)
+            meetings = rows(conn, """select conversation_id::text ref, max(generation) gen from sd.meeting_outputs where business_id = :b
+                                     group by conversation_id having max(created_at) > now() - interval '2 days' limit 500""", b=b)
+        refs = [{**r, "gen": None} for r in refs] + [{"ref": r["ref"], "k": "meeting", "gen": r["gen"]} for r in meetings]
+        for r in refs:
+            kind = f"memory.extract_{r['k']}"
+            field = {"conversation": "conversation_id", "meeting": "conversation_id", "decision": "decision_id", "order": "order_id"}[r["k"]]
+            ref = r["ref"] if r["k"] in ("conversation", "meeting") else int(r["ref"])
+            if enqueue(conn, kind, b, {field: ref}, dedupe_key=_ref_key(kind, ref, r["gen"]), once=True):
+                n += 1
     try:
         from . import memory_engine
         expired = memory_engine.expire_stale(conn, None)
@@ -343,10 +400,23 @@ def _scan(conn: Connection, business_id: str | None, payload: dict):
 
 @handler("report.daily_all")
 def _daily_all(conn: Connection, business_id: str | None, payload: dict):
-    d = payload.get("date") or datetime.now(IST).date().isoformat()
+    """Queue each business's report for every listed COMPLETE IST day (default: yesterday; today or later is never reported).
+    Idempotent per business and day: the once-key (only a dead job may be queued again) and scheduled_daily_report's own
+    check for an existing scheduled report of that day."""
+    today = datetime.now(IST).date()
+    dates = payload.get("dates") or [payload.get("date") or (today - timedelta(days=1)).isoformat()]
+    days = []
+    for d in list(dates)[:REPORT_BACKFILL_DAYS]:
+        try:
+            day = datetime.strptime(str(d), "%Y-%m-%d").date()
+        except ValueError:
+            raise PermanentJobError("dates must be YYYY-MM-DD") from None
+        if day < today:
+            days.append(day.isoformat())
     for b in rows(conn, "select id from sd.businesses order by id"):
-        enqueue(conn, "report.daily", b["id"], {"date": d}, dedupe_key=f"report.daily:{d}", once=True)
-    return {"ok": True}
+        for d in days:
+            enqueue(conn, "report.daily", b["id"], {"date": d}, dedupe_key=f"report.daily:{d}", once=True)
+    return {"ok": True, "dates": days}
 
 
 @handler("report.daily")
@@ -362,9 +432,12 @@ def _actions_sweep(conn: Connection, business_id: str | None, payload: dict):
     """Global: expire stale proposals; queue execution of approved actions that are due (reminders) or were interrupted."""
     from . import actions
     expired = actions.expire_stale(conn)
-    for a in rows(conn, """select business_id, id from sd.actions where (status = 'approved' and (due_at is null or due_at <= now()))
-                           or (status = 'executing' and updated_at < now() - interval '2 minutes') order by id limit 500"""):
-        enqueue(conn, "action.execute", a["business_id"], {"action_id": a["id"]}, dedupe_key=f"action.execute:{a['id']}")
+    for b in business_ids(conn):
+        with acting_for(conn, b):
+            due = rows(conn, """select id from sd.actions where business_id = :b and ((status = 'approved' and (due_at is null or due_at <= now()))
+                                or (status = 'executing' and updated_at < now() - interval '2 minutes')) order by id limit 500""", b=b)
+        for a in due:
+            enqueue(conn, "action.execute", b, {"action_id": a["id"]}, dedupe_key=f"action.execute:{a['id']}")
     return {"expired": expired}
 
 
@@ -383,3 +456,18 @@ def _execute(conn: Connection, business_id: str | None, payload: dict):
         return actions.run(conn, business_id, aid)
     except ApiError:  # not an action of THIS business (or gone): never looked up anywhere else
         raise PermanentJobError("action not found for this business") from None
+
+
+@handler("transcripts.redact_all")
+def _redact_all(conn: Connection, business_id: str | None, payload: dict):
+    """Transcript retention (SUNDAY_TRANSCRIPT_RETENTION_DAYS): for each business in turn, replace the text of utterances older
+    than N days in ended conversations with "[redacted after N days]" through sd.redact_transcripts() (migration 0029: the
+    only path that may change an utterance). Amounts, decisions, orders and the stock ledger are kept. Audio is never stored."""
+    days = payload.get("days")
+    if not isinstance(days, int) or not 1 <= days <= 36500:
+        raise PermanentJobError("payload needs days between 1 and 36500")
+    out: dict[str, int] = {}
+    for b in business_ids(conn):
+        with acting_for(conn, b):
+            out[b] = int(scalar(conn, "select sd.redact_transcripts(:b, :d)", b=b, d=days) or 0)
+    return {"redacted": out}

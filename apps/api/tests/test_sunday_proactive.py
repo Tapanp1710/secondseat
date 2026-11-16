@@ -12,7 +12,10 @@ from test_sunday_api import ANANYA, OWNER_URL, RAVI, k, login, seeded
 pytestmark = [seeded]
 
 from secondseat.db import get_engine  # noqa: E402
-from secondseat.sunday import proactive as P  # noqa: E402
+from secondseat.sunday import proactive as _P  # noqa: E402
+from conftest import scoped  # noqa: E402
+
+P = scoped(_P)  # direct engine calls are scoped to their business like a request or job (0029)
 
 KB, WB = "/api/sunday/b/kirana", "/api/sunday/b/wovenwhale"
 
@@ -218,3 +221,32 @@ def test_scan_job_through_the_queue_is_scoped_to_its_business():
         owner("update sd.jobs set status = 'running', attempts = 1, locked_by = 't', locked_at = now() where id = %s", jid)
         job = {"id": jid, "business_id": "kirana", "kind": "proactive.scan", "payload": {}, "attempts": 1, "max_attempts": 5}
         assert J.run_job(c, job, "t") == "done"
+
+
+def test_mention_pattern_handles_devanagari_telugu_and_short_aliases():
+    rx = P._mention_rx(["Ghee", "desi ghee", "घी", "నెయ్యి"])
+    assert rx.search("मुझे घी चाहिए") and rx.search("घी है क्या?") and rx.search("నెయ్యి కావాలి")
+    assert rx.search("GHEE please") and rx.search("desi ghee hai?")
+    assert not rx.search("घीया दो") and not rx.search("ghees") and not rx.search("aghee")
+    assert P._mention_rx(["ab", "x", "", None]) is None, "all-short names must not become an empty match-everything pattern"
+    assert P._mention_rx([]) is None
+
+
+def test_unavailable_demand_matches_devanagari_aliases_and_skips_unnamed_products():
+    p = pid("Ghee")
+    aliases, stock = owner("select aliases, stock_milli from sd.products where id = %s", p)[0]
+    owner("update sd.products set stock_milli = 0, aliases = %s where id = %s", list(aliases or []) + ["घी"], p)
+    try:
+        cid = owner("""insert into sd.conversations(business_id, kind, consent, started_by) values ('kirana', 'counter', true,
+                       (select id from ss.app_users where email = %s)) returning id""", RAVI)[0][0]
+        for t in ["मुझे घी चाहिए", "भैया घी है क्या?"]:
+            owner("""insert into sd.utterances(conversation_id, business_id, speaker_role, text, transcript_origin, idempotency_key)
+                     values (%s, 'kirana', 'customer', %s, 'typed', %s)""", cid, t, k())
+        with get_engine().connect() as c:
+            found = P._unavailable_demand(c, "kirana", {})
+        g = [f for f in found if f["key"] == f"unavailable:{p}"]
+        assert len(g) == 1
+        labels = [e["label"] for e in g[0]["evidence"] if e["type"] == "utterance"]
+        assert "मुझे घी चाहिए" in labels and "भैया घी है क्या?" in labels
+    finally:
+        owner("update sd.products set stock_milli = %s, aliases = %s where id = %s", stock, aliases, p)

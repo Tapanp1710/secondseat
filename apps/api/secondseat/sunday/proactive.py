@@ -10,7 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
@@ -20,7 +21,7 @@ from ..errors import ApiError
 from .core import Member
 
 TZ = "Asia/Kolkata"
-IST = timezone(timedelta(hours=5, minutes=30))
+IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
 DETECTORS = ("low_stock", "sales_change", "decision_ageing", "price_anomaly", "unavailable_demand", "follow_up", "reminder")
 DEFAULTS = {"enabled_kinds": list(DETECTORS), "low_stock_days_cover": 3, "sales_change_pct": 40, "decision_age_hours": 24,
             "price_deviation_pct": 15, "cooldown_hours": 12}
@@ -183,6 +184,22 @@ def _price_anomaly(conn: Connection, b: str, s: dict) -> list[dict]:
     return out
 
 
+# Word characters for product mentions: \w plus Devanagari/Telugu letters AND combining vowel signs (Python's \b breaks
+# after a vowel sign, so r"\b(घी)\b" never matched "मुझे घी चाहिए").
+_WCH = r"\wऀ-ॿఀ-౿"
+
+
+def _mention_rx(terms: list) -> re.Pattern | None:
+    """Whole-word pattern for a product's name/aliases. ASCII terms need >= 3 chars; Devanagari/Telugu terms >= 2
+    (a vowel sign is a char: "घी"). None when no term is usable."""
+    words = {w.strip().lower() for w in terms if isinstance(w, str) and w.strip()}
+    words = {w for w in words if len(w) >= (3 if w.isascii() else 2)}
+    if not words:
+        return None
+    alt = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+    return re.compile(rf"(?<![{_WCH}])(?:{alt})(?![{_WCH}])", re.I)
+
+
 def _unavailable_demand(conn: Connection, b: str, s: dict) -> list[dict]:
     cands = rows(conn, """select id, name, aliases, stock_milli, active from sd.products where business_id = :b and (stock_milli = 0 or not active)""", b=b)
     if not cands:
@@ -192,8 +209,9 @@ def _unavailable_demand(conn: Connection, b: str, s: dict) -> list[dict]:
                            and u.created_at > now() - make_interval(days => :w) order by u.id desc limit 3000""", b=b, w=WINDOW_DAYS)
     out = []
     for p in cands:
-        words = {w.lower() for w in [p["name"], *(p["aliases"] or [])] if w and len(w) >= 3}
-        rx = re.compile(r"\b(" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")\b", re.I)
+        rx = _mention_rx([p["name"], *(p["aliases"] or [])])
+        if rx is None:
+            continue  # no usable name/alias: never match every utterance
         hits = [u for u in utts if rx.search(u["text"])]
         if len(hits) < UNAVAILABLE_MIN_MENTIONS:
             continue

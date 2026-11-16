@@ -13,7 +13,10 @@ from test_sunday_api import ANANYA, OWNER_URL, RAVI, k, login, seeded
 pytestmark = [seeded]
 
 from secondseat.db import get_engine  # noqa: E402
-from secondseat.sunday import actions as A  # noqa: E402
+from secondseat.sunday import actions as _A  # noqa: E402
+from conftest import scoped  # noqa: E402
+
+A = scoped(_A)  # direct engine calls are scoped to their business like a request or job (0029)
 
 KB, WB = "/api/sunday/b/kirana", "/api/sunday/b/wovenwhale"
 

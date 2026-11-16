@@ -71,3 +71,11 @@ permission tests in `tests/test_intelligence.py`.
 | Abuse bounds | Own chunk rate limit (`LIVE_CHUNKS_PER_MINUTE`, default 360/min per user), 64 KB max chunk (declared length checked, read capped: 413), octet-stream only, ≤ 16 held chunks, far-ahead chunks never buffered (reported as a gap), ≤ 6 queued transcription jobs per stream, `LIVE_MAX_STREAMS` (default 2) streams receiving audio in the last 10 s, checked atomically, one per source per meeting (a restart replaces the organiser's own stale stream), paused streams stopped after 10 min. The events long-poll holds no database connection while waiting. |
 | Audit | `meeting.live_*` and `meeting.speaker_mapped` hold ids, counts and reason codes, never transcript text. |
 | Tenancy | Unchanged: single tenant per database. The in-process stream registry is keyed by unguessable UUIDs and every access is checked against the database row. |
+
+## Sunday database scoping (migrations 0029–0030, docs/sunday/FINAL_SECURITY_REVIEW.md)
+| Area | Control |
+|---|---|
+| Per-business RLS | Every `sd` business table: `ss_api` policy `business_id = sd.current_business()` (transaction-local `sunday.business_id`, set by `core.member()`, per job and per business in sweeps; no setting = no rows). `businesses`/`business_members` read-only unscoped; `worker_heartbeats`/`scheduler_slots` open; `jobs` scoped inside a business scope, all rows with none (worker). `ss_seeder` keeps permissive `seeder_all`. |
+| New grants | `sd.product_changes`: `ss_api`/`ss_seeder` SELECT + INSERT only (append-only trigger; written by a trigger on `sd.products`). EXECUTE on `sd.current_business()` (`ss_api`, `ss_seeder`) and `sd.redact_transcripts(text, int)` (`ss_api`; SECURITY DEFINER, owner-owned, refuses any business but the caller's current one, only replaces old ended-conversation transcript text with a redaction marker). No other grant widened; `ss_api` still has no UPDATE/DELETE on utterances. |
+| Integrity | Composite `(business_id, x_id)` foreign keys on every child table (0030). |
+| Tests | `apps/api/tests/test_sunday_rls.py` (fail closed, unfiltered query in a request, pooled-connection leak, worker scope, composite FKs, price audit, retention, per-business live cap, prompt injection, rate limits). |
