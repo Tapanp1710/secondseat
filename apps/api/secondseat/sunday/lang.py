@@ -166,14 +166,14 @@ VOCAB: dict[str, list[str]] = {
     "week": ["hafte", "hafta", "hafton", "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "सप्ताह", "saptah", "vaaram", "varam", "వారం", "vaaralu",
              "varalu", "వారాలు", "vaaraallo", "varallo", "vaaralalo", "వారాల్లో", "వారాలలో"],
     "month": ["mahina", "mahine", "mahino", "महीना", "महीने", "महीनों", "nela", "నెల", "nelalu", "నెలలు", "nelallo", "నెలల్లో", "masam", "మాసం"],
-    "year": ["saal", "साल", "varsh", "वर्ष", "samvatsaram", "సంవత్సరం", "edadi", "ఏడాది"],
+    "year": ["saal", "साल", "varsh", "वर्ष", "samvatsaram", "సంవత్సరం"],
     "days": ["din", "dinon", "dino", "दिन", "दिनों", "rojulu", "roojulu", "రోజులు", "rojullo", "రోజుల్లో"],
     "last": ["pichhle", "pichle", "pichhli", "pichli", "pichhla", "pichla", "पिछले", "पिछली", "पिछला", "gatha", "gata", "గత", "poyina",
              "పోయిన", "aakhri", "akhri", "aakhiri", "आख़िरी", "आखिरी", "chivari", "చివరి", "mundati", "ముందటి"],
     # sales
-    "sales": ["business", "बिज़नेस", "बिजनेस", "బిజినెస్", "hisaab", "hisab", "हिसाब", "bikri", "bikree", "bikari", "बिक्री", "बिकरी", "सेल", "सेल्स", "dhandha", "dhanda", "धंधा", "ammakalu", "ammakaalu",
+    "sales": ["bohni", "boni", "bohani", "बोहनी", "girakee", "giraki", "గిరాకీ", "munafa", "munaafa", "मुनाफ़ा", "मुनाफा", "nafa", "नफ़ा", "labham", "laabham", "లాభం", "business", "बिज़नेस", "बिजनेस", "బిజినెస్", "hisaab", "hisab", "हिसाब", "bikri", "bikree", "bikari", "बिक्री", "बिकरी", "सेल", "सेल्स", "dhandha", "dhanda", "धंधा", "ammakalu", "ammakaalu",
               "ammakam", "అమ్మకాలు", "అమ్మకం", "సేల్స్", "vikrayam", "విక్రయం", "vikray", "विक्रय", "vyaparam", "vyaapaaram", "వ్యాపారం"],
-    "sold": ["becha", "bechaa", "beche", "bechi", "bechna", "bechte", "bechenge", "बेचा", "बेचे", "बेची", "बेचना", "बेचते", "bik", "bika",
+    "sold": ["utha", "uthta", "uth raha", "उठा", "उठता", "उठ रहा", "nikal raha", "निकल रहा", "khapat", "खपत", "nikla", "nikle", "nikli", "निकला", "निकले", "निकली", "bik rha", "bik raha", "bik rahe", "bik rahi", "बिक रहा", "बिक रहे", "बिक रही", "ammudu avutunna", "ammudavutunna", "అమ్ముడవుతున్న", "becha", "bechaa", "beche", "bechi", "bechna", "bechte", "bechenge", "बेचा", "बेचे", "बेची", "बेचना", "बेचते", "bik", "bika",
              "bikaa", "biki", "bikey", "बिका", "बिकी", "बिके", "bikta", "bikte", "bikti", "बिकता", "बिकते", "बिकती", "bikega", "bikenge",
              "बिकेगा", "बिकेंगे", "ammanu", "ammaanu", "ammamu", "ammam", "ammaamu", "ammindi", "ammina", "ammaru", "ammudupoyindi",
              "ammudu poyindi", "ammudaindi", "ammudayyindi", "ammudupoyina", "ammudupoyinavi", "ammudavutundi", "ammutunnayi",
@@ -185,7 +185,7 @@ VOCAB: dict[str, list[str]] = {
     "tell me": ["batao", "bataiye", "bataen", "bataye", "dikhao", "dikhaiye", "बताओ", "बताइए", "बताइये", "बताएं", "बताएँ",
                 "दिखाओ", "दिखाइए", "cheppandi", "cheppu", "chepandi", "చెప్పండి", "చెప్పు", "chupinchu", "chupinchandi", "చూపించు",
                 "చూపించండి"],
-    "income": ["paisa", "paise", "पैसा", "पैसे", "dabbu", "డబ్బు", "dabbulu", "డబ్బులు", "collection", "कलेक्शन", "కలెక్షన్",
+    "income": ["galle", "गल्ले", "galla mein", "गल्ले में", "gallalo", "గల్లాలో", "galla", "kitna aaya", "कितना आया", "kitne aaye", "कितने आए", "kitni aamdani", "entha vachindi", "ఎంత వచ్చింది", "entha padindi", "ఎంత పడింది", "paisa", "paise", "पैसा", "पैसे", "dabbu", "డబ్బు", "dabbulu", "డబ్బులు", "collection", "कलेक्शन", "కలెక్షన్",
                "aamdani", "amdani", "aamdni", "आमदनी", "aadayam", "adayam", "aadaayam", "ఆదాయం", "galla", "गल्ला"],
     "revenue": ["रेवेन्यू", "రెవెన్యూ"],
     "changed": ["badla", "badli", "badle", "badlav", "badlaav", "बदला", "बदली", "बदले", "बदलाव", "farak", "fark", "farq", "फर्क", "फ़र्क",
@@ -193,10 +193,10 @@ VOCAB: dict[str, list[str]] = {
                 "tedaa", "theda", "thedaa", "తేడా", "vyatyasam", "వ్యత్యాసం", "maarayi", "మారాయి"],
     "compared": ["mukable", "muqable", "mukabale", "मुकाबले", "tulna", "तुलना", "polisthe", "poliste", "polchithe", "పోలిస్తే",
                  "పోల్చితే", "polchi", "పోల్చి", "kante", "kanna", "కంటే", "కన్నా"],
-    "declined": ["ghat gaya", "ghat gayi", "ghat gaye", "घट गया", "घट गई", "घट गए", "ghati", "ghate", "घटी", "घटे", "giravat", "girawat", "गिरावट", "gira", "giri", "गिरा", "गिरी",
+    "declined": ["neeche gayi", "neeche gaya", "नीचे गई", "नीचे गया", "thandha", "thanda", "ठंडा", "ठंडी", "mandi", "मंदी", "manda", "मंदा", "thagginchaya", "tagginaya", "తగ్గాయా", "dheema", "धीमा", "ghat gaya", "ghat gayi", "ghat gaye", "घट गया", "घट गई", "घट गए", "ghati", "ghate", "घटी", "घटे", "giravat", "girawat", "गिरावट", "gira", "giri", "गिरा", "गिरी",
                  "kam hui", "kam hua", "kam ho gayi", "kam ho gaya", "कम हुई", "कम हुआ", "कम हो गई", "कम हो गया", "taggindi", "తగ్గింది",
                  "taggayi", "taggaayi", "తగ్గాయి", "taggudala", "తగ్గుదల", "padipoyindi", "పడిపోయింది", "padipoyayi", "పడిపోయాయి"],
-    "increased": ["badh gaya", "badh gayi", "badh gaye", "badh raha", "badh rahi", "badh rahe", "बढ़ गया", "बढ़ गई", "बढ़ गए",
+    "increased": ["upar gayi", "upar gaya", "upar gaye", "ऊपर गई", "ऊपर गया", "penchaya", "perigaya", "పెరిగాయా", "badh gaya", "badh gayi", "badh gaye", "badh raha", "badh rahi", "badh rahe", "बढ़ गया", "बढ़ गई", "बढ़ गए",
                   "बढ़ रहा", "बढ़ रही", "badhot", "badhotri", "बढ़ोतरी", "perigindi", "పెరిగింది", "perigayi",
                   "perigaayi", "పెరిగాయి", "perugudala", "పెరుగుదల"],
     "why": ["kyun", "kyu", "kyon", "kyoon", "kiyon", "kyoun", "क्यों", "क्यूं", "क्यूँ", "क्यू", "enduku", "endhuku", "ఎందుకు",
@@ -205,31 +205,31 @@ VOCAB: dict[str, list[str]] = {
     "most": ["sabse zyada", "sabse jyada", "sabse jada", "sabse zyaada", "sabse adhik", "सबसे ज़्यादा", "सबसे ज्यादा", "सबसे अधिक", "sabse",
              "सबसे", "ekkuva", "ekkuvaga", "ఎక్కువ", "ఎక్కువగా", "atyadhika", "atyadhikam", "అత్యధిక", "అత్యధికం", "annitikante ekkuva",
              "annitikanna ekkuva", "అన్నిటికంటే ఎక్కువ", "అన్నింటికంటే ఎక్కువ"],
-    "products": ["saamaan", "saman", "samaan", "सामान", "maal", "माल", "cheezein", "cheezen", "chizen", "चीज़ें", "चीजें", "प्रोडक्ट",
+    "products": ["cheez", "cheezon", "chizon", "cheezo", "चीज़", "चीज", "चीज़ों", "चीजों", "saamaanu", "samanu", "సామాను", "saamanu", "vastuvulu", "itemlu", "aitamlu", "ఐటమ్లు", "saamaan", "saman", "samaan", "सामान", "maal", "माल", "cheezein", "cheezen", "chizen", "चीज़ें", "चीजें", "प्रोडक्ट",
                  "प्रोडक्ट्स", "उत्पाद", "vastuvulu", "వస్తువులు", "utpattulu", "ఉత్పత్తులు", "sarukulu", "సరుకులు", "ప్రొడక్ట్స్", "ప్రొడక్ట్",
                  "productlu", "itemlu", "ఐటమ్స్", "saruku", "సరుకు", "vastuvu", "వస్తువు",
                  "vastuvula", "వస్తువుల", "battalu", "battala", "బట్టలు", "బట్టల", "kapde", "kapda", "कपड़े", "कपड़ा"],
     "customers": ["grahak", "graahak", "grahakon", "ग्राहक", "ग्राहकों", "कस्टमर", "कस्टमर्स", "కస్టమర్లు", "కస్టమర్", "customerlu",
                   "vinyogadarulu", "vinimayogadarulu", "వినియోగదారులు"],
     # unavailable demand
-    "not available": ["nahi tha", "nahin tha", "nahi thi", "nahin thi", "nahi the", "nahin the", "नहीं था", "नहीं थी", "नहीं थे",
+    "not available": ["maal nahi tha", "माल नहीं था", "dorakani", "దొరకని", "lekunda poyindi", "లేకుండా పోయింది", "khaali tha", "खाली था", "paas nahi", "paas nahin", "पास नहीं", "tha hi nahi", "thi hi nahi", "the hi nahi", "था ही नहीं", "थी ही नहीं", "थीं ही नहीं", "थे ही नहीं", "paas tha hi nahi", "daggara ledu", "daggara levu", "దగ్గర లేదు", "దగ్గర లేవు", "daggara leni", "దగ్గర లేని", "na hone ki", "न होने की", "nahi hone ki", "nahi tha", "nahin tha", "nahi thi", "nahin thi", "nahi the", "nahin the", "नहीं था", "नहीं थी", "नहीं थे",
                       "upalabdh nahi", "उपलब्ध नहीं", "available nahi", "available nahin", "nahi mila", "nahin mila", "nahi mile",
                       "नहीं मिला", "नहीं मिले", "dorakaledu", "దొరకలేదు", "ledu", "లేదు", "levu", "లేవు", "lenidi", "lenivi", "లేనివి",
                       "లేనిది", "andubatulo ledu", "andubaatulo ledu", "andubatulo levu", "అందుబాటులో లేదు", "అందుబాటులో లేవు", "leka", "లేక",
                       "lekapovadam", "lekapovadam valla", "లేకపోవడం", "లేకపోవడం వల్ల", "lenanduvalla", "lenanduna", "లేనందువల్ల",
                       "లేనందున", "leni", "లేని", "dorakaka", "దొరకక", "na hone", "na hone se", "न होने", "न होने से",
                       "nahi hone", "नहीं होने", "mila nahi", "mili nahi", "मिला नहीं", "मिली नहीं", "nahin thin", "नहीं थीं"],
-    "missed": ["miss ayyam", "miss ayyamu", "miss ayina", "miss ayyayi", "miss aindi", "మిస్ అయ్యాం", "మిస్ అయ్యాము", "మిస్ అయిన",
+    "missed": ["chhooti", "chhuti", "chhute", "chhooti", "छूटी", "छूटे", "miss ayyam", "miss ayyamu", "miss ayina", "miss ayyayi", "miss aindi", "మిస్ అయ్యాం", "మిస్ అయ్యాము", "మిస్ అయిన",
                "మిస్ అయ్యాయి", "miss hue", "miss hua", "miss ho gaye", "मिस हुए", "मिस हो गए", "chhoot gaye", "chhut gaye",
                "chhoot gaya", "छूट गए", "छूट गया", "chhoot gayi", "छूट गई"],
     "lost": ["poyayi", "poyaayi", "పోయాయి", "pogottukunnam", "పోగొట్టుకున్నాం"],
-    "went away": ["wapas gaye", "vapas gaye", "wapas chale gaye", "वापस गए", "वापस चले गए", "laute", "लौटे", "laut gaye", "लौट गए",
+    "went away": ["wapas bhejna", "wapas bheja", "vapas bhejna", "vapas bheja", "वापस भेजना", "वापस भेजा", "lauta diya", "लौटा दिया", "mana karna pada", "manaa karna pada", "मना करना पड़ा", "mana karna padta", "मना करना पड़ता", "chale gaye", "चले गए", "chale jaate", "चले जाते", "lautana pada", "लौटाना पड़ा", "tirigi pampinchamu", "తిరిగి పంపించాం", "vellipoyina", "వెళ్ళిపోయిన", "wapas gaye", "vapas gaye", "wapas chale gaye", "वापस गए", "वापस चले गए", "laute", "लौटे", "laut gaye", "लौट गए",
                   "khali haath", "खाली हाथ", "vellipoyaru", "వెళ్ళిపోయారు", "venakki vellaru", "venakki vellaaru",
                   "వెనక్కి వెళ్ళారు", "venakki vellipoyaru", "వెనక్కి వెళ్ళిపోయారు"],
-    "out of stock": ["stock nahi", "stock nahin", "स्टॉक नहीं", "stock mein nahi", "स्टॉक में नहीं", "khatam", "khatm", "khattam", "ख़त्म", "खत्म", "khatam ho gaya", "khatam ho gaye", "khatam ho gayi", "ख़त्म हो गया",
+    "out of stock": ["khatam hone se", "khatm hone se", "ख़त्म होने से", "खत्म होने से", "khatam hone ki wajah", "खत्म होने की वजह", "stock nahi", "stock nahin", "स्टॉक नहीं", "stock mein nahi", "स्टॉक में नहीं", "khatam", "khatm", "khattam", "ख़त्म", "खत्म", "khatam ho gaya", "khatam ho gaye", "khatam ho gayi", "ख़त्म हो गया",
                      "खत्म हो गया", "खत्म हो गए", "aipoyindi", "ayipoyindi", "aipoyinavi", "ayipoyinavi", "అయిపోయింది", "అయిపోయినవి",
                      "అయిపోయాయి", "aipoyayi"],
-    "asked for": ["maang", "मांग", "माँग", "maanga", "manga", "maangi", "mangi", "maange", "मांगा", "माँगा", "मांगी", "माँगी", "मांगे", "माँगे",
+    "asked for": ["poochha", "puchha", "poocha", "pucha", "puchhi", "poochhi", "poochhe", "puchhe", "पूछा", "पूछी", "पूछीं", "पूछे", "maangne", "mangne", "मांगने", "माँगने", "puchh ke", "poochh ke", "पूछ के", "पूछकर", "adige", "అడిగే", "adigina vallu", "maang", "मांग", "माँग", "maanga", "manga", "maangi", "mangi", "maange", "मांगा", "माँगा", "मांगी", "माँगी", "मांगे", "माँगे",
                   "adigaru", "adigaaru", "అడిగారు", "adigina", "అడిగిన", "adiginavi", "అడిగినవి"],
     "ask for": ["maang rahe", "माँग रहे", "मांग रहे", "maangte", "mangte", "maangta", "mangta", "मांगते", "माँगते", "मांगता", "माँगता",
                 "adugutunnaru", "అడుగుతున్నారు", "adugutaru", "adugutaaru", "అడుగుతారు", "adigite", "అడిగితే"],
@@ -239,17 +239,17 @@ VOCAB: dict[str, list[str]] = {
                 "malli order", "మళ్ళీ ఆర్డర్", "మళ్లీ ఆర్డర్", "రీఆర్డర్", "రీ ఆర్డర్"],
     "run out": ["kitne din chalega", "kitne din chalegi", "कितने दिन चलेगा", "कितने दिन चलेगी", "stock kitne din chalega",
                 "स्टॉक कितने दिन चलेगा", "enni rojulu vastundi", "ఎన్ని రోజులు వస్తుంది", "stock enni rojulu", "స్టాక్ ఎన్ని రోజులు"],
-    "order more": ["order cheyala", "order cheyyala", "ఆర్డర్ చేయాలా", "ఆర్డర్ చెయ్యాలా", "teppinchala", "తెప్పించాలా", "mangana", "mangaana", "mangwana", "mangvana", "mangwaana", "mangau", "mangaun", "mangaoon", "mangwau", "mangwaun",
+    "order more": ["teppinchalsina", "teppinchaalsina", "తెప్పించాల్సిన", "teppinchalsinavi", "తెప్పించాల్సినవి", "mangwana padega", "मंगवाना पड़ेगा", "order dena hai", "ऑर्डर देना है", "order cheyala", "order cheyyala", "ఆర్డర్ చేయాలా", "ఆర్డర్ చెయ్యాలా", "teppinchala", "తెప్పించాలా", "mangana", "mangaana", "mangwana", "mangvana", "mangwaana", "mangau", "mangaun", "mangaoon", "mangwau", "mangwaun",
                    "mangwaoon", "mangwa", "mangwaye", "मंगाना", "मँगाना", "मंगवाना", "मँगवाना", "मंगाऊं", "मंगाऊँ", "मंगवाऊं",
                    "मंगवाऊँ", "मंगवा", "मंगाएं", "मंगवाएं", "order karna", "order karun", "order karu", "order karoon", "order dena",
                    "order doon", "order du", "ऑर्डर करना", "ऑर्डर करूं", "ऑर्डर करूँ", "ऑर्डर दूं", "ऑर्डर देना", "teppinchali",
                    "teppinchaali", "తెప్పించాలి", "teppinchu", "తెప్పించు", "order cheyali", "order cheyyali", "ఆర్డర్ చేయాలి",
                    "ఆర్డర్ చెయ్యాలి", "order ivvali", "ఆర్డర్ ఇవ్వాలి"],
-    "buy more": ["konala", "konaala", "కొనాలా", "kharidna", "kharidun", "kharidoon", "kharidu", "kharide", "kharid", "khareedna", "khareedun", "खरीदना", "खरीदूं",
+    "buy more": ["kharidari", "khareedari", "ख़रीदारी", "खरीदारी", "konugolu", "కొనుగోలు", "techukovali", "తెచ్చుకోవాలి", "tevali", "తేవాలి", "le aana", "ले आना", "laana padega", "लाना पड़ेगा", "lana hai", "लाना है", "konala", "konaala", "కొనాలా", "kharidna", "kharidun", "kharidoon", "kharidu", "kharide", "kharid", "khareedna", "khareedun", "खरीदना", "खरीदूं",
                  "खरीदूँ", "ख़रीदना", "ख़रीदूं", "खरीदें", "konali", "konaali", "కొనాలి", "konalsinavi", "కొనాల్సినవి", "konukovali",
                  "కొనుక్కోవాలి", "konalsindi", "కొనాల్సింది"],
-    "stock up": ["stock lana", "stock laana", "स्टॉक लाना", "stock bharna", "स्टॉक भरना", "stock nimpali", "స్టాక్ నింపాలి"],
-    "running low": ["khatam ho jayega", "khatam ho jaega", "khatam ho jayenge", "khatam ho jaenge", "खत्म हो जाएगा", "ख़त्म हो जाएगा",
+    "stock up": ["dobara bharna", "dubara bharna", "दोबारा भरना", "phir se bharna", "फिर से भरना", "bharna padega", "भरना पड़ेगा", "bharwana", "भरवाना", "रीफिल", "రీఫిల్", "nimpali", "నింపాలి", "stock lana", "stock laana", "स्टॉक लाना", "stock bharna", "स्टॉक भरना", "stock nimpali", "స్టాక్ నింపాలి"],
+    "running low": ["tali par", "तली पर", "tale par", "तले पर", "neeche aa gaya", "नीचे आ गया", "low chal raha", "low chal rahe", "लो चल रहा", "kam chal raha", "कम चल रहा", "thoda bacha", "थोड़ा बचा", "thoda hi bacha", "थोड़ा ही बचा", "takkuva unna", "తక్కువ ఉన్న", "thakkuva unna", "takkuvaga unna", "తక్కువగా ఉన్న", "konchame undi", "కొంచెమే ఉంది", "saripodu", "సరిపోదు", "khatam ho jayega", "khatam ho jaega", "khatam ho jayenge", "khatam ho jaenge", "खत्म हो जाएगा", "ख़त्म हो जाएगा",
                     "खत्म हो जाएंगे", "ख़त्म हो जाएँगे", "kam ho raha", "kam ho rahe", "kam ho rahi", "kam pad raha", "kam pad rahe", "kam padne wala", "kam padne wale",
                     "कम हो रहा", "कम हो रहे", "कम हो रही", "कम पड़ रहा", "कम पड़ रहे", "कम पड़ने वाला", "khatam ho raha", "khatam ho rahe",
                     "khatam ho rahi", "khatam hone wala", "khatam hone wale", "khatam hone vala", "khatam hone wali", "ख़त्म हो रहा",
@@ -258,19 +258,19 @@ VOCAB: dict[str, list[str]] = {
                     "aipovachu", "aipovachchu", "అయిపోవచ్చు", "takkuvaga unnayi", "takkuva unnayi", "takkuvaga unnavi",
                     "takkuvaga undi", "తక్కువగా ఉన్నాయి", "తక్కువ ఉన్నాయి", "తక్కువగా ఉన్నవి", "తక్కువగా ఉంది", "stock takkuva",
                     "takkuva stock", "stock kam", "kam stock", "stock low", "स्टॉक कम", "कम स्टॉक", "స్టాక్ తక్కువ", "తక్కువ స్టాక్", "aipotayi", "ayipotayi", "అయిపోతాయి"],
-    "about to run out": ["aipovadaniki daggaraga", "ayipovadaniki daggaraga", "అయిపోవడానికి దగ్గరగా", "aipovadaniki", "అయిపోవడానికి",
+    "about to run out": ["khatam hone", "ख़त्म होने", "खत्म होने", "kagaar", "kagar", "कगार", "daggaralo", "దగ్గరలో", "khatm hone", "aipovadaniki daggaraga", "ayipovadaniki daggaraga", "అయిపోవడానికి దగ్గరగా", "aipovadaniki", "అయిపోవడానికి",
                          "khatam hone ko", "ख़त्म होने को", "खत्म होने को"],
     # negotiation
-    "negotiate": ["mol bhav", "molbhav", "mol bhaav", "मोल भाव", "मोलभाव", "bhav tav", "bhaav taav", "भाव ताव", "beram", "beraalu",
+    "negotiate": ["kichkich", "kich kich", "किचकिच", "किच किच", "chikchik", "chik chik", "चिकचिक", "jhikjhik", "झिकझिक", "बार्गेन", "బార్గెన్", "rate kam karwate", "rate kam karwana", "rate kam", "रेट कम", "rate tagginchamani", "rate thagginchamani", "రేట్ తగ్గించమని", "ప్రెషర్ పెట్టే", "mol bhav", "molbhav", "mol bhaav", "मोल भाव", "मोलभाव", "bhav tav", "bhaav taav", "भाव ताव", "beram", "beraalu",
                   "beralu", "బేరం", "బేరాలు", "beram aadu", "beramaadu", "beramaade", "beramadu", "beramade", "beramaadutaru",
                   "beramaadevaru", "బేరమాడే", "బేరమాడతారు", "బేరమాడుతారు", "బేరమాడేవారు", "beram chestaru", "beram chese",
                   "బేరం చేస్తారు", "బేరం చేసే", "behas", "bahas", "behes", "बहस", "hujjat", "हुज्जत", "vaadinchedi", "vaadistaru", "vadistaru",
                   "వాదించేది", "వాదిస్తారు", "vaadana", "వాదన"],
-    "discount": ["chhoot", "chhut", "choot", "छूट", "kam karo", "kam kar", "kam karne", "kam karwa", "kam karwate", "kam karvate",
+    "discount": ["sasta", "saste", "sasti", "सस्ता", "सस्ते", "सस्ती", "kam daam", "कम दाम", "kam paise", "कम पैसे", "takkuva dharaku", "తక్కువ ధరకు", "dhara tagginchamani", "ధర తగ్గించమని", "chhoot", "chhut", "choot", "छूट", "kam karo", "kam kar", "kam karne", "kam karwa", "kam karwate", "kam karvate",
                  "kam karwana", "कम करो", "कम कर", "कम करने", "कम करवाते", "daam kam", "दाम कम", "डिस्काउंट", "taggimpu", "తగ్గింపు",
                  "tagginchu", "tagginchandi", "tagginchamani", "తగ్గించమని", "తగ్గించండి", "takkuva cheyyandi", "డిస్కౌంట్"],
     "about": ["baare mein", "bare mein", "baare me", "bare me", "बारे में", "gurinchi", "గురించి"],
-    "which": ["kaun se", "kaun sa", "kaun si", "kon se", "kon sa", "kon si", "कौन से", "कौन सा", "कौन सी", "kaunse", "kaunsa", "kaunsi",
+    "which": ["edi", "ఏది", "yedi", "ediga", "kaun se", "kaun sa", "kaun si", "kon se", "kon sa", "kon si", "कौन से", "कौन सा", "कौन सी", "kaunse", "kaunsa", "kaunsi",
               "konse", "konsa", "konsi", "कौनसे", "कौनसा", "कौनसी", "kis", "किस", "kin", "किन", "ఏ", "evi", "ఏవి"],
     "who": ["kaun", "kon", "koun", "कौन", "kisne", "किसने", "evaru", "evvaru", "ఎవరు", "ఎవ్వరు", "evarevaru", "ఎవరెవరు", "kaun kaun",
             "कौन कौन", "kis kis ne", "किस किस ने"],
@@ -286,7 +286,7 @@ VOCAB: dict[str, list[str]] = {
                 "nirnayincharu", "nirnayinchaaru", "నిర్ణయించాం", "నిర్ణయించాము", "నిర్ణయించింది", "నిర్ణయించారు", "decide chesam",
                 "decide chesamu", "decide chesaamu", "decide chesaru", "decide chesindi", "తీర్మానించాం", "తీర్మానించారు",
                 "nirnayam teesukunnam", "nirnayam tisukunnam", "నిర్ణయం తీసుకున్నాం", "నిర్ణయాలు తీసుకున్నాం"],
-    "approved": ["approve kiye", "approve kiya", "approve ki", "manzoor", "manjoor", "मंज़ूर", "मंजूर", "manzoor kiya",
+    "approved": ["pakka kiya", "pakka kiye", "पक्का किया", "पक्के किए", "kharaaru chesina", "ఖరారు చేసిన", "sammatinchanu", "సమ్మతించాను", "ok ayina", "ఓకే అయిన", "hari jhandi", "हरी झंडी", "okay kiye", "okay kiya", "ok kiye", "ok kiya", "okay ki", "ok ki", "ओके किया", "ओके किए", "ओके की", "haan bola", "हाँ बोला", "हां बोला", "ok chesina", "okay chesina", "ok chesanu", "okay chesanu", "ఓకే చేసిన", "ఓకే చేశాను", "ఓకే చేసాను", "sweekar kiya", "स्वीकार किया", "sammati", "सहमति", "manzoori", "manjuri", "मंज़ूरी", "मंजूरी", "manzooriyan", "मंज़ूरियाँ", "मंजूरियां", "मंज़ूरियां", "amodam", "ఆమోదం", "approve kiye", "approve kiya", "approve ki", "manzoor", "manjoor", "मंज़ूर", "मंजूर", "manzoor kiya",
                  "manzoor kiye", "मंज़ूर किया", "मंज़ूर किए", "मंज़ूर की", "मंजूर की", "oppukunnanu", "oppukunna", "oppukunnam", "ఒప్పుకున్నాను",
                  "ఒప్పుకున్నా", "ఒప్పుకున్న", "ఒప్పుకున్నాం", "okay cheppanu", "ok cheppanu", "okay chepanu", "okay chesanu", "ఓకే చెప్పాను",
                  "amodinchanu", "aamodinchanu", "ఆమోదించాను", "amodinchina", "ఆమోదించిన", "haan kaha", "हाँ कहा", "हां कहा",
@@ -294,20 +294,20 @@ VOCAB: dict[str, list[str]] = {
     "pending approval": ["oppukoni", "ఒప్పుకోని", "oppukoledu", "ఒప్పుకోలేదు", "manzoor nahi", "मंज़ूर नहीं", "मंजूर नहीं",
                          "approve nahi", "amodinchani", "ఆమోదించని", "amodinchalsina", "aamodinchalsina", "ఆమోదించాల్సిన",
                          "approve cheyalsina", "approve cheyyalsina", "manzoor hone", "मंज़ूर होने", "मंजूर होने", "approve hone"],
-    "rejected": ["radd", "रद्द", "radd kiye", "radd kiya", "रद्द किए", "रद्द किया", "reject kiye", "reject kiya", "mana kiya", "manaa kiya",
+    "rejected": ["khaarij", "kharij", "ख़ारिज", "खारिज", "naamanzoor", "namanzoor", "नामंज़ूर", "नामंजूर", "tiraskarana", "తిరస్కరణ", "radd", "रद्द", "radd kiye", "radd kiya", "रद्द किए", "रद्द किया", "reject kiye", "reject kiya", "mana kiya", "manaa kiya",
                  "मना किया", "tiraskarinchina", "తిరస్కరించిన", "tiraskarinchanu", "తిరస్కరించాను", "reject chesina", "reject chesanu",
                  "vaddannanu", "వద్దన్నాను"],
     "deals": ["saude", "sauda", "saudon", "सौदे", "सौदा", "सौदों"],
     "left": ["bacha", "bachi", "bache", "बचा", "बची", "बचे"],
-    "pending": ["lambit", "लंबित", "atke hue", "atka hua", "atke", "अटके हुए", "अटका हुआ", "अटके", "पेंडिंग", "పెండింగ్", "pendinglo",
+    "pending": ["latki", "latke", "latka", "लटकी", "लटके", "लटका", "atke pade", "अटके पड़े", "ruka hua", "ruke hue", "रुका हुआ", "रुके हुए", "aagipoyinavi", "ఆగిపోయినవి", "aagi unnavi", "ఆగి ఉన్నవి", "lambit", "लंबित", "atke hue", "atka hua", "atke", "अटके हुए", "अटका हुआ", "अटके", "पेंडिंग", "పెండింగ్", "pendinglo",
                 "aagipoyina", "ఆగిపోయిన"],
     "still": ["abhi tak", "ab tak", "अभी तक", "अब तक", "abhi bhi", "अभी भी", "inka", "inkaa", "ఇంకా"],
     # recurring problems
-    "again and again": ["baar baar", "bar bar", "बार बार", "har baar", "हर बार", "baarambaar", "barambar", "बारंबार", "hamesha",
+    "again and again": ["roz roz", "रोज़ रोज़", "रोज रोज", "phir se wahi", "फिर से वही", "roju roju", "రోజు రోజు", "prati roju", "ప్రతి రోజు", "eppudu choosina", "ఎప్పుడు చూసినా", "tarachuga", "taruchuga", "తరచుగా", "tarachu", "తరచు", "aksar", "अक्सर", "prathi saari", "prati saari", "ప్రతి సారి", "ప్రతిసారి", "har dafa", "हर दफा", "हर दफ़ा", "baar baar", "bar bar", "बार बार", "har baar", "हर बार", "baarambaar", "barambar", "बारंबार", "hamesha",
                         "हमेशा", "malli malli", "మళ్ళీ మళ్ళీ", "మళ్లీ మళ్లీ", "pade pade", "పదే పదే", "tirigi tirigi", "marala marala",
                         "మరల మరల"],
     "recurring": ["punaravrutam", "punaravritam", "పునరావృతం", "punaravriti", "पुनरावृत्ति"],
-    "problems": ["dikkat", "dikkatein", "dikkaten", "दिक्कत", "दिक्कतें", "samasya", "samasyayen", "samasyaen", "समस्या", "समस्याएं",
+    "problems": ["thappu", "tappu", "తప్పు", "tappulu", "thappulu", "తప్పులు", "galti", "galati", "गलती", "ग़लती", "galtiyan", "गलतियाँ", "गलतियां", "shikayat", "shikaayat", "शिकायत", "शिकायतें", "phiryadu", "ఫిర్యాదు", "ఫిర్యాదులు", "lafda", "लफड़ा", "jhanjhat", "झंझट", "jhamela", "झमेला", "dikkat", "dikkatein", "dikkaten", "दिक्कत", "दिक्कतें", "samasya", "samasyayen", "samasyaen", "समस्या", "समस्याएं",
                  "समस्याएँ", "pareshani", "pareshaani", "परेशानी", "परेशानियां", "mushkil", "मुश्किल", "gadbad", "garbad", "गड़बड़",
                  "प्रॉब्लम", "प्रॉब्लम्स", "इश्यू", "samasyalu", "సమస్యలు", "సమస్య", "ibbandi", "ibbandulu", "ఇబ్బంది", "ఇబ్బందులు",
                  "problemlu", "ప్రాబ్లమ్స్", "ప్రాబ్లమ్", "ప్రాబ్లంలు", "issuelu", "ఇష్యూలు"],
@@ -315,16 +315,16 @@ VOCAB: dict[str, list[str]] = {
     "focus": ["drushti", "drishti", "దృష్టి", "दृष्टि"],
     "attention": ["dhyan", "dhyaan", "ध्यान", "gaur", "ग़ौर", "gamaninchali", "gamaninchaali", "గమనించాలి", "dhyasa", "ధ్యాస",
                   "shraddha", "శ్రద్ధ", "pattinchukovali", "పట్టించుకోవాలి", "chusukovali", "choosukovali", "చూసుకోవాలి"],
-    "urgent": ["zaruri", "zaroori", "jaruri", "jaroori", "जरूरी", "ज़रूरी", "turant", "तुरंत", "avasaram", "avasaramaina", "అవసరమైన",
+    "urgent": ["tatkaal", "tatkal", "तत्काल", "fatafat", "फटाफट", "ventane", "వెంటనే", "fauran", "फ़ौरन", "फौरन", "atyavasaramaina", "అత్యవసరమైన", "jaldi se", "abhi ke abhi", "अभी के अभी", "ippatikippudu", "ఇప్పటికిప్పుడు", "zaruri", "zaroori", "jaruri", "jaroori", "जरूरी", "ज़रूरी", "turant", "तुरंत", "avasaram", "avasaramaina", "అవసరమైన",
                "atyavasaram", "అత్యవసరం", "urgentga"],
     "priority": ["mukhyamaina", "ముఖ్యమైన", "mukhyam", "ముఖ్యం", "pradhanyata", "प्राथमिकता", "prathamikta", "प्राथमिकताएँ",
                  "प्राथमिकताएं", "prathamiktayen", "pradhanyatalu", "ప్రాధాన్యతలు", "ప్రాధాన్యత"],
-    "what should i": ["kya karun", "kya karu", "kya karoon", "kya karna chahiye", "kya karna hai", "क्या करूं", "क्या करूँ",
+    "what should i": ["chudalsindi", "choodalsindi", "చూడాల్సింది", "chudalsinavi", "చూడాల్సినవి", "cheyalsindi", "cheyyalsindi", "చేయాల్సింది", "చెయ్యాల్సింది", "dekhna hai", "देखना है", "kya dekhna hai", "क्या देखना है", "karna chahiye", "करना चाहिए", "kya karun", "kya karu", "kya karoon", "kya karna chahiye", "kya karna hai", "क्या करूं", "क्या करूँ",
                       "क्या करना चाहिए", "क्या करना है", "emi cheyali", "em cheyali", "enti cheyali", "emi cheyyali", "em cheyyali",
                       "ఏమి చేయాలి", "ఏం చేయాలి", "ఏమి చెయ్యాలి", "ఏం చెయ్యాలి", "emi chudali", "em chudali", "ఏమి చూడాలి", "ఏం చూడాలి", "kya dekhna chahiye", "क्या देखना चाहिए", "dekhna chahiye",
                       "देखना चाहिए", "kya dekhun", "क्या देखूं", "chudali", "choodali", "చూడాలి"],
     # product questions
-    "price of": ["daam", "dam", "दाम", "keemat", "kimat", "qeemat", "कीमत", "क़ीमत", "bhav", "bhaav", "भाव", "kitne ka", "kitne ki",
+    "price of": ["रेट", "రేట్", "daam pe", "दाम पर", "daam", "dam", "दाम", "keemat", "kimat", "qeemat", "कीमत", "क़ीमत", "bhav", "bhaav", "भाव", "kitne ka", "kitne ki",
                  "कितने का", "कितने की", "dhara", "ధర", "dharalu", "ధరలు", "vela", "వెల"],
     "how much": ["entha", "enta", "ఎంత"],
     "how many": ["enni", "ఎన్ని"],
@@ -335,14 +335,14 @@ VOCAB: dict[str, list[str]] = {
                           "ఎలా అమ్ముడవుతోంది", "ఎలా అమ్ముడుపోతోంది", "ఎలా అమ్ముడవుతున్నాయి", "ఎలా అమ్ముతోంది"],
     # meetings
     "meeting": ["baithak", "baithaq", "बैठक", "बैठकों", "मीटिंग", "मीटिंगों", "samavesham", "samavesam", "సమావేశం", "మీటింగ్"],
-    "tasks": ["टास्क", "टास्क्स", "panulu", "పనులు", "pani", "పని", "taskulu", "టాస్క్‌లు", "టాస్క్స్",
+    "tasks": ["kamkaaj", "कामकाज", "टास्क", "टास्क्स", "panulu", "పనులు", "pani", "పని", "taskulu", "టాస్క్‌లు", "టాస్క్స్",
               "టాస్క్"],
     "overdue": ["der se", "देर से", "der ho gayi", "देर हो गई", "late ho gaye", "late ho gaya", "लेट", "deadline nikal gayi",
                 "deadline nikal gaya", "deadline nikal gaye", "डेडलाइन निकल गई", "डेडलाइन निकल गयी", "samay seema paar", "समय सीमा पार",
                 "ओवरड्यू", "aalasyam", "alasyam", "ఆలస్యం", "aalasyamaina", "alasyamaina", "ఆలస్యమైన", "gaduvu daatina",
                 "gaduvu dhatina", "గడువు దాటిన", "gaduvu daatinavi", "గడువు దాటినవి", "gaduvu daatayi", "gaduvu datayi", "గడువు దాటాయి", "gaduvu mugisina", "గడువు ముగిసిన",
                 "deadline daatina", "late ayina", "లేట్ అయిన", "ఓవర్‌డ్యూ"],
-    "deadline": ["samay seema", "समय सीमा", "समयसीमा", "डेडलाइन", "gaduvu", "గడువు", "డెడ్‌లైన్"],
+    "deadline": ["डेडलाइन क्रॉस", "samay seema", "समय सीमा", "समयसीमा", "डेडलाइन", "gaduvu", "గడువు", "డెడ్‌లైన్"],
     "discussed": ["charcha", "चर्चा", "baat hui", "बात हुई", "charchinchamu", "charchinchaam", "చర్చించాం", "చర్చించాము", "charcha",
                   "చర్చ", "matladukunnam", "మాట్లాడుకున్నాం", "matladam", "మాట్లాడాం"],
     "owner": ["zimmedar", "zimmedaar", "ज़िम्मेदार", "जिम्मेदार", "baadhyata", "badhyata", "బాధ్యత"],
@@ -388,10 +388,10 @@ _PAST = ["tha", "thi", "the", "hua", "hui", "hue", "huye", "kiya", "kiye", "liya
          "हुए", "किया", "किए", "लिया", "लिए", "बेचा", "बेचे", "बेची", "बिका", "बिकी", "बिके", "मिला", "मिली", "मिले", "आया", "आई",
          "आए", "गया", "गई", "गए", "मांगा"]
 _FUTURE = ["hoga", "hogi", "honge", "karna", "karni", "karne", "karenge", "karunga", "karungi", "karoon", "karun", "chahiye", "lana",
-           "mangana", "mangwana", "aayega", "aayegi", "bikega", "bikegi", "bikenge", "jayega", "jaega", "dena", "होगा", "होगी", "होंगे",
+           "mangana", "mangwana", "padega", "padegi", "padenge", "पड़ेगा", "पड़ेगी", "aayega", "aayegi", "bikega", "bikegi", "bikenge", "jayega", "jaega", "dena", "होगा", "होगी", "होंगे",
            "करना", "करनी", "करने", "करेंगे", "करूंगा", "करूं", "चाहिए", "लाना", "मंगाना", "मंगवाना", "आएगा", "आएगी", "बिकेगा",
            "बिकेगी", "बिकेंगे", "जाएगा", "देना"]
-_KAL = {"kal", "kall", "कल"}
+_KAL = {"kal", "kall", "kl", "कल"}
 _PARSO = {"parso", "parson", "parsoon", "परसों", "परसो"}
 _KAM = {"kam", "कम", "takkuva", "thakkuva", "takkuvaga", "తక్కువ", "తక్కువగా"}
 _BAAKI = {"baaki", "baki", "baqi", "बाकी", "बाक़ी", "baaqi"}
@@ -450,7 +450,9 @@ abhi kuch koi raha rahe rahi rha karna karo kiya kiye kiyi liya liye diya diye h
 yeh ye woh wo kis kisi kisko kiska kiski sab sabhi saare saara ka ki ke ko se par pe jo jab tab ne na nahi nahin mat bhai yaar
 ji wala wale wali waale gaya gaye gayi apna apni apne mera meri mere hamara hamare humare hamari unka unki unke aaj kal parso
 ab toh bas sirf wahi yahi kaam batana batao bataiye dikhao aaya aayi aaye jaata jaati jaate aati aata aate chal chalo dena
-lena leke dekhna dekho karte karta karti hota hoti hote bahut zyada jyada kam kitna""".split())
+lena leke dekhna dekho karte karta karti hota hoti hote bahut zyada jyada kam kitna
+ktna ktne ktni kia kyu kb kese nhi nai hy hn mko mujhko humko hamko hum pada padega padta chahie chaiye
+zara jara thoda thodi bata batado dikha dikhado wo vo jo jis jiske jinke jinki""".split())
 TE_WORDS = set("""enti emiti emi em ela elaa enni entha enta evaru evari evariki evarini eppudu ekkada edi evi ee aa lo ki ku
 nenu naaku naku na meeru mee manam mana memu maaku undi unnayi unnadi unna unnai unnaya unnara unnaru ayindi ayina ayyindi
 jarigindi jarigayi chesam chesamu chesaru chesina chesanu cheppandi cheppu cheppanu gurinchi kosam kuda kooda inka inkaa ippudu
@@ -684,6 +686,7 @@ def _stem_match(raw: str) -> str | None:
     if raw.isascii() and (raw in ENGLISH_COMMON or len(raw) < 5):
         return None
     low = translit(_light(raw))
+    low = re.sub(r"m(?=[cjtdkg])", "n", low)  # Telugu anusvara before a consonant: "teppimchaalsina" = "teppinchaalsina"
     low = re.sub(r"(.)\1+", r"\1\1", low.replace("ee", "i").replace("aa", "a"))
     for stem, g in sorted(STEMS.items(), key=lambda x: -len(x[0])):
         st = stem.replace("ee", "i").replace("aa", "a")
@@ -694,6 +697,51 @@ def _stem_match(raw: str) -> str | None:
 
 _LEX, _FUZZY_KEYS = _lexicons()
 _FUNCTION_LEX = HI_WORDS | TE_WORDS
+# Hindi plural / oblique endings and Telugu final vowels, on the skeleton (where non-initial 'a' is already gone):
+# "cheezon" -> "cheez", "dikkaton" -> "dikkat", "मंज़ूरियाँ" -> "manzoor-", "saamaanu" -> "saamaan".
+_INFLECTIONS = ("iyon", "iyn", "yon", "yn", "on", "en", "in", "e", "i", "o", "u")
+_SINGLE = {k[0]: g for k, g in _PHRASES.items() if len(k) == 1}
+
+
+def _consonants(k: str) -> str:
+    """Consonant frame of a skeleton: the first letter, then the consonants (a nasal before a stop dropped, as in skeleton)."""
+    return k[0] + re.sub(r"[nm](?=[bcdgjkpt])", "", re.sub(r"[aeiouy]", "", k[1:])) if k else k
+
+
+def _cons_index() -> dict[str, str]:
+    """Vowel-dropped (SMS) spellings: "ktna", "bkri" -> the consonant frame of a listed romanised word; only frames of three
+    or more consonants that belong to exactly one gloss are used."""
+    idx: dict[str, set] = {}
+    for g, vs in VOCAB.items():
+        for v in vs:
+            if v.isascii() and " " not in v and v not in ENGLISH_COMMON:
+                c = _consonants(skeleton(v))
+                if len(re.sub(r"[aeiouy]", "", c)) >= 3:
+                    idx.setdefault(c, set()).add(g)
+    return {c: next(iter(g)) for c, g in idx.items() if len(g) == 1}
+
+
+_CONS = _cons_index()
+
+
+def _inflection_match(raw: str) -> str | None:
+    """An unknown Hindi / Telugu word whose skeleton, without a plural / oblique ending or final vowel, is a listed word; or a
+    vowel-dropped romanised spelling of one."""
+    if raw.isascii() and (raw in ENGLISH_COMMON or _english_like(raw) or len(raw) < 4):
+        return None
+    if translit(raw) in _FUNCTION_LEX:
+        return None
+    k = _key(raw)
+    for suf in _INFLECTIONS:
+        if k.endswith(suf) and len(k) - len(suf) >= 3:
+            base = k[: -len(suf)]
+            for cand in (base, base + "i", base + "e", base + "u"):
+                if cand != k and cand in _SINGLE:
+                    return _SINGLE[cand]
+    frame = _consonants(k)
+    if raw.isascii() and (not re.search(r"[aeiou].*[aeiou]", raw[1:]) or len(frame) >= 4):
+        return _CONS.get(frame)
+    return None
 
 
 def normalise(question: str) -> Normalised:
@@ -739,6 +787,8 @@ def normalise(question: str) -> Normalised:
                     reps.append((toks[i][0], toks[i][1], *g))
                 elif (g := _stem_match(raws[i])):
                     reps.append((toks[i][0], toks[i][1], g, True))
+                elif (g := _inflection_match(raws[i])):
+                    reps.append((toks[i][0], toks[i][1], g, True))
             i += 1
     glosses = [r[2] for r in reps]
     gset = set(glosses)
@@ -761,7 +811,9 @@ def normalise(question: str) -> Normalised:
             out.parso_ambiguous = past == future
             reps.append((s, e, out.parso, True))
         elif raws[j] in _KAM:
-            g = ("discount" if _NEGOTIATION_GLOSSES & gset else "declined" if _SALES_GLOSSES & gset else "running low")
+            g = ("discount" if _NEGOTIATION_GLOSSES & gset or re.search(r"\b(?:discounts?|rates?|prices?)\b", text)
+                 else "declined" if _SALES_GLOSSES & gset or re.search(r"\b(?:sales?|revenue|income|earnings?)\b", text)
+                 else "running low")
             reps.append((s, e, g, True))
         elif raws[j] in _BAAKI or translit(raws[j]).startswith("migil"):
             g = ("outstanding" if _UNSUPPORTED & gset else "pending" if _DECISION_GLOSSES & gset
