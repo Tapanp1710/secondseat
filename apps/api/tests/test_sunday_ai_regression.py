@@ -246,6 +246,25 @@ QUESTIONS = [
     ("stock kam hai kya?", check_running_low),
     ("pichhli meeting mein kya decide hua?", check_previous_meeting),
     ("kya reorder karna chahiye?", check_reorder),
+    # Devanagari / Telugu script and more romanised spellings (sunday/lang.py normalisation), same independent SQL checks
+    ("आज कितना बेचा?", check_sell_today),
+    ("ఈ రోజు ఎంత అమ్మాను?", check_sell_today),
+    ("ఏ సరుకులు అయిపోతున్నాయి?", check_running_low),
+    ("कौन सा सामान खत्म होने वाला है?", check_running_low),
+    ("सबसे ज़्यादा कमाई किन प्रोडक्ट्स से होती है?", check_top_revenue),
+    ("ye products ekkuva aadayam istayi?", check_top_revenue),
+    ("gatha vaaram tho polisthe ee vaaram emi maarindi?", check_changed),
+    ("पिछले हफ्ते के मुकाबले इस हफ्ते बिक्री में क्या बदला?", check_changed),
+    ("कौन से फैसले अभी बाकी हैं?", check_pending),
+    ("ఏ నిర్ణయాలు ఇంకా పెండింగ్‌లో ఉన్నాయి?", check_pending),
+    ("గత సమావేశంలో ఏమి నిర్ణయించాం?", check_previous_meeting),
+    ("पिछली बैठक में हमने क्या फैसला लिया?", check_previous_meeting),
+    ("ఏ పనులు గడువు దాటాయి?", check_overdue),
+    ("kaunse kaam overdue hain?", check_overdue),
+    ("मुझे किस चीज़ पर ध्यान देना चाहिए?", check_attention),
+    ("ivala nenu emi choosukovali?", check_attention),
+    ("ఏమి మళ్ళీ ఆర్డర్ చేయాలి, ఎందుకు?", check_reorder),
+    ("mujhe kya mangwana chahiye aur kyun?", check_reorder),
 ]
 
 

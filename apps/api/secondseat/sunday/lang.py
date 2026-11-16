@@ -1,0 +1,564 @@
+"""Light Hindi / Telugu normalisation for Ask Sunday's deterministic intent router.
+
+`normalise(question)` returns a gloss of the question: the lower-cased text in which recognised Hindi and Telugu words and
+phrases (Devanagari, Telugu script, or romanised in any common spelling) are replaced by the English words the router's
+English cues already understand ("बिक्री" / "bikree" / "అమ్మకాలు" / "ammakaalu" -> "sales"). Everything else is kept
+verbatim, so an English question comes back unchanged.
+
+Matching is transliteration-insensitive for a curated vocabulary only (no general translation):
+  * Devanagari and Telugu script are transliterated to plain Latin letters (no diacritics);
+  * every word is reduced to a skeleton: aspiration dropped (kh->k, chh->c, bh->b), common vowel spellings unified
+    (ee->i, oo->u, ai->e, au->o), non-initial 'a' dropped (so schwa / long-a spelling differences vanish: "kitna" =
+    "kitanaa" = "कितना"), w->v, z->j, f->p, q->k, c->k (except "ch"), doubled letters collapsed;
+  * the vocabulary (VOCAB) is indexed by the same skeletons, so one entry covers the script form and its spellings.
+Romanised words that are also common English words are only matched exactly (never fuzzily), and a gloss is applied only
+when a Hindi/Telugu word was actually recognised, which keeps English questions byte-for-byte unchanged.
+
+Time words set windows: aaj / ivala / ee roju -> today; ninna -> yesterday; repu -> tomorrow; is hafte / ee vaaram -> this
+week; pichhle hafte / gatha vaaram -> last week; number words + unit ("do hafte", "రెండు వారాలు") -> "2 weeks". "kal" means
+both yesterday and tomorrow in Hindi: it is resolved from the tense of the verbs in the question (becha / hua / tha ->
+yesterday; hoga / karna / chahiye -> tomorrow); with no tense cue it is read as yesterday and `kal_ambiguous` is set, so the
+answer can say which day it used.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+# ───────────── script -> Latin ─────────────
+
+_DEVA_VOWELS = {"अ": "a", "आ": "aa", "इ": "i", "ई": "ii", "उ": "u", "ऊ": "uu", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+                "ऑ": "o", "ऍ": "e", "ऎ": "e", "ऒ": "o"}
+_DEVA_SIGNS = {"ा": "aa", "ि": "i", "ी": "ii", "ु": "u", "ू": "uu", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o",
+               "ॅ": "e", "ॆ": "e", "ॊ": "o"}
+_DEVA_CONS = {"क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n", "ट": "t",
+              "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "ph",
+              "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+              "क़": "k", "ख़": "kh", "ग़": "g", "ज़": "z", "फ़": "f", "ड़": "r", "ढ़": "dh", "य़": "y"}
+_DEVA_CONS = {unicodedata.normalize("NFC", k): v for k, v in _DEVA_CONS.items()}  # nukta letters decompose
+_DEVA = dict(vowels=_DEVA_VOWELS, signs=_DEVA_SIGNS, cons=_DEVA_CONS, virama="्", nasal={"ं", "ँ"}, visarga="ः",
+             nukta="़", final_nasal="n", nasal_letter="n")
+
+_TELU_VOWELS = {"అ": "a", "ఆ": "aa", "ఇ": "i", "ఈ": "ii", "ఉ": "u", "ఊ": "uu", "ఋ": "ru", "ఎ": "e", "ఏ": "e", "ఐ": "ai", "ఒ": "o",
+                "ఓ": "o", "ఔ": "au"}
+_TELU_SIGNS = {"ా": "aa", "ి": "i", "ీ": "ii", "ు": "u", "ూ": "uu", "ృ": "ru", "ె": "e", "ే": "e", "ై": "ai", "ొ": "o", "ో": "o",
+               "ౌ": "au"}
+_TELU_CONS = {"క": "k", "ఖ": "kh", "గ": "g", "ఘ": "gh", "ఙ": "n", "చ": "ch", "ఛ": "chh", "జ": "j", "ఝ": "jh", "ఞ": "n", "ట": "t",
+              "ఠ": "th", "డ": "d", "ఢ": "dh", "ణ": "n", "త": "t", "థ": "th", "ద": "d", "ధ": "dh", "న": "n", "ప": "p", "ఫ": "ph",
+              "బ": "b", "భ": "bh", "మ": "m", "య": "y", "ర": "r", "ఱ": "r", "ల": "l", "ళ": "l", "వ": "v", "శ": "sh", "ష": "sh", "స": "s",
+              "హ": "h"}
+_TELU = dict(vowels=_TELU_VOWELS, signs=_TELU_SIGNS, cons=_TELU_CONS, virama="్", nasal={"ం", "ఁ"}, visarga="ః", nukta="",
+             final_nasal="m", nasal_letter="m")
+_DIGITS = {**{chr(0x0966 + i): str(i) for i in range(10)}, **{chr(0x0C66 + i): str(i) for i in range(10)}}
+_ZW = dict.fromkeys(map(ord, "‌‍­"), None)
+
+
+def _script(ch: str) -> str:
+    o = ord(ch)
+    return "deva" if 0x0900 <= o <= 0x097F else "telu" if 0x0C00 <= o <= 0x0C7F else "latin"
+
+
+def translit(word: str) -> str:
+    """Devanagari / Telugu word -> plain Latin letters (inherent 'a' written; Latin text is returned lower-cased)."""
+    word = unicodedata.normalize("NFC", word).translate(_ZW)
+    out, i, n = [], 0, len(word)
+    while i < n:
+        ch = word[i]
+        if ch in _DIGITS:
+            out.append(_DIGITS[ch])
+            i += 1
+            continue
+        sc = _script(ch)
+        if sc == "latin":
+            out.append(ch.lower())
+            i += 1
+            continue
+        t = _DEVA if sc == "deva" else _TELU
+        nxt = word[i + 1] if i + 1 < n else ""
+        if ch in t["cons"]:
+            c = t["cons"][ch]
+            j = i + 1
+            if t["nukta"] and nxt == t["nukta"]:
+                c = t["cons"].get(ch + t["nukta"], c)
+                j += 1
+            sign = word[j] if j < n else ""
+            if sign == t["virama"]:
+                out.append(c)
+                j += 1
+            elif sign in t["signs"]:
+                out.append(c + t["signs"][sign])
+                j += 1
+            else:
+                out.append(c + "a")
+            i = j
+        elif ch in t["vowels"]:
+            out.append(t["vowels"][ch])
+            i += 1
+        elif ch in t["signs"]:  # a stray vowel sign
+            out.append(t["signs"][ch])
+            i += 1
+        elif ch in t["nasal"]:
+            out.append(t["final_nasal"] if i == n - 1 else t["nasal_letter"])
+            i += 1
+        elif ch == t["visarga"]:
+            out.append("h")
+            i += 1
+        else:  # nukta, avagraha, length marks, punctuation inside the block
+            i += 1
+    return "".join(out)
+
+
+_VOWEL_DIGRAPHS = (("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u"), ("ai", "e"), ("ei", "e"), ("ay", "e"), ("au", "o"), ("ou", "o"))
+
+
+def skeleton(latin: str) -> str:
+    """Spelling-insensitive key of a romanised word (see module docstring)."""
+    s = re.sub(r"[^a-z0-9]", "", latin.lower())
+    if not s or s.isdigit():
+        return s
+    s = s.replace("ch", "\x01").replace("ck", "k").replace("c", "k").replace("\x01", "c")
+    s = s.replace("w", "v").replace("z", "j").replace("f", "p").replace("q", "k").replace("x", "ks")
+    s = re.sub(r"(?<=[bcdgjklmnprstvy])h", "", s)  # aspiration / digraph h: kh, gh, chh, th, dh, ph, bh, sh
+    for a, b in _VOWEL_DIGRAPHS:
+        s = s.replace(a, b)
+    s = re.sub(r"(?<=[aeiou])[nm](?=[bcdgjkpt])", "", s)  # a nasal before a stop is often not written: मंगाना = मगाना
+    s = s[0] + s[1:].replace("a", "") if len(s) > 1 else s
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
+_TOKEN = re.compile(r"[a-z0-9'ऀ-ॣ०-ॿఀ-౿‌‍]+")
+
+
+def _tokens(text: str) -> list[tuple[int, int, str]]:
+    return [(m.start(), m.end(), m.group(0).replace("'", "")) for m in _TOKEN.finditer(text)]
+
+
+def is_indic_script(text: str) -> bool:
+    return any(_script(ch) != "latin" for ch in text)
+
+
+# ───────────── vocabulary ─────────────
+# gloss -> spellings (any script; multi-word allowed). Glosses are the English words the router's cues already know.
+VOCAB: dict[str, list[str]] = {
+    # time
+    "today": ["aaj", "aj", "आज", "ivala", "ivvala", "ivaala", "ఇవాళ", "ఇవ్వాళ", "ee roju", "ee rooju", "eeroju", "ii roju", "ఈ రోజు",
+              "ఈరోజు", "ee dinam", "ఈ దినం", "aaj ke din", "आज के दिन"],
+    "yesterday": ["ninna", "ninnaa", "నిన్న", "beeta kal", "बीता कल"],
+    "tomorrow": ["repu", "రేపు", "aane wala kal", "आने वाला कल"],
+    "this week": ["is hafte", "iss hafte", "is hafta", "is haftay", "इस हफ्ते", "इस हफ़्ते", "इस सप्ताह", "is saptah", "ee vaaram",
+                  "ee varam", "ee vaaramu", "ఈ వారం", "ee week", "ఈ వీక్"],
+    "last week": ["pichhle hafte", "pichle hafte", "pichhla hafta", "pichla hafta", "pichhle hafta", "पिछले हफ्ते", "पिछले हफ़्ते",
+                  "पिछला हफ्ता", "पिछले सप्ताह", "gaye hafte", "गए हफ्ते", "pichhle week", "pichle week", "gatha vaaram", "gata vaaram",
+                  "gatha varam", "గత వారం", "poyina vaaram", "poina vaaram", "పోయిన వారం", "mundati vaaram", "ముందటి వారం",
+                  "gatha week", "poyina week", "last vaaram", "last hafte"],
+    "this month": ["is mahine", "iss mahine", "is mahina", "इस महीने", "ee nela", "ఈ నెల", "ee masam", "ఈ మాసం"],
+    "last month": ["pichhle mahine", "pichle mahine", "pichhla mahina", "पिछले महीने", "पिछला महीना", "gatha nela", "gata nela", "గత నెల",
+                   "poyina nela", "పోయిన నెల", "pichhle month", "last nela"],
+    "week": ["hafte", "hafta", "hafton", "हफ्ते", "हफ़्ते", "हफ्ता", "हफ़्ता", "सप्ताह", "saptah", "vaaram", "varam", "వారం", "vaaralu",
+             "varalu", "వారాలు", "vaaraallo", "varallo", "vaaralalo", "వారాల్లో", "వారాలలో"],
+    "month": ["mahina", "mahine", "mahino", "महीना", "महीने", "महीनों", "nela", "నెల", "nelalu", "నెలలు", "nelallo", "నెలల్లో", "masam", "మాసం"],
+    "year": ["saal", "साल", "varsh", "वर्ष", "samvatsaram", "సంవత్సరం", "edadi", "ఏడాది"],
+    "days": ["din", "dinon", "dino", "दिन", "दिनों", "rojulu", "roojulu", "రోజులు", "rojullo", "రోజుల్లో"],
+    "last": ["pichhle", "pichle", "pichhli", "pichli", "pichhla", "pichla", "पिछले", "पिछली", "पिछला", "gatha", "gata", "గత", "poyina",
+             "పోయిన", "aakhri", "akhri", "aakhiri", "आख़िरी", "आखिरी", "chivari", "చివరి", "mundati", "ముందటి"],
+    # sales
+    "sales": ["business", "बिज़नेस", "बिजनेस", "బిజినెస్", "hisaab", "hisab", "हिसाब", "bikri", "bikree", "bikari", "बिक्री", "बिकरी", "सेल", "सेल्स", "dhandha", "dhanda", "धंधा", "ammakalu", "ammakaalu",
+              "ammakam", "అమ్మకాలు", "అమ్మకం", "సేల్స్", "vikrayam", "విక్రయం", "vikray", "विक्रय", "vyaparam", "vyaapaaram", "వ్యాపారం"],
+    "sold": ["becha", "bechaa", "beche", "bechi", "bechna", "bechte", "bechenge", "बेचा", "बेचे", "बेची", "बेचना", "बेचते", "bik", "bika",
+             "bikaa", "biki", "bikey", "बिका", "बिकी", "बिके", "bikta", "bikte", "bikti", "बिकता", "बिकते", "बिकती", "bikega", "bikenge",
+             "बिकेगा", "बिकेंगे", "ammanu", "ammaanu", "ammamu", "ammam", "ammaamu", "ammindi", "ammina", "ammaru", "ammudupoyindi",
+             "ammudu poyindi", "ammudaindi", "ammudayyindi", "ammudupoyina", "ammudupoyinavi", "ammudavutundi", "ammutunnayi",
+             "ammutundi", "ammudu", "అమ్మాను", "అమ్మాము", "అమ్మాం", "అమ్మింది", "అమ్మిన", "అమ్మారు", "అమ్ముడుపోయింది", "అమ్ముడైంది",
+             "అమ్ముడయ్యింది", "అమ్ముడుపోయిన", "అమ్ముడుపోయినవి", "అమ్ముడవుతోంది", "అమ్ముడవుతున్నాయి", "అమ్ముతున్నాయి", "అమ్ముడు"],
+    "earning": ["kamai", "kamaai", "kamaayi", "कमाई", "kamaya", "kamaaya", "कमाया", "kamate", "kamaate", "कमाते", "kamata", "kamaata",
+                "कमाता", "kamati", "kamaati", "कमाती", "sampadana", "sampaadana", "సంపాదన", "sampadinchindi", "సంపాదించింది",
+                "sampadistayi", "సంపాదిస్తాయి"],
+    "tell me": ["batao", "bataiye", "bataen", "bataye", "dikhao", "dikhaiye", "बताओ", "बताइए", "बताइये", "बताएं", "बताएँ",
+                "दिखाओ", "दिखाइए", "cheppandi", "cheppu", "chepandi", "చెప్పండి", "చెప్పు", "chupinchu", "chupinchandi", "చూపించు",
+                "చూపించండి"],
+    "income": ["paisa", "paise", "पैसा", "पैसे", "dabbu", "డబ్బు", "dabbulu", "డబ్బులు", "collection", "कलेक्शन", "కలెక్షన్",
+               "aamdani", "amdani", "aamdni", "आमदनी", "aadayam", "adayam", "aadaayam", "ఆదాయం", "galla", "गल्ला"],
+    "revenue": ["रेवेन्यू", "రెవెన్యూ"],
+    "changed": ["badla", "badli", "badle", "badlav", "badlaav", "बदला", "बदली", "बदले", "बदलाव", "farak", "fark", "farq", "फर्क", "फ़र्क",
+                "फरक", "antar", "अंतर", "maarindi", "marindi", "మారింది", "maarpu", "marpu", "మార్పు", "maarpulu", "మార్పులు", "teda",
+                "tedaa", "theda", "thedaa", "తేడా", "vyatyasam", "వ్యత్యాసం", "maarayi", "మారాయి"],
+    "compared": ["mukable", "muqable", "mukabale", "मुकाबले", "tulna", "तुलना", "polisthe", "poliste", "polchithe", "పోలిస్తే",
+                 "పోల్చితే", "polchi", "పోల్చి", "kante", "kanna", "కంటే", "కన్నా"],
+    "declined": ["ghat gaya", "ghat gayi", "ghat gaye", "घट गया", "घट गई", "घट गए", "ghati", "ghate", "घटी", "घटे", "giravat", "girawat", "गिरावट", "gira", "giri", "गिरा", "गिरी",
+                 "kam hui", "kam hua", "kam ho gayi", "kam ho gaya", "कम हुई", "कम हुआ", "कम हो गई", "कम हो गया", "taggindi", "తగ్గింది",
+                 "taggayi", "taggaayi", "తగ్గాయి", "taggudala", "తగ్గుదల", "padipoyindi", "పడిపోయింది", "padipoyayi", "పడిపోయాయి"],
+    "increased": ["badh gaya", "badh gayi", "badh gaye", "badh raha", "badh rahi", "badh rahe", "बढ़ गया", "बढ़ गई", "बढ़ गए",
+                  "बढ़ रहा", "बढ़ रही", "badhot", "badhotri", "बढ़ोतरी", "perigindi", "పెరిగింది", "perigayi",
+                  "perigaayi", "పెరిగాయి", "perugudala", "పెరుగుదల"],
+    "why": ["kyun", "kyu", "kyon", "kyoon", "kiyon", "kyoun", "क्यों", "क्यूं", "क्यूँ", "क्यू", "enduku", "endhuku", "ఎందుకు",
+            "kis wajah", "kis vajah", "किस वजह", "kaaranam", "karanam", "కారణం"],
+    "most": ["sabse zyada", "sabse jyada", "sabse jada", "sabse zyaada", "sabse adhik", "सबसे ज़्यादा", "सबसे ज्यादा", "सबसे अधिक", "sabse",
+             "सबसे", "ekkuva", "ekkuvaga", "ఎక్కువ", "ఎక్కువగా", "atyadhika", "atyadhikam", "అత్యధిక", "అత్యధికం", "annitikante ekkuva",
+             "annitikanna ekkuva", "అన్నిటికంటే ఎక్కువ", "అన్నింటికంటే ఎక్కువ"],
+    "products": ["saamaan", "saman", "samaan", "सामान", "maal", "माल", "cheezein", "cheezen", "chizen", "चीज़ें", "चीजें", "प्रोडक्ट",
+                 "प्रोडक्ट्स", "उत्पाद", "vastuvulu", "వస్తువులు", "utpattulu", "ఉత్పత్తులు", "sarukulu", "సరుకులు", "ప్రొడక్ట్స్", "ప్రొడక్ట్",
+                 "productlu", "itemlu", "ఐటమ్స్"],
+    "customers": ["grahak", "graahak", "grahakon", "ग्राहक", "ग्राहकों", "कस्टमर", "कस्टमर्स", "కస్టమర్లు", "కస్టమర్", "customerlu",
+                  "vinyogadarulu", "vinimayogadarulu", "వినియోగదారులు"],
+    # unavailable demand
+    "not available": ["nahi tha", "nahin tha", "nahi thi", "nahin thi", "nahi the", "nahin the", "नहीं था", "नहीं थी", "नहीं थे",
+                      "upalabdh nahi", "उपलब्ध नहीं", "available nahi", "available nahin", "nahi mila", "nahin mila", "nahi mile",
+                      "नहीं मिला", "नहीं मिले", "dorakaledu", "దొరకలేదు", "ledu", "లేదు", "levu", "లేవు", "lenidi", "lenivi", "లేనివి",
+                      "లేనిది", "andubatulo ledu", "andubaatulo ledu", "andubatulo levu", "అందుబాటులో లేదు", "అందుబాటులో లేవు"],
+    "out of stock": ["stock nahi", "stock nahin", "स्टॉक नहीं", "stock mein nahi", "स्टॉक में नहीं", "khatam", "khatm", "khattam", "ख़त्म", "खत्म", "khatam ho gaya", "khatam ho gaye", "khatam ho gayi", "ख़त्म हो गया",
+                     "खत्म हो गया", "खत्म हो गए", "aipoyindi", "ayipoyindi", "aipoyinavi", "ayipoyinavi", "అయిపోయింది", "అయిపోయినవి",
+                     "అయిపోయాయి", "aipoyayi"],
+    "asked for": ["maang", "मांग", "माँग", "maanga", "manga", "maangi", "mangi", "maange", "मांगा", "माँगा", "मांगी", "माँगी", "मांगे", "माँगे",
+                  "adigaru", "adigaaru", "అడిగారు", "adigina", "అడిగిన", "adiginavi", "అడిగినవి"],
+    "ask for": ["maang rahe", "माँग रहे", "मांग रहे", "maangte", "mangte", "maangta", "mangta", "मांगते", "माँगते", "मांगता", "माँगता",
+                "adugutunnaru", "అడుగుతున్నారు", "adugutaru", "adugutaaru", "అడుగుతారు", "adigite", "అడిగితే"],
+    "demand": ["డిమాండ్", "डिमांड"],
+    # reorder / low stock
+    "reorder": ["dobara order", "dubara order", "phir se order", "fir se order", "दोबारा ऑर्डर", "फिर से ऑर्डर", "री ऑर्डर", "रीऑर्डर",
+                "malli order", "మళ్ళీ ఆర్డర్", "మళ్లీ ఆర్డర్", "రీఆర్డర్", "రీ ఆర్డర్"],
+    "run out": ["kitne din chalega", "kitne din chalegi", "कितने दिन चलेगा", "कितने दिन चलेगी", "stock kitne din chalega",
+                "स्टॉक कितने दिन चलेगा", "enni rojulu vastundi", "ఎన్ని రోజులు వస్తుంది", "stock enni rojulu", "స్టాక్ ఎన్ని రోజులు"],
+    "order more": ["order cheyala", "order cheyyala", "ఆర్డర్ చేయాలా", "ఆర్డర్ చెయ్యాలా", "teppinchala", "తెప్పించాలా", "mangana", "mangaana", "mangwana", "mangvana", "mangwaana", "mangau", "mangaun", "mangaoon", "mangwau", "mangwaun",
+                   "mangwaoon", "mangwa", "mangwaye", "मंगाना", "मँगाना", "मंगवाना", "मँगवाना", "मंगाऊं", "मंगाऊँ", "मंगवाऊं",
+                   "मंगवाऊँ", "मंगवा", "मंगाएं", "मंगवाएं", "order karna", "order karun", "order karu", "order karoon", "order dena",
+                   "order doon", "order du", "ऑर्डर करना", "ऑर्डर करूं", "ऑर्डर करूँ", "ऑर्डर दूं", "ऑर्डर देना", "teppinchali",
+                   "teppinchaali", "తెప్పించాలి", "teppinchu", "తెప్పించు", "order cheyali", "order cheyyali", "ఆర్డర్ చేయాలి",
+                   "ఆర్డర్ చెయ్యాలి", "order ivvali", "ఆర్డర్ ఇవ్వాలి"],
+    "buy more": ["konala", "konaala", "కొనాలా", "kharidna", "kharidun", "kharidoon", "kharidu", "kharide", "kharid", "khareedna", "khareedun", "खरीदना", "खरीदूं",
+                 "खरीदूँ", "ख़रीदना", "ख़रीदूं", "खरीदें", "konali", "konaali", "కొనాలి", "konalsinavi", "కొనాల్సినవి", "konukovali",
+                 "కొనుక్కోవాలి", "konalsindi", "కొనాల్సింది"],
+    "stock up": ["stock lana", "stock laana", "स्टॉक लाना", "stock bharna", "स्टॉक भरना", "stock nimpali", "స్టాక్ నింపాలి"],
+    "running low": ["khatam ho jayega", "khatam ho jaega", "khatam ho jayenge", "khatam ho jaenge", "खत्म हो जाएगा", "ख़त्म हो जाएगा",
+                    "खत्म हो जाएंगे", "ख़त्म हो जाएँगे", "kam ho raha", "kam ho rahe", "kam ho rahi", "kam pad raha", "kam pad rahe", "kam padne wala", "kam padne wale",
+                    "कम हो रहा", "कम हो रहे", "कम हो रही", "कम पड़ रहा", "कम पड़ रहे", "कम पड़ने वाला", "khatam ho raha", "khatam ho rahe",
+                    "khatam ho rahi", "khatam hone wala", "khatam hone wale", "khatam hone vala", "khatam hone wali", "ख़त्म हो रहा",
+                    "खत्म हो रहा", "खत्म हो रहे", "ख़त्म होने वाला", "खत्म होने वाले", "खत्म होने वाला", "खत्म होने वाली", "aipotunnayi",
+                    "aipotunnai", "ayipotunnayi", "aipotundi", "ayipotundi", "aipothundi", "అయిపోతున్నాయి", "అయిపోతుంది",
+                    "aipovachu", "aipovachchu", "అయిపోవచ్చు", "takkuvaga unnayi", "takkuva unnayi", "takkuvaga unnavi",
+                    "takkuvaga undi", "తక్కువగా ఉన్నాయి", "తక్కువ ఉన్నాయి", "తక్కువగా ఉన్నవి", "తక్కువగా ఉంది", "stock takkuva",
+                    "takkuva stock", "stock kam", "kam stock", "stock low", "स्टॉक कम", "कम स्टॉक", "స్టాక్ తక్కువ", "తక్కువ స్టాక్"],
+    # negotiation
+    "negotiate": ["mol bhav", "molbhav", "mol bhaav", "मोल भाव", "मोलभाव", "bhav tav", "bhaav taav", "भाव ताव", "beram", "beraalu",
+                  "beralu", "బేరం", "బేరాలు", "beram aadu", "beramaadu", "beramaade", "beramadu", "beramade", "beramaadutaru",
+                  "beramaadevaru", "బేరమాడే", "బేరమాడతారు", "బేరమాడుతారు", "బేరమాడేవారు", "beram chestaru", "beram chese",
+                  "బేరం చేస్తారు", "బేరం చేసే"],
+    "discount": ["chhoot", "chhut", "choot", "छूट", "kam karo", "kam kar", "kam karne", "kam karwa", "kam karwate", "kam karvate",
+                 "kam karwana", "कम करो", "कम कर", "कम करने", "कम करवाते", "daam kam", "दाम कम", "डिस्काउंट", "taggimpu", "తగ్గింపు",
+                 "tagginchu", "tagginchandi", "tagginchamani", "తగ్గించమని", "తగ్గించండి", "takkuva cheyyandi", "డిస్కౌంట్"],
+    "about": ["baare mein", "bare mein", "baare me", "bare me", "बारे में", "gurinchi", "గురించి"],
+    "which": ["kaun se", "kaun sa", "kaun si", "kon se", "kon sa", "kon si", "कौन से", "कौन सा", "कौन सी", "kaunse", "kaunsa", "kaunsi",
+              "konse", "konsa", "konsi", "कौनसे", "कौनसा", "कौनसी", "kis", "किस", "kin", "किन", "ఏ", "evi", "ఏవి"],
+    "who": ["kaun", "kon", "koun", "कौन", "kisne", "किसने", "evaru", "evvaru", "ఎవరు", "ఎవ్వరు"],
+    "who owns": ["kiske paas", "किसके पास", "kiski zimmedari", "किसकी ज़िम्मेदारी", "किसकी जिम्मेदारी", "kaun karega", "कौन करेगा",
+                 "kaun dekhega", "कौन देखेगा", "evaru chestaru", "ఎవరు చేస్తారు", "evari baadhyata", "evari badhyata", "ఎవరి బాధ్యత"],
+    # decisions
+    "decisions": ["faisla", "faisle", "faislon", "faisala", "फैसला", "फ़ैसला", "फैसले", "फ़ैसले", "फैसलों", "फ़ैसलों", "nirnay", "nirnaya",
+                  "निर्णय", "निर्णयों", "डिसीजन", "डिसिशन", "nirnayam", "nirnayalu", "నిర్ణయం", "నిర్ణయాలు", "tirmanam", "theermanam",
+                  "తీర్మానం", "తీర్మానాలు", "decisionlu", "డెసిషన్", "డెసిషన్లు", "డిసిషన్", "డిసిషన్లు"],
+    "decided": ["tay kiya", "tay kiye", "tay hua", "tay hue", "tai kiya", "tai hua", "तय किया", "तय किए", "तय किये", "तय हुआ", "तय हुए",
+                "decide kiya", "decide kiye", "decide hua", "decide hue", "faisla kiya", "faisla liya", "faisle liye", "फैसला किया",
+                "फैसला लिया", "फ़ैसला लिया", "फैसले लिए", "फ़ैसले लिए", "nirnayinchamu", "nirnayinchaam", "nirnayinchindi",
+                "nirnayincharu", "nirnayinchaaru", "నిర్ణయించాం", "నిర్ణయించాము", "నిర్ణయించింది", "నిర్ణయించారు", "decide chesam",
+                "decide chesamu", "decide chesaamu", "decide chesaru", "decide chesindi", "తీర్మానించాం", "తీర్మానించారు",
+                "nirnayam teesukunnam", "nirnayam tisukunnam", "నిర్ణయం తీసుకున్నాం", "నిర్ణయాలు తీసుకున్నాం"],
+    "pending": ["migili", "మిగిలి", "migilipoyayi", "మిగిలిపోయాయి", "migilunnayi", "మిగిలున్నాయి", "lambit", "लंबित", "atke hue", "atka hua", "atke", "अटके हुए", "अटका हुआ", "अटके", "पेंडिंग", "పెండింగ్", "pendinglo",
+                "migilina", "మిగిలిన", "aagipoyina", "ఆగిపోయిన"],
+    "still": ["abhi tak", "ab tak", "अभी तक", "अब तक", "abhi bhi", "अभी भी", "inka", "inkaa", "ఇంకా"],
+    # recurring problems
+    "again and again": ["baar baar", "bar bar", "बार बार", "har baar", "हर बार", "baarambaar", "barambar", "बारंबार", "hamesha",
+                        "हमेशा", "malli malli", "మళ్ళీ మళ్ళీ", "మళ్లీ మళ్లీ", "pade pade", "పదే పదే", "tirigi tirigi", "marala marala",
+                        "మరల మరల"],
+    "recurring": ["punaravrutam", "punaravritam", "పునరావృతం", "punaravriti", "पुनरावृत्ति"],
+    "problems": ["dikkat", "dikkatein", "dikkaten", "दिक्कत", "दिक्कतें", "samasya", "samasyayen", "samasyaen", "समस्या", "समस्याएं",
+                 "समस्याएँ", "pareshani", "pareshaani", "परेशानी", "परेशानियां", "mushkil", "मुश्किल", "gadbad", "garbad", "गड़बड़",
+                 "प्रॉब्लम", "प्रॉब्लम्स", "इश्यू", "samasyalu", "సమస్యలు", "సమస్య", "ibbandi", "ibbandulu", "ఇబ్బంది", "ఇబ్బందులు",
+                 "problemlu", "ప్రాబ్లమ్స్", "ప్రాబ్లమ్", "ప్రాబ్లంలు", "issuelu", "ఇష్యూలు"],
+    # attention
+    "focus": ["drushti", "drishti", "దృష్టి", "दृष्टि"],
+    "attention": ["dhyan", "dhyaan", "ध्यान", "gaur", "ग़ौर", "gamaninchali", "gamaninchaali", "గమనించాలి", "dhyasa", "ధ్యాస",
+                  "shraddha", "శ్రద్ధ", "pattinchukovali", "పట్టించుకోవాలి", "chusukovali", "choosukovali", "చూసుకోవాలి"],
+    "urgent": ["zaruri", "zaroori", "jaruri", "jaroori", "जरूरी", "ज़रूरी", "turant", "तुरंत", "avasaram", "avasaramaina", "అవసరమైన",
+               "atyavasaram", "అత్యవసరం", "urgentga"],
+    "priority": ["mukhyamaina", "ముఖ్యమైన", "mukhyam", "ముఖ్యం", "pradhanyata", "प्राथमिकता", "prathamikta"],
+    "what should i": ["kya karun", "kya karu", "kya karoon", "kya karna chahiye", "kya karna hai", "क्या करूं", "क्या करूँ",
+                      "क्या करना चाहिए", "क्या करना है", "emi cheyali", "em cheyali", "enti cheyali", "emi cheyyali", "em cheyyali",
+                      "ఏమి చేయాలి", "ఏం చేయాలి", "ఏమి చెయ్యాలి", "ఏం చెయ్యాలి", "emi chudali", "em chudali", "ఏమి చూడాలి", "ఏం చూడాలి"],
+    # product questions
+    "price of": ["daam", "dam", "दाम", "keemat", "kimat", "qeemat", "कीमत", "क़ीमत", "bhav", "bhaav", "भाव", "kitne ka", "kitne ki",
+                 "कितने का", "कितने की", "dhara", "ధర", "dharalu", "ధరలు", "vela", "వెల"],
+    "how much": ["entha", "enta", "ఎంత"],
+    "how many": ["enni", "ఎన్ని"],
+    "stock of": ["stock kitna", "kitna stock", "stock kitne", "स्टॉक कितना", "कितना स्टॉक", "stock entha", "entha stock", "stock enta",
+                 "స్టాక్ ఎంత", "ఎంత స్టాక్", "enni unnayi", "ఎన్ని ఉన్నాయి", "kitna bacha", "kitne bache", "कितना बचा", "कितने बचे"],
+    "how is it selling": ["kaisa bik raha", "kaise bik rahe", "kaisi bik rahi", "कैसा बिक रहा", "कैसे बिक रहे", "कैसी बिक रही",
+                          "ela ammudupotundi", "ela ammudavutondi", "ela ammudavutundi", "ela ammutundi", "ela ammutunnayi", "ela ammudavutunnayi", "ela ammudupotunnayi",
+                          "ఎలా అమ్ముడవుతోంది", "ఎలా అమ్ముడుపోతోంది", "ఎలా అమ్ముడవుతున్నాయి", "ఎలా అమ్ముతోంది"],
+    # meetings
+    "meeting": ["baithak", "baithaq", "बैठक", "बैठकों", "मीटिंग", "मीटिंगों", "samavesham", "samavesam", "సమావేశం", "మీటింగ్"],
+    "tasks": ["टास्क", "टास्क्स", "panulu", "పనులు", "pani", "పని", "taskulu", "టాస్క్‌లు", "టాస్క్స్",
+              "టాస్క్"],
+    "overdue": ["der se", "देर से", "der ho gayi", "देर हो गई", "late ho gaye", "late ho gaya", "लेट", "deadline nikal gayi",
+                "deadline nikal gaya", "deadline nikal gaye", "डेडलाइन निकल गई", "डेडलाइन निकल गयी", "samay seema paar", "समय सीमा पार",
+                "ओवरड्यू", "aalasyam", "alasyam", "ఆలస్యం", "aalasyamaina", "alasyamaina", "ఆలస్యమైన", "gaduvu daatina",
+                "gaduvu dhatina", "గడువు దాటిన", "gaduvu daatinavi", "గడువు దాటినవి", "gaduvu daatayi", "gaduvu datayi", "గడువు దాటాయి", "gaduvu mugisina", "గడువు ముగిసిన",
+                "deadline daatina", "late ayina", "లేట్ అయిన", "ఓవర్‌డ్యూ"],
+    "deadline": ["samay seema", "समय सीमा", "समयसीमा", "डेडलाइन", "gaduvu", "గడువు", "డెడ్‌లైన్"],
+    "discussed": ["charcha", "चर्चा", "baat hui", "बात हुई", "charchinchamu", "charchinchaam", "చర్చించాం", "చర్చించాము", "charcha",
+                  "చర్చ", "matladukunnam", "మాట్లాడుకున్నాం", "matladam", "మాట్లాడాం"],
+    "owner": ["zimmedar", "zimmedaar", "ज़िम्मेदार", "जिम्मेदार", "baadhyata", "badhyata", "బాధ్యత"],
+    # loanwords written in script
+    "stock": ["स्टॉक", "స్టాక్"],
+    "confirmed": ["कन्फर्म", "కన్ఫర్మ్"],
+    "order": ["ऑर्डर", "आर्डर", "ఆర్డర్"],
+}
+# number words: only read as numbers right before a unit word ("do hafte", "saat din", "రెండు వారాలు")
+NUMBERS: dict[int, list[str]] = {
+    1: ["ek", "एक", "okati", "oka", "ఒకటి", "ఒక"], 2: ["do", "दो", "rendu", "రెండు"], 3: ["teen", "तीन", "moodu", "mudu", "మూడు"],
+    4: ["chaar", "char", "चार", "naalugu", "nalugu", "నాలుగు"], 5: ["paanch", "panch", "पांच", "पाँच", "aidu", "ayidu", "ఐదు"],
+    6: ["chhe", "chhah", "छह", "छः", "aaru", "ఆరు"], 7: ["saat", "सात", "edu", "eedu", "ఏడు"], 10: ["das", "दस", "padi", "పది"],
+    14: ["chaudah", "chaudha", "चौदह", "padhnalugu", "padnalugu", "పద్నాలుగు"], 15: ["pandrah", "पंद्रह", "padihenu", "పదిహేను"],
+    30: ["tees", "तीस", "muppai", "muppay", "ముప్పై", "ముప్ఫై"],
+}
+_UNITS = {"days": "days", "week": "weeks", "month": "months"}
+# words told apart from other words only by vowel length or a dot, which skeletons ignore: matched by exact spelling only
+# ("kaam" = work / tasks, but "kam" = less; "बढ़ा" = increased, but "bada" = big and "baad" = after)
+EXACT_ONLY: dict[str, str] = {"kaam": "tasks", "काम": "tasks", "kaamon": "tasks", "कामों": "tasks", "kamon": "tasks",
+                              **{unicodedata.normalize("NFC", w): "increased" for w in ("बढ़ा", "बढ़ी", "बढ़े", "बढा", "बढी", "बढे")}}
+
+# Telugu postpositions / plural endings and Hindi plural endings, stripped from a word that is otherwise unknown
+# ("meetinglo" -> "meeting", "decisionlu" -> "decision", "మీటింగ్‌లో" -> "మీటింగ్").
+_SUFFIXES = ("loni", "lonu", "ulu", "ulo", "lu", "lo", "ki", "ku", "ni", "nu", "tho", "to", "on")
+_ROMAN_SUFFIXES = ("loni", "lonu", "ulu", "ulo", "lu", "lo", "tho", "to")  # romanised Telugu endings ("vaaramlo", "nelalo")
+# English words that Hinglish / Tenglish speakers inflect with those suffixes
+LOANWORDS = {"meeting", "meetings", "pending", "stock", "order", "orders", "decision", "decisions", "task", "tasks", "sale", "sales",
+             "product", "products", "week", "month", "customer", "customers", "discount", "problem", "problems", "deadline", "item",
+             "items", "revenue", "issue", "issues", "action"}
+
+# kal: tense of the other words decides the day
+_PAST = ["tha", "thi", "the", "hua", "hui", "hue", "huye", "kiya", "kiye", "liya", "liye", "becha", "beche", "bechi", "bika", "biki",
+         "bike", "mila", "mili", "mile", "aaya", "aayi", "aaye", "gaya", "gayi", "gaye", "maanga", "थे", "था", "थी", "हुआ", "हुई",
+         "हुए", "किया", "किए", "लिया", "लिए", "बेचा", "बेचे", "बेची", "बिका", "बिकी", "बिके", "मिला", "मिली", "मिले", "आया", "आई",
+         "आए", "गया", "गई", "गए", "मांगा"]
+_FUTURE = ["hoga", "hogi", "honge", "karna", "karni", "karne", "karenge", "karunga", "karungi", "karoon", "karun", "chahiye", "lana",
+           "mangana", "mangwana", "aayega", "aayegi", "bikega", "bikegi", "bikenge", "jayega", "jaega", "dena", "होगा", "होगी", "होंगे",
+           "करना", "करनी", "करने", "करेंगे", "करूंगा", "करूं", "चाहिए", "लाना", "मंगाना", "मंगवाना", "आएगा", "आएगी", "बिकेगा",
+           "बिकेगी", "बिकेंगे", "जाएगा", "देना"]
+_KAL = {"kal", "kall", "कल"}
+_KAM = {"kam", "कम", "takkuva", "thakkuva", "takkuvaga", "తక్కువ", "తక్కువగా"}
+_BAAKI = {"baaki", "baki", "baqi", "बाकी", "बाक़ी", "baaqi"}
+_SALES_GLOSSES = {"sales", "sold", "earning", "income", "revenue"}
+
+# Common English words never matched fuzzily (only an exact listed spelling can turn them into a gloss).
+ENGLISH_COMMON = set("""a about after again all also am an and any are as ask asked at be been before being best between both but
+buy by came can change changed compare compared customer customers day days decide decided decision decisions did do does doing
+done down during each earn every fell few for from get give go going good had has have he her here high him his how i if in into
+is it its item items just last late less let like list low made make many me meeting meetings more most much my need needs new
+next no not now of off old on once one only open or order orders other our out over owner pending per price problem problems
+product products rate reorder repeat revenue right run running sale sales same say see sell selling she should show sold some
+still stock take tasks tell than that the their them then there these they this those time to today told too top under up us
+very was we week weeks were what when where which while who why will with without would year yes yesterday you your
+collection business money""".split())
+
+# Romanised Hindi / Telugu function words: never meaningful as a meeting-search topic.
+FUNCTION_WORDS = set("""kya kaun kaunsa kaunse kaunsi kitna kitne kitni kab kahan kaise kaisa kaisi hai hain tha thi the hua hui
+hue mein main mai mujhe hume humne hamne maine aap aapne please kripya zara batao bataiye bataye bataen dikhao par aur bhi abhi
+kuch koi wala wale wali raha rahe rahi karna karo kiya kiye liya liye diya hona hoga chahiye sakta sakte yeh woh kis kisi sab
+sabhi saare baare bare unka unki mera meri hamara hamari apna apni kal kab enti emiti emi ela enni entha evaru eppudu ekkada edi
+evi lo mana manam nenu naaku naku meeru mee cheppandi cheppu dayachesi andi garu undi unnayi unnadi unna ayindi jarigindi chesam
+chesamu chesaru chesina gurinchi kosam kuda kooda inka ippudu anni emaina emanna""".split())
+
+
+@dataclass
+class Normalised:
+    text: str                       # the gloss (the original lower-cased text when nothing was recognised)
+    original: str = ""              # the question, lower-cased, whitespace collapsed
+    indic: bool = False             # Hindi / Telugu recognised (script or vocabulary)
+    script: str = "latin"           # latin | devanagari | telugu | mixed
+    kal: str | None = None          # "yesterday" / "tomorrow" when the question said "kal"
+    kal_ambiguous: bool = False     # "kal" with no tense cue (read as yesterday)
+    glosses: list[str] = field(default_factory=list)
+
+
+def _light(tok: str) -> str:
+    return unicodedata.normalize("NFC", tok.lower()).translate(_ZW)
+
+
+def _key(tok: str) -> str:
+    return skeleton(translit(_light(tok)))
+
+
+def _build():
+    phrases: dict[tuple, str] = {}
+    exact: dict[tuple, set] = {}
+    for gloss, variants in VOCAB.items():
+        for v in variants:
+            toks = [t for _, _, t in _tokens(_light(v))]
+            key = tuple(_key(t) for t in toks)
+            if not all(key):
+                raise ValueError(f"empty skeleton in vocabulary entry {v!r}")
+            if phrases.get(key, gloss) != gloss:
+                raise ValueError(f"vocabulary clash: {v!r} -> {gloss!r} and {phrases[key]!r}")
+            phrases[key] = gloss
+            exact.setdefault(key, set()).add(tuple(_light(t) for t in toks))
+    numbers = {}
+    for n, vs in NUMBERS.items():
+        for v in vs:
+            numbers[_key(v)] = n
+    return phrases, exact, numbers, max(len(k) for k in phrases)
+
+
+_PHRASES, _EXACT, _NUMBER_KEYS, _MAXLEN = _build()
+_SET = lambda words: {_key(w) for w in words}
+_PAST_KEYS, _FUTURE_KEYS = map(_SET, (_PAST, _FUTURE))
+
+
+def _allowed(raw: list[str], key: tuple) -> bool:
+    """Romanised (ASCII) words match exactly as listed, or fuzzily only when at least one of them is not a common English word."""
+    if not all(t.isascii() for t in raw):
+        return True
+    if tuple(raw) in _EXACT.get(key, ()):
+        return True
+    if len(raw) == 1 and len(key[0]) < 3:
+        return False  # a two-letter skeleton ("gt", "bd") is too unspecific to match a spelling that is not listed
+    return any(t not in ENGLISH_COMMON and len(t) >= (3 if len(raw) > 1 else 4) for t in raw)
+
+
+def _suffix_match(raw: str) -> tuple[str, bool] | None:
+    """'meetinglo' -> 'meeting'; 'మీటింగ్‌లో' / 'vaaramtho' -> the gloss of మీటింగ్ / vaaram; 'decisionlu' -> 'decision'."""
+    low = translit(_light(raw))
+    for suf in _SUFFIXES:
+        if not low.endswith(suf) or len(low) - len(suf) < 3:
+            continue
+        base = low[: -len(suf)]
+        if raw.isascii() and base in LOANWORDS:
+            return base, False  # an English loanword with a Telugu / Hindi ending alone does not make a question Hindi / Telugu
+        if raw.isascii() and (base in ENGLISH_COMMON or suf not in _ROMAN_SUFFIXES):
+            continue
+        if len(skeleton(base)) < 2:
+            continue
+        g = _PHRASES.get((skeleton(base),))
+        if g:
+            return g, True
+    return None
+
+
+# Stems of inflected Hindi / Telugu verbs and nouns (a word starting with one, in its plain Latin transliteration, gets the gloss
+# when nothing else matched it): ammudupoyaayi / అమ్ముడుపోయాయి -> sold, bikne -> sold, beramaadevaallu -> negotiate.
+STEMS: dict[str, str] = {"amm": "sold", "bik": "sold", "bech": "sold", "kharid": "buy more", "khareed": "buy more",
+                         "teppinch": "order more", "beram": "negotiate", "nirnay": "decisions", "faisl": "decisions",
+                         "samasy": "problems", "ibband": "problems", "dikkat": "problems", "perig": "increased", "adig": "asked for",
+                         "adug": "ask for", "migil": "pending", "aalasy": "overdue", "alasy": "overdue", "charchinch": "discussed"}
+
+
+def _stem_match(raw: str) -> str | None:
+    if raw.isascii() and (raw in ENGLISH_COMMON or len(raw) < 5):
+        return None
+    low = translit(_light(raw))
+    low = re.sub(r"(.)\1+", r"\1\1", low.replace("ee", "i").replace("aa", "a"))
+    for stem, g in sorted(STEMS.items(), key=lambda x: -len(x[0])):
+        st = stem.replace("ee", "i").replace("aa", "a")
+        if low.startswith(st) and len(low) >= len(st) + 2:
+            return g
+    return None
+
+
+# Very common romanised Hindi / Telugu words that are not English: they mark a question as Hindi / Telugu (so mixed
+# phrases like "stock low unna products" are read with the vocabulary) without being glossed themselves.
+INDIC_MARKERS = {"kya", "kaun", "kaunsa", "kaunse", "kaunsi", "kitna", "kitne", "kitni", "hai", "hain", "tha", "thi", "mein", "mujhe",
+                 "hume", "humne", "hamne", "maine", "aap", "aapne", "kripya", "zara", "aur", "bhi", "abhi", "kuch", "koi", "raha",
+                 "rahe", "rahi", "karna", "karo", "kiya", "kiye", "chahiye", "kaise", "kaisa", "kaisi", "kahan", "enti", "emiti",
+                 "emi", "ela", "enni", "evaru", "eppudu", "ekkada", "nenu", "naaku", "naku", "meeru", "undi", "unnayi", "unnadi",
+                 "unna", "unnai", "ayindi", "jarigindi", "chesam", "chesamu", "chesaru", "gurinchi", "kosam", "ippudu", "emaina",
+                 "evi", "edi", "bhai", "yaar", "ji", "andi", "garu", "anna"}
+
+
+def normalise(question: str) -> Normalised:
+    text = " ".join((question or "").lower().split())
+    toks = _tokens(text)
+    raws = [_light(t) for _, _, t in toks]
+    keys = [skeleton(translit(r)) for r in raws]
+    scripts = {_script(ch) for ch in text if _script(ch) != "latin"}
+    script = "mixed" if len(scripts) > 1 else ("devanagari" if "deva" in scripts else "telugu" if "telu" in scripts else "latin")
+    reps: list[tuple[int, int, str, bool]] = []  # (start, end, gloss, is a Hindi / Telugu word)
+    i = 0
+    while i < len(toks):
+        # number word / digits + a Hindi / Telugu unit word: "do hafte" -> "2 weeks", "pichhle 30 din" -> "last 30 days"
+        if i + 1 < len(toks) and (keys[i] in _NUMBER_KEYS or keys[i].isdigit()) and (keys[i + 1],) in _PHRASES \
+                and _PHRASES[(keys[i + 1],)] in _UNITS and raws[i + 1] not in ENGLISH_COMMON:
+            n = int(keys[i]) if keys[i].isdigit() else _NUMBER_KEYS[keys[i]]
+            unit = _PHRASES[(keys[i + 1],)]
+            reps.append((toks[i][0], toks[i + 1][1], f"{n} {_UNITS[unit] if n != 1 else unit}", True))
+            i += 2
+            continue
+        if raws[i] in EXACT_ONLY:
+            reps.append((toks[i][0], toks[i][1], EXACT_ONLY[raws[i]], True))
+            i += 1
+            continue
+        for L in range(min(_MAXLEN, len(toks) - i), 0, -1):
+            key = tuple(keys[i:i + L])
+            if key in _PHRASES and _allowed(raws[i:i + L], key):
+                # an all-English phrase ("stock low") is applied only when something else shows the question is Hindi / Telugu
+                native = not all(t.isascii() and t in ENGLISH_COMMON for t in raws[i:i + L])
+                reps.append((toks[i][0], toks[i + L - 1][1], _PHRASES[key], native))
+                i += L
+                break
+        else:
+            if raws[i] not in _KAL | _KAM | _BAAKI:
+                g = _suffix_match(raws[i])
+                if g:
+                    reps.append((toks[i][0], toks[i][1], *g))
+                elif (g := _stem_match(raws[i])):
+                    reps.append((toks[i][0], toks[i][1], g, True))
+            i += 1
+    glosses = [r[2] for r in reps]
+    indic = bool(scripts) or any(r[3] for r in reps) or any(r in INDIC_MARKERS for r in raws)
+    out = Normalised(text=text, original=text, script=script, glosses=glosses)
+    # context words: kal (yesterday / tomorrow), kam / takkuva (declined / running low), baaki (pending / left)
+    taken = {j for j, (s, e, _) in enumerate(toks) if any(r[0] <= s and e <= r[1] for r in reps)}
+    for j, k in enumerate(keys):
+        if j in taken:
+            continue
+        s, e = toks[j][0], toks[j][1]
+        if raws[j] in _KAL:
+            past = any(x in _PAST_KEYS for x in keys)
+            future = any(x in _FUTURE_KEYS for x in keys)
+            out.kal = "tomorrow" if future and not past else "yesterday"
+            out.kal_ambiguous = past == future
+            reps.append((s, e, out.kal, True))
+            indic = True
+        elif raws[j] in _KAM:
+            reps.append((s, e, "declined" if _SALES_GLOSSES & set(glosses) else "running low", True))
+            indic = True
+        elif raws[j] in _BAAKI:
+            reps.append((s, e, "left" if {"stock", "stock of"} & set(glosses) or "stock" in text else "pending", True))
+            indic = True
+    if not indic:
+        return out
+    out.indic = True
+    reps.sort()
+    parts, pos = [], 0
+    for s, e, g, _ in reps:
+        parts.append(text[pos:s] + g)
+        pos = e
+    parts.append(text[pos:])
+    out.text = "".join(parts).translate(str.maketrans(_DIGITS))
+    out.glosses = [r[2] for r in reps]
+    return out
+
+
+def word_keys(text: str) -> list[str]:
+    """Skeleton of every word of `text` (any script), for transliteration-insensitive name matching."""
+    return [_key(t) for _, _, t in _tokens(" ".join(text.lower().split()))]
+
+
+# Gloss words that are time / question / function words, not meeting topics (a Hindi / Telugu question's meeting search
+# skips them, as the English stop list skips "what", "last", "previous" ...).
+_TOPIC_GLOSSES = {"price", "discount", "stock", "sales", "revenue", "customers", "products", "problems", "deadline", "income"}
+GLOSS_FUNCTION_WORDS = {w for g in VOCAB for w in g.split()} - _TOPIC_GLOSSES | {"declined", "running", "low", "left", "pending",
+                                                                                 "weeks", "months"}
+
+
+def words(text: str) -> list[str]:
+    """The words of `text` (any script), lower-cased, without zero-width joiners: exact matching of short names."""
+    return [_light(t) for _, _, t in _tokens(" ".join(text.lower().split()))]
