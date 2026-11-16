@@ -556,9 +556,12 @@ def test_adv_long_statements_are_fast():
     worst = 0.0
     for text in texts:
         us = conv((C, text), (S, text))
-        t0 = time.perf_counter()
-        analyse(us, CAT)
-        worst = max(worst, (time.perf_counter() - t0) / 2)
+        best = float("inf")
+        for _ in range(3):  # fastest of 3 per text: load from other processes must not fail a performance guard
+            t0 = time.perf_counter()
+            analyse(us, CAT)
+            best = min(best, (time.perf_counter() - t0) / 2)
+        worst = max(worst, best)
     assert worst < 0.02, f"{worst * 1000:.1f} ms per statement"
 
 

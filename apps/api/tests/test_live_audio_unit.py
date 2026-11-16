@@ -222,7 +222,14 @@ def test_a_retryable_transcription_error_is_retried_once():
 
 def test_provider_failure_discards_the_segment_and_stops_the_stream():
     m, st = mk(provider=Flaky(["provider_unavailable"] * 5))
-    send(m, st, chunks(utterances(500, 1500, 1000, 1500, 1000)))
+    # The transcription thread may stop the stream while chunks are still arriving; the later chunks are then refused
+    # with 409 stream_stopped (correct: the browser stops sending). Which chunk that happens on depends on thread timing.
+    for i, c in enumerate(chunks(utterances(500, 1500, 1000, 1500, 1000))):
+        try:
+            m.receive(st, i, i * 500, c)
+        except ApiError as e:
+            assert e.status_code == 409 and e.detail["code"] == "stream_stopped"
+            break
     wait_idle(m, st)
     assert st.state == "stopped" and st.stop_reason == "provider_failed"
     assert m.persist.finals == [] and m.status(st)["buffered_audio_bytes"] == 0

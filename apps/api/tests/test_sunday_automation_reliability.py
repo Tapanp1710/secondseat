@@ -154,8 +154,14 @@ def test_external_worker_restart_recovers_with_configured_timeout(only, monkeypa
     owner("update sd.jobs set status = 'running', attempts = 1, locked_by = 'external:old', locked_at = now() - interval '4 minutes' where id = %s", jid)
     w = Wk.Worker(mode="external", schedule=False)
     assert w.lock_timeout_min == 3
-    res = w.run_once()
-    assert res["recovered"] >= 1 and RAN[token] == [7] and job(jid)["status"] == "done"  # recovery is global: other stale leases may count
+    # Recovery is global: stale leases left by earlier tests are requeued too and are claimed first (older ids, batch of
+    # 5), so this job may need a few passes. It must still run exactly once.
+    recovered = 0
+    for _ in range(20):
+        recovered += w.run_once()["recovered"]
+        if job(jid)["status"] == "done":
+            break
+    assert recovered >= 1 and RAN[token] == [7] and job(jid)["status"] == "done"
 
 
 def test_two_worker_processes_never_run_the_same_job(only, tmp_path):
