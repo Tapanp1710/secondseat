@@ -259,7 +259,9 @@ def scan(conn: Connection, business_id: str) -> dict:
             out["proposals"] += 1
 
     if "low_stock" in on:
-        for f in _low_stock(conn, business_id, s):
+        found = _low_stock(conn, business_id, s)
+        _expire_resolved(conn, business_id, "low_stock", [f"low_stock:{f['product']['id']}" for f in found])
+        for f in found:
             p = f["product"]
             note("low_stock", f["severity"], f["title"], f["body"], dedupe_key=f"low_stock:{p['id']}", evidence=f["evidence"],
                  link=f"/products/{p['id']}")
@@ -277,7 +279,9 @@ def scan(conn: Connection, business_id: str) -> dict:
         for f in _decision_ageing(conn, business_id, s):
             note("decision_ageing", f["severity"], f["title"], f["body"], dedupe_key=f["key"], evidence=f["evidence"], link="/decisions")
     if "price_anomaly" in on:
-        for f in _price_anomaly(conn, business_id, s):
+        found = _price_anomaly(conn, business_id, s)
+        _expire_resolved(conn, business_id, "price_anomaly", [f"price:decision:{f['decision']['id']}" for f in found])
+        for f in found:
             d = f["decision"]
             note("price_anomaly", "warning", f["title"], f["body"], dedupe_key=f"price:decision:{d['id']}", evidence=f["evidence"],
                  link=f"/decisions/{d['id']}")
@@ -304,6 +308,18 @@ def scan(conn: Connection, business_id: str) -> dict:
                                and due_at <= now() order by id limit 100""", b=business_id):
             jobs.enqueue(conn, "action.execute", business_id, {"action_id": a["id"]}, dedupe_key=f"action.execute:{a['id']}")
     return out
+
+
+def _expire_resolved(conn: Connection, b: str, detector: str, still: list[str]) -> int:
+    """A detector's open proposal whose condition no longer holds (the product was restocked) is expired, so the old terms
+    can never be approved and executed on stale data. Only proposals this detector made; never a user's request."""
+    from . import actions as A
+    n = 0
+    for a in rows(conn, """select id, business_id, version from sd.actions where business_id = :b and detector = :d and status = 'proposed'
+                           and not (dedupe_key = any(cast(:k as text[]))) order by id for update skip locked""", b=b, d=detector, k=still):
+        A._expire(conn, a)
+        n += 1
+    return n
 
 
 def _open(conn: Connection, b: str, key: str) -> bool:

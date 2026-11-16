@@ -161,7 +161,10 @@ def claim(conn: Connection, wid: str, limit: int = 5) -> list[dict]:
     return sorted(got, key=lambda j: j["id"])
 
 
-_SECRETISH = [(re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.I), "<url>"), (re.compile(r"(password|token|secret|key)\s*[=:]\s*\S+", re.I), r"\1=<redacted>"),
+# also the quoted forms of a dict/JSON repr ({'password': 'x'}, "api_key": "x"), bearer tokens and sk-style API keys
+_SECRETISH = [(re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.I), "<url>"),
+              (re.compile(r"(password|token|secret|key)['\"]?\s*[=:]\s*(?:'[^']*'|\"[^\"]*\"|\S+)", re.I), r"\1=<redacted>"),
+              (re.compile(r"\bbearer\s+\S+", re.I), "Bearer <redacted>"), (re.compile(r"\bsk-[\w-]{8,}"), "<api-key>"),
               (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]*"), "<jwt>"), (re.compile(r"\s+"), " ")]
 
 
