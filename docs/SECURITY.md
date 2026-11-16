@@ -74,10 +74,12 @@ permission tests in `tests/test_intelligence.py`.
 | Audit | `meeting.live_*` and `meeting.speaker_mapped` hold ids, counts and reason codes, never transcript text. |
 | Tenancy | Unchanged: single tenant per database. The in-process stream registry is keyed by unguessable UUIDs and every access is checked against the database row. |
 
-## Sunday database scoping (migrations 0029–0030, docs/sunday/FINAL_SECURITY_REVIEW.md)
+## Sunday database scoping (migrations 0029–0030, 0036–0037, docs/sunday/FINAL_SECURITY_REVIEW.md)
 | Area | Control |
 |---|---|
 | Per-business RLS | Every `sd` business table: `ss_api` policy `business_id = sd.current_business()` (transaction-local `sunday.business_id`, set by `core.member()`, per job and per business in sweeps; no setting = no rows). `businesses`/`business_members` read-only unscoped; `worker_heartbeats`/`scheduler_slots` open; `jobs` scoped inside a business scope, all rows with none (worker). `ss_seeder` keeps permissive `seeder_all`. |
 | New grants | `sd.product_changes`: `ss_api`/`ss_seeder` SELECT + INSERT only (append-only trigger; written by a trigger on `sd.products`). EXECUTE on `sd.current_business()` (`ss_api`, `ss_seeder`) and `sd.redact_transcripts(text, int)` (`ss_api`; SECURITY DEFINER, owner-owned, refuses any business but the caller's current one, only replaces old ended-conversation transcript text with a redaction marker). No other grant widened; `ss_api` still has no UPDATE/DELETE on utterances. |
 | Integrity | Composite `(business_id, x_id)` foreign keys on every child table (0030). |
+| Consent withdrawal (0037) | `ss_api` SELECT + INSERT on the append-only audit `sd.conversation_redactions`; EXECUTE on `sd.redact_conversation_transcript(text, uuid)` and `sd.redact_value(text, uuid, text, bigint, text, jsonb)` (SECURITY DEFINER, owner-owned, current business only, redacted conversations only, a whitelist of text columns, and only a value that is the same shape with some strings replaced by the marker) plus the helpers `sd.redaction_marker()`, `sd.is_marker(text)`, `sd.is_redaction(jsonb, jsonb)`. Still no UPDATE/DELETE on utterances or event tables for `ss_api`. Owner-only route `POST /api/sunday/b/{biz}/conversations/{cid}/redact`; details in FINAL_SECURITY_REVIEW.md §7a. |
+| Sessions (0036) | `ss.revoked_sessions`: `ss_api` SELECT + INSERT only (a revocation cannot be withdrawn by the API); see Authentication above. |
 | Tests | `apps/api/tests/test_sunday_rls.py` (fail closed, unfiltered query in a request, pooled-connection leak, worker scope, composite FKs, price audit, retention, per-business live cap, prompt injection, rate limits). |

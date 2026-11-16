@@ -55,13 +55,204 @@ Variables that belong to the SecondSeat product in the same API (`LLM_PROVIDER`,
   added by the final security pass (per-business live capacity, transcript retention) are documented in
   FINAL_SECURITY_REVIEW.md and present in both templates.
 
+## Every API variable (`apps/api/secondseat/config.py`)
+
+Checked against the code on the round-3 merge (341a7ae). `.env.example` and `.env.production.example` list exactly these
+keys (plus three tooling keys in `.env.example`, below). "Prod" = what a production host needs: **req** = the API does not
+start without it (`DATABASE_URL`, `JWT_SECRET`) or `scripts/env_check.py --production` reports a problem; **cond** =
+required only in the stated case; blank = optional (the default is right). Keys marked *secret* are server-side only:
+the browser never receives them and `env_check.py` prints them only as `set` / `not set`.
+
+| Variable | Default | Prod | Meaning |
+|---|---|---|---|
+| `APP_ENV` | `development` | **req** = `production` | `production` hides the API docs, refuses `LIVE_STT_PROVIDER=dev_fixture` and disables `SUNDAY_FAULT_INJECT` |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | **req** (https web origin) | comma-separated CORS origins; browser calls normally arrive same-origin through the `/api` rewrite |
+| `COOKIE_SECURE` | `true` | **req** = `true` | `Secure` flag on the session cookie (`false` only for local http) |
+| `SESSION_HOURS` | 12 | | session cookie / token lifetime; logout revokes a token earlier (migration 0036) |
+| `RATE_LIMIT_PER_MINUTE` | 60 | | SecondSeat assistant chat requests per user per minute |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | 10 | | sign-in attempts per client address per minute (address from `X-Forwarded-For`, spoofable) |
+| `LOGIN_ACCOUNT_FAILURES_PER_MINUTE` | 10 (1–1000) | | failed sign-ins per account per minute, any address; successes never count |
+| `MAX_REQUEST_BYTES` | 1048576 (64 KiB–64 MiB) | | body cap for ordinary JSON routes → 413 `request_too_large`; upload/audio routes keep their own caps (API.md "Cross-cutting rules"); the reverse proxy must allow 32 MiB on the upload route |
+| `DATABASE_URL` *secret* | none | **req** | the `ss_api` role's connection (never the owner); production: Supabase transaction pooler, `?sslmode=require`, not a local host |
+| `DATABASE_POOL_SIZE` | 5 | | SQLAlchemy pool size (≤ 4 on Supabase free) |
+| `JWT_SECRET` *secret* | none (≥ 32 chars) | **req** | signs session tokens |
+| `LLM_PROVIDER` | `auto` | | SecondSeat assistant chain (`none` disables it); also gates the legacy local summary when `SUNDAY_LLM_PROVIDER` is unset |
+| `XAI_API_KEY` *secret* / `XAI_MODEL` | none / `grok-4-fast` | | xAI for SecondSeat; reused by Sunday when `SUNDAY_LLM_PROVIDER=xai` and the Sunday key/model is blank |
+| `GEMINI_API_KEY` *secret* / `GEMINI_MODEL` | none / `gemini-3.1-flash-lite` | | the same for Gemini |
+| `LOCAL_LLM_BASE_URL` / `LOCAL_LLM_MODEL` | none / `llama3.1:8b` | | a self-hosted OpenAI-compatible endpoint (e.g. Ollama); reused by Sunday `local` |
+| `LLM_TIMEOUT_S` / `LLM_MAX_TOOL_ROUNDS` / `LLM_TOTAL_BUDGET_S` | 20 / 4 / 35 | | SecondSeat assistant bounds |
+| `STT_PROVIDER` / `TTS_PROVIDER` | `auto` / `auto` | | SecondSeat voice assistant (`browser` = Web Speech API in the browser); not Sunday |
+| `LIVE_STT_PROVIDER` | `none` | **req** for live audio: `sarvam` | `none` (live audio refused, 503) \| `sarvam` \| `faster_whisper` (local English, `requirements-stt.txt`) \| `dev_fixture` (development only, refused in production) |
+| `LIVE_STT_MODEL` / `LIVE_STT_THREADS` | `tiny.en` / 2 (1–8) | | faster-whisper model and threads |
+| `LIVE_MAX_STREAMS` | 2 (1–8) | | live streams receiving audio at once, server-wide |
+| `LIVE_CHUNK_MS` | 500 (100–2000) | | audio chunk length the clients send |
+| `LIVE_CHUNKS_PER_MINUTE` | 360 (60–2000) | | chunk uploads per user per minute |
+| `SARVAM_API_KEY` *secret* | none | **cond**: when `LIVE_STT_PROVIDER=sarvam` | Sarvam speech-to-text key; backend only (never in the web app, never `NEXT_PUBLIC_*`) |
+| `SARVAM_STT_MODEL` / `SARVAM_STT_URL` | `saaras:v4` / `https://api.sarvam.ai/speech-to-text` | | REST model and endpoint |
+| `SARVAM_LANGUAGE` / `SARVAM_MODE` | `unknown` / empty | | language code or auto-detection; mode only sent with `saaras:v3` |
+| `SARVAM_TIMEOUT_S` / `SARVAM_CONNECT_TIMEOUT_S` / `SARVAM_MAX_RETRIES` | 20 / 5 / 1 (0–3) | | read / connect timeouts; retries only when the request never reached Sarvam, 429 or 5xx (SARVAM.md) |
+| `SARVAM_WITH_TIMESTAMPS` | `false` | | ask for chunk timestamps |
+| `SARVAM_BATCH_DIARIZATION` / `SARVAM_BASE_URL` / `SARVAM_NUM_SPEAKERS` / `SARVAM_BATCH_TIMEOUT_S` | `false` / `https://api.sarvam.ai` (https only) / unset (1–20) / 300 | | diarised batch jobs for uploaded meetings |
+| `ALERT_SCAN_TOKEN` *secret* / `ALERT_SCAN_INTERVAL_S` / `ALERT_COOLDOWN_DAYS` | unset (≥ 24) / 900 / 7 | | SecondSeat early warnings (not Sunday) |
+| `SUNDAY_LLM_PROVIDER` | unset | | `none` \| `local` \| `openai_compatible` \| `xai` \| `gemini` \| `anthropic`; unset/none = deterministic only (fully functional) |
+| `SUNDAY_LLM_API_KEY` *secret* / `SUNDAY_LLM_BASE_URL` | unset | **cond**: per provider (INTELLIGENCE_AND_REASONING.md) | key and base URL of the primary provider; backend only |
+| `SUNDAY_LLM_MODEL` / `SUNDAY_LLM_FAST_MODEL` | unset | **cond** | reasoning model; summary / extraction / classification model (defaults to the reasoning model) |
+| `SUNDAY_LLM_FALLBACK_PROVIDER` / `_API_KEY` *secret* / `_BASE_URL` / `_MODEL` | unset | | second provider tried when the primary fails |
+| `SUNDAY_LLM_TIMEOUT_S` / `SUNDAY_LLM_MAX_TOKENS` / `SUNDAY_LLM_MAX_RETRIES` | 15 / 600 / 1 | | per-request bounds |
+| `SUNDAY_ASK_PER_MINUTE` / `SUNDAY_ANALYTICS_PER_MINUTE` | 20 / 60 | | per-user limits of `/ask` and `/analytics` |
+| `SUNDAY_WORKER_MODE` | `inline` | | `inline` (worker thread in the API) \| `external` (`python -m secondseat.sunday.worker`) \| `off` |
+| `SUNDAY_WORKER_POLL_S` / `SUNDAY_WORKER_BATCH` / `SUNDAY_JOB_LOCK_TIMEOUT_MIN` | 5 / 5 / 10 | | worker poll interval, jobs per iteration, lease expiry |
+| `SUNDAY_CRON_TOKEN` *secret* | unset (≥ 24) | **req** | enables `POST /api/sunday/internal/scheduled` (404 without it); same value as the GitHub secret |
+| `SUNDAY_SCAN_INTERVAL_MIN` / `SUNDAY_MEMORY_SWEEP_MIN` | 15 / 60 | | proactive scan and memory sweep periods |
+| `SUNDAY_DAILY_REPORT_HOUR_IST` / `SUNDAY_PROPOSAL_TTL_HOURS` | 7 / 72 | | daily report hour (IST); proposal expiry |
+| `SUNDAY_LIVE_MAX_STREAMS_PER_BUSINESS` | 2 (1–8) | | one business's share of `LIVE_MAX_STREAMS` (503 `business_capacity`) |
+| `SUNDAY_TRANSCRIPT_RETENTION_DAYS` | unset (1–36500) | | unset = keep transcripts; N = an hourly job replaces utterance text older than N days in ended conversations (and their decision evidence quotes) with `[redacted after N days]`; amounts, decisions, orders and the stock ledger are kept |
+
+Not `Settings` fields (read elsewhere):
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `SUNDAY_FAULT_INJECT` | `sunday/faults.py` (`os.environ`) | **Local tests and drills only.** Arms injected faults in a worker process (OPERATIONS_ENGINE.md "Fault injection"); ignored when `APP_ENV=production`. Deliberately absent from both templates: never set it on a deployed host |
+| `MIGRATE_DATABASE_URL` *secret* | `scripts/migrate.py` | owner role for migrations; tooling only, never on the API host (in `.env.example` only) |
+| `SEED_DATABASE_URL` *secret* | seed scripts | `ss_seeder` role (in `.env.example` only) |
+| `DEMO_USER_PASSWORD` *secret* | `create_demo_users.py`, `seed_sunday.py` | local demo users' password (in `.env.example` only) |
+| `API_ORIGIN` | `apps/sunday/next.config.mjs` | the web app's `/api` rewrite target (default `http://127.0.0.1:8010`); `apps/sunday/.env.local` / Vercel |
+| `E2E_BASE_URL`, `E2E_PASSWORD`, `SUNDAY_REAL_STT`, `NEGOTIATION_WAV`, `ENROL_WAV` | `apps/sunday/e2e/*` | Playwright only (below) |
+| `TEST_OWNER_URL`, `TEST_DATABASE_URL`, `TEST_OWNER_DATABASE_URL`, `SIM_HARNESS_DATABASE_URL`, `TEST_ALLOW_REMOTE_DB`, `TEST_DEMO_PASSWORD` | `apps/api/tests` | backend tests only (below) |
+
 ## Local quick start
 ```
 cp .env.example .env                      # fill JWT_SECRET (and SARVAM_API_KEY to try Telugu/Hindi speech)
 cp apps/sunday/.env.local.example apps/sunday/.env.local
 python scripts/env_check.py --env-file .env
 ```
-Then follow docs/DEMO_GUIDE.md (database, seed, API on 8010, web on 3200).
+Then follow "Local development and testing" below (or docs/DEMO_GUIDE.md for the demo walk-through).
+
+## Local development and testing
+
+Everything here is local, synthetic and free: no cloud service, no paid API, no real recording. Commands are bash (Git Bash
+on Windows) from the repository root unless a `cd` says otherwise; `PY` is the virtualenv's Python. Use `127.0.0.1`, not
+`localhost`, in database URLs on Windows (an IPv6 attempt adds about 2 s to every new connection). Checked against
+`package.json`, `.github/workflows/ci.yml`, `scripts/` and the tests on the round-3 merge (341a7ae).
+
+```bash
+PY=.venv/Scripts/python.exe            # Linux/macOS: .venv/bin/python
+python -m venv .venv && $PY -m pip install -r apps/api/requirements-dev.txt
+# optional, for real local speech recognition (English): $PY -m pip install -r apps/api/requirements-stt.txt
+```
+
+### 1. Postgres 17, migrations, seed
+```bash
+docker compose up -d                   # postgres:17 on 127.0.0.1:54330 (password localdev); the Supabase shim
+                                       # (database/local/00_supabase_shim.sql) is applied on first start
+MIGRATE_DATABASE_URL=postgresql://postgres:localdev@127.0.0.1:54330/postgres $PY scripts/migrate.py
+$PY scripts/check_migrations.py        # numbering / checksum integrity (CI adds --against <ref>)
+docker compose exec -T db psql -U postgres -c "alter role ss_api password 'localdev'; alter role ss_seeder password 'localdev';"
+SEED=postgresql://ss_seeder:localdev@127.0.0.1:54330/postgres
+# Full seed, in the CI order (the backend test suite needs all of it; the Sunday app alone needs only the last line):
+$PY database/seed/generate.py --database-url $SEED
+SEED_DATABASE_URL=$SEED DEMO_USER_PASSWORD='LocalDemo-2026!' $PY scripts/create_demo_users.py
+$PY scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@127.0.0.1:54330/postgres --live
+SEED_DATABASE_URL=$SEED DEMO_USER_PASSWORD='LocalDemo-2026!' $PY scripts/seed_people_work.py
+SEED_DATABASE_URL=$SEED DEMO_USER_PASSWORD='LocalDemo-2026!' $PY scripts/seed_sunday.py   # Kirana + WovenWhale, demo logins
+```
+A second, throw-away database (another port or a `create database` in the same container) works the same way; DEMO_GUIDE.md
+§1 shows the `create database` variant. `seed_sunday.py` and the test suite refuse a non-local host.
+
+### 2. Run the API and the Sunday web app
+```bash
+cd apps/api
+DATABASE_URL=postgresql://ss_api:localdev@127.0.0.1:54330/postgres JWT_SECRET=$(python -c "print('x'*48)") COOKIE_SECURE=false \
+  LLM_PROVIDER=none ALERT_SCAN_INTERVAL_S=0 LIVE_STT_PROVIDER=faster_whisper LIVE_STT_MODEL=tiny.en \
+  ../../$PY -m uvicorn secondseat.main:app --port 8010
+# LIVE_STT_PROVIDER=none refuses live audio; dev_fixture = scripted lines (development only, labelled in the UI).
+# The job worker runs inline (SUNDAY_WORKER_MODE=inline). Separate worker instead:
+#   SUNDAY_WORKER_MODE=external ../../$PY -m secondseat.sunday.worker [--once] [--no-schedule] [--batch N]
+
+cd apps/sunday && npm ci
+API_ORIGIN=http://127.0.0.1:8010 npm run dev            # http://localhost:3200 (development server)
+# or a production build: API_ORIGIN=http://127.0.0.1:8010 npm run build && npm run start
+```
+Accounts (password `LocalDemo-2026!`, local only): `founder@demo.sunday.app` (both businesses),
+`ravi.kirana@demo.sunday.app`, `ananya.wovenwhale@demo.sunday.app`. Health: `curl 127.0.0.1:8010/api/health`;
+configuration check: `$PY scripts/env_check.py --env-file .env`.
+
+### 3. Backend tests
+Run the suite with the database to itself: an API with an inline worker on the same database consumes the jobs the tests
+create (PHASE_2_DEFECT_REGISTER.md D-11).
+```bash
+DB=127.0.0.1:54330/postgres
+env -u SARVAM_API_KEY DATABASE_URL=postgresql://ss_api:localdev@$DB TEST_OWNER_URL=postgresql://postgres:localdev@$DB \
+  PYTHONIOENCODING=utf-8 $PY -m pytest apps/api/tests -q -p no:cacheprovider
+```
+`DATABASE_URL` (ss_api) and `TEST_OWNER_URL` (owner) default to `localhost:54330`; a non-local host stops the run
+(`TEST_ALLOW_REMOTE_DB=<exact host>` overrides, for a disposable database only). Four files do not read them and skip
+unless their own database is reachable, by default on port 54330; for a database elsewhere run them separately:
+```bash
+P=55555   # your port
+TEST_DATABASE_URL=postgresql+psycopg://ss_api:localdev@127.0.0.1:$P/postgres \
+TEST_OWNER_DATABASE_URL=postgresql+psycopg://postgres:localdev@127.0.0.1:$P/postgres \
+SIM_HARNESS_DATABASE_URL=postgresql://postgres:localdev@127.0.0.1:$P/postgres \
+  $PY -m pytest apps/api/tests/test_forecasting.py apps/api/tests/test_ledger.py apps/api/tests/test_sim_clock_harness.py -q
+TEST_DATABASE_URL=postgresql://ss_seeder:localdev@127.0.0.1:$P/postgres \
+  $PY -m pytest apps/api/tests/test_seed_integrity.py -q          # as ss_seeder, plain postgresql:// URL
+```
+(`test_seed_integrity.py` reads `TEST_DATABASE_URL` as the seeder role, the other two as `ss_api`: never one shared value.)
+
+### 4. Evaluation reports (synthetic, text only)
+```bash
+cd apps/api
+PYTHONPATH=. ../../$PY tests/test_sunday_meetings_eval.py          # meeting extraction P/R per set; per-item misses only for
+                                                                   # development sets (held-out sets print aggregates only)
+../../$PY -m pytest tests/test_sunday_meetings_eval.py -q          # the same sets as assertions (floors)
+../../$PY -m pytest tests/test_sunday_kirana_fixtures.py -q -s -k accuracy   # Kirana fixtures: accuracy per language
+../../$PY -m pytest tests/test_sunday_r3_lang.py tests/test_sunday_r3c_lang.py -q -s -k accuracy   # Ask dev sets (needs the DB)
+```
+Blind floor tests (held-out sets: never open, grep or print the fixtures, never tune against them; read only the
+aggregates the tests print):
+```bash
+../../$PY -m pytest tests/test_sunday_h2_blind_eval.py tests/test_sunday_r3_blind3_eval.py -q   # question floors need the DB
+```
+The measured numbers live in the docstring of `tests/test_sunday_r3_blind3_eval.py` and the round-3 reports
+(FINAL_TEST_REPORT.md, FINAL_PRODUCT_STATUS.md).
+
+### 5. Frontend checks
+```bash
+cd apps/sunday
+npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build      # the same steps as CI (Vitest: npm test)
+```
+If Vitest reports a missing rolldown native binding (npm optional-dependency bug), install the platform package without
+saving it, e.g. `npm i --no-save @rolldown/binding-win32-x64-msvc@<rolldown version>` (README.md "Tests").
+
+### 6. Playwright (API on 8010 and web on 3200 running, demo data seeded)
+```bash
+cd apps/sunday && npx playwright install chromium                  # once
+E2E_BASE_URL=http://127.0.0.1:3200 E2E_PASSWORD='LocalDemo-2026!' npm run e2e   # = playwright test, all specs in e2e/
+```
+Tests that need speech recognition or the demo recordings skip themselves (and say so) when they are missing. With real
+local speech recognition:
+1. Generate the synthesized demo WAVs (Windows, offline SAPI voices; nobody is recorded):
+   `powershell -ExecutionPolicy Bypass -File scripts/make_demo_audio.ps1` → `apps/sunday/public/demo/shopkeeper_enrol.wav`,
+   `counter_clear.wav`, `counter_ambiguous.wav` (git-ignored). Generate them before `npm run build` (a production build
+   serves only the `public/` files present at build time).
+2. Start the API with `LIVE_STT_PROVIDER=faster_whisper LIVE_STT_MODEL=tiny.en` (first run downloads the model; then
+   `HF_HUB_OFFLINE=1`).
+3. Run the microphone test with absolute Windows paths (Chromium plays the file as a fake microphone):
+   ```bash
+   W=$(pwd -W)/public/demo     # Git Bash; in PowerShell use "$PWD\public\demo"
+   SUNDAY_REAL_STT=1 NEGOTIATION_WAV="$W/counter_clear.wav" ENROL_WAV="$W/shopkeeper_enrol.wav" \
+     E2E_BASE_URL=http://127.0.0.1:3200 E2E_PASSWORD='LocalDemo-2026!' npx playwright test e2e/live-voice.spec.ts
+   ```
+   `e2e/demo-recording.spec.ts` and the upload step in `e2e/workflows.spec.ts` use the same WAVs (`NEGOTIATION_WAV`
+   overrides the latter).
+
+### 7. Sarvam probe (owner only; billed; needs a real key and consented or self-recorded clips)
+Never part of the automated suite (every Sarvam test uses a mocked transport). Procedure: SARVAM.md "Live verification
+procedure": set the key for one PowerShell window only (`$env:SARVAM_API_KEY = Read-Host "Sarvam key"`), then
+`.venv\Scripts\python scripts\sarvam_probe.py te.wav hi.wav en.wav --json sarvam_live.json` (16-bit WAV, 8–48 kHz,
+≤ 30 s each; `--language te-IN` forces a language; `--timestamps`; `--skip-invalid-key-check`). Pass = it prints
+`LIVE SARVAM OK`; keep the JSON (transcripts and latency, never the key), then `Remove-Item Env:SARVAM_API_KEY`. Only after
+that may a document say "Sarvam verified live".
 
 ## Account-specific settings outside env files
 - **Vercel** (Sunday web project): Root Directory `apps/sunday`, Framework Next.js, env `API_ORIGIN` (Production and Preview).
