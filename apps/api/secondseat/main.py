@@ -1,5 +1,6 @@
 """SecondSeat API entrypoint."""
 import logging
+import re
 from contextlib import asynccontextmanager
 import time
 import uuid
@@ -45,9 +46,14 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credent
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
+_RID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 @app.middleware("http")
 async def observe(request: Request, call_next):
-    rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+    rid = request.headers.get("x-request-id") or ""
+    if not _RID.fullmatch(rid):  # written into the JSON log line and echoed back: never a client-chosen quote or field
+        rid = uuid.uuid4().hex[:16]
     t0 = time.perf_counter()
     try:
         response = await call_next(request)
