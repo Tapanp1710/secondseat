@@ -3,7 +3,10 @@ week of demo sales. Idempotent: existing rows are left alone.
 
 Usage: SEED_DATABASE_URL=postgresql://ss_seeder:...@host:port/db DEMO_USER_PASSWORD=... python scripts/seed_sunday.py
 The password is read from the environment and only its bcrypt hash is stored.
+Safety: refuses a non-local database host unless --allow-remote-host names that exact host, so synthetic demo data and
+demo logins reach a hosted (production) database only by an explicit, deliberate choice.
 """
+import argparse
 import os
 import random
 import sys
@@ -11,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import psycopg
+from urllib.parse import urlsplit
 
 BUSINESSES = [
     ("kirana", "Sharma Kirana Store", "kirana", "Neighbourhood grocery, Indiranagar (demo)"),
@@ -114,11 +118,22 @@ def seed_suppliers(conn) -> None:
     print("suppliers: synthetic suppliers present and linked")
 
 
-def main() -> int:
+def guard(url: str, allow_host: str | None) -> None:
+    host = urlsplit(url).hostname or ""
+    if host not in ("localhost", "127.0.0.1", "::1") and host != allow_host:
+        raise SystemExit(f"refusing to seed demo data into non-local host {host!r} "
+                         f"(pass --allow-remote-host {host} only if you want demo businesses there)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Seed Sunday SYNTHETIC demo data")
+    ap.add_argument("--allow-remote-host", help="the exact non-local database host you deliberately want to seed")
+    a = ap.parse_args(argv)
     url, pw = os.environ.get("SEED_DATABASE_URL"), os.environ.get("DEMO_USER_PASSWORD")
     if not url or not pw or len(pw) < 12:
         print("SEED_DATABASE_URL and DEMO_USER_PASSWORD (12+ chars) are required", file=sys.stderr)
         return 2
+    guard(url, a.allow_remote_host)
     h = bcrypt.hashpw(pw.encode(), bcrypt.gensalt(rounds=12)).decode()
     rnd = random.Random(20261116)  # deterministic demo history
     with psycopg.connect(url) as conn:

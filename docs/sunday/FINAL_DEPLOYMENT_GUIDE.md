@@ -17,6 +17,19 @@ Why not serverless for the API: live audio uses a long-lived per-stream worker a
 functions cannot hold that state. Render web services are long-running processes and support it.
 
 ## 1. Database (Supabase)
+**Choose where the database lives first (owner decision; verified 2026-11-16).** Supabase allows **two active free
+projects per user, counted across every organisation where that user is Owner or Admin** (Supabase billing docs). The
+connected account already runs `wovenwhale-demo` and `callkaro-production`, so a new free Supabase project, even in a new
+organisation, cannot be created by the same login. Options:
+| Option | Cost | Notes |
+|---|---|---|
+| A. New organisation on Supabase **Pro** with only the Sunday project | about $25/month (Pro includes $10 compute credit, which covers one Micro project) | daily backups included; existing projects untouched. Do not upgrade the existing organisation: its other projects would then be billed compute too |
+| B. A Supabase account owned by someone else (their free slots), you invited with a role below Admin | free | the owner of that account controls the database |
+| C. Any other managed Postgres 17 with `pgcrypto` and `pg_trgm`, e.g. Neon free (1 GB, 100 CU-hours) | free | Sunday needs only `database/local/00_supabase_shim.sql` (7 lines: `extensions` schema, `anon`/`authenticated` roles); CI runs every migration on plain Postgres 17. **Unverified on Neon**: the migrations create roles; do a trial migration first |
+| D. Pause `wovenwhale-demo` | free | excluded by the owner |
+| (not suitable) Render free Postgres | free | expires after 30 days, deleted 14 days later, no backups |
+
+The steps below assume Supabase (A or B).
 1. Create a new Supabase project (region close to Render Singapore, e.g. ap-south-1 Mumbai or ap-southeast-1).
    Do **not** use the SecondSeat production project.
 2. In the SQL editor (as `postgres`), create the migration owner from a locally computed verifier, exactly as in
@@ -27,7 +40,9 @@ functions cannot hold that state. Render web services are long-running processes
    MIGRATE_DATABASE_URL=<ss_owner url> python scripts/set_role_passwords.py .secrets/local.env
    ```
 4. Choose data:
-   - **Demo** (synthetic, labelled): `SEED_DATABASE_URL=<ss_seeder url> DEMO_USER_PASSWORD=<12+ chars> python scripts/seed_sunday.py`
+   - **Demo** (synthetic, labelled; optional, **not recommended on the production database**: it adds three demo logins):
+     `SEED_DATABASE_URL=<ss_seeder url> DEMO_USER_PASSWORD=<12+ chars> python scripts/seed_sunday.py --allow-remote-host <db host>`
+     (the script refuses any non-local host unless that exact host is named)
    - **Real shop** (validation): `SEED_DATABASE_URL=<ss_seeder url> OWNER_PASSWORD=<12+ chars> python scripts/create_sunday_business.py --id <id> --name "<Shop>" --kind kirana --owner-email <email> --owner-name <name> [--catalogue products.csv]`
      (`demo_data=false`, so every screen and answer is labelled as live data). Both can coexist; tenants are isolated.
 5. Never put the owner or seeder URLs on Render. The API uses `ss_api` only.

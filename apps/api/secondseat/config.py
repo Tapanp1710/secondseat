@@ -5,7 +5,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore", env_ignore_empty=True)  # KEY= (blank) means unset
+    # KEY= (blank) means unset. hide_input_in_errors: a failed setting never echoes its value (a URL with a password,
+    # a short secret) into the startup error, logs or a terminal.
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", env_ignore_empty=True, hide_input_in_errors=True)
 
     environment: str = Field("development", alias="APP_ENV")
     database_url: str = Field(..., alias="DATABASE_URL")          # ss_api role, never the owner

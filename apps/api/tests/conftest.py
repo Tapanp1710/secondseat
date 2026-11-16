@@ -13,6 +13,21 @@ os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("LLM_PROVIDER", "none")
 
+
+def _refuse_remote_database() -> None:
+    """The suite writes, updates and deletes rows (orders, stock, memories, users). It must never run against a hosted
+    database: a DATABASE_URL / TEST_OWNER_URL whose host is not local stops the run before any test connects.
+    TEST_ALLOW_REMOTE_DB=<exact host> overrides, for a deliberately created disposable remote test database only."""
+    from urllib.parse import urlsplit
+    allowed = os.environ.get("TEST_ALLOW_REMOTE_DB", "")
+    for var in ("DATABASE_URL", "TEST_OWNER_URL"):
+        host = urlsplit(os.environ.get(var, "")).hostname or "localhost"
+        if host not in ("localhost", "127.0.0.1", "::1") and host != allowed:
+            pytest.exit(f"refusing to run tests: {var} points at non-local host {host!r} (tests modify data)", returncode=4)
+
+
+_refuse_remote_database()
+
 DEMO_PASSWORD = os.environ.get("TEST_DEMO_PASSWORD", "LocalDemo-2026!")
 USERS = {
     "executive": "asha.rao@demo.secondseat.app",

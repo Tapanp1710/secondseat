@@ -8,6 +8,9 @@ PRODUCTION_READINESS_REPORT.md (verdict: not yet ready; open gates are owner act
 PHASE_2_VERIFICATION.md, PHASE_2_SMOKE_TEST_REPORT.md, KIRANA_REAL_WORLD_VALIDATION.md, WOVENWHALE_REAL_WORLD_VALIDATION.md,
 BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordings.py`, `scripts/sarvam_probe.py`.
 
+**Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
+and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
+
 | Document | Purpose |
 |---|---|
 | docs/sunday/FINAL_BUILD_AUDIT.md | Starting audit (state before the final mission) |

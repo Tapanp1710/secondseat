@@ -29,6 +29,23 @@ synthetic (meeting extraction, intelligence and live tests in `apps/api/tests/te
 | Cross-meeting answers correct / wrong / "not known" | |
 | Another business's memory appeared (must be never) | |
 
+## Pass criteria (added in the next execution mission; proposed, owner to confirm)
+Measured over at least 5 meetings covering the protocol's conditions. Precision = correct / found; recall = correct /
+in the reference. "Invented" = no supporting transcript line.
+| Area | Metric (how measured) | Threshold |
+|---|---|---|
+| Transcription | CER and WER against a participant-corrected transcript of 3 one-minute excerpts per meeting (`validate_recordings.py` with segments and references, no `expected`; `--provider sarvam --allow-remote`) | baseline in round 1; report per language |
+| Speaker attribution | share of transcript lines attributed to the wrong diarised speaker (participant marks 30 random lines per meeting) | ≤ 15% |
+| Speaker identity | speaker names Sunday invented | **0** (stop condition) |
+| Decisions | precision / recall against the reference summary | ≥ 90% / ≥ 80% |
+| Decisions | invented decisions | **0** (stop condition) |
+| Action items | precision / recall | ≥ 85% / ≥ 75% |
+| Owners | owner correct where an owner was said aloud | ≥ 90% |
+| Owners / deadlines | owner or deadline stated that was not said aloud | **0** (stop condition) |
+| Deadlines | deadline correct where one was said aloud | ≥ 90% |
+| Source traceability | decisions and action items that link to the transcript lines they came from, and those lines support them | **100%** |
+| Cross-meeting memory | next-day answers correct (answers of "not known" count as not wrong) | ≥ 80% correct, 0 wrong-business memories |
+
 ## Stop conditions
 An invented owner, deadline, decision or speaker identity; a memory from another business; a transcript shown as live
 when it came from a recording.

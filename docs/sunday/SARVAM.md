@@ -66,3 +66,32 @@ Added in this revision: `SARVAM_WITH_TIMESTAMPS` (false), `SARVAM_BATCH_DIARIZAT
 
 ## Tests
 `apps/api/tests/test_sunday_sarvam.py` (mock HTTP: request shape, errors, retries, key hygiene, timestamps/language mapping, audio refusal, health, batch flow, diarization mapping) and `apps/api/tests/test_sunday_voice_pipeline.py` (mock Sarvam through the live chunk route and the upload route to a pending decision and a single confirmed sale; diarized meeting upload; silent upload; provider failure). Counts are in docs/sunday/VOICE_PIPELINE.md.
+
+## Re-check against the current documentation (2026-11-16, next execution mission)
+Compared `SarvamProvider` with docs.sarvam.ai `speech-to-text/transcribe` as published on 2026-11-16. All match:
+`POST https://api.sarvam.ai/speech-to-text`, `multipart/form-data`, header `api-subscription-key`; `model` `saaras:v4`
+(default) or `saaras:v3`; `mode` sent only with `saaras:v3`; `language_code` `unknown` or a BCP-47 code (`te-IN`,
+`hi-IN`, `en-IN`); `with_timestamps` optional; audio sent as 16 kHz mono 16-bit WAV (the documented best rate); REST is for
+audio under 30 s and longer segments are refused, never truncated; response fields `transcript`, `language_code`,
+`request_id`, optional `timestamps`, `language_probability`; errors 400/403/422/429/500/503: 401/403 are reported as an
+authentication failure, 429 and 5xx are retried with backoff, others fail the segment. The docs now also list a
+`keyterms` field (saaras:v4, up to 50 terms) that Sunday does not send; it could later carry catalogue names (not added:
+no defect, and unmeasured). Diarisation is batch-only, as implemented.
+Observation (Low): WAV uploads at 44.1/48 kHz are resampled to 16 kHz by linear interpolation without a low-pass
+filter; this aliases some energy above 8 kHz into the speech band. Measure in validation (compare CER of a 48 kHz
+recording with the same recording converted by ffmpeg) before changing it.
+
+## Live verification procedure (three languages; owner runs it, the key never leaves the machine)
+1. Sarvam dashboard → API keys → create a key; set a usage or credit limit first.
+2. Record three short clips yourself (5–15 s each, quiet room, phone or laptop), one each in Telugu, Hindi, English,
+   e.g. a price negotiation line such as "ఒక కిలో ఉల్లిపాయలు ఎంత?" / "एक किलो प्याज़ कितने का है?" / "How much is one kilo
+   of onions?". Only your own voice, or people who agreed to it.
+3. Convert to 16 kHz mono 16-bit WAV: `ffmpeg -i te.m4a -ac 1 -ar 16000 -sample_fmt s16 te.wav` (same for hi, en).
+4. In PowerShell, set the key for this window only: `$env:SARVAM_API_KEY = Read-Host "Sarvam key"` and paste it at the
+   prompt (input to Read-Host is not saved in command history). Never paste the key into chat or into a repository file.
+5. `.venv\Scripts\python scripts\sarvam_probe.py te.wav hi.wav en.wav --json sarvam_live.json`
+   (add `--language te-IN` to force a language; default is detection).
+6. Pass: the run prints `LIVE SARVAM OK`; each clip has a non-empty transcript, the detected language matches, and the
+   invalid-key request is rejected. Keep `sarvam_live.json` (contains transcripts and latency, never the key) as the
+   evidence, then remove the variable: `Remove-Item Env:SARVAM_API_KEY`.
+7. Only after this passes may any document say "Sarvam verified live".

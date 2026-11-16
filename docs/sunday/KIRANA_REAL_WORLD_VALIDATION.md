@@ -43,6 +43,25 @@ the only numbers in this file are labelled synthetic or reference-only and are *
 | CER per language | report only for the first round; it sets the baseline |
 | Segment latency (speech end → transcript) | p95 ≤ 3 s on the deployed API |
 
+### 4a. Complete acceptance criteria (added in the next execution mission; proposed, owner to confirm)
+Every threshold applies **per language** (Telugu, Hindi, English, Telugu-English code-mixed), not only pooled, with at
+least 20 negotiations per language. A missed agreement counts as wrong in every accuracy figure.
+| Area | Metric (how measured) | Threshold |
+|---|---|---|
+| Transcription | CER per language (`validate_recordings.py`, `wer_cer` by language); references written the way the provider writes numbers (D-09) | baseline in round 1; round 2 must not be worse than round 1 by > 5 points |
+| Code-switching | price, quantity and product accuracy on the code-mixed sessions alone | same thresholds as single-language |
+| Speaker identification | customer turns labelled shopkeeper (`customer_labelled_shopkeeper`) | **0** (stop condition) |
+| Speaker identification | shopkeeper turns labelled customer (confusion `shopkeeper->customer` / shopkeeper turns) | ≤ 5% (labelling "unknown" is acceptable; it never executes) |
+| Negotiated price | agreed price correct / agreements in the reference (pipeline) | ≥ 90%; oracle ≥ 97% |
+| Quantity / product | correct / expected sales | ≥ 90% / ≥ 95% |
+| Agreement detection | agreements found / agreements in the reference (recall) | ≥ 90% |
+| False transactions | extra AGREED sales where none happened (`extra_agreed`), incl. the time-word, refusal and "customer leaves" cases | **0** (stop condition) |
+| Agreement vs completed sale | stock or revenue changed without a shopkeeper confirmation (day-end stock count vs confirmed sales) | **0** (stop condition) |
+| Duplicate execution | a confirmed sale applied twice (double-tap, retry after network loss) | **0** (stop condition) |
+| Latency | speech end → transcript on screen, p95 (`latency` in the harness; on the deployed API) | ≤ 3 s |
+| Latency | agreement spoken → pending decision card visible, p95 (stopwatch or timestamps in the UI) | ≤ 6 s |
+| Latency | confirm tapped → stock and revenue updated, p95 | ≤ 2 s |
+
 ## 5. Transaction safety (automated evidence; real-world spot checks still required)
 | Case | Automated evidence (synthetic) | Real-world check |
 |---|---|---|

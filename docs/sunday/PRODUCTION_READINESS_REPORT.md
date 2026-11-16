@@ -10,6 +10,11 @@ sales question). Three gates are still open, and each needs the owner:
    authenticated in this session.
 3. **There is no real-world evidence.** No real speakers, shop or meeting has been measured.
 
+**Update (next execution mission, 2026-11-16):** verdict unchanged (NOT ready). Gate 1 re-verified on an isolated
+CI-equivalent database; gates 9 and 10 now have complete measurable pass criteria; the database gate (5) has corrected
+options (a new free Supabase organisation does not help: D-14). Per-gate statuses and evidence:
+NEXT_EXECUTION_REPORT.md and DEPLOYMENT_APPROVAL_CHECKLIST.md.
+
 ## Gate checklist
 | # | Gate | State | Evidence / what closes it |
 |---|---|---|---|
