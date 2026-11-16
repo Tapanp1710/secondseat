@@ -9,6 +9,7 @@ from __future__ import annotations
 from sqlalchemy.engine import Connection
 
 from ..db import one, rows, scalar
+from .analytics import _whole_units
 from .core import Member
 
 TZ = "Asia/Kolkata"
@@ -48,7 +49,9 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
         need = r["daily_rate_milli"] * (LEAD_DAYS + SAFETY_DAYS)
         if r["daily_rate_milli"] and r["stock_milli"] < need:
             reorder.append({"product_id": r["product_id"], "name": r["name"], "unit": r["unit"], "stock_milli": r["stock_milli"],
-                            "daily_rate_milli": r["daily_rate_milli"], "suggested_qty_milli": need - r["stock_milli"] + r["low_stock_milli"],
+                            "daily_rate_milli": r["daily_rate_milli"],
+                            # pieces and packs are ordered whole (as in analytics.reorder_recommendations): never "10.07 piece"
+                            "suggested_qty_milli": _whole_units(need - r["stock_milli"] + r["low_stock_milli"], r["unit"]),
                             "days_of_cover": r["days_of_cover"],
                             "reason": f"sells about {r['daily_rate_milli'] / 1000:g} {r['unit']}/day over {window_days} days; "
                                       f"{r['days_of_cover']} days of stock left, below {LEAD_DAYS + SAFETY_DAYS} days (lead {LEAD_DAYS} + safety {SAFETY_DAYS})"})
