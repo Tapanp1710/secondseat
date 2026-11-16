@@ -17,18 +17,23 @@ Pipeline (docs/sunday/INTELLIGENCE_AND_REASONING.md):
          this week and last week, or re-attached to another label), or the added wording claims a direction (up/down,
          rose/fell, higher/lower, more/less, ...) that contradicts the computed change, or claims any direction the
          deterministic answer does not;
-       * for the other intents, it claims a direction the deterministic answer does not.
+       * for the other intents, it claims a direction the deterministic answer does not;
+       * (all intents) it claims a record-changing action ("confirmed", "marked", "approved", "paid", ...) the deterministic
+         answer never mentions (llm.unclaimed_actions), or names something absent from the facts (llm.novel_names).
+Every answer states its time window as explicit IST dates. Memories: see _memories (conflicting confirmed notes: newest wins,
+older ones are flagged and demoted to unverified).
 The LLM never computes numbers, never chooses what data to read and never writes anything.
 """
 from __future__ import annotations
 
 import json
 import re
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy.engine import Connection
 
-from ..db import rows
+from ..db import rows, scalar
 from . import analytics as A
 from .analytics import ev, qty, rupees
 from .core import Member
@@ -37,21 +42,26 @@ MAX_QUESTION = 500
 INTENTS = ("sales_change", "unavailable_demand", "reorder", "negotiators", "past_decisions", "recurring_problems", "attention_today",
            "product_question", "meeting_question", "unknown")
 CONFIRMED_MEMORY = ("verified", "user_provided")  # memory_engine.STATUSES; inferred/hypothesis/outdated are not facts
+# memory kinds that hold one current value per subject (a supplier, a preference, a standing note); event kinds (transactions,
+# decisions, negotiation outcomes, meetings, issues) legitimately have many different memories per subject
+CONFLICT_KINDS = ("supplier", "customer_preference", "approved_recommendation", "note")
 
 # Keyword cues per intent (English, romanised Hindi, romanised Telugu). Scored by number of distinct cue hits.
 _CUES: dict[str, list[str]] = {
     "sales_change": [r"sales?", r"sell", r"sold", r"revenue", r"income", r"earning", r"turnover", r"declin\w*", r"drop\w*", r"fell", r"fall\w*", r"down",
                      r"increas\w*", r"grow\w*", r"bikri", r"bikree", r"becha", r"kamai", r"dhanda", r"dhandha", r"kam kyun", r"kam kyu",
-                     r"ghat\w*", r"badh\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa"],
+                     r"ghat\w*", r"badh\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa",
+                     r"chang(?:e|ed|es)", r"compar\w*", r"vs\.? last week", r"top[- ]selling", r"best[- ]sell\w*"],
     "unavailable_demand": [r"not available", r"unavailable", r"out of stock", r"stock ?out", r"didn'?t have", r"did not have",
                            r"asked for", r"requested", r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha",
                            r"nahi mila", r"nahin mila", r"khatam", r"stock nahi", r"maang", r"ledu", r"dorakaledu", r"adigaru"],
     "reorder": [r"re-?order", r"restock", r"order more", r"buy more", r"run(?:ning)? out", r"replenish", r"how much (?:to|should i) (?:buy|order)",
-                r"stock up", r"mangana", r"mangwa\w*", r"mangau", r"kharid\w*", r"stock la\w*", r"konali", r"teppinchali", r"order cheyali"],
+                r"stock up", r"mangana", r"mangwa\w*", r"mangau", r"kharid\w*", r"stock la\w*", r"konali", r"teppinchali", r"order cheyali",
+                r"running low", r"low stock", r"low on", r"stock kam", r"kam stock", r"stock takkuva", r"takkuva stock"],
     "negotiators": [r"negotiat\w*", r"bargain\w*", r"haggl\w*", r"discount\w*", r"mol ?bhav", r"bhav", r"kam karo", r"kam kar",
                     r"beram\w*", r"tagginchu\w*", r"who asks? for less"],
     "past_decisions": [r"decisions?", r"decided", r"approv\w*", r"confirm\w*", r"reject\w*", r"what did i (?:do|decide)", r"faisl[ae]",
-                       r"nirnay\w*", r"nirnayam\w*", r"tirmanam"],
+                       r"nirnay\w*", r"nirnayam\w*", r"tirmanam", r"pending"],
     "recurring_problems": [r"recurring", r"repeat\w*", r"again and again", r"keeps? happening", r"problems?", r"issues?", r"pattern",
                            r"baar baar", r"har baar", r"dikkat", r"samasya", r"pareshani", r"malli malli", r"marala", r"ibbandi"],
     "attention_today": [r"today", r"attention", r"focus", r"priorit\w*", r"urgent", r"what should i", r"to ?do", r"aaj", r"abhi kya",
@@ -59,7 +69,7 @@ _CUES: dict[str, list[str]] = {
     "product_question": [r"price of", r"how much is", r"stock of", r"how is .* selling", r"kitne ka", r"kitna hai", r"daam", r"dhara",
                          r"enta"],
     "meeting_question": [r"meetings?", r"action items?", r"follow[- ]?ups?", r"open questions?", r"who owns", r"owner", r"deadline",
-                         r"assigned", r"discussed", r"baithak", r"charcha", r"samavesham", r"meeting lo"],
+                         r"assigned", r"discussed", r"baithak", r"charcha", r"samavesham", r"meeting lo", r"tasks?", r"overdue"],
 }
 _CUE_RX = {k: [re.compile(rf"\b{p}\b") for p in v] for k, v in _CUES.items()}
 _PRIORITY = ["meeting_question", "unavailable_demand", "reorder", "negotiators", "past_decisions", "recurring_problems",
@@ -74,6 +84,17 @@ def _window(q: str, default: int) -> int:
     if re.search(r"\b(week|hafte|hafta|vaaram|varam|7 days|today|aaj|ivala)\b", q):
         return 7
     return default
+
+
+def _today(conn: Connection) -> date:
+    """Today's calendar date in Asia/Kolkata, from the database clock (the same clock every window query uses)."""
+    return scalar(conn, f"select (now() at time zone '{A.TZ}')::date")
+
+
+def _span(conn: Connection, days: int, ago: int = 0) -> str:
+    """The explicit IST date range of a window of `days` calendar days ending `ago` days before today (inclusive)."""
+    end = _today(conn) - timedelta(days=ago)
+    return f"{end - timedelta(days=days - 1):%Y-%m-%d} to {end:%Y-%m-%d} IST"
 
 
 def _match_product(conn: Connection, b: str, q: str) -> dict | None:
@@ -123,17 +144,25 @@ def _sales_change(conn, m, q, product, r: R):
     tw, lw = t["this_week"], t["last_week"]
     if re.search(r"\b(today|aaj|ivala|ee ?roju)\b", q) and t["daily"]:
         td = t["daily"][-1]  # sales_trend's last day is today (Asia/Kolkata)
-        r.lines.append(f"Today ({td['day']}): {rupees(td['revenue_paise'])} from {td['orders']} completed order(s).")
+        r.lines.append(f"Today ({td['day']} IST): {rupees(td['revenue_paise'])} from {td['orders']} completed order(s).")
         r.fig("revenue today", td["revenue_paise"], "paise")
         r.fig("orders today", td["orders"], "orders")
     if not tw["orders"] and not lw["orders"]:
-        r.lines.append("I don't have records of any completed sales in the last two weeks, so I can't explain a change.")
+        r.lines.append(f"I don't have records of any completed sales in the last two weeks ({_span(conn, 14)}), so I can't explain a change.")
         return
+    if re.search(r"\b(most|top|best|highest|biggest)\b", q):
+        best = A.product_performance(conn, m.business_id, 7)["best_sellers"][:5]
+        if best:
+            r.lines.append(f"Top products by revenue, last 7 days ({_span(conn, 7)}): "
+                           + "; ".join(f"{x['name']} {rupees(x['revenue_paise'])}" for x in best) + ".")
+            for x in best:
+                r.fig(f"revenue (7 days): {x['name']}", x["revenue_paise"], "paise")
+                r.ev(x["evidence"][:3])
     ch = t["change_pct"]
     direction = "up" if t["change_paise"] > 0 else "down" if t["change_paise"] < 0 else "unchanged"
     r.trend = (t["change_paise"] > 0) - (t["change_paise"] < 0)
-    r.lines.append(f"Sales over the last 7 days: {rupees(tw['revenue_paise'])} from {tw['orders']} orders, versus "
-                   f"{rupees(lw['revenue_paise'])} from {lw['orders']} orders in the 7 days before"
+    r.lines.append(f"Sales over the last 7 days ({_span(conn, 7)}): {rupees(tw['revenue_paise'])} from {tw['orders']} orders, versus "
+                   f"{rupees(lw['revenue_paise'])} from {lw['orders']} orders in the 7 days before ({_span(conn, 7, 7)})"
                    + (f" ({direction} {abs(ch)}%)." if ch is not None else " (no sales in the earlier week to compare with)."))
     r.fig("revenue this week", tw["revenue_paise"], "paise")
     r.fig("revenue last week", lw["revenue_paise"], "paise")
@@ -168,7 +197,7 @@ def _unavailable(conn, m, q, product, r: R):
     so = A.stock_outs(conn, m.business_id, d)
     items = [g for g in u["by_product"] if not product or g["product_id"] == product["id"]]
     if items:
-        r.lines.append(f"In the last {d} days customers asked for these when they were not available: "
+        r.lines.append(f"In the last {d} days ({_span(conn, d)}) customers asked for these when they were not available: "
                        + "; ".join(f"{g['name']} ({g['requests']} time{'s' if g['requests'] > 1 else ''})" for g in items[:6]) + ".")
         for g in items[:6]:
             r.fig(f"unavailable requests: {g['name']}", g["requests"], "requests")
@@ -185,7 +214,7 @@ def _unavailable(conn, m, q, product, r: R):
             r.ev(s["evidence"])
     if not r.lines:
         what = f"customers asking for {product['name']} when it was unavailable" if product else "customers asking for products that were unavailable"
-        r.lines.append(f"I don't have records of {what} in the last {d} days.")
+        r.lines.append(f"I don't have records of {what} in the last {d} days ({_span(conn, d)}).")
     r.uncertainty.append("Unavailable requests are only captured from recorded counter conversations; requests made elsewhere are not counted.")
 
 
@@ -194,6 +223,8 @@ def _reorder(conn, m, q, product, r: R):
     recs = A.reorder_recommendations(conn, m.business_id, d)
     if product:
         recs = [x for x in recs if x["product_id"] == product["id"]]
+    if recs:
+        r.lines.append(f"Based on completed sales over the last {d} days ({_span(conn, d)}):")
     for x in recs[:6]:
         r.lines.append(f"{x['name']}: {qty(x['stock_milli'], x['unit'])} in stock, selling about {qty(x['daily_rate_milli'], x['unit'])}/day "
                        f"over the last {d} days (≈{x['days_of_cover']} days left). Suggested order: {qty(x['suggested_qty_milli'], x['unit'])}.")
@@ -209,9 +240,13 @@ def _reorder(conn, m, q, product, r: R):
                 r.fig(f"days of cover: {product['name']}", per["days_of_cover"], "days")
                 r.ev([ev("product", product["id"], product["name"])])
             else:
-                r.lines.append(f"I don't have sales records of {product['name']} in the last {d} days, so I can't estimate when to reorder it.")
+                r.lines.append(f"I don't have sales records of {product['name']} in the last {d} days ({_span(conn, d)}), so I can't estimate "
+                               "when to reorder it.")
         else:
-            r.lines.append(f"No product is below {A.LEAD_DAYS + A.SAFETY_DAYS} days of stock at the last {d} days' sales rate.")
+            r.lines.append(f"No product is below {A.LEAD_DAYS + A.SAFETY_DAYS} days of stock at the sales rate of the last {d} days "
+                           f"({_span(conn, d)}).")
+    if not product:  # "what is running low": the owner's own low-stock level counts too, whatever the sales rate says
+        _low_stock(conn, m.business_id, r, {x["product_id"] for x in recs[:6]})
     r.uncertainty.append(f"Rule: reorder when stock < daily rate × {A.LEAD_DAYS + A.SAFETY_DAYS} days; suggestion tops up to "
                          f"{A.TARGET_COVER_DAYS} days. Supplier lead time is assumed, not recorded.")
 
@@ -228,7 +263,7 @@ def _negotiators(conn, m, q, product, r: R):
         r.lines.append("Counter conversations do not record who the customer is, so I can't name customers who repeatedly negotiate.")
     if n["total"]:
         o = n["outcomes"]
-        r.lines.append(f"In the last {d} days there were {n['total']} counter negotiation(s): {o['agreed']} agreed, "
+        r.lines.append(f"In the last {d} days ({_span(conn, d)}) there were {n['total']} counter negotiation(s): {o['agreed']} agreed, "
                        f"{o['walked_away']} where the customer left or declined, {o['unavailable']} not available.")
         r.fig("negotiations", n["total"], "negotiations")
         r.fig("agreed", o["agreed"], "negotiations")
@@ -243,12 +278,37 @@ def _negotiators(conn, m, q, product, r: R):
                 if p["avg_discount_pct"] is not None:
                     r.fig(f"avg discount: {p['name']}", p["avg_discount_pct"], "%")
     else:
-        r.lines.append(f"I don't have records of counter negotiations in the last {d} days.")
+        r.lines.append(f"I don't have records of counter negotiations in the last {d} days ({_span(conn, d)}).")
 
 
 def _past_decisions(conn, m, q, product, r: R):
     d = _window(q, 30)
     b = m.business_id
+    if re.search(r"\b(pending|open|waiting|undecided|still|baaki)\b", q):
+        op = _open_decisions(conn, b, product)
+        r.fig("open decisions", len(op), "decisions")
+        if op:
+            r.lines.append(f"{len(op)} sale decision(s) are still waiting for you (pending, deferred or needing clarification):")
+            for x in op[:8]:
+                r.lines.append(f"• Decision {x['id']} ({x['status']}, created {x['at']} IST): {qty(x['qty_milli'], x['unit'])} {x['name']} "
+                               f"for {rupees(int(x['total_paise']))}.")
+                r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']})")])
+        else:
+            r.lines.append("No sale decision is waiting for you right now"
+                           + (f" about {product['name']}." if product else " (none pending, deferred or needing clarification)."))
+        if not product:  # meetings: questions raised but not decided (latest analysis of each meeting)
+            oq = rows(conn, f"""select o.id, o.text, o.conversation_id::text conversation_id, c.title,
+                                       to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
+                                from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
+                                where o.business_id = :b and o.kind = 'open_question' order by c.started_at desc, o.id limit 8""", b=b)
+            if oq:
+                r.lines.append(f"Open questions from meetings, not yet decided ({len(oq)}):")
+                r.fig("open meeting questions", len(oq), "items")
+                for x in oq:
+                    r.lines.append(f"• {x['day']} ({x['title'] or 'meeting'}): {x['text'][:200]}")
+                    r.ev([ev("meeting_output", x["id"], f"open question in '{x['title'] or 'meeting'}'"),
+                          ev("conversation", x["conversation_id"], x["title"] or "meeting")])
+        return
     ds = rows(conn, f"""select dd.id, dd.status, p.name, p.unit, dd.qty_milli, dd.total_paise, u.display_name by_name,
                                to_char(dd.decided_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
                         from sd.decisions dd join sd.products p on p.business_id = dd.business_id and p.id = dd.product_id
@@ -260,7 +320,7 @@ def _past_decisions(conn, m, q, product, r: R):
     conf = [x for x in ds if x["status"] == "confirmed"]
     rej = [x for x in ds if x["status"] == "rejected"]
     if ds:
-        r.lines.append(f"In the last {d} days you confirmed {len(conf)} sale decision(s) worth {rupees(sum(int(x['total_paise']) for x in conf))} "
+        r.lines.append(f"In the last {d} days ({_span(conn, d)}) you confirmed {len(conf)} sale decision(s) worth {rupees(sum(int(x['total_paise']) for x in conf))} "
                        f"and rejected {len(rej)}.")
         r.fig("confirmed decisions", len(conf), "decisions")
         r.fig("rejected decisions", len(rej), "decisions")
@@ -282,7 +342,7 @@ def _past_decisions(conn, m, q, product, r: R):
             r.lines.append(f"• {x['day']} ({x['title'] or 'meeting'}): {x['text'][:200]}")
             r.ev([ev("meeting_output", x["id"], f"decision in '{x['title'] or 'meeting'}'"), ev("conversation", x["conversation_id"], x["title"] or "meeting")])
     if not ds and not md:
-        r.lines.append(f"I don't have records of decisions made in the last {d} days"
+        r.lines.append(f"I don't have records of decisions made in the last {d} days ({_span(conn, d)})"
                        + (f" about {product['name']}." if product else "."))
 
 
@@ -295,7 +355,7 @@ def _recurring(conn, m, q, product, r: R):
         counts.setdefault(s["product_id"], []).append(s)
     rep_out = [(v[0]["name"], v) for v in counts.values() if len(v) >= 2]
     for name, v in rep_out[:5]:
-        r.lines.append(f"{name} ran out of stock {len(v)} times in the last {d} days.")
+        r.lines.append(f"{name} ran out of stock {len(v)} times in the last {d} days ({_span(conn, d)}).")
         r.fig(f"stock-outs: {name}", len(v), "times")
         for s in v[:3]:
             r.ev(s["evidence"])
@@ -325,28 +385,12 @@ def _recurring(conn, m, q, product, r: R):
         for a in overdue[:4]:
             r.ev([ev("meeting_output", a["id"], a["text"][:80]), ev("conversation", a["source"]["conversation_id"], a["source"]["title"] or "meeting")])
     if not r.lines:
-        r.lines.append(f"I don't see recurring problems in the records of the last {d} days "
+        r.lines.append(f"I don't see recurring problems in the records of the last {d} days ({_span(conn, d)}) "
                        "(repeated stock-outs, repeated unavailable requests, repeated discounting, stale or repeatedly deferred decisions, overdue actions).")
 
 
-def _attention(conn, m, q, product, r: R):
-    b = m.business_id
-    bot = A.bottlenecks(conn, b)
-    if bot["open_decisions"]:
-        r.lines.append(f"{bot['open_decisions']} sale decision(s) are waiting for you"
-                       + (f"; {len(bot['expired'])} are past 48 hours and can no longer be recorded" if bot["expired"] else "") + ".")
-        r.fig("open decisions", bot["open_decisions"], "decisions")
-        for x in (bot["expired"] + bot["ageing"] + bot["needs_clarification"])[:5]:
-            r.ev(x["evidence"])
-    recs = A.reorder_recommendations(conn, b, 14)
-    urgent = [x for x in recs if x["days_of_cover"] is not None and x["days_of_cover"] < 2]
-    if urgent:
-        r.lines.append("Likely to run out within 2 days: " + ", ".join(f"{x['name']} (≈{x['days_of_cover']} days)" for x in urgent[:5]) + ".")
-        for x in urgent[:5]:
-            r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
-            r.ev(x["evidence"][:2])
-    # The owner's own low-stock level counts too, whatever the sales rate says (a product can be below it with no recent sales).
-    seen = {x["product_id"] for x in urgent}
+def _low_stock(conn, b: str, r: R, seen: set) -> None:
+    """Products in stock but at or below the owner's own low-stock level (skipping `seen` product ids)."""
     low = [p for p in rows(conn, """select id, name, unit, stock_milli, low_stock_milli from sd.products
                                     where business_id = :b and active and stock_milli > 0 and stock_milli <= low_stock_milli
                                     order by stock_milli::float / nullif(low_stock_milli, 0), id""", b=b) if p["id"] not in seen]
@@ -357,6 +401,40 @@ def _attention(conn, m, q, product, r: R):
             r.fig(f"stock: {p['name']}", p["stock_milli"], f"milli-{p['unit']}")
             r.fig(f"low-stock level: {p['name']}", p["low_stock_milli"], f"milli-{p['unit']}")
             r.ev([ev("product", p["id"], p["name"])])
+
+
+def _open_decisions(conn, b: str, product: dict | None = None) -> list[dict]:
+    """Sale decisions still waiting for the owner (pending, deferred or needs_clarification), oldest first."""
+    return rows(conn, f"""select dd.id, dd.status, p.name, p.unit, dd.qty_milli, dd.total_paise,
+                                 to_char(dd.created_at at time zone '{A.TZ}', 'YYYY-MM-DD HH24:MI') as at,
+                                 floor(extract(epoch from now() - dd.created_at) / 3600)::int age_hours
+                          from sd.decisions dd join sd.products p on p.business_id = dd.business_id and p.id = dd.product_id
+                          where dd.business_id = :b and dd.status in ('pending', 'deferred', 'needs_clarification')
+                            and (cast(:p as bigint) is null or dd.product_id = cast(:p as bigint))
+                          order by dd.created_at, dd.id""", b=b, p=product["id"] if product else None)
+
+
+def _attention(conn, m, q, product, r: R):
+    b = m.business_id
+    now_ist = scalar(conn, f"select to_char(now() at time zone '{A.TZ}', 'YYYY-MM-DD HH24:MI')")
+    r.lines.append(f"As of {now_ist} IST:")
+    bot = A.bottlenecks(conn, b)
+    if bot["open_decisions"]:
+        r.lines.append(f"{bot['open_decisions']} sale decision(s) are waiting for you"
+                       + (f"; {len(bot['expired'])} are past 48 hours and can no longer be recorded" if bot["expired"] else "") + ".")
+        r.fig("open decisions", bot["open_decisions"], "decisions")
+        for x in _open_decisions(conn, b)[:5]:  # every open decision is citable, not only the ageing ones
+            r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']}, {x['age_hours']} h)")])
+    recs = A.reorder_recommendations(conn, b, 14)
+    urgent = [x for x in recs if x["days_of_cover"] is not None and x["days_of_cover"] < 2]
+    if urgent:
+        r.lines.append(f"Likely to run out within 2 days at the sales rate of {_span(conn, 14)}: "
+                       + ", ".join(f"{x['name']} (≈{x['days_of_cover']} days)" for x in urgent[:5]) + ".")
+        for x in urgent[:5]:
+            r.fig(f"days of cover: {x['name']}", x["days_of_cover"], "days")
+            r.ev(x["evidence"][:2])
+    # The owner's own low-stock level counts too, whatever the sales rate says (a product can be below it with no recent sales).
+    _low_stock(conn, b, r, {x["product_id"] for x in urgent})
     so = A.stock_outs(conn, b, 7)
     if so["currently_out_of_stock"]:
         r.lines.append("Out of stock now: " + ", ".join(s["name"] for s in so["currently_out_of_stock"][:6]) + ".")
@@ -371,7 +449,7 @@ def _attention(conn, m, q, product, r: R):
         r.fig("overdue action items", len(overdue), "items")
         for a in overdue[:4]:
             r.ev([ev("meeting_output", a["id"], a["text"][:80])])
-    if not r.lines:
+    if len(r.lines) == 1:
         r.lines.append("Nothing in the records needs urgent attention today: no open decisions, no product out of stock, at or below "
                        "its low-stock level or expected to run out within 2 days, no overdue actions.")
 
@@ -389,12 +467,12 @@ def _product(conn, m, q, product, r: R):
     r.fig("list price", per["price_paise"], "paise")
     r.fig("stock", per["stock_milli"], f"milli-{per['unit']}")
     if per["sold_milli"]:
-        r.lines.append(f"Last {d} days: sold {qty(per['sold_milli'], per['unit'])} in {per['orders']} order(s) for {rupees(per['revenue_paise'])}"
+        r.lines.append(f"Last {d} days ({_span(conn, d)}): sold {qty(per['sold_milli'], per['unit'])} in {per['orders']} order(s) for {rupees(per['revenue_paise'])}"
                        + (f"; about {per['days_of_cover']} days of stock left at that rate." if per["days_of_cover"] is not None else "."))
         r.fig(f"sold ({d} days)", per["sold_milli"], f"milli-{per['unit']}")
         r.fig(f"revenue ({d} days)", per["revenue_paise"], "paise")
     else:
-        r.lines.append(f"I don't have records of any sale of {per['name']} in the last {d} days.")
+        r.lines.append(f"I don't have records of any sale of {per['name']} in the last {d} days ({_span(conn, d)}).")
     r.ev([ev("product", per["product_id"], per["name"])] + [ev("order", o, f"order {o}") for o in per["order_ids"][:4]])
     neg = next((p for p in A.negotiation_patterns(conn, m.business_id, d)["by_product"] if p["product_id"] == product["id"]), None)
     if neg:
@@ -415,8 +493,28 @@ def _meeting(conn, m, q, product, r: R):
     if not outs:
         r.lines.append("I don't have any analysed meetings for this business yet.")
         return
+    if re.search(r"\b(overdue|late|pending|tasks?)\b", q):
+        today = _today(conn)
+        acts = open_actions(conn, m, today)
+        overdue = [a for a in acts if a["overdue"]]
+        r.fig("overdue action items", len(overdue), "items")
+        if overdue:
+            r.lines.append(f"{len(overdue)} meeting action item(s) are overdue as of {today:%Y-%m-%d} IST:")
+            for a in overdue[:8]:
+                r.lines.append(f"• {a['text'][:160]} (owner {a['owner'] or 'not stated'}; due {a['due']}, {a['days_overdue']} day(s) overdue; "
+                               f"{a['source']['title'] or 'meeting'})")
+                r.ev([ev("meeting_output", a["id"], a["text"][:80]), ev("conversation", a["source"]["conversation_id"], a["source"]["title"] or "meeting")])
+        else:
+            undated = sum(1 for a in acts if not a["due"])
+            r.lines.append(f"No meeting action item is overdue as of {today:%Y-%m-%d} IST ({len(acts)} open action item(s), "
+                           f"{undated} without a stated deadline).")
+        return
     stop = {"what", "which", "who", "when", "the", "meeting", "meetings", "did", "we", "in", "about", "and", "are", "is", "of", "for", "our",
-            "last", "open", "action", "items", "item", "questions", "question", "decisions", "decision", "decide", "decided", "owns", "a"}
+            "last", "open", "action", "items", "item", "questions", "question", "decisions", "decision", "decide", "decided", "owns", "a",
+            # function words that say nothing about a topic (substring search would match them anywhere in a transcript)
+            "were", "was", "from", "with", "this", "that", "have", "has", "had", "previous", "latest", "recent", "most", "any", "all",
+            "there", "their", "they", "you", "your", "give", "tell", "show", "list", "summary", "summarise", "summarize",
+            "mein", "kya", "hua", "hai", "tha", "pichhli", "pichli", "lo", "emi", "enti", "jarigindi"}
     words = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) >= 3 and w not in stop]
     if words:
         hits = [h for h in memory(conn, m, " ".join(words[:6])) if h["kind"] in ("decision", "action_item", "open_question", "summary")][:5]
@@ -478,8 +576,22 @@ def _memories(conn: Connection, b: str, intent: str, subject: str | None) -> lis
         status = str(it.get("status") or "")
         conf = it.get("confidence")
         out.append({k: (float(conf) if k == "confidence" and conf is not None else it.get(k)) for k in ("id", "kind", "subject", "content", "status", "confidence", "source_type", "source_id",
-                                                 "source_label", "reason", "citation")}
+                                                 "source_label", "reason", "citation", "observed_at", "last_seen_at")}
                    | {"treat_as": "fact" if status in CONFIRMED_MEMORY else "unverified"})
+    # Two confirmed notes of a single-valued kind about the same subject that say different things disagree: the most recently
+    # seen one stays the fact; the older ones are kept, flagged and demoted to unverified, so the conflict is shown, not hidden.
+    groups: dict[tuple, list[dict]] = {}
+    for x in out:
+        if x["treat_as"] == "fact" and x.get("kind") in CONFLICT_KINDS:
+            groups.setdefault((x["kind"], " ".join(str(x.get("subject") or "").casefold().split())), []).append(x)
+    for g in groups.values():
+        if len({" ".join(str(x.get("content") or "").casefold().split()) for x in g}) < 2:
+            continue
+        newest = max(g, key=lambda x: (str(x.get("last_seen_at") or x.get("observed_at") or ""), x.get("id") or 0))
+        for x in g:
+            x["conflict"] = {"with": sorted(y["id"] for y in g if y is not x), "newest_id": newest["id"]}
+            if x is not newest:
+                x["treat_as"] = "unverified"
     return out
 
 
@@ -521,6 +633,9 @@ def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | No
     from . import llm as L
     if not 20 <= len(out) <= 1500 or L.unsafe_text(out, facts) or not L.grounded_display(out, facts):
         return False
+    src = json.dumps(facts, ensure_ascii=False, default=str)
+    if L.unclaimed_actions(out, answer) or L.novel_names(out, src):
+        return False  # claims a record changed, or names someone/something absent from the facts (invented or injected)
     stated = L.directions(answer)
     if intent in NUMERIC_INTENTS:
         rest = out
@@ -562,7 +677,13 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     q = " ".join((question or "").split())[:MAX_QUESTION]
     intent, product = classify(conn, m.business_id, q)
     r = R()
-    HANDLERS[intent](conn, m, q.lower(), product, r)
+    years = {int(y) for y in re.findall(r"\b((?:19|20)\d{2})\b", q)}
+    if intent not in ("unknown", "meeting_question", "attention_today") and (years - {_today(conn).year} or re.search(r"\b(last|previous|pichle|pichhle|gata) (year|saal|samvatsaram)\b", q.lower())):
+        # every answer covers at most the last 30 days: never answer a question about another period with today's figures
+        r.lines.append(f"I can only answer from the last 7, 14 or 30 days of records (up to {_today(conn):%Y-%m-%d} IST), "
+                       "so I don't have an answer for that period.")
+    else:
+        HANDLERS[intent](conn, m, q.lower(), product, r)
     label = A.data_label(conn, m.business_id)
     if label == "synthetic_demo" and intent != "unknown":
         r.uncertainty.append("This business's records are synthetic demo data; patterns are illustrative.")
@@ -571,6 +692,10 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     answer = "\n".join(r.lines)
     if memories:
         answer += f"\nRelated notes from Sunday's memory: {len(memories)}" + (f" ({unverified} unverified — not treated as fact)." if unverified else ".")
+    conflicted = sorted({str(x.get("subject")) for x in memories if x.get("conflict")})
+    if conflicted:
+        r.uncertainty.append("Saved notes disagree about " + ", ".join(conflicted) + "; the most recent one is used and the older one is "
+                             "shown as unverified. Mark the wrong note outdated.")
     method = "deterministic"
     if provider == "default":
         from . import llm as L

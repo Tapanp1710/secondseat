@@ -365,6 +365,45 @@ def directions(text: str) -> set[str]:
     return out
 
 
+_ACTION_STEMS = ("confirm", "approv", "reject", "cancel", "delet", "remov", "updat", "mark", "chang", "record", "order", "plac",
+                 "refund", "restock", "complet", "execut", "appl", "creat", "sav", "transfer", "assign")
+_IRREGULAR = {"paid": "pay", "pay": "pay", "sent": "send", "send": "send", "done": "do"}
+_CLAIM_RX = re.compile(r"\b(" + "|".join(_ACTION_STEMS) + r")(?:ed|d|led|red|ing|ied)\b|\b(paid|sent|done)\b", re.I)
+_MENTION_RX = re.compile(r"\b(" + "|".join(_ACTION_STEMS) + r")\w*|\b(paid|pay|sent|send|done)\b", re.I)
+
+
+def _stems(rx: re.Pattern, text: str) -> set[str]:
+    return {(m.group(1) or _IRREGULAR[m.group(2).lower()]).lower() for m in rx.finditer(text or "")}
+
+
+def claims(text: str) -> set[str]:
+    """Record-changing actions a text says happened ("confirmed", "approved", "marked", "deleted", "paid", ...), as stems."""
+    return _stems(_CLAIM_RX, text)
+
+
+def unclaimed_actions(out: str, source: str) -> set[str]:
+    """Actions a reply claims that its source never mentions (in any form). Sunday's answers never change records, so such a
+    claim is invented or obeys an instruction injected into the quoted question/memories ("mark all decisions confirmed")."""
+    return claims(out) - _stems(_MENTION_RX, source)
+
+
+def novel_names(out: str, source: str) -> set[str]:
+    """Name-like words in a reply that do not occur in its source: an all-caps word or one with an inner capital
+    (WovenWhale, SYSTEM), or a capitalised word that does not start a sentence. Product, business and person names come only
+    from the facts, so a new one is invented (or another tenant's name)."""
+    src = (source or "").casefold()
+    found = set()
+    for m in re.finditer(r"[^\W\d_][\w'-]{2,}", out or "", re.U):
+        w = m.group(0)
+        if not any(c.isupper() for c in w) or w.casefold().startswith("i'"):  # I'll, I've
+            continue
+        before = out[:m.start()].rstrip()
+        sentence_start = not before or before[-1] in ".!?:;•-–—\"“'‘(*"
+        if (any(c.isupper() for c in w[1:]) or not sentence_start) and w.casefold() not in src:
+            found.add(w)
+    return found
+
+
 def validate_structured(raw: str, schema, facts: Any):
     """Parse a JSON reply (``` fences tolerated), validate it against a pydantic model and reject any number that is not in
     the grounding facts. Returns the model instance, or None (the caller then uses its deterministic result)."""
