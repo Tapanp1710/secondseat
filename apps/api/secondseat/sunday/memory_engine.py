@@ -375,8 +375,9 @@ def _written(res: dict) -> int:
 def _conv_row(conn, business_id: str, conversation_id) -> dict | None:
     if not _valid_uuid(conversation_id):  # never let a bad cast abort the caller's transaction
         return None
+    # a conversation removed at the owner's request (consent withdrawn, sunday/privacy.py) is never a memory source again
     return one(conn, """select id::text id, kind, title, status, started_at, ended_at from sd.conversations
-                        where business_id = :b and id = cast(:c as uuid)""", b=business_id, c=str(conversation_id))
+                        where business_id = :b and id = cast(:c as uuid) and redacted_at is null""", b=business_id, c=str(conversation_id))
 
 
 def _valid_uuid(v) -> bool:

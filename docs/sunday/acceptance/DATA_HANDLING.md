@@ -9,8 +9,8 @@
 |---|---|---|
 | Raw audio from the counter or meeting microphone | **No.** Audio is processed in memory and discarded. There is no audio column in the database (security review §7, `test_no_audio_is_stored_anywhere`). | — |
 | Audio sent for transcription | Sent to Sarvam (speech-to-text service) over HTTPS when Sarvam is the provider. Sarvam's own terms apply to what they keep. | Outside Sunday's control |
-| Transcript text (the written words, with speaker label and time) | **Yes**, in the business's database. | Kept until deleted, or redacted after `SUNDAY_TRANSCRIPT_RETENTION_DAYS` days if that setting is configured (off by default) |
-| Pending decisions, sales, stock changes, meeting decisions and action items | **Yes**. Decision cards and meeting items quote short pieces of the transcript as evidence. | Kept; retention redaction does **not** remove these quotes |
+| Transcript text (the written words, with speaker label and time) | **Yes**, in the business's database. | Kept until the owner removes one conversation (section 3), or redacted after `SUNDAY_TRANSCRIPT_RETENTION_DAYS` days if that setting is configured (off by default) |
+| Pending decisions, sales, stock changes, meeting decisions and action items | **Yes**. Decision cards and meeting items quote short pieces of the transcript as evidence. | Kept. Removing a conversation (section 3) removes every quote of it. Retention also replaces the decision cards' evidence quotes of the utterances it redacts; meeting items and memories keep their wording under retention |
 | Usage counters (how many seconds of audio were transcribed) | Yes, durations only, no audio or text | Kept |
 | Shopkeeper voice enrolment | A voice profile (numbers describing the voice), not the recording | Kept until re-enrolment or deletion of the business |
 
@@ -39,12 +39,15 @@ when the test ends") and writes it into the consent texts where they say `[N day
 |---|---|---|
 | Recordings and manifests on the laptop | Delete the folder, then empty the Recycle Bin. Note the date on the consent log. | Owner / technical helper |
 | `results.json` / `results.md` from the harness | Keep the summary numbers (copied into the results template, without excerpts); delete the files if they contain transcript text of people who did not agree to excerpts being kept | Technical helper |
-| Transcripts, decisions and sales in the test business | There is **no in-app delete** for a conversation or a business. Options: (a) remove the whole test business with a database administrator (table owner) action on the deployment's database; or (b) set `SUNDAY_TRANSCRIPT_RETENTION_DAYS` so transcript text is redacted automatically (decision evidence quotes stay). Record which option was used and when. | Database administrator |
-| A customer or participant who withdraws consent after speaking | Note the conversation or meeting and the time on the consent log at once. The database administrator redacts or deletes that conversation's text. Do not use it in scoring. | Owner, then administrator |
+| Transcripts, decisions and sales in the test business | Per conversation: the owner's **remove** action (below) removes its words everywhere. The whole test business: there is no in-app delete; remove it with a database administrator (table owner) action on the deployment's database, or set `SUNDAY_TRANSCRIPT_RETENTION_DAYS` so transcript text (and decision evidence quotes) are redacted automatically. Record which option was used and when. | Owner / database administrator |
+| A customer or participant who withdraws consent after speaking | Note the conversation or meeting and the time on the consent log at once. The **owner** then removes that conversation in the app (`POST /api/sunday/b/{biz}/conversations/{cid}/redact` with a reason, e.g. "consent withdrawn", and `confirm: true`). In one step it stops live capture and ends the conversation if it is still running, replaces every line with "[removed at the owner's request: consent withdrawn]", removes every copy of the words (decision evidence quotes, meeting decisions / actions / summary text, memories that came only from that conversation, notification and operation labels), and turns its open decisions into rejected ones ("consent withdrawn", no sale). Sales already confirmed, stock, revenue and amounts stay exactly as they were. An audit row records who, when, the reason and how many items were changed, never the removed words. It cannot be undone. Do not use the conversation in scoring. | Owner |
 | Paper consent forms | Keep them as long as the transcripts exist, plus the period your legal advice requires; then shred | Owner |
 
-Gap to note in the final report: a per-conversation delete or redact button for the owner does not exist. Until it does,
-withdrawal of consent depends on a database administrator.
+Withdrawal of consent no longer depends on a database administrator: the owner removes the conversation in the app
+(above). What it keeps: the speaker labels of the lines, meeting item owners and due dates, product, quantity and price
+of decisions, and the conversation's title (typed by the owner, not heard). Outside Sunday's database, copies the owner
+must still handle by hand: recordings and harness result files on the laptop (rows above) and anything Sarvam retains
+(its own terms).
 
 ## 4. Before anything is published
 

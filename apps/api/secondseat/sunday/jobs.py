@@ -521,8 +521,12 @@ def _redact_all(conn: Connection, business_id: str | None, payload: dict):
     days = payload.get("days")
     if not isinstance(days, int) or not 1 <= days <= 36500:
         raise PermanentJobError("payload needs days between 1 and 36500")
+    from .privacy import redact_decision_quotes_after_retention
     out: dict[str, int] = {}
+    quotes: dict[str, int] = {}
     for b in business_ids(conn):
         with acting_for(conn, b):
             out[b] = int(scalar(conn, "select sd.redact_transcripts(:b, :d)", b=b, d=days) or 0)
-    return {"redacted": out}
+            # the decision cards' evidence quotes of those utterances go too (amounts and status untouched)
+            quotes[b] = redact_decision_quotes_after_retention(conn, b)
+    return {"redacted": out, "decision_quotes": quotes}

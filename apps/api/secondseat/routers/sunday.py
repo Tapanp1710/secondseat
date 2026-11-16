@@ -189,6 +189,24 @@ def end_conv(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dic
     return C.end(conn, _m(conn, user, biz), cid)
 
 
+class RedactIn(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=300)
+    idempotency_key: str = Key
+    confirm: bool = False
+
+
+@router.post("/b/{biz}/conversations/{cid}/redact")
+def redact_conv(biz: str, cid: str, body: RedactIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    """Consent withdrawn: remove this conversation's words everywhere Sunday copied them (owner only; sunday/privacy.py)."""
+    from ..sunday import privacy as P
+    m = _m(conn, user, biz)
+    core.require_owner(m)
+    if body.confirm is not True:
+        raise ApiError(422, "confirmation_required", "Confirm that this conversation's words should be removed. This cannot be undone.")
+    limiter.check(f"sunday-redact:{user['id']}", 20)
+    return P.redact(conn, m, cid, body.reason, body.idempotency_key)
+
+
 @router.post("/b/{biz}/conversations/{cid}/analyse")
 def analyse(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     m = _m(conn, user, biz)
