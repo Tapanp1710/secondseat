@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     sunday_transcript_retention_days: int | None = Field(None, alias="SUNDAY_TRANSCRIPT_RETENTION_DAYS", ge=1, le=36500)
     sunday_analytics_per_minute: int = Field(60, alias="SUNDAY_ANALYTICS_PER_MINUTE", ge=1, le=600)
 
+    # Request-body cap for ordinary (JSON) routes; the upload/audio routes have their own, larger caps
+    # (secondseat/request_safety.py). Bigger bodies get 413 before they are read.
+    max_request_bytes: int = Field(1024 * 1024, alias="MAX_REQUEST_BYTES", ge=64 * 1024, le=64 * 1024 * 1024)
+
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")
 

@@ -9,6 +9,9 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import Pool
 
 from .config import get_settings
+from .request_safety import install_safe_logging
+
+install_safe_logging()  # every process that talks to the database (API, worker, scripts) logs errors without their text
 
 
 def _normalise(url: str) -> str:
@@ -28,6 +31,9 @@ def get_engine() -> Engine:
         max_overflow=2,
         pool_pre_ping=True,
         pool_recycle=300,
+        # statement parameters (transcripts, names, amounts) never appear in an exception's text, so not in any log or
+        # stored job error either
+        hide_parameters=True,
         # Supabase's transaction pooler cannot keep server-side prepared statements.
         connect_args={"prepare_threshold": None},
     )
