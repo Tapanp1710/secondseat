@@ -86,7 +86,10 @@ def test_s2_correction_reopens(tail):
     t = one(a)
     assert t.state == "NEGOTIATING", t
     assert t.agreed_price_paise is None and t.agreed_total_paise is None
-    assert not t.needs_decision
+    # Reopened after an agreement made in an EARLIER turn (tail1): it keeps asking for a decision so the decision already
+    # proposed at 55 is refreshed to the unagreed 58 (marked as not agreed) instead of staying confirmable at 55.
+    # A correction inside the accepting turn (tail0, tail2) never agreed, so it asks for nothing.
+    assert t.needs_decision == (len(tail) == 2)
     assert has(t, "correct")
     assert t.offers[-1].price_paise == 5800 and t.offers[-1].by == "shopkeeper"
     assert t.confidence <= 0.5

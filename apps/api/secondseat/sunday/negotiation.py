@@ -32,9 +32,15 @@ Extra rules (scenario hardening)
   * Bundle: several products and ONE total price ("1 kg potatoes and 2 kg onions for 150") -> one Txn per product,
     state NEGOTIATING (never AGREED: no per-product price is invented), ``bundle_total_paise``/``bundle_id`` set,
     uncertainty "bundle price, split not stated"; ``needs_decision`` once the bundle price is accepted.
-  * Correction after agreement ("ok 55 ... sorry, 58 is the lowest", "earlier potatoes were 2 kg not 1"): a price
-    correction reopens the txn (NEGOTIATING, agreed only if the other party accepts the new price); a quantity
-    correction updates the txn in place, keeps its key and notes "quantity corrected later".
+  * Bundle in a later turn: a single bare total price in the turn after several products were named together, before
+    any of them had a price ("two packets of milk and one bread" ... "hundred"), is a bundle price for those products.
+  * Distributive quantity: "aadha aadha kilo aloo aur pyaaz", "ek ek kilo", "do do packet", "1 kg each", Telugu
+    "ara kilo choppuna" give that quantity to every product of the turn without its own quantity.
+  * Correction after agreement ("ok 55 ... sorry, 58 is the lowest", "earlier potatoes were 2 kg not 1", and the agreed
+    product named again with a price and no quantity: "wait, tomato 40 now"): a price correction reopens the SAME txn
+    (NEGOTIATING, agreed only if the other party accepts the new price; ``needs_decision`` stays set so a decision
+    proposed for the old terms is refreshed, never left at the superseded price); a quantity correction updates the txn
+    in place, keeps its key and notes "quantity corrected later".
   * Stock: a shopkeeper turn without digits saying "not available"/"stock nahi hai" -> CANCELLED, cancel_reason
     out_of_stock.  Generic "nahi hai"/"nahi milega"/"khatam" is a stock-out only before any offer and without
     price/discount words; "discount nahi hai", "usse kam nahi milega" refuse a discount (the price stands).
@@ -294,6 +300,10 @@ _ENG_NEXT = {"you", "i", "we", "a", "an", "the", "it", "that", "this", "little",
              "less", "something", "anything", "me", "us", "they", "he", "she", "your", "my", "have", "want",
              "need", "know", "think", "like", "sell", "stock", "mind", "so", "not", "with", "without"}
 _CONNECTORS = {"and", "aur", ",", "&", "+", "also", "plus"}
+# Right after a quantity ("1 kg each", Telugu "ara kilo choppuna" = half a kilo each) the quantity is distributive: it
+# applies to every product named in the turn without its own quantity. A repeated number before a unit ("aadha aadha kilo",
+# "ek ek kilo", "do do packet") means the same (see ``_merge_numbers``).
+_DIST_AFTER = {"each", "choppuna", "chopuna"}
 # A number directly followed by one of these is a duration / clock time, never a price or quantity
 # ("paanch minute ruko", "rendu nimishalu aagandi", "do din", "5 baje"); "o clock" is checked as a pair.
 _TIME_WORDS = {unicodedata.normalize("NFC", w).replace("़", "").replace("ँ", "ं") for w in (
@@ -370,7 +380,7 @@ _STOP = frozenset("""for of kar karo kardo do de dena dedo dijiye chahiye chahie
 se to and aur also the a an rs rupees rupee rupaye is hai it that this ok okay bhi hi total each per pe lagega lagenge
 wala wali will would be make kitna how much or ya then tak kuch more extra less but so are was were hain hoon ho
 yes no haan han nahi nahin na not too very just now abhi baad later one two
-ivvandi ivvu ivva kavali kaavali andi ku entha enta istara istava cheyandi kosam leda""".split())
+ivvandi ivvu ivva kavali kaavali andi ku entha enta istara istava cheyandi kosam leda choppuna chopuna""".split())
 _OR_WORDS = ("or", "ya", "leda", "ledha")
 # Devanagari (minus the dandas and digits) and Telugu (minus digits) words are tokens too.
 _TOKEN_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?|[a-z]+|[ऀ-ॣॱ-ॿ]+|[ఀ-౥౰-౿]+|[?/,&+]")
@@ -425,6 +435,7 @@ _NATIVE_WORDS = {
     "వెళ్తున్నా": "veltunna", "వేరే": "vere", "షాప్": "shop", "కొట్టు": "kottu", "ఇస్తాను": "istanu",
     "ఇస్తా": "ista", "లేదా": "leda", "అలాగే": "alage", "కావాలి": "kavali", "తగ్గించండి": "tagginchandi",
     "కుదరదు": "kudaradu", "అవ్వదు": "avvadu", "దొరకదు": "dorakadu", "ఎంత": "entha", "కిలోకి": "kilo ki",
+    "చొప్పున": "choppuna",
 }
 
 
@@ -461,6 +472,7 @@ class _Tok:
     text: str
     val: Fraction | None = None
     qty_only: bool = False
+    dist: bool = False  # a repeated number before a unit ("aadha aadha kilo"): that quantity of EACH product
 
 
 def _normalise(text: str) -> list[str]:
@@ -640,6 +652,15 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
                 nx.text in _TIME_WORDS
                 or (nx.text == "o" and k + 2 < len(out) and out[k + 2].text == "clock")):
             out[k] = _Tok(out[k].text)
+    # a number said twice before a unit is distributive: "aadha aadha kilo aloo aur pyaaz" = half a kilo of each,
+    # "ek ek kilo", "do do packet". The pair becomes one quantity marked ``dist``.
+    k = 0
+    while k + 2 < len(out):
+        a, b = out[k], out[k + 1]
+        if (a.val is not None and b.val is not None and a.text == b.text and a.val == b.val
+                and out[k + 2].val is None and out[k + 2].text in _UNITS):
+            out[k:k + 2] = [_Tok(b.text, b.val, b.qty_only, True)]
+        k += 1
     return out
 
 
@@ -799,6 +820,7 @@ class _Info:
     oos_weak: bool = False  # Telugu "ledu"/"levu" with no number: out of stock only if no price was stated yet
     oos_soft: bool = False  # "nahi hai"/"nahi milega"/"khatam", no price words: out of stock only before any offer
     oos_any: bool = False  # any generic stock phrase (a customer turn with one is ignored, as before)
+    dist: bool = False  # the quantity is "each" (distributive): it applies to every product of the turn without one
 
 
 def _is_unit(toks: list[_Tok], k: int) -> bool:
@@ -835,6 +857,7 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     n = len(toks)
     used = [False] * n
     qtys: list[tuple[int, Fraction, str | None]] = []
+    dist_at: set[int] = set()  # positions of quantities that are distributive ("ek ek kilo", "1 kg each")
     prices: list[tuple[int, Fraction, bool]] = []
     info = _Info()
 
@@ -927,6 +950,10 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
                     prices.append((i, t.val, True))  # "55 kilo" -> per-unit price
                 else:
                     qtys.append((i, t.val, unit))
+                    if t.dist or (j + 1 < n and toks[j + 1].val is None and toks[j + 1].text in _DIST_AFTER):
+                        dist_at.add(i)
+                        if j + 1 < n and toks[j + 1].text in _DIST_AFTER:
+                            used[j + 1] = True
                 used[i] = used[j] = True
         elif t.text in ("a", "an") and _is_unit(toks, i + 1) and not used[i + 1]:
             qtys.append((i, Fraction(1), _UNITS[toks[i + 1].text]))
@@ -950,8 +977,9 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
 
     qtys = [q for q in qtys if q[1] > 0]
     if qtys:
-        _, v, u = max(qtys, key=lambda q: q[0])
+        pos, v, u = max(qtys, key=lambda q: q[0])
         info.qty = (v, u)
+        info.dist = pos in dist_at
     prices = [p for p in prices if p[1] > 0]
     if prices:
         _, v, per = max(prices, key=lambda p: p[0])
@@ -1042,6 +1070,7 @@ class _T:
     cancel_eff: str | None = None
     cancel_reason: str | None = None
     bundle: _B | None = None
+    reopened: bool = False  # was AGREED, then a different price was put on the table; not accepted again (yet)
 
     def note(self, s: str) -> None:
         if s not in self.notes:
@@ -1244,9 +1273,13 @@ def _finalise(t: _T, ended: bool) -> Txn:
     if uncertain:
         conf = min(conf, 0.5)
     bnd = t.bundle if t.state != "CANCELLED" else None
+    # A transaction that was agreed and then reopened by a new price keeps asking for a decision, so the decision proposed
+    # for the old terms is refreshed to what is on the table now (never left confirmable at the superseded price).
     needs = t.state == "AGREED" or (
         ended and t.state == "NEGOTIATING" and bool(t.offers or t.qty is not None or (bnd and bnd.offers))
-    ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING")
+    ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING") or (t.reopened and t.state == "NEGOTIATING")
+    if t.reopened and t.state == "NEGOTIATING":
+        notes.append("price changed after agreement; the new price is not agreed yet")
     seen: list[str] = []
     for s in notes:
         if s not in seen:
@@ -1275,6 +1308,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
     spoke: set[str] = set()
     last_decisive: str | None = None
     last_eff: str | None = None
+    last_listed: list[_T] = []  # transactions named in the latest turn that named products
 
     def open_for(pid: int) -> _T | None:
         for t in reversed(txns):
@@ -1319,9 +1353,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         if info.price is not None and t.state == "AGREED" and t.agreed_idx is not None:
             price = _paise(info.price)
             cur = t.offers[t.agreed_idx]
-            basis = "per_unit" if info.per_unit else cur.basis
+            if info.per_unit:
+                basis = "per_unit"
+            elif info.qty is not None:
+                basis = "total"
+            else:  # a bare price: per unit or the total, whichever fits the agreed unit price ("2 kg ... 80 ok ... 45 now")
+                basis = _bare_basis(price, t.qty, _ref_unit_price(t), cur.basis)
             if not _same_price(cur, price, basis, t.qty):
                 t.state, t.agreed_idx, t.accept_eff = "NEGOTIATING", None, None
+                t.reopened = True
                 t.offers.append(_O(role, eff, price, basis, uid, t.qty))
                 t.note(f"price corrected after agreement (was Rs {cur.price / 100:g})")
         if t in touched:
@@ -1387,6 +1427,42 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         infos = [_scan(c.toks, c.prod_starts) for c in clauses]
         role = _role(u)
 
+        # one distributive quantity ("aadha aadha kilo aloo aur pyaaz", "1 kg each of X and Y", "ara kilo choppuna")
+        # applies to every product of the turn that has no quantity of its own
+        pks = [k for k, c in enumerate(clauses) if c.item is not None]
+        dks = [k for k in pks if infos[k].dist and infos[k].qty is not None]
+        dist_k: set[int] = set()
+        if len(dks) == 1 and len({clauses[k].item.product_id for k in pks}) >= 2:
+            for k in pks:
+                if infos[k].qty is None:
+                    infos[k].qty = infos[dks[0]].qty
+                    dist_k.add(k)
+            if dist_k:
+                dist_k.add(dks[0])
+
+        # a single bare total price in the turn after several products were named together, before any of them had a
+        # price ("two packets of milk and one bread" ... "hundred"), is one price for all of them: a bundle, never a
+        # price for the last product alone. A per-unit price ("50 a kilo") or a named product keeps the usual rules.
+        if (len(clauses) == 1 and clauses[0].item is None and infos[0].price is not None and not infos[0].per_unit
+                and infos[0].qty is None and infos[0].unclear is None and not infos[0].demo and not infos[0].cancel
+                and not infos[0].oos and not _unknown_product(clauses[0].toks)
+                and len({x.item.product_id for x in last_listed}) >= 2
+                and all(x.state in _OPEN and not x.offers and x.bundle is None for x in last_listed)
+                and not (role != "shopkeeper" and _LEAVE_RE.search(joined))):
+            bd = _B(members=list(last_listed))
+            bd.offers.append(_O(role, eff, _paise(infos[0].price), "total", uid, None))
+            for x in bd.members:
+                x.bundle = bd
+                x.ev(uid)
+                if x.state == "PENDING":
+                    x.state = "NEGOTIATING"
+                if x in touched:
+                    touched.remove(x)
+                touched.append(x)
+            last_decisive = eff
+            last_listed = []
+            continue
+
         # explicit walk-away by the customer cancels everything still open
         if (role != "shopkeeper" and _LEAVE_RE.search(joined) and not any(i.accept for i in infos)):
             opened = [x for x in txns if x.state in _OPEN]
@@ -1406,6 +1482,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 bundle_price = _paise(infos[allp[0]].price)
                 infos[allp[0]].price = None
         bundle_ts: list[_T] = []
+        listed: list[_T] = []
 
         for k, clause in enumerate(clauses):
             info = infos[k]
@@ -1418,6 +1495,16 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         correct(ct, info, eff, role, uid)
                         last_decisive = eff
                         continue
+                ct = latest_closed(pid) if open_for(pid) is None and bundle_price is None else None
+                if (ct is not None and ct.state == "AGREED" and ct.bundle is None and info.price is not None
+                        and info.qty is None and not (info.cancel or info.oos or info.oos_any or info.reject
+                                                      or info.unclear or info.discount)):
+                    # the agreed product named again with a price and no new quantity ("wait, tomato 40 now"): a revision
+                    # of the same sale, not a second one. A different price reopens the agreement (never a silent price
+                    # change; it counts only once the other party accepts it); the same price changes nothing.
+                    correct(ct, info, eff, role, uid)
+                    last_decisive = eff
+                    continue
                 t = open_for(pid)
                 if t is None:
                     counts[pid] = counts.get(pid, 0) + 1
@@ -1425,6 +1512,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     txns.append(t)
                 if bundle_price is not None:
                     bundle_ts.append(t)
+                if t not in listed:
+                    listed.append(t)
+                if k in dist_k:
+                    t.note("one quantity was said for several products (each)")
             else:
                 t = latest_open()
                 if t is None and (info.earlier or info.corr) and has_num and touched \
@@ -1554,6 +1645,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 t.state = "NEGOTIATING"
             if acted:
                 last_decisive = eff
+
+        if any(c.item is not None for c in clauses):
+            last_listed = listed
 
         if bundle_price is not None:
             members: list[_T] = []

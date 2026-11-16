@@ -611,7 +611,8 @@ S: 260 final
 C: ok
 expect: GRN-RIC AGREED qty=5000 unit=5200 total=26000 decision=yes
 
-# Known unsupported (xfail with reason; assertions state the correct outcome)
+# Formerly known gaps (were strict xfail until the bundle-in-a-later-turn, distributive-quantity and revision-after-
+# agreement fixes; expectations unchanged)
 
 ## en-16 bundle price stated in a later turn | en | ended=false
 C: two packets of milk and one bread
@@ -619,7 +620,6 @@ S: hundred
 C: ok
 expect: DAI-MLK NEGOTIATING decision=yes
 expect: BAK-BRD NEGOTIATING decision=yes
-xfail: a price for several products said in a LATER turn is attached to the last product (bundles are recognised only within one turn)
 
 ## hi-17 distributive "aadha aadha kilo" | hi-rom | ended=false
 C: aadha aadha kilo aloo aur pyaaz
@@ -627,7 +627,6 @@ S: pachaas
 C: ok
 expect: VEG-POT NEGOTIATING qty=500
 expect: VEG-ONI NEGOTIATING qty=500
-xfail: "aadha aadha kilo X aur Y" (half a kilo of each) is not understood; the quantity and price attach to one product
 
 ## en-17 price changed after agreement without a correction word | en | ended=false
 C: 1 kg tomato
@@ -636,4 +635,3 @@ C: ok
 S: wait, tomato 40 now, new stock
 C: ok fine
 expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes
-xfail: a price change after agreement needs a correction cue ("sorry", "no wait"); "wait, tomato 40 now" opens a second transaction
