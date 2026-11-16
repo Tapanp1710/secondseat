@@ -1031,10 +1031,14 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         if not c["was_accepted"] or c["status"] not in ("withdrawn", "superseded") or c["ended_by"] is None:
             continue
         start, end = c["sents"][0]["i"], c["ended_by"]["i"]
-        repl = c["superseded_by"]["topic"] if c["superseded_by"] else set()
+        # only an action about what is specific to the withdrawn option ("Razorpay" when Cashfree replaces it); "email the
+        # weaver" stays open when the replacement is about the same stoles. Without a replacement it must share two words.
+        repl = c["superseded_by"]["topic"] if c["superseded_by"] else None
+        specific = c["topic"] - (repl or set())
         for a in actions:
-            ai = a["_s"]["i"]
-            if start <= ai < end and a["_s"]["topic"] & c["topic"] and not (a["_s"]["topic"] & repl - c["topic"]):
+            ai, at = a["_s"]["i"], a["_s"]["topic"]
+            if start <= ai < end and at & specific and (repl is not None or len(at & c["topic"]) >= 2) \
+                    and not (repl and at & (repl - c["topic"])):
                 a["status"], a["cancelled_by"] = "cancelled", _ref(c["ended_by"])
 
     open_q = []

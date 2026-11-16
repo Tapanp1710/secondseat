@@ -124,6 +124,14 @@ def test_action_said_for_a_withdrawn_decision_is_cancelled_with_it():
     assert acts[4]["status"] == "open" and acts[4]["owner"] == "Kabir"
 
 
+def test_action_about_the_same_subject_as_the_replacement_stays_open():
+    """Regression (full-suite run): "Rahul will email the weaver" was cancelled when the stocking decision was replaced by a
+    decision about the same stoles; only actions about what is specific to the withdrawn option are cancelled."""
+    r = run(("Ananya", "We decided to stock the qwz saffron stoles at 1499."), ("Rahul", "Rahul will email the qwz weaver by Friday."),
+            ("Ananya", "Actually, cancel that, we decided not to stock the qwz saffron stoles."))
+    assert [a["status"] for a in r["action_items"]] == ["open"]
+
+
 @pytest.mark.parametrize("line", [
     "Never mind, I found the file.", "Forget it, the printer is jammed again.", "The price is what it is.", "Rohit said 25 percent it is.",
     "I mean, 50 is a lot.", "Chhodo, koi baat nahi.", "Is that final?", "We're dropping the samples at the courier tomorrow.",
