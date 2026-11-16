@@ -1,5 +1,9 @@
 # Kirana: real-world validation
 
+> **These tests have NOT been performed. No real participant has been recorded. Results must not be claimed until
+> they are performed** with consenting participants and the filled-in sheets exist. All thresholds below are
+> **proposed** until the owner confirms them in writing.
+
 **Status (2026-11-16): NOT YET PERFORMED.** No consenting speakers, real shop recordings or Sarvam key were available
 to Phase 2, so no real-world metric exists yet. The protocol, the measuring tool and the pass criteria below are ready;
 the only numbers in this file are labelled synthetic or reference-only and are **not** real-world evidence.
@@ -12,6 +16,13 @@ the only numbers in this file are labelled synthetic or reference-only and are *
 | `docs/sunday/validation/manifest.example.json` | Manifest format, with reference-only Telugu/Hindi/English sessions and one synthesized session | — |
 
 ## 2. Protocol for a session
+Step-by-step, printable versions for a non-technical owner are in [acceptance/](acceptance/README.md): shopkeeper
+procedure (setup, enrolment, microphone placement, start/stop), customer consent (verbal script in English, Hindi and
+Telugu, counter notice, opt-out, what is stored), 18 scenario sheets (including "Not agreed", price revision →
+"needs clarification" → re-acceptance, "wait, 40 now", walk-away, unknown speakers), the checks before confirming a
+card, stock and revenue reconciliation with a worked example, the error form, and the results / pass-fail sheet with
+the exact `validate_recordings.py` commands. The summary below is unchanged.
+
 1. Consent: every speaker agrees, in writing or recorded, to being recorded and to the audio being sent to Sarvam for
    transcription. Customers at a real counter are told before speaking; anyone who declines is not recorded.
 2. Record each turn as a separate 16-bit WAV (phone voice recorder → convert with `ffmpeg -i in.m4a -ac 1 -ar 16000 out.wav`),
@@ -22,6 +33,8 @@ the only numbers in this file are labelled synthetic or reference-only and are *
    lost most of its 33% WER to "55" vs "fifty five".
 4. Write the expected sale(s): product as in the catalogue, `qty_milli`, `price_paise` (per unit), state.
 5. Keep recordings outside the repository; delete them when the evaluation is done unless participants agreed otherwise.
+   Never commit recordings, real manifests, filled consent forms or real transcript excerpts to git. Raw audio is not
+   stored by Sunday; transcripts are (see acceptance/DATA_HANDLING.md for retention and deleting the test business).
 
 ## 3. Matrix to cover (minimum 20 negotiations per language before real use)
 | Dimension | Values |
@@ -61,6 +74,16 @@ least 20 negotiations per language. A missed agreement counts as wrong in every 
 | Latency | speech end → transcript on screen, p95 (`latency` in the harness; on the deployed API) | ≤ 3 s |
 | Latency | agreement spoken → pending decision card visible, p95 (stopwatch or timestamps in the UI) | ≤ 6 s |
 | Latency | confirm tapped → stock and revenue updated, p95 | ≤ 2 s |
+
+### 4b. Behaviours checked on screen (owner-approved product decisions; required in every case)
+These are not numeric thresholds and the harness cannot see them; the observer checks them on the Decisions page
+(scenarios K-09 to K-11 in acceptance/KIRANA_SCENARIO_SHEETS.md):
+- A quoted price never accepted → a pending card labelled "Not agreed", quoted price and evidence kept, no sale, no
+  stock or revenue change, explicit confirmation required.
+- A price revised after agreement → the same card reopened as "needs clarification", the earlier approval invalid,
+  the customer's acceptance of the new price required before it counts as agreed, shopkeeper confirmation before
+  completion, the price history kept, no duplicate stock or revenue change; a confirmation of the old terms is refused.
+- Ambiguity becomes a clarification item; unknown speakers stay unknown.
 
 ## 5. Transaction safety (automated evidence; real-world spot checks still required)
 | Case | Automated evidence (synthetic) | Real-world check |

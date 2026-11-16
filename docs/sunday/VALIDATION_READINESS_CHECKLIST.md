@@ -1,5 +1,9 @@
 # Sunday: validation readiness checklist
 
+> **These tests have NOT been performed. No real participant has been recorded. Results must not be claimed until
+> they are performed** with consenting participants and the filled-in sheets exist. All thresholds referenced here are
+> **proposed** until the owner confirms them in writing.
+
 Use this in order. Every "Ready" item was verified by automated tests on synthetic data; the "Validate" column is what
 only real use can prove. Record results (date, device, outcome) next to each item.
 
@@ -9,6 +13,13 @@ only real use can prove. Record results (date, device, outcome) next to each ite
 - [ ] Real business created with `scripts/create_sunday_business.py` (labelled live, not demo), catalogue with local-language aliases.
 - [ ] Sarvam usage limit set in the Sarvam dashboard.
 - [ ] Consent: customers are told the counter is recorded for bookkeeping; the consent box is ticked per conversation.
+      Scripts (English, Hindi, Telugu; the translations still need native-speaker review), counter notice, opt-out and
+      consent log: acceptance/KIRANA_CUSTOMER_CONSENT.md. Meetings: signed forms, acceptance/WOVENWHALE_CONSENT_FORM.md.
+- [ ] Retention period decided and written into the consent texts; a separate test business created so test data can
+      be removed afterwards (acceptance/DATA_HANDLING.md).
+- [ ] Owner has confirmed (or changed) the proposed thresholds: KIRANA_REAL_WORLD_VALIDATION.md §4a and
+      WOVENWHALE_REAL_WORLD_VALIDATION.md "Pass criteria".
+- [ ] Printed: scenario sheets, error forms, reconciliation sheet, results / scoring sheets (acceptance/README.md).
 - [ ] Backups: daily `pg_dump` or a paid plan before real data accumulates.
 
 ## B. Kirana (counter)
@@ -44,7 +55,16 @@ criteria in KIRANA_REAL_WORLD_VALIDATION.md.
 - Latency: speech end → transcript on screen; confirm → stock updated.
 - Cost: Sarvam requests and audio seconds per day (`GET /api/sunday/b/{biz}/live/usage`).
 
+## D2. After the tests
+- [ ] Kirana pass/fail sheet signed (acceptance/KIRANA_RESULTS_TEMPLATE.md §3); reconciliation app gaps all 0.
+- [ ] WovenWhale scoring summary signed (acceptance/WOVENWHALE_SCORING_SHEET.md §4) after two-reviewer comparison.
+- [ ] Recordings and manifests deleted; test business removed or retention applied; deletion dates on the consent logs.
+- [ ] `git status` shows no `.wav`/`.m4a`/manifest/scan before committing; only anonymised numbers are added to the
+      `*_REAL_WORLD_VALIDATION.md` results sections.
+
 ## E. Stop conditions
 Stop and file a defect if any of these happen: a sale recorded without a confirmation; stock or revenue changed twice;
 another business's data visible; a customer voice labelled as the shopkeeper; a transcript shown as live when it came
-from a recording or the development adapter.
+from a recording or the development adapter; an old confirmation completing a revised price; a "Not agreed" quoted
+price becoming a sale without an explicit confirmation; an invented owner, deadline, decision or speaker identity in a
+meeting; Sunday speaking to a customer.
