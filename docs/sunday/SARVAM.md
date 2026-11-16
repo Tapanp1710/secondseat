@@ -45,6 +45,7 @@ Job parameters: `model`, `mode`, `language_code`, `with_timestamps`, `with_diari
 | Provider health | `provider_health(settings)` and `GET /api/sunday/live/provider/health` (logged-in users): provider, configured, ready, model, language, last error CODE and time, process counters (requests, ok, failed, refused, audio_ms), `streaming: false`, `batch_diarization`, `verified_live: false`. Never the key or a response body. |
 | Batch diarization for meeting uploads | Implemented behind `SARVAM_BATCH_DIARIZATION=true` (with `LIVE_STT_PROVIDER=sarvam` and a key): a WovenWhale (kind `meeting`) upload goes to a batch job with `with_diarization` (`SARVAM_NUM_SPEAKERS` optional). Entries become utterances labelled "Speaker 1", "Speaker 2"... in order of first appearance, role `participant`, confidence 0.4; the raw `speaker_id` is kept in `sd.utterance_stt`. No names are ever invented. The key is sent only to `api.sarvam.ai`, never to the storage URLs. Poll every 5 s up to `SARVAM_BATCH_TIMEOUT_S` (300) inside the upload request. Counter uploads and realtime audio are never diarized. |
 | Realtime WebSocket streaming | NOT implemented, no `SARVAM_STREAMING` setting. See below. |
+| Retries (round 3) | Only HTTP 429 / 5xx and connection failures where the request never reached Sarvam (connect error, connect/pool timeout), exponential backoff 0.5 s, 1 s, 2 s (`SARVAM_MAX_RETRIES`, capped at 3); a 429 `Retry-After` is honoured up to 5 s. A read timeout, a dropped connection after sending, or an unreadable / malformed 200 reply is NOT retried (Sarvam may already have processed and billed it): the segment fails and is reported. 4xx is never retried. |
 | Failures | No fallback anywhere: no key -> live audio 503 `stt_unavailable`; HTTP/network errors -> stream `error` event / upload 503 `stt_failed`; a failed batch job / missing diarization -> 503 / 502 and nothing is added. |
 
 ### Why segment REST and not the realtime WebSocket
@@ -77,16 +78,17 @@ audio under 30 s and longer segments are refused, never truncated; response fiel
 authentication failure, 429 and 5xx are retried with backoff, others fail the segment. The docs now also list a
 `keyterms` field (saaras:v4, up to 50 terms) that Sunday does not send; it could later carry catalogue names (not added:
 no defect, and unmeasured). Diarisation is batch-only, as implemented.
-Observation (Low): WAV uploads at 44.1/48 kHz are resampled to 16 kHz by linear interpolation without a low-pass
-filter; this aliases some energy above 8 kHz into the speech band. Measure in validation (compare CER of a 48 kHz
-recording with the same recording converted by ffmpeg) before changing it.
+Observation (Low, D-15): WAV uploads at 44.1/48 kHz were resampled to 16 kHz by linear interpolation without a low-pass
+filter, aliasing energy above 8 kHz into the speech band. **Fixed in round 3** (see "Round 3" below); the CER comparison
+against an ffmpeg conversion still needs a real recording and a key.
 
 ## Live verification procedure (three languages; owner runs it, the key never leaves the machine)
 1. Sarvam dashboard → API keys → create a key; set a usage or credit limit first.
 2. Record three short clips yourself (5–15 s each, quiet room, phone or laptop), one each in Telugu, Hindi, English,
    e.g. a price negotiation line such as "ఒక కిలో ఉల్లిపాయలు ఎంత?" / "एक किलो प्याज़ कितने का है?" / "How much is one kilo
    of onions?". Only your own voice, or people who agreed to it.
-3. Convert to 16 kHz mono 16-bit WAV: `ffmpeg -i te.m4a -ac 1 -ar 16000 -sample_fmt s16 te.wav` (same for hi, en).
+3. Convert to 16-bit WAV: `ffmpeg -i te.m4a -ac 1 -ar 16000 -sample_fmt s16 te.wav` (same for hi, en). Since round 3 a
+   16-bit WAV at any rate from 8 to 48 kHz also works: the probe resamples it with the server's anti-aliased resampler.
 4. In PowerShell, set the key for this window only: `$env:SARVAM_API_KEY = Read-Host "Sarvam key"` and paste it at the
    prompt (input to Read-Host is not saved in command history). Never paste the key into chat or into a repository file.
 5. `.venv\Scripts\python scripts\sarvam_probe.py te.wav hi.wav en.wav --json sarvam_live.json`
@@ -95,3 +97,27 @@ recording with the same recording converted by ffmpeg) before changing it.
    invalid-key request is rejected. Keep `sarvam_live.json` (contains transcripts and latency, never the key) as the
    evidence, then remove the variable: `Remove-Item Env:SARVAM_API_KEY`.
 7. Only after this passes may any document say "Sarvam verified live".
+
+## Round 3 (2026-11-17): mocked hardening, D-15 resampling
+Still never run live (no key). Everything below is tested with `httpx.MockTransport` in
+`apps/api/tests/test_sunday_r3_audio.py` and `test_sunday_sarvam.py`.
+* Request construction verified field by field: `POST https://api.sarvam.ai/speech-to-text`, multipart with exactly `file`
+  (`segment.wav`, `audio/wav`, a 16 kHz mono 16-bit WAV whose frames are the segment PCM byte for byte), `model`,
+  `language_code` and, only when enabled, `with_timestamps`; `mode` only with `saaras:v3`; key only in the
+  `api-subscription-key` header.
+* Retry policy narrowed (table above). Previously read timeouts and non-JSON 200 replies were retried, which could send
+  (and bill) the same audio twice.
+* A 200 reply whose `transcript` is not a string (number, list, object) is now a `transcription_failed` error; before it
+  raised `AttributeError` (HTTP 500 on upload, `internal_error` on live). A missing/null transcript is "no speech":
+  nothing is invented.
+* The provider's `repr` never shows the key; health, describe, errors and logs were checked not to contain it; the
+  frontend source (`apps/sunday/app|components|lib`) contains no `SARVAM_*`, `api-subscription-key` or `api.sarvam.ai`
+  and there is no `NEXT_PUBLIC_*SARVAM*`. No `.next` build output exists in the worktree; the same test scans it when present.
+* D-15: uploaded WAVs at any rate from 8 to 48 kHz are resampled with a Kaiser-windowed-sinc polyphase filter
+  (`secondseat.live.audio.resample`, numpy only; scipy is not installed and was not added): stopband from 8 kHz (or the
+  input Nyquist when upsampling), 1 kHz transition, 70 dB design. Measured: tones of 8.5-20 kHz in 48 kHz input are
+  75-109 dB down (requirement >= 40 dB); in-band tones 100 Hz-7 kHz within 0.01 dB (requirement 1 dB); output length
+  `floor(n * 16000 / rate)` and zero delay (a pulse at 1.25 s lands on sample 20000 +/- 1); 16 kHz input is returned
+  bit-exact. Speed: about 0.35-0.45 s per minute of 44.1/48 kHz audio (1.2-1.4 s for a 5-minute upload; 3.6 s for an
+  odd rate such as 47 999 Hz). The browser resamples the microphone with the same design (`StreamResampler` in
+  `apps/sunday/lib/audio.ts`), so live audio reaches the server already at 16 kHz.

@@ -4,20 +4,135 @@ import type { LiveChunkResult, LiveEvent } from './api';
 
 export const TARGET_RATE = 16000;
 
-/** Average-then-pick resampler (box low-pass) from the device rate to 16 kHz. */
-export function downsample(input: Float32Array, inRate: number, outRate = TARGET_RATE): Float32Array {
-  if (inRate === outRate) return input.slice();
-  if (inRate < outRate) throw new Error('Upsampling is not supported');
-  const ratio = inRate / outRate;
-  const n = Math.floor(input.length / ratio);
-  const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor(i * ratio);
-    const b = Math.min(input.length, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = a; j < b; j++) sum += input[j];
-    out[i] = b > a ? sum / (b - a) : 0;
+// ── Resampling (D-15) ──
+// Band-limited polyphase resampler: Kaiser-windowed sinc, stopband from the lower Nyquist frequency (8 kHz when going to
+// 16 kHz), 1 kHz transition band, ~70 dB design attenuation. The browser twin of resample() in
+// apps/api/secondseat/live/audio.py (same design). Replaces the old block-wise box average, which (a) let a 10 kHz tone
+// through at about -6 dB, folding it into the speech band, and (b) resampled every audio block independently, dropping
+// the fractional output sample of each block (48 kHz, 2048-sample blocks: 682 instead of 682.67 samples), so the stream
+// timeline drifted by ~1 ms per second. This one is stateful: output n is always input time n / 16000 s exactly.
+
+const ATTEN_DB = 70;
+const TRANSITION_HZ = 1000;
+const MAX_EXACT_PHASES = 1024; // all common device rates (44.1/48/88.2/96/192 kHz, 8-32 kHz) need at most 640
+
+function gcd(a: number, b: number): number { while (b) { [a, b] = [b, a % b]; } return a; }
+function besselI0(x: number): number {
+  let sum = 1, term = 1;
+  const q = (x * x) / 4;
+  for (let k = 1; k < 60; k++) { term *= q / (k * k); sum += term; if (term < sum * 1e-17) break; }
+  return sum;
+}
+function sinc(x: number): number { return x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x); }
+
+export function resampleDesign(inRate: number, outRate = TARGET_RATE) {
+  const loNyq = Math.min(inRate, outRate) / 2;
+  const transition = Math.min(TRANSITION_HZ, loNyq / 8);
+  const cutoff = loNyq - transition / 2;
+  const half = Math.max(2, Math.ceil(0.5 * ((ATTEN_DB - 7.95) / (14.36 * transition)) * inRate));
+  return { cutoff, transition, half };
+}
+
+/** Streaming resampler: push() blocks of any size, flush() at the end. Concatenated output is identical whatever the
+ * block sizes, has length floor(inputSamples * outRate / inRate) after flush(), and output sample n sits at input time
+ * n / outRate (zero delay). Equal rates pass samples through unchanged. Memory: only the filter's history is kept. */
+export class StreamResampler {
+  private readonly up: number;
+  private readonly down: number;
+  private readonly half: number;
+  private readonly phases: number;
+  private readonly table: Float32Array[];
+  private buf = new Float32Array(0);
+  private bufStart = 0; // absolute input index of buf[0]
+  private nIn = 0;
+  private nOut = 0;
+  constructor(readonly inRate: number, readonly outRate = TARGET_RATE) {
+    if (!(inRate > 0 && outRate > 0) || !Number.isInteger(inRate) || !Number.isInteger(outRate)) throw new Error('Invalid sample rate');
+    const g = gcd(inRate, outRate);
+    this.up = outRate / g;
+    this.down = inRate / g;
+    const { cutoff, half } = resampleDesign(inRate, outRate);
+    this.half = half;
+    this.phases = this.up <= MAX_EXACT_PHASES ? this.up : MAX_EXACT_PHASES;
+    const fc = cutoff / inRate;
+    const beta = 0.1102 * (ATTEN_DB - 8.7);
+    const i0b = besselI0(beta);
+    this.table = [];
+    // exact phases p/up when few; otherwise MAX_EXACT_PHASES+1 quantised phases (error < 1/2048 of an input sample)
+    const rows = this.up <= MAX_EXACT_PHASES ? this.up : MAX_EXACT_PHASES + 1;
+    for (let p = 0; p < rows; p++) {
+      const frac = p / this.phases;
+      const w = new Float32Array(2 * half + 1);
+      let sum = 0;
+      for (let j = -half; j <= half; j++) {
+        const u = j - frac;
+        const r = u / (half + 1);
+        const win = besselI0(beta * Math.sqrt(Math.max(0, 1 - r * r))) / i0b;
+        const v = sinc(2 * fc * u) * win;
+        w[j + half] = v;
+        sum += v;
+      }
+      for (let j = 0; j < w.length; j++) w[j] /= sum;
+      this.table.push(w);
+    }
   }
+  get passthrough() { return this.up === this.down; }
+  /** Input samples held for the filter (bounded by the filter length plus one block). */
+  get heldSamples() { return this.buf.length; }
+  push(x: Float32Array): Float32Array {
+    if (this.passthrough) { this.nIn += x.length; this.nOut += x.length; return x.slice(); }
+    const merged = new Float32Array(this.buf.length + x.length);
+    merged.set(this.buf, 0);
+    merged.set(x, this.buf.length);
+    this.buf = merged;
+    this.nIn += x.length;
+    return this.produce(false);
+  }
+  /** Emit the remaining output (the end of the input is zero-padded, as on the server). */
+  flush(): Float32Array {
+    if (this.passthrough) return new Float32Array(0);
+    const y = this.produce(true);
+    this.buf = new Float32Array(0);
+    return y;
+  }
+  private produce(final: boolean): Float32Array {
+    const limit = Math.floor((this.nIn * this.up) / this.down);
+    const out: number[] = [];
+    const { half, up, down, buf } = this;
+    for (;;) {
+      const n = this.nOut;
+      if (n >= limit) break;
+      const num = n * down;
+      const k = Math.floor(num / up);
+      if (!final && k + half > this.nIn - 1) break;
+      const p = num - k * up;
+      const w = this.table[up <= MAX_EXACT_PHASES ? p : Math.round((p / up) * MAX_EXACT_PHASES)];
+      const base = k - half - this.bufStart;
+      let s = 0;
+      const j0 = Math.max(0, -base);
+      const j1 = Math.min(w.length, buf.length - base);
+      for (let j = j0; j < j1; j++) s += w[j] * buf[base + j];
+      out.push(s);
+      this.nOut++;
+    }
+    const keepFrom = Math.floor((this.nOut * down) / up) - half;
+    if (keepFrom > this.bufStart) {
+      const drop = Math.min(keepFrom - this.bufStart, this.buf.length);
+      this.buf = this.buf.slice(drop);
+      this.bufStart += drop;
+    }
+    return Float32Array.from(out);
+  }
+}
+
+/** One-shot resample of a whole buffer (kept for callers of the old API). Length floor(n * outRate / inRate). */
+export function downsample(input: Float32Array, inRate: number, outRate = TARGET_RATE): Float32Array {
+  const r = new StreamResampler(inRate, outRate);
+  const a = r.push(input);
+  const b = r.flush();
+  const out = new Float32Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
   return out;
 }
 
@@ -285,7 +400,7 @@ export class Uploader {
   }
 }
 
-// ── Browser microphone (not unit tested) ──
+// ── Browser microphone (unit tested with stubbed browser APIs: tests/audio_lifecycle.test.ts) ──
 
 const WORKLET = `class SundayCapture extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
@@ -300,42 +415,261 @@ const WORKLET = `class SundayCapture extends AudioWorkletProcessor {
 registerProcessor('sunday-capture', SundayCapture);`;
 
 export type MicHandle = { stop: () => void };
+/** Why the microphone stopped on its own: the track ended (permission revoked, device unplugged, another app took it). */
+export type MicEndReason = 'ended';
+export type MicOptions = { onEnded?: (reason: MicEndReason) => void };
 
-/** Open the microphone and deliver 16 kHz mono Float32 blocks. Never plays audio back. */
-export async function openMic(onBlock: (f16k: Float32Array) => void): Promise<MicHandle> {
+/** Open the microphone and deliver 16 kHz mono Float32 blocks. Never plays audio back (the graph ends in a muted gain).
+ * stop() is idempotent and releases everything: tracks stopped, nodes disconnected, the worklet port closed, the
+ * AudioContext closed; no block is delivered after stop(). If the track ends by itself (permission revoked mid-capture,
+ * device removed) onEnded is called once and the handle cleans up the same way. */
+export async function openMic(onBlock: (f16k: Float32Array) => void, opts: MicOptions = {}): Promise<MicHandle> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     throw Object.assign(new Error('This browser cannot capture audio here (a secure https or localhost page is required).'), { code: 'unsupported' });
   }
   const media = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const ctx = new AudioContext();
+  let ctx: AudioContext | null = null;
+  let closed = false;
+  const nodes: AudioNode[] = [];
+  let port: MessagePort | null = null;
+  let proc: ScriptProcessorNode | null = null;
+  const release = () => {
+    if (closed) return;
+    closed = true;
+    media.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    if (port) { port.onmessage = null; try { port.close(); } catch { /* already closed */ } }
+    if (proc) proc.onaudioprocess = null;
+    nodes.forEach((n) => { try { n.disconnect(); } catch { /* not connected */ } });
+    if (ctx) void ctx.close().catch(() => {});
+  };
   try {
+    ctx = new AudioContext();
+    const rs = new StreamResampler(ctx.sampleRate, TARGET_RATE);
     const src = ctx.createMediaStreamSource(media);
     const sink = ctx.createGain();
     sink.gain.value = 0;
-    const handle = (f: Float32Array) => onBlock(downsample(f, ctx.sampleRate, TARGET_RATE));
+    nodes.push(src, sink);
+    const handle = (f: Float32Array) => {
+      if (closed) return;
+      const y = rs.push(f);
+      if (y.length) onBlock(y);
+    };
     if (ctx.audioWorklet) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
       const node = new AudioWorkletNode(ctx, 'sunday-capture');
-      node.port.onmessage = (ev: MessageEvent<Float32Array>) => handle(ev.data);
+      port = node.port;
+      port.onmessage = (ev: MessageEvent<Float32Array>) => handle(ev.data);
+      nodes.push(node);
       src.connect(node).connect(sink).connect(ctx.destination);
     } else {
-      const node = ctx.createScriptProcessor(4096, 1, 1);
-      node.onaudioprocess = (ev) => handle(ev.inputBuffer.getChannelData(0).slice(0));
-      src.connect(node).connect(sink).connect(ctx.destination);
+      proc = ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = (ev) => handle(ev.inputBuffer.getChannelData(0).slice(0));
+      nodes.push(proc);
+      src.connect(proc).connect(sink).connect(ctx.destination);
     }
   } catch (e) {
-    media.getTracks().forEach((t) => t.stop());
-    void ctx.close();
+    release();
     throw e;
   }
-  return {
-    stop: () => {
-      media.getTracks().forEach((t) => t.stop());
-      void ctx.close().catch(() => {});
-    },
+  for (const t of media.getAudioTracks()) {
+    t.onended = () => { if (closed) return; release(); opts.onEnded?.('ended'); };
+  }
+  return { stop: release };
+}
+
+// ── Capture session (browser-independent; the React hook is a thin wrapper) ──
+
+export type CaptureState = 'idle' | 'starting' | 'live' | 'stopping' | 'error';
+export type CaptureView = {
+  state: CaptureState; level: number; backlog: number; serverPending: number; reconnecting: boolean; error: string;
+  /** chunks of speech that could not be delivered (backlog overflow during an outage, or unsent at stop) */
+  lost: number;
+};
+export type CaptureDeps = {
+  start: () => Promise<{ stream_id: string; provider: { ready: boolean } }>;
+  send: (sid: string, c: Chunk, after: number) => Promise<LiveChunkResult>;
+  events: (sid: string, after: number) => Promise<{ events: LiveEvent[]; pending_jobs?: number }>;
+  stop: (sid: string) => Promise<unknown>;
+  /** best-effort stop that survives page unload (fetch keepalive); used by dispose() */
+  stopOnUnload?: (sid: string) => void;
+  openMic: (onBlock: (f16k: Float32Array) => void, opts: MicOptions) => Promise<MicHandle>;
+  every?: (fn: () => void, ms: number) => () => void;
+  uploaderOpts?: ConstructorParameters<typeof Uploader>[3];
+  drainMs?: number;
+};
+
+export function micErrorText(e: unknown): string {
+  const name = (e as { name?: string })?.name;
+  return name === 'NotAllowedError' || name === 'SecurityError'
+    ? 'Microphone permission was denied, so nothing is being heard. You can still use the scripted input below.'
+    : name === 'NotFoundError' ? 'No microphone was found. You can still use the scripted input below.'
+    : name === 'NotReadableError' ? 'The microphone is in use by another application.'
+    : name === 'NotSupportedError' || name === 'AbortError'
+      ? 'The browser could not open the microphone (no permission prompt or device available). You can still use the scripted input below.'
+    : e instanceof Error ? e.message : 'Microphone unavailable.';
+}
+
+const defaultEvery = (fn: () => void, ms: number) => { const t = setInterval(fn, ms); return () => clearInterval(t); };
+
+/**
+ * One live capture: server stream + microphone + VAD-gated chunker + ordered uploader + event polling.
+ * Every await re-checks that this attempt is still current, so stop()/dispose() during start() never leaves a microphone,
+ * a timer or a server stream behind. Nothing is ever played back and no audio is kept after it is sent.
+ */
+export class LiveCaptureSession {
+  view: CaptureView = { state: 'idle', level: 0, backlog: 0, serverPending: 0, reconnecting: false, error: '', lost: 0 };
+  private gen = 0;
+  private mic: MicHandle | null = null;
+  private up: Uploader | null = null;
+  private gc: GatedChunker | null = null;
+  private sid: string | null = null;
+  private cancelPoll: (() => void) | null = null;
+  private cursor = 0;
+  private smooth = 0;
+  constructor(private deps: CaptureDeps, private onEvents: (evs: LiveEvent[]) => void,
+              private onChange: (v: CaptureView) => void = () => {}) {}
+
+  get streamId() { return this.sid; }
+  get micOpen() { return this.mic !== null; }
+  get polling() { return this.cancelPoll !== null; }
+
+  private set(p: Partial<CaptureView>) { this.view = { ...this.view, ...p }; this.onChange(this.view); }
+  private deliver = (evs: LiveEvent[]) => {
+    const fresh = evs.filter((e) => e.id > this.cursor);
+    if (!fresh.length) return;
+    this.cursor = Math.max(this.cursor, ...fresh.map((e) => e.id));
+    this.onEvents(fresh);
   };
+  private releaseLocal() {
+    this.cancelPoll?.(); this.cancelPoll = null;
+    this.mic?.stop(); this.mic = null;
+  }
+
+  async start(): Promise<void> {
+    if (this.view.state === 'live' || this.view.state === 'starting' || this.view.state === 'stopping') return;
+    const gen = ++this.gen;
+    this.cursor = 0; this.smooth = 0;
+    this.set({ state: 'starting', error: '', lost: 0, level: 0, backlog: 0, serverPending: 0, reconnecting: false });
+    let sid: string;
+    try {
+      const s = await this.deps.start();
+      if (!s.provider.ready) throw new Error('Live transcription is not available on this server.');
+      sid = s.stream_id;
+    } catch (e) {
+      if (gen === this.gen) this.set({ state: 'error', error: e instanceof Error && e.message ? e.message : 'Could not start live capture.' });
+      return;
+    }
+    if (gen !== this.gen) { void this.deps.stop(sid).catch(() => {}); return; }
+    this.sid = sid;
+    const gc = new GatedChunker();
+    const u = new Uploader((c, after) => this.deps.send(sid, c, after), this.deliver, (st, detail) => {
+      if (gen !== this.gen) return;
+      this.set({ reconnecting: st === 'reconnecting' });
+      if (st === 'stopped' && detail && detail !== 'stopped') {
+        this.releaseLocal();
+        this.set({ state: 'error', error: `Capture stopped: ${detail}`, level: 0 });
+      }
+    }, this.deps.uploaderOpts);
+    this.gc = gc; this.up = u;
+    let mic: MicHandle;
+    try {
+      mic = await this.deps.openMic((block) => {
+        if (gen !== this.gen || u.state === 'stopped') return;
+        const pcm = floatToPcm16(block);
+        this.smooth = this.smooth * 0.7 + Math.min(1, rmsInt16(pcm) * 6) * 0.3;
+        const chunks = gc.push(pcm);
+        if (chunks.length) u.enqueue(chunks);
+        this.set({ level: this.smooth, backlog: u.backlog, lost: u.dropped });
+      }, { onEnded: () => { if (gen === this.gen) void this.micLost(); } });
+    } catch (e) {
+      if (gen === this.gen) {
+        u.stop('stopped');
+        this.up = null; this.gc = null; this.sid = null;
+        this.set({ state: 'error', error: micErrorText(e) });
+      }
+      await this.deps.stop(sid).catch(() => {});
+      return;
+    }
+    if (gen !== this.gen) { mic.stop(); return; } // stopped or unmounted while the permission prompt was open
+    this.mic = mic;
+    this.cancelPoll = (this.deps.every ?? defaultEvery)(() => {
+      this.deps.events(sid, this.cursor).then((r) => {
+        if (gen !== this.gen) return;
+        this.set({ serverPending: r.pending_jobs ?? 0 });
+        this.deliver(r.events);
+      }).catch(() => {});
+      this.set({ backlog: u.backlog });
+    }, 1500);
+    this.set({ state: 'live' });
+  }
+
+  /** The microphone ended by itself (permission revoked, device unplugged): send what was heard, stop the stream. */
+  private async micLost() {
+    const gen = ++this.gen;
+    this.mic = null;
+    this.set({ state: 'stopping' });
+    await this.finish();
+    if (gen !== this.gen) return;
+    this.set({ state: 'error', error: 'Microphone access was lost (permission revoked or device disconnected), so capture stopped. '
+      + 'Speech heard before that is still transcribed.' + this.lostText() });
+  }
+
+  private lostText() {
+    const n = this.view.lost;
+    return n ? ` ${n} chunk${n === 1 ? '' : 's'} (about ${(n * 0.5).toFixed(1)} s) of speech could not be sent and ${n === 1 ? 'was' : 'were'} not transcribed.` : '';
+  }
+
+  /** Flush, drain (bounded), stop the uploader and the server stream. */
+  private async finish() {
+    const u = this.up, gc = this.gc, sid = this.sid;
+    this.releaseLocal();
+    this.set({ level: 0 });
+    if (!u || !gc || !sid) return;
+    if (u.state !== 'stopped') {
+      u.enqueue(gc.flush());
+      const drained = await u.drain(this.deps.drainMs ?? 8000);
+      const unsent = drained ? 0 : u.backlog;
+      u.stop('stopped');
+      this.set({ lost: u.dropped + unsent, reconnecting: false });
+    }
+    try {
+      await this.deps.stop(sid);
+      const r = await this.deps.events(sid, this.cursor).catch(() => null);
+      if (r) this.deliver(r.events);
+    } catch { /* already stopped server-side */ }
+    this.up = null; this.gc = null; this.sid = null;
+    this.set({ backlog: 0, serverPending: 0 });
+  }
+
+  async stop(): Promise<void> {
+    const s = this.view.state;
+    if (s === 'idle' || s === 'stopping') { this.releaseLocal(); return; }
+    const gen = ++this.gen; // invalidates an in-flight start()
+    if (s === 'error' && !this.up) { this.releaseLocal(); return; }
+    this.set({ state: 'stopping' });
+    await this.finish();
+    if (gen !== this.gen) return;
+    const lost = this.lostText();
+    this.set(lost ? { state: 'error', error: `Capture stopped.${lost}` } : { state: 'idle' });
+  }
+
+  /** Synchronous teardown for unmount / page unload: the microphone and timers are released at once and the server
+   * stream is asked to stop with a keepalive request. Audio not yet sent is lost (and was never stored). */
+  dispose() {
+    this.gen++;
+    this.releaseLocal();
+    const sid = this.sid;
+    if (this.up) this.up.stop('stopped');
+    this.up = null; this.gc = null; this.sid = null;
+    if (sid) {
+      if (this.deps.stopOnUnload) this.deps.stopOnUnload(sid);
+      else void this.deps.stop(sid).catch(() => {});
+    }
+    this.view = { ...this.view, state: 'idle', level: 0, backlog: 0, serverPending: 0, reconnecting: false };
+  }
+
+  clearError() { if (this.view.state === 'error') this.set({ state: 'idle', error: '' }); else this.set({ error: '' }); }
 }
 
 export function concatInt16(parts: Int16Array[]): Int16Array {

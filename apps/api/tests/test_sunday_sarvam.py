@@ -118,12 +118,22 @@ def test_gives_up_after_max_retries():
     assert len(calls) == 3 and sleeps == [0.5, 1.0] and e.value.retryable
 
 
-def test_timeout_is_retryable():
-    def handler(req):
+def test_connect_timeout_is_retryable_but_a_read_timeout_is_not():
+    # Round 3: retries are limited to 429/5xx and to failures where the request never reached Sarvam. A read timeout
+    # may already have been processed and billed, so it is reported (segment lost) instead of being sent again.
+    def connect(req):
+        raise httpx.ConnectTimeout("slow")
+    with pytest.raises(TranscriptionError) as e:
+        provider(connect, max_retries=0).transcribe(PCM, None, final=True)
+    assert e.value.retryable
+    calls = []
+
+    def read(req):
+        calls.append(1)
         raise httpx.ReadTimeout("slow")
     with pytest.raises(TranscriptionError) as e:
-        provider(handler, max_retries=0).transcribe(PCM, None, final=True)
-    assert e.value.retryable and "timed out" in str(e.value)
+        provider(read, max_retries=3).transcribe(PCM, None, final=True)
+    assert not e.value.retryable and "timed out" in str(e.value) and len(calls) == 1
 
 
 def test_401_is_not_retried():

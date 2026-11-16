@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
+from secondseat.errors import ApiError  # noqa: E402
 from secondseat.live.stt import SarvamProvider, TranscriptionError  # noqa: E402
 from secondseat.sunday.live import decode_wav  # noqa: E402
 
@@ -46,7 +47,13 @@ def main(argv=None) -> int:
     p = provider(key, a.language, a.timestamps)
     rows, ok_all = [], True
     for w in a.wav:
-        pcm = decode_wav(Path(w).read_bytes())
+        try:  # any 16-bit WAV at 8-48 kHz: resampled to 16 kHz with the server's anti-aliased resampler (D-15)
+            pcm = decode_wav(Path(w).read_bytes())
+        except ApiError as e:
+            ok_all = False
+            rows.append({"file": Path(w).name, "ok": False, "error": (e.detail or {}).get("code", "invalid_audio")})
+            print(json.dumps(rows[-1]))
+            continue
         t0 = time.perf_counter()
         try:
             tr = p.transcribe(pcm, None, True)
@@ -65,10 +72,11 @@ def main(argv=None) -> int:
     health.pop("detail", None)
     out = {"model": p.model, "url": p.url, "requests": rows, "counters": health["counters"],
            "last_error": health["last_error"]}
-    if not a.skip_invalid_key_check and rows:
+    if not a.skip_invalid_key_check and any(r.get("ok") for r in rows):
         bad = provider("invalid-key-for-rejection-check", a.language, False)
         try:
-            bad.transcribe(decode_wav(Path(a.wav[0]).read_bytes()), None, True)
+            first = next(r["file"] for r in rows if r.get("ok"))
+            bad.transcribe(decode_wav(next(Path(w) for w in a.wav if Path(w).name == first).read_bytes()), None, True)
             out["invalid_key_check"] = "UNEXPECTED: accepted"
             ok_all = False
         except TranscriptionError as e:

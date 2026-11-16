@@ -31,6 +31,7 @@ class TranscriptionError(Exception):
     def __init__(self, code: str, message: str, retryable: bool = False):
         super().__init__(message)
         self.code, self.retryable = code, retryable
+        self.retry_after: float | None = None   # seconds, from a 429 Retry-After header
 
 
 @dataclass
@@ -181,12 +182,17 @@ class SarvamProvider(TranscriptionProvider):
 
     Rules: only final segments are sent (partials return empty, no billing). Audio must be PCM16 mono 16 kHz and at most
     MAX_SECONDS (the documented REST limit is 30 s): longer audio is REFUSED with code `audio_too_long`, never truncated.
-    Retries: up to `max_retries` extra attempts for 429/5xx/timeouts with exponential backoff; the stream worker retries a
-    retryable error once more, so worst case is (max_retries+1)*2 HTTP calls per segment. No fallback to another provider."""
+    Retries: up to `max_retries` extra attempts, with exponential backoff (a 429's Retry-After is honoured up to
+    RETRY_AFTER_CAP_S), ONLY for HTTP 429 / 5xx and for connection failures where the request never reached Sarvam
+    (connect error / connect or pool timeout). A read timeout or an unreadable 200 reply is NOT retried: Sarvam may already
+    have processed (and billed) the audio, so the segment fails and is reported instead. The stream worker retries a
+    retryable error once more, so the worst case is (max_retries+1)*2 HTTP calls per segment. No fallback to another
+    provider; nothing is ever substituted for a transcript Sarvam did not return."""
     name = "sarvam"
     kind = "remote_stt"
     origin = "sarvam"
     MAX_SECONDS = 30.0
+    RETRY_AFTER_CAP_S = 5.0
     MIN_SECONDS = 0.25   # shorter audio is not sent (the segmenter itself drops bursts under 0.3 s)
     MAX_BODY_ERR_CODES = {"invalid_request_error", "unprocessable_entity_error", "insufficient_quota_error",
                           "invalid_api_key_error", "authentication_error", "rate_limit_exceeded_error", "model_call_error",
@@ -207,6 +213,10 @@ class SarvamProvider(TranscriptionProvider):
         self.max_retries = max(0, min(int(max_retries), 3))
         self.backoff_s, self._sleep = backoff_s, sleep
         self._client = client
+        self._client_lock = threading.Lock()
+
+    def __repr__(self) -> str:  # never the key
+        return f"SarvamProvider(model={self.model!r}, language={self.language!r}, configured={bool(self._key)})"
 
     def ready(self) -> tuple[bool, str]:
         return (True, f"model {self.model}") if self._key else (False, "SARVAM_API_KEY is not set")
@@ -249,20 +259,31 @@ class SarvamProvider(TranscriptionProvider):
 
     def _once(self, wav: bytes, data: dict) -> dict:
         import httpx
-        if self._client is None:
-            self._client = httpx.Client(timeout=httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s))
+        with self._client_lock:  # one shared connection pool per provider, created once even under concurrent streams
+            if self._client is None:
+                self._client = httpx.Client(timeout=httpx.Timeout(self.read_timeout_s, connect=self.connect_timeout_s))
         try:
             r = self._client.post(self.url, headers={"api-subscription-key": self._key},
                                   files={"file": ("segment.wav", wav, "audio/wav")}, data=data)
+        except (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError) as e:
+            # the request never reached Sarvam: nothing was processed or billed, so it is safe to retry
+            raise TranscriptionError("transcription_failed", f"Could not connect to Sarvam ({type(e).__name__})", retryable=True)
         except httpx.TimeoutException:
-            raise TranscriptionError("transcription_failed", "Sarvam request timed out", retryable=True)
+            raise TranscriptionError("transcription_failed", "Sarvam request timed out (not retried: the audio may "
+                                     "already have been processed)")
         except httpx.HTTPError as e:
-            raise TranscriptionError("transcription_failed", f"Sarvam network error ({type(e).__name__})", retryable=True)
+            raise TranscriptionError("transcription_failed", f"Sarvam network error ({type(e).__name__}; not retried)")
         sc = r.status_code
         if sc in (401, 403):
             raise TranscriptionError("provider_unavailable", "Sarvam rejected the API key")
         if sc == 429 or sc >= 500:
-            raise TranscriptionError("transcription_failed", f"Sarvam HTTP {sc}", retryable=True)
+            err = TranscriptionError("transcription_failed", f"Sarvam HTTP {sc}", retryable=True)
+            try:
+                ra = float(r.headers.get("retry-after", ""))
+                err.retry_after = ra if 0 <= ra < 3600 else None
+            except ValueError:
+                pass
+            raise err
         if sc != 200:
             tag = ""
             try:
@@ -277,7 +298,10 @@ class SarvamProvider(TranscriptionProvider):
             if not isinstance(j, dict):
                 raise ValueError
         except ValueError:
-            raise TranscriptionError("transcription_failed", "Sarvam returned a non-JSON reply", retryable=True)
+            raise TranscriptionError("transcription_failed", "Sarvam returned a non-JSON reply")
+        t = j.get("transcript")
+        if t is not None and not isinstance(t, str):
+            raise TranscriptionError("transcription_failed", "Sarvam returned a malformed transcript")
         return j
 
     def transcribe(self, pcm: bytes, language: str | None, final: bool, **_: object) -> Transcript:
@@ -310,7 +334,11 @@ class SarvamProvider(TranscriptionProvider):
                 if not e.retryable or attempt >= self.max_retries:
                     self._note("failed", audio_ms, e.code)
                     raise
-                self._sleep(self.backoff_s * (2 ** attempt))
+                delay = self.backoff_s * (2 ** attempt)
+                ra = getattr(e, "retry_after", None)
+                if ra is not None:
+                    delay = max(delay, min(ra, self.RETRY_AFTER_CAP_S))
+                self._sleep(delay)
                 attempt += 1
         self._note("ok", audio_ms)
         return Transcript(text=(j.get("transcript") or "").strip(), language=_lang(j.get("language_code")) or language,
