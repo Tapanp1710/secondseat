@@ -233,7 +233,10 @@ def test_chunked_body_stops_being_read_once_the_cap_is_passed():
     scope = {"type": "http", "method": "POST", "path": "/api/sunday/b/kirana/orders",
              "headers": [(b"transfer-encoding", b"chunked")]}
     asyncio.run(mw(scope, receive, send))
-    assert not called and reads[0] == 11 and sent[0]["status"] == 413  # 11 x 100 kB > 1 MiB, then stop
+    # 11 x 100 kB > 1 MiB: the app is never called and nothing more is kept. The rest is read and DISCARDED before the 413 (QA:
+    # closing with unread data reset the connection and clients lost the 413), bounded by DRAIN_MAX_BYTES, never the 100 MB.
+    from secondseat.request_safety import DRAIN_MAX_BYTES
+    assert not called and sent[0]["status"] == 413 and 11 < reads[0] <= DRAIN_MAX_BYTES // 100_000 + 1 < 1000
 
     # a streamed audio route: counted while the route reads, refused as soon as its cap is passed
     reads[0], sent[:] = 0, []
@@ -244,7 +247,8 @@ def test_chunked_body_stops_being_read_once_the_cap_is_passed():
     mw = BodySizeLimit(reader, default_limit=1024 * 1024)
     scope = {**scope, "path": "/api/sunday/b/kirana/conversations/c1/upload"}
     asyncio.run(mw(scope, receive, send))
-    assert sent[0]["status"] == 413 and reads[0] == 336  # 32 MiB cap / 100 kB, not the 1000 chunks offered
+    # refused at the 32 MiB cap (336 x 100 kB); the rest is drained (discarded) up to DRAIN_MAX_BYTES, not the 1000 chunks offered
+    assert sent[0]["status"] == 413 and 336 <= reads[0] <= 336 + DRAIN_MAX_BYTES // 100_000 + 1
 
 
 def test_every_body_route_has_a_cap_and_only_the_audio_and_import_routes_exceed_the_default(app):

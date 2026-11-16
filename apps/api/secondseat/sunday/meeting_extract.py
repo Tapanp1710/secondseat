@@ -135,7 +135,12 @@ _ACTION_ITEM = re.compile(r"\baction item\b\s*[:\-]?\s*([A-Z][a-z]+)\s+(?:to|wil
 _NOT_NAMES = {"We", "I", "It", "They", "That", "This", "He", "She", "You", "There", "Yes", "No", "Okay", "Sure",
               "Great", "Thanks", "Also", "So", "And", "But", "Please", "Maybe", "Well", "Right", "Next", "Then", "Now", "First",
               "Finally", "Today", "Guys", "Team", "Folks", "Everyone", "Look", "Listen", "Ok", "Fine", "Cool", "Hmm", "Ha",
-              "Haan", "Achha", "Accha", "Theek", "Chalo", "Toh", "Sare", "Ji", "Actually", "Again", "Just", "Agreed", "Done"}
+              "Haan", "Achha", "Accha", "Theek", "Chalo", "Toh", "Sare", "Ji", "Actually", "Again", "Just", "Agreed", "Done",
+              # forms of address and calendar words are not people: "Send me the report by Friday, Sir." has no named owner
+              "Sir", "Madam", "Maam", "Ma", "Boss", "Bhai", "Bhaiya", "Didi", "Dada", "Anna", "Akka", "Garu", "Saab", "Sahab",
+              "Buddy", "Dude", "Friends", "People", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+              "Sunday", "Tomorrow", "Tonight", "January", "February", "March", "April", "May", "June", "July", "August",
+              "September", "October", "November", "December"}
 # imperatives that make a task: addressed by name in the same sentence ("Kabir, take them off the site by Friday",
 # "Update the size chart by Wednesday, Meera") the named person owns it; with no addressee it is a task only when a
 # deadline is stated ("Call the printer before Friday") and it has no owner

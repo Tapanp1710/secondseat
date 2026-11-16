@@ -358,7 +358,8 @@ next no not now of off old on once one only open or order orders other our out o
 product products rate reorder repeat revenue right run running sale sales same say see sell selling she should show sold some
 still stock take tasks tell than that the their them then there these they this those time to today told too top under up us
 very was we week weeks were what when where which while who why will with without would year yes yesterday you your
-collection business money""".split())
+collection business money
+well gate gates park warm shell shells stack stacks bench tend tends cons conn dict mango mangoes dice""".split())
 
 # Romanised Hindi / Telugu function words: never meaningful as a meeting-search topic.
 FUNCTION_WORDS = set("""kya kaun kaunsa kaunse kaunsi kitna kitne kitni kab kahan kaise kaisa kaisi hai hain tha thi the hua hui

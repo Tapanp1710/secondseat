@@ -23,6 +23,7 @@ are unchanged; every other route gets MAX_REQUEST_BYTES (default 1 MiB).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -131,6 +132,11 @@ def install_safe_logging() -> None:
             rec.args = {k: _safe_arg(v) for k, v in rec.args.items()}
         if isinstance(rec.msg, BaseException):
             rec.msg = f"<{safe_summary(rec.msg)}>"
+        if rec.name == "uvicorn.access" and isinstance(rec.args, tuple) and len(rec.args) == 5 and isinstance(rec.args[2], str):
+            # uvicorn's access line prints the full path: a search query (?q=<words from a transcript or memory>) is data, so
+            # only the path is logged, like the request log line in main.py
+            a = rec.args
+            rec.args = (a[0], a[1], a[2].split("?", 1)[0] + ("?<query>" if "?" in a[2] else ""), a[3], a[4])
         return rec
 
     logging.setLogRecordFactory(factory)
@@ -183,6 +189,34 @@ def _content_length(scope) -> int | None:
     return n if n >= 0 else None
 
 
+# Before a 413 is sent for a body that is still arriving, the rest of it is read and discarded (bounded): closing a connection
+# with unread request data makes the TCP stack send a reset, and the client then usually sees "connection reset" instead of
+# the 413 (reproduced with httpx: 7 of 8 oversized requests lost their 413). Beyond these bounds the request is abusive and
+# the connection is simply closed.
+DRAIN_MAX_BYTES = 64 * MiB
+DRAIN_MAX_SECONDS = 5.0
+
+
+async def _drain(receive, already: int = 0) -> None:
+    """Read and discard the rest of the request body, at most DRAIN_MAX_BYTES in all and DRAIN_MAX_SECONDS."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + DRAIN_MAX_SECONDS
+    total = already
+    while total <= DRAIN_MAX_BYTES:
+        left = deadline - loop.time()
+        if left <= 0:
+            return
+        try:
+            message = await asyncio.wait_for(receive(), timeout=left)
+        except asyncio.TimeoutError:
+            return
+        if message["type"] != "http.request":
+            return
+        total += len(message.get("body", b""))
+        if not message.get("more_body", False):
+            return
+
+
 async def _send_413(send, limit: int) -> None:
     body = json.dumps({"error": BodyTooLarge(limit).detail}).encode()
     await send({"type": "http.response.start", "status": 413,
@@ -216,14 +250,21 @@ class BodySizeLimit:
         limit, streamed = self.limit_for(scope.get("path") or "")
         declared = _content_length(scope)
         if declared is not None and declared > limit:
+            # a client that asked "Expect: 100-continue" has not sent the body: answer at once (reading would invite it)
+            expects = any(k == b"expect" and v.lower() == b"100-continue" for k, v in scope.get("headers") or ())
+            if declared <= DRAIN_MAX_BYTES and not expects:
+                await _drain(receive)  # discarded, never stored or parsed: only so the client can read the 413
             return await _send_413(send, limit)  # refused before the application (and any handler) runs
 
         started = False
+        body_done = declared == 0
 
         async def send_wrapper(message):
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
+                if message.get("status") == 413 and not body_done:
+                    await _drain(receive)  # a route's own 413 (e.g. the 25 MB upload limit): let the client read it
             await send(message)
 
         if declared is None and not streamed:
@@ -234,6 +275,9 @@ class BodySizeLimit:
                 if message["type"] == "http.request":
                     total += len(message.get("body", b""))
                     if total > limit:
+                        buffered.clear()
+                        if message.get("more_body", False):
+                            await _drain(receive, total)
                         return await _send_413(send, limit)
                     buffered.append(message)
                     if not message.get("more_body", False):
@@ -242,6 +286,8 @@ class BodySizeLimit:
                     buffered.append(message)
                     break
 
+            body_done = True
+
             async def replay():
                 return buffered.pop(0) if buffered else await receive()
             inner_receive = replay
@@ -249,12 +295,16 @@ class BodySizeLimit:
             total = 0
 
             async def counting():
-                nonlocal total
+                nonlocal total, body_done
                 message = await receive()
                 if message["type"] == "http.request":
                     total += len(message.get("body", b""))
+                    if not message.get("more_body", False):
+                        body_done = True
                     if total > limit:
                         raise BodyTooLarge(limit)
+                else:
+                    body_done = True
                 return message
             inner_receive = counting
 
@@ -263,5 +313,7 @@ class BodySizeLimit:
         except BodyTooLarge:
             if started:
                 raise
+            if not body_done:
+                await _drain(receive, total)
             await _send_413(send, limit)
 
