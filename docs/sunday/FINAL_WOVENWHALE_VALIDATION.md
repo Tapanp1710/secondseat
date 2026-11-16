@@ -7,6 +7,29 @@ Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence
 - **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
   mocked; live Sarvam accuracy is **not verified**.
 
+## 0. Update after the final engineering hardening round
+
+- New rules: ratified decisions ("I agree", "sounds good, let's do it": the decision is recorded on the proposal with the
+  agreeing line as evidence), settling phrases ("the plan is settled", "it's final", "yahi final hai"),
+  withdraw-and-replace ("forget that, we're switching to …"), bare imperatives owned only by the person addressed by name,
+  Hindi/Telugu commitments and requests ("bhej do", "kar dunga", "pampistanu", "ivvandi").
+- Five kinds are kept apart: proposal, open question, action item, decision, withdrawn decision. Migration 0031 stores
+  proposals and withdrawn decisions, and the meetings page shows them in their own sections. They never reach memory,
+  Ask or overdue lists.
+
+| Set | Decisions P / R | Actions P / R | Deadlines P / R | Invented owners / deadlines |
+|---|---|---|---|---|
+| Dev (24 meetings) | 1.000 / 0.933 (unchanged) | 1.000 / 1.000 | 1.000 / 1.000 | 0 / 0 |
+| New dev (17 meetings, written before the fixes) | 0.000 / 0.000 → 1.000 / 0.933 | 1.000 / 0.419 → 1.000 / 1.000 | 1.000 / 0.917 → 1.000 / 1.000 | 0 / 0 |
+| Held-out (8, never read) | 1.000 / 0.625 → 1.000 / 0.875 | 1.000 / 0.714 → 1.000 / 0.857 | 1.000 / 0.889 → 1.000 / 0.909 | 0 / 0 |
+| **Blind (12, separate author)** | **0.333 / 0.100 → 0.600 / 0.300** | 1.000 / 0.724 → 1.000 / 0.931 | 1.000 / 0.824 → 1.000 / 0.905 | 0 / 0 |
+
+The blind decision recall (0.30) is the honest estimate for unseen phrasing and the weakest number in the product. It
+misses withdrawals phrased without a known cue, agreements that add content, and Hindi/Telugu settlement phrases; two
+withdrawn decisions are still kept as decisions there. Open questions on the blind set: precision 0.786 (three plain
+status questions), recall 1.0. A tolerant scoring that also accepts the agreeing line for a ratified decision gives the
+same numbers.
+
 ## 1. Workflow
 
 | Step | Status | Evidence |

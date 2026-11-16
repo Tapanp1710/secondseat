@@ -1,4 +1,72 @@
-# Sunday: final local product completion, execution report
+# Sunday: execution report
+
+# Part A. Final engineering hardening round (2026-11-17, latest)
+
+Branch `hackathon/sunday-autonomous-build`, starting commit `6d7e79d` (verified equal to the remote, clean tree). Scope:
+the remaining local defects in FINAL_PRODUCT_STATUS.md §3 of round 1. No cloud service, deployment, merge into `main`,
+spending, external authorisation or real credential. No real person was recorded. Sunday is **not** described as
+production-ready or fully verified: every result below is local and synthetic.
+
+## A1. How the work was done
+
+- Six workstreams, each in its own git worktree and branch from `6d7e79d`, with its own throwaway Postgres 17, owning
+  separate files: security and privacy, Kirana negotiation, meeting intelligence, reorder consistency, report retries,
+  Hindi/Telugu questions.
+- A seventh agent wrote **blind evaluation sets** without reading any engine code, before any change was merged: 12
+  meetings, 15 negotiations, 100 owner questions (25 each in Devanagari, romanised Hindi, Telugu script, romanised
+  Telugu). They were scored on `6d7e79d` (before) and on the integrated code (after), never used for tuning, and are kept
+  as held-out regression floors (`test_sunday_h2_blind_eval.py`).
+- The coordinator merged the branches (no conflicts) and fixed integration gaps. An **independent QA agent** then tested
+  the integrated code and fixed what it found; the coordinator fixed the precision risks QA reported and reran
+  everything on a fresh database.
+
+## A2. Defects fixed, with commits
+
+| Area | Defect | Commit |
+|---|---|---|
+| Security | Unexpected errors logged raw exception text (transcripts, URLs with credentials, tokens); SQLAlchemy errors carried SQL parameters | `cd4d794` (merge of `09600b9`) |
+| Security | No overall request-body cap (a 2 MB login body was read and parsed) | `cd4d794` |
+| Security | Stored job errors kept Postgres's own message, which quotes the bad value (e.g. a transcript) | `b3a3f4f` |
+| Security (QA) | The 413 usually never reached real HTTP clients (connection reset); the access log printed query strings | `9f84aa1` (merge of `a28db41`) |
+| Kirana | Bundle price given in a later turn attached to one product | `1c507dc` (merge of `368b549`) |
+| Kirana | "aadha aadha kilo aloo aur pyaaz" not understood (distributive quantities) | `1c507dc` |
+| Kirana | "wait, tomato 40 now" after agreement opened a second agreed sale | `1c507dc` |
+| Kirana | After a price was reopened, the old pending decision could still be confirmed at the old price | `1c507dc` |
+| Meetings | Ratified decisions, settling phrases, withdraw-and-replace, bare imperatives, Hindi/Telugu commitments missed | `b70cca0` (merge of `55b3652`) |
+| Meetings | Proposals and withdrawn decisions computed but dropped; ratified decisions did not keep the agreeing line | `5cf8abf` (migration 0031), `c9bd83f` |
+| Meetings (QA) | Forms of address and weekdays became task owners ("…, Sir", "…, Monday") | `9f84aa1` |
+| Meetings (QA report) | Reported speech became a decision ("the vendor said it's final"); "It's final" turned an injected command into a decision; "take a look at this" became a task; "Rahul ne kaha woh dunga" made the speaker the owner | `cd25bb5` |
+| Reorder | Insights, Ask and proactive purchase orders used three formulas (Ghee: 6,990 / 4,175 / 4,000 ml) | `22adaae` (merge of `5d6cfaf`) |
+| Reports | A failed daily report was marked done and never retried; a killed worker left it stuck; a job without a date reported today's partial window | `e03f362` (merge of `14d2714`) |
+| Questions | Devanagari and Telugu-script questions almost all unrouted; script and variant product names unmatched; "kal"/"ninna" ignored | `3400b0e` (merge of `0dc96d9`, `43654e2`, `f393bcc`) |
+| Questions (QA) | English questions rewritten as Hindi/Telugu ("selling well" → price) | `9f84aa1` |
+| Tests | Four load- and order-dependent failures (live-audio race, three timing guards, worker recovery batching); live-voice spec read the conversation before the last line was stored | `b734f5b`, `c44e19b` |
+| Evaluation | Blind held-out sets added | `b153ad3` |
+
+## A3. Results
+
+FINAL_TEST_REPORT.md Part A has every suite separately. In short:
+- Backend 1783 passed, 0 failed, 46 skipped (all explained), 2 strict expected failures.
+- The 66 port-dependent tests pass against the test database.
+- Migrations: 28 checked and applied.
+- Both web apps clean.
+- Browser tests: 29 of 30 on the first run (a test timing fault, fixed); 30 of 30 on the rerun with a fresh database.
+
+Synthetic evaluation, before → after:
+- **Blind negotiations:** 6/15 → 15/15.
+- **Blind questions:** 45/100 → 87/100.
+- **Blind meetings:** decisions P 0.333 / R 0.100 → 0.600 / 0.300; actions R 0.724 → 0.931.
+- **Held-out meetings:** decisions R 0.625 → 0.875; actions R 0.714 → 0.857.
+- **Invented owners and deadlines:** 0 on every set, before and after.
+
+## A4. Remaining defects, owner decisions, real-world needs
+
+FINAL_PRODUCT_STATUS.md §4 (remaining engineering), §5 (owner decisions), §6 (external dependencies), §7
+(limitations). The weakest measured area is meeting decisions on unseen phrasing (blind recall 0.30).
+
+---
+
+# Part B. Round 1: final local product completion (2026-11-16)
 
 Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. Scope: local engineering only. No cloud service was used or
 configured, nothing was deployed, nothing was merged into `main`, no money was spent, no CallKaro resource was touched, no

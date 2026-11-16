@@ -7,6 +7,18 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
+## 0. Update after the final engineering hardening round
+
+- The three known gaps of §2 are fixed: a bundle price given in a later turn, distributive quantities ("aadha aadha kilo
+  aloo aur pyaaz", "ek ek", "do do packet", "N kg each", Telugu చొప్పున) and a price revision after agreement. The
+  revision reopens the same transaction (no second sale), refreshes the pending decision with a new version, and the old
+  terms can no longer be confirmed. 41 regression tests (`test_sunday_h2_kirana.py`).
+- Fixtures: **90/90** (was 87/90); no expectation was changed.
+- A blind set of 15 negotiations, written by a separate author without reading the engine: **6/15 before, 15/15 after**
+  (`fixtures/kirana_negotiations_blind.txt`, kept as a held-out regression; synthetic, not real-world).
+- Still unsupported: "wait, 40 now" without the product; a per-unit price after several products; a cancel after
+  agreement opens a separate cancelled line; Telugu distributive forms other than చొప్పున (no native review).
+
 ## 1. Workflow, step by step
 
 | Step | Status | Evidence |

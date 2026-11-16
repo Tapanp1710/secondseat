@@ -41,7 +41,7 @@ it. So the queue lives in Postgres (no Redis) and the worker runs in the API pro
 | `memory.extract_conversation / decision / meeting / order` | business | `memory_engine.extract_from_X(conn, business_id, id)` (imported lazily; a missing engine fails the job with a clear error) |
 | `memory.sweep` | global | queues extraction (once per item; again if its job died) for the last 2 days of ended conversations, decided decisions (confirmed, rejected or stale), orders, and the latest analysis generation of recently analysed meetings; then `expire_stale(conn, None)` |
 | `proactive.scan_all` → `proactive.scan` | global → business | runs the detectors (§3) |
-| `report.daily_all` → `report.daily` | global → business | the scheduled daily report (§2) for each listed complete IST day (never today), once per business and day |
+| `report.daily_all` → `report.daily` | global → business | the scheduled daily report (§2) for each listed complete IST day (never today), once per business and day. The payload date is required (missing, today or future is dead-lettered at once). A failed report is retried in place with the queue's backoff, dead-lettered after `max_attempts` and recorded on the action (redacted error, `dead_lettered` event); retries, races, stale leases and re-runs still make exactly one report for that IST day |
 | `actions.sweep` | global | expires stale proposals, queues execution of approved actions that are due (reminders) or were interrupted |
 | `action.execute` | business | `actions.run` (idempotent) |
 
@@ -141,7 +141,7 @@ Detectors (SQL over this business's rows only; each finding has evidence `[{type
 
 | detector | rule | output |
 |---|---|---|
-| `low_stock` | stock ≤ low-stock level, or days of cover (14-day sales rate) < `low_stock_days_cover` | notification (critical at 0) + `purchase_order_draft` proposal (≈ 7 days of cover, product's supplier) |
+| `low_stock` | stock ≤ low-stock level, or days of cover (14-day sales rate) < `low_stock_days_cover` | notification (critical at 0) + `purchase_order_draft` proposal (the shared reorder rule, `analytics.reorder_plan`: up to 14 IST days of demand, at least twice the low-stock level, whole pieces and packs; the same quantity as Insights and Ask; product's supplier) |
 | `sales_change` | yesterday's revenue vs the 7 days before, `abs(change) ≥ sales_change_pct` (needs ≥ 3 prior orders) | notification |
 | `decision_ageing` | open decisions older than `decision_age_hours`, or deferred ≥ 2 times | one notification with the decisions |
 | `price_anomaly` | decision price vs the list price snapshotted with it, deviation ≥ `price_deviation_pct` (last 7 days) | notification + `price_flag` proposal |

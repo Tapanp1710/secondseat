@@ -1,6 +1,81 @@
 # Sunday: final test report
 
-Date 2026-11-16. Final clean regression on the integrated commit `26ea0c1`, after all seven workstreams' changes were
+## A. Final engineering hardening round (2026-11-17, latest)
+
+Final clean regression on commit `c9bd83f` (all six hardening workstreams, the independent QA pass and the coordinator's
+fixes merged). The working tree differed from it only by four documentation files, and no code changed while it ran. A
+fresh throwaway `postgres:17` on 127.0.0.1:54430, all **28** migrations (0031 is new) applied to an empty database, CI
+demo seed, local faster-whisper `tiny.en`, Sarvam mocked (no key), LLM `none` or a stub.
+
+**Each row is a separate run. The counts are not added together.**
+
+| # | Suite | Result |
+|---|---|---|
+| 1 | `scripts/check_migrations.py --against origin/main` | 28 checked, OK |
+| 2 | Migrations on an empty database | 28 applied |
+| 3 | Backend, `pytest apps/api/tests -q -p no:cacheprovider -rs` | **1783 passed, 0 failed, 46 skipped, 2 xfailed** (13 min 24 s) |
+| 4 | Forecasting, ledger and simulation-clock files pointed at the same database | **33 passed** |
+| 5 | Seed integrity, as the seeder role | **33 passed** |
+| 6 | Sunday web: lint / `tsc --noEmit` / Vitest / `next build` | clean / exit 0 / **55 passed** / compiled |
+| 7 | Sunday browser tests (Playwright, 30 specs), same database after run 3 | **29 passed, 1 failed** (see below) |
+| 8 | SecondSeat web: lint / tsc / Vitest / build | clean / exit 0 / **57 passed** / compiled |
+| 9 | Sunday browser tests rerun on a freshly seeded database, commit `c44e19b` (the spec fix below), fresh production build | **30 passed** (2.2 min) |
+
+**The one browser failure (run 7) and its fix.** `live-voice.spec.ts` read the conversation as soon as "Okay, 55"
+appeared in the live transcript log and saw the potato transaction still NEGOTIATING. The database afterwards held the
+same four transcribed lines and the transaction AGREED at ₹55 with a pending decision. Replaying the four lines through
+the engine also gives AGREED. Cause: the log shows the in-progress (partial) text as well, so the line can be on screen
+before it is stored and analysed; this run was slower (4.5 min against 2.4 min before). The test now polls the stored
+conversation for the agreement (30 s limit) and then makes the same assertions (commit `c44e19b`). This is a test timing
+fix, not a product change; run 9 is the full suite again with it.
+
+**Skips (46), all investigated.** All 46 are in the four files whose default database is CI's port 54330 (excluded by
+Windows on this machine): seed integrity 32, ledger 10, forecasting 3, simulation clock 1. Runs 4 and 5 run every test in
+those files against the test database: all pass. No other test is skipped.
+
+**Expected failures (2, strict).** Meeting dev set m15 (Telugu "Final ga" is ambiguous and deliberately not a decision
+cue) and new dev set d13 (an unattributed proposer followed by "I agree" cannot be ratified, because the speakers cannot
+be told apart). The three Kirana expected failures of round 1 are fixed and removed.
+
+### Tests added this round
+
+| File | What it covers |
+|---|---|
+| test_sunday_h2_security.py (14 functions) | no transcript, secret, URL, token or SQL parameter in error logs; body cap with and without Content-Length; upload, audio and per-field limits kept |
+| test_sunday_h2_kirana.py (41 tests) | later-turn bundle, distributive quantities (8 language variants), revision after agreement, negatives, DB decision refresh |
+| test_sunday_h2_meetings.py (27) | ratification, settling phrases, withdraw-and-replace, bare imperatives, Hindi/Telugu forms, five kinds kept apart, negatives |
+| test_sunday_h2_reorder.py (5) | Insights, Ask and proactive purchase order give the same quantity, both businesses, against independent SQL |
+| test_sunday_h2_reports.py (10) | report retry, backoff, dead-letter, partial writes, races, stale leases, original IST day |
+| test_sunday_h2_multilingual.py (10) | 164 Hindi/Telugu questions vs their English twins; "kal" by tense; spelling and script variants; English unchanged |
+| test_sunday_h2_qa.py (40) | independent QA: 413 over real HTTP, access-log redaction, address words never owners, English words stay English, 0031 upgrade and isolation, real worker processes |
+| test_sunday_h2_integration.py | job errors as type and SQLSTATE; proposals and withdrawn decisions stored, shown, never decisions, memories or answers; reported speech, injected commands and casual remarks never decisions or tasks |
+| test_sunday_h2_blind_eval.py | blind meetings, negotiations and 100 questions at their measured floors |
+| e2e/h2-qa.spec.ts | meetings page: proposals, withdrawn decisions and ratified decisions with their evidence |
+
+Stability fixes, without weakening any assertion: the live-audio provider-failure race (also failed on the base commit),
+three timing guards now measured as best-of-N, the worker-restart test now running passes until its job is done
+(reproduced with 12 stale leases), and the live-voice spec above.
+
+### Synthetic evaluation, before (6d7e79d) and after
+
+| Set | Before | After |
+|---|---|---|
+| Kirana fixtures (90) | 87/90 | 90/90 |
+| **Blind negotiations (15)** | 6/15 | 15/15 |
+| Held-out meetings, decisions P / R | 1.000 / 0.625 | 1.000 / 0.875 |
+| Held-out meetings, actions P / R | 1.000 / 0.714 | 1.000 / 0.857 |
+| **Blind meetings, decisions P / R** | 0.333 / 0.100 | 0.600 / 0.300 |
+| **Blind meetings, actions P / R** | 1.000 / 0.724 | 1.000 / 0.931 |
+| **Blind meetings, deadlines P / R** | 1.000 / 0.824 | 1.000 / 0.905 |
+| Invented owners / deadlines, every set | 0 / 0 | 0 / 0 |
+| **Blind questions (100), routed correctly** | 45/100 | 87/100 |
+
+The blind sets were written by a separate author without reading the code, before this round's changes were merged.
+They are still synthetic: none of these numbers is a real-world accuracy figure.
+
+## B. Round 1: final local product completion (2026-11-16)
+
+Final clean regression on the integrated commit `26ea0c1`, after all seven workstreams' changes were
 merged and before this report was written. The working tree differed from that commit only by two new documentation files.
 No code was changed while the regression ran.
 
