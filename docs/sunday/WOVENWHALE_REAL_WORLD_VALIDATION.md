@@ -1,5 +1,9 @@
 # WovenWhale (meetings): real-world validation
 
+> **These tests have NOT been performed. No real participant has been recorded. Results must not be claimed until
+> they are performed** with consenting participants and the filled-in sheets exist. All thresholds below are
+> **proposed** until the owner confirms them in writing.
+
 **Status (2026-11-16): NOT YET PERFORMED.** It needs consenting meeting participants (or recordings the owner is
 authorised to use) and a Sarvam key for diarised uploads. No real-world meeting metric exists. Automated evidence is
 synthetic (meeting extraction, intelligence and live tests in `apps/api/tests/test_sunday_meeting*.py`).
@@ -15,6 +19,14 @@ synthetic (meeting extraction, intelligence and live tests in `apps/api/tests/te
 4. Run the meeting through the deployed app (live capture, or WAV upload with `SARVAM_BATCH_DIARIZATION=true`).
 5. Score against the reference with the sheet below. Ask in Sunday, a day later, "what are the open action items" and
    "what did we decide about <topic>", to check cross-meeting memory.
+
+Printable procedures are in [acceptance/](acceptance/README.md): written consent form (right to stop, what is
+stored), capture procedure (live and upload; "Unknown speaker" without verified diarisation, "Speaker 1, 2…" with it,
+never names), reference notes with each decision's status (accepted / proposed / rejected / withdrawn / superseded /
+needs clarification), decision, action-item, owner/deadline and evidence review, two independent reviewers with a
+disagreement rule (disputed items count against Sunday), 15 meeting scenarios including withdrawn and superseded
+decisions, and the full scoring sheet. `scripts/validate_recordings.py` is used for meetings only for CER/WER on
+excerpts; decisions, actions, owners, deadlines and evidence are scored by hand.
 
 ## Scoring sheet (per meeting)
 | Item | Count |
@@ -50,5 +62,11 @@ in the reference. "Invented" = no supporting transcript line.
 An invented owner, deadline, decision or speaker identity; a memory from another business; a transcript shown as live
 when it came from a recording.
 
+## Data handling
+Raw audio is not stored by Sunday; transcripts and meeting outputs are. Separate accuracy recordings stay
+outside the repository and are deleted after scoring; nothing from real meetings (audio, transcripts, names, filled
+forms) is committed to git. Deleting the test business needs a database administrator (no in-app delete exists).
+See acceptance/DATA_HANDLING.md.
+
 ## Results
-None yet. Add one row per meeting: date, participants (count, no names), languages, duration, conditions, the sheet.
+None yet (no meeting has been run). Add one row per meeting: date, participants (count, no names), languages, duration, conditions, the sheet.
