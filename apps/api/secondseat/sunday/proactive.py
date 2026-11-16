@@ -101,21 +101,22 @@ def mark_all_read(conn: Connection, m: Member) -> dict:
 # ───────────── detectors ─────────────
 
 def _low_stock(conn: Connection, b: str, s: dict) -> list[dict]:
-    ps = rows(conn, """select p.id, p.name, p.unit, p.stock_milli, p.low_stock_milli, p.supplier_id,
-                              coalesce((select sum(i.qty_milli) from sd.order_items i join sd.orders o on o.id = i.order_id
-                                        where i.business_id = p.business_id and i.product_id = p.id and o.status = 'completed'
-                                          and o.created_at >= now() - make_interval(days => :w)), 0)::bigint sold_milli
-                       from sd.products p where p.business_id = :b and p.active order by p.id""", b=b, w=WINDOW_DAYS)
+    """Alert when stock is at or below the owner's level or below `low_stock_days_cover` days of cover (the alert policy is this
+    detector's own setting). The sales rate, days of cover and the purchase quantity come from analytics.reorder_plan, the one
+    reorder rule shared with insights and /ask, so the drafted purchase order matches the quantity those surfaces show."""
+    from . import analytics as AN
     out = []
-    for p in ps:
-        rate = p["sold_milli"] // WINDOW_DAYS
-        cover = (p["stock_milli"] / rate) if rate else None
-        if not (p["stock_milli"] <= p["low_stock_milli"] or (cover is not None and cover < s["low_stock_days_cover"])):
+    for r in AN.reorder_plan(conn, b):
+        p = {"id": r["product_id"], "name": r["name"], "unit": r["unit"], "stock_milli": r["stock_milli"],
+             "low_stock_milli": r["low_stock_milli"], "supplier_id": r["supplier_id"]}
+        rate, cover = r["daily_rate_milli"], r["days_of_cover"]
+        if not (r["at_or_below_level"] or (rate and r["stock_milli"] < rate * s["low_stock_days_cover"])):
             continue
-        target = max(rate * 7, p["low_stock_milli"] * 2)
-        qty = -(-(target - p["stock_milli"]) // 1000) * 1000  # round up to a whole unit
+        qty = r["suggested_qty_milli"]
         cover_txt = f"{cover:.1f} days of cover at {rate / 1000:g} {p['unit']}/day" if cover is not None else "no recent sales rate"
         out.append({"product": p, "rate": rate, "cover": cover, "qty": qty,
+                    "qty_rule": f"Suggested quantity tops stock up to the larger of {AN.TARGET_COVER_DAYS} days of cover and twice the "
+                                "low-stock level (the same rule as Insights and Ask).",
                     "severity": "critical" if p["stock_milli"] == 0 else "warning",
                     "title": f"Low stock: {p['name']} ({p['stock_milli'] / 1000:g} {p['unit']} left)",
                     "body": f"{cover_txt}; low-stock level {p['low_stock_milli'] / 1000:g} {p['unit']}.",
@@ -270,7 +271,7 @@ def scan(conn: Connection, business_id: str) -> dict:
                                                       {"supplier_id": p["supplier_id"], "lines": [{"product_id": p["id"], "qty_milli": f["qty"]}],
                                                        "note": "Suggested by Sunday from the low-stock rule."})
                 proposed(A.propose(conn, business_id, "purchase_order_draft", f"Restock {p['name']}: draft purchase order",
-                                   f"{f['body']} Suggested quantity brings stock to about 7 days of cover. Draft only: never sent.",
+                                   f"{f['body']} {f['qty_rule']} Draft only: never sent.",
                                    f["evidence"], payload, detector="low_stock", dedupe_key=f"low_stock:{p['id']}", quiet_after_close_hours=cd))
     if "sales_change" in on:
         for f in _sales_change(conn, business_id, s):

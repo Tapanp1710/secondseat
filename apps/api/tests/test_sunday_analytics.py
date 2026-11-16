@@ -95,8 +95,11 @@ def test_figures_equal_independent_sql(app, biz, days):
     assert revs == sorted(revs, reverse=True)
     for s in perf["slow_moving"]:
         assert s["sold_milli"] == 0 and s["stock_milli"] > 0
-    for r in a["reorder"]:
-        assert r["daily_rate_milli"] == next(p["sold_milli"] for p in perf["items"] if p["product_id"] == r["product_id"]) // days
+    for r in a["reorder"]:  # reorder always uses the shared 14 IST-day rate (same quantity as insights, /ask, proactive), whatever `days`
+        sold14 = q1(f"""select coalesce(sum(i.qty_milli), 0) from sd.order_items i join sd.orders o on o.id = i.order_id
+                        where i.business_id = %s and i.product_id = %s and o.status = 'completed'
+                        and (o.created_at at time zone '{TZ}')::date > (now() at time zone '{TZ}')::date - 14""", biz, r["product_id"])[0]
+        assert r["daily_rate_milli"] == sold14 // 14
         assert r["stock_milli"] < r["daily_rate_milli"] * 5 and r["suggested_qty_milli"] >= 0 and r["rule"]
     open_n = q1("select count(*) from sd.decisions where business_id = %s and status in ('pending', 'deferred', 'needs_clarification')", biz)[0]
     assert a["bottlenecks"]["open_decisions"] == open_n == a["summary"]["open_decisions"]
