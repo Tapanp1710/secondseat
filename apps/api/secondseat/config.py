@@ -112,6 +112,9 @@ class Settings(BaseSettings):
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")
+    # Failed sign-ins per account per minute (any client address). The per-address limit above is keyed by the first
+    # X-Forwarded-For entry, which a client can choose; this one cannot be bypassed that way. Successful sign-ins never count.
+    login_account_failures_per_minute: int = Field(10, alias="LOGIN_ACCOUNT_FAILURES_PER_MINUTE", ge=1, le=1000)
 
     @property
     def origins(self) -> list[str]:

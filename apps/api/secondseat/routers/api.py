@@ -10,7 +10,7 @@ from .. import __version__
 from ..assistant import orchestrator
 from ..assistant.providers import llm_info
 from ..auth import (audit, clear_session, client_key, current_user, issue_session, limiter, require_role,
-                    verify_password)
+                    revoke_session, verify_password)
 from ..config import get_settings
 from ..db import get_conn, one, rows, scalar
 from ..errors import ApiError, not_found
@@ -59,8 +59,12 @@ class LoginIn(BaseModel):
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(get_conn)):
     limiter.check(f"login:{client_key(request)}", get_settings().login_rate_limit_per_minute)
+    acct = f"login-fail:{body.email.strip().lower()}"  # per account: a rotating X-Forwarded-For cannot reset it
+    if limiter.exceeded(acct, get_settings().login_account_failures_per_minute):
+        raise ApiError(429, "rate_limited", "Too many failed sign-in attempts. Please wait a minute.")
     u = one(conn, "select id, email, display_name, role, password_hash, active from ss.app_users where lower(email) = lower(:e)", e=body.email)
     if not u or not verify_password(body.password, u["password_hash"]) or not u["active"]:
+        limiter.hit(acct)
         audit(conn, body.email, "auth.login_failed", None, {"ip": client_key(request)}); conn.commit()
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect.")
     user = {"id": str(u["id"]), "email": u["email"], "display_name": u["display_name"], "role": u["role"]}
@@ -70,7 +74,8 @@ def login(body: LoginIn, request: Request, response: Response, conn: Connection 
 
 
 @router.post("/auth/logout")
-def logout(response: Response):
+def logout(request: Request, response: Response, conn: Connection = Depends(get_conn)):
+    revoke_session(conn, request)  # server-side: a copy of this session token is refused from now on (migration 0036)
     clear_session(response)
     return {"ok": True}
 

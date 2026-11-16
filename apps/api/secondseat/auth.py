@@ -3,6 +3,7 @@
 Sessions are signed JWTs in an httpOnly cookie. The browser reaches the API
 through a same-origin rewrite, so the cookie is first-party (SameSite=Lax).
 """
+import re
 import time
 import uuid
 from collections import defaultdict, deque
@@ -50,21 +51,52 @@ def clear_session(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/", secure=s.cookie_secure, httponly=True, samesite="lax")
 
 
+_JTI = re.compile(r"[0-9a-f]{32}")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _claims(token: str) -> dict | None:
+    """The verified claims of a session token, or None. HS256 with the server secret only (never "none" or another
+    algorithm); exp, sub and jti required and well formed."""
+    try:
+        c = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub", "jti"]})
+    except jwt.PyJWTError:
+        return None
+    if not (isinstance(c.get("jti"), str) and _JTI.fullmatch(c["jti"]) and isinstance(c.get("sub"), str) and _UUID.fullmatch(c["sub"])):
+        return None
+    return c
+
+
 def current_user(request: Request, conn: Connection = Depends(get_conn)) -> dict:
     token = request.cookies.get(COOKIE)
     if not token:
         raise ApiError(401, "unauthenticated", "Sign in to continue.")
-    try:
-        claims = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
-    except jwt.PyJWTError:
+    claims = _claims(token)
+    if claims is None:
         raise ApiError(401, "unauthenticated", "Your session has expired. Sign in again.")
-    # Role is re-read from the database on every request so demotions apply immediately.
-    user = one(conn, "select id, email, display_name, role, employee_id, active from ss.app_users where id = cast(:id as uuid)",
-               id=claims["sub"])
-    if not user or not user["active"]:  # a deactivated account loses access immediately
-        raise ApiError(401, "unauthenticated", "Unknown user.")
+    # Role is re-read from the database on every request so demotions apply immediately; a token whose id was revoked at
+    # logout (ss.revoked_sessions, migration 0036) is refused even though its signature and expiry are still valid.
+    user = one(conn, """select id, email, display_name, role, employee_id, active,
+                               exists (select 1 from ss.revoked_sessions r where r.jti = :j) as revoked
+                        from ss.app_users where id = cast(:id as uuid)""", id=claims["sub"], j=claims["jti"])
+    if not user or not user["active"] or user["revoked"]:  # deactivated or signed out: access ends immediately
+        raise ApiError(401, "unauthenticated", "Your session has ended. Sign in again.")
+    del user["revoked"]
     user["id"] = str(user["id"])
     return user
+
+
+def revoke_session(conn: Connection, request: Request) -> None:
+    """Logout: record the presented token's id so no copy of it is accepted again (even before it expires). An absent,
+    invalid or expired token needs nothing. Idempotent."""
+    token = request.cookies.get(COOKIE)
+    claims = _claims(token) if token else None
+    if claims is None:
+        return
+    conn.execute(text("""insert into ss.revoked_sessions(jti, user_id, expires_at)
+                         select :j, id, to_timestamp(:e) from ss.app_users where id = cast(:u as uuid)
+                         on conflict (jti) do nothing"""), {"j": claims["jti"], "u": claims["sub"], "e": int(claims["exp"])})
+    conn.commit()
 
 
 def require_role(minimum: str):
@@ -87,21 +119,28 @@ class RateLimiter:
     def __init__(self) -> None:
         self.hits: dict[str, deque] = defaultdict(deque)
 
-    def check(self, key: str, limit: int, window_s: int = 60) -> None:
+    def exceeded(self, key: str, limit: int, window_s: int = 60) -> bool:
+        """True when `key` already has `limit` hits in the window (nothing is recorded)."""
         now = time.monotonic()
         q = self.hits[key]
         while q and now - q[0] > window_s:
             q.popleft()
-        if len(q) >= limit:
+        return len(q) >= limit
+
+    def hit(self, key: str) -> None:
+        self.hits[key].append(time.monotonic())
+
+    def check(self, key: str, limit: int, window_s: int = 60) -> None:
+        if self.exceeded(key, limit, window_s):
             raise ApiError(429, "rate_limited", "Too many requests. Please wait a moment.")
-        q.append(now)
+        self.hit(key)
 
 
 limiter = RateLimiter()
 
 
 def client_key(request: Request) -> str:
-    # Render terminates TLS and appends the client IP last-but-one hop; for rate
-    # limiting purposes the first X-Forwarded-For entry is sufficient here.
+    # The first X-Forwarded-For entry is chosen by the client, so this key is only a coarse per-client bucket: anything that
+    # must not be bypassable (sign-in attempts) is ALSO limited per account (routers/api.py login).
     fwd = request.headers.get("x-forwarded-for", "")
     return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown"))

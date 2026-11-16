@@ -1,4 +1,5 @@
 """SecondSeat API entrypoint."""
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -9,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
@@ -52,6 +54,9 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credent
 
 
 _RID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+# The API only ever returns JSON; the interactive docs (development only) need their own scripts and styles.
+_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 
 @app.middleware("http")
@@ -60,19 +65,30 @@ async def observe(request: Request, call_next):
     if not _RID.fullmatch(rid):  # written into the JSON log line and echoed back: never a client-chosen quote or field
         rid = uuid.uuid4().hex[:16]
     t0 = time.perf_counter()
-    try:
-        response = await call_next(request)
-    except Exception as e:  # logged without the exception's text (it can hold transcripts, SQL parameters, credentials)
-        log_unhandled(log, e, rid, request.method, request.scope)
-        response = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong.", "request_id": rid}}, status_code=500)
+    if request.method in _UNSAFE and request.headers.get("sec-fetch-site") == "cross-site":
+        # CSRF, second line behind the SameSite=Lax session cookie: a browser marks a request another site made it send.
+        # The web apps call the API same-origin (Next.js rewrite); servers and scripts (the cron) send no such header.
+        response = JSONResponse({"error": {"code": "cross_site_request", "message": "Cross-site requests are not accepted."}},
+                                status_code=403)
+    else:
+        try:
+            response = await call_next(request)
+        except Exception as e:  # logged without the exception's text (it can hold transcripts, SQL parameters, credentials)
+            log_unhandled(log, e, rid, request.method, request.scope)
+            response = JSONResponse({"error": {"code": "internal_error", "message": "Something went wrong.", "request_id": rid}}, status_code=500)
     ms = (time.perf_counter() - t0) * 1000
     response.headers["x-request-id"] = rid
     response.headers["x-content-type-options"] = "nosniff"
     response.headers["referrer-policy"] = "strict-origin-when-cross-origin"
     response.headers["x-frame-options"] = "DENY"
     response.headers["cache-control"] = "no-store"
+    if not request.url.path.startswith(("/api/docs", "/api/openapi.json")):
+        response.headers.setdefault("content-security-policy", _CSP)
     if request.url.path != "/api/health":
-        log.info('{"rid":"%s","method":"%s","path":"%s","status":%d,"ms":%.0f}', rid, request.method, request.url.path, response.status_code, ms)
+        # json.dumps: the path is percent-DECODED, so a client could otherwise put quotes or a newline in it and forge
+        # fields or whole lines. Never the query string (search terms are data).
+        log.info("%s", json.dumps({"rid": rid, "method": request.method, "path": request.url.path[:300],
+                                   "status": response.status_code, "ms": round(ms)}))
     return response
 
 
@@ -83,6 +99,18 @@ async def http_error(request: Request, exc: StarletteHTTPException):
     else:
         body = {"code": {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "error"), "message": str(exc.detail)}
     return JSONResponse({"error": body}, status_code=exc.status_code)
+
+
+@app.exception_handler(DataError)
+async def data_error(request: Request, exc: DataError):
+    """A value the database cannot store (e.g. a NUL character in a path, query or body string, which the driver refuses
+    before sending) is the client's input, not a server fault: 422 instead of a 500. The value is never echoed or logged."""
+    if getattr(exc.orig, "sqlstate", None) is None:  # refused by the driver itself, before reaching Postgres
+        log.info("%s", json.dumps({"event": "invalid_value", "method": request.method,
+                                   "route": getattr(request.scope.get("route"), "path", "<unmatched>")}))
+        return JSONResponse({"error": {"code": "invalid_request", "message": "The request contains a value that cannot be stored."}},
+                            status_code=422)
+    raise exc
 
 
 @app.exception_handler(RequestValidationError)
