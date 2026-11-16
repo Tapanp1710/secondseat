@@ -535,7 +535,8 @@ def extract_from_meeting(conn: Connection, business_id: str, conversation_id) ->
     outs = rows(conn, """select o.id, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id, o.owner_evidence, u.text utt
                          from sd.meeting_outputs o left join sd.utterances u on u.id = o.utterance_id
                          where o.business_id = :b and o.conversation_id = cast(:c as uuid) and o.generation = :g
-                           and o.kind in ('decision', 'action_item') order by o.id limit 100""", b=business_id, c=c["id"], g=gen)
+                           and o.kind in ('decision', 'action_item') and coalesce(o.status, '') not in ('cancelled')
+                         order by o.id limit 100""", b=business_id, c=c["id"], g=gen)
     title = (c["title"] or "Meeting")[:80]
     n, keep = 0, []
     for o in outs:
@@ -565,6 +566,24 @@ def extract_from_meeting(conn: Connection, business_id: str, conversation_id) ->
         conn.execute(text("update sd.memories set status = 'outdated', updated_at = now() where id = :i and business_id = :b"),
                      {"i": mid, "b": business_id})
         _event(conn, business_id, mid, "outdated", None, {"reason": "no longer in the meeting's latest analysis", "generation": gen})
+    # Decisions of EARLIER meetings that this meeting superseded or withdrew (migration 0034: the earlier row is now a
+    # withdrawn_decision whose superseded_by line is in this meeting) are no longer facts: the machine-extracted memory whose
+    # only source is that earlier line is marked outdated, with an audit event naming this meeting. History stays.
+    for r in rows(conn, """select o.conversation_id::text conv, o.utterance_id, o.status from sd.meeting_outputs o
+                           join sd.utterances u on u.business_id = o.business_id and u.id = o.superseded_by_utterance_id
+                           where o.business_id = :b and o.kind = 'withdrawn_decision' and o.utterance_id is not null
+                             and u.conversation_id = cast(:c as uuid) and o.conversation_id <> cast(:c as uuid)""",
+                  b=business_id, c=c["id"]):
+        src = f"meeting:{r['conv']}:{r['utterance_id']}"
+        for mid in [x["id"] for x in rows(conn, """select m.id from sd.memories m where m.business_id = :b and m.kind = 'meeting'
+                        and m.status in ('user_provided', 'inferred', 'hypothesis') and m.source_type = 'meeting'
+                        and exists (select 1 from sd.memory_events e where e.memory_id = m.id and e.detail->>'source' = :s)
+                        and not exists (select 1 from sd.memory_events e where e.memory_id = m.id and e.detail->>'source' is not null
+                                        and e.detail->>'source' <> :s)""", b=business_id, s=src)]:
+            conn.execute(text("update sd.memories set status = 'outdated', updated_at = now() where id = :i and business_id = :b"),
+                         {"i": mid, "b": business_id})
+            _event(conn, business_id, mid, "outdated", None,
+                   {"reason": f"{r['status']} by a later meeting", "by": f"meeting:{c['id']}"})
     return n
 
 

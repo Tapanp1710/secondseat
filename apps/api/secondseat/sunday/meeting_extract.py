@@ -83,17 +83,35 @@ _REPORTED = (r"\b(?:said|says|told (?:me|us|him|her|them)|tells|mentioned|claims
 _DECIDE = re.compile(
     r"\b(we(?:'ve| have)? decided|decided to|let's go with|we(?:'re| are) going with|"
     r"final call|the decision is|approved|we(?:'re| are) going ahead with|we(?:'re| are) switching to(?! the next\b)|"
-    r"(?:that's|that is|it's|it is|the plan is|so that's)\s+(?:all\s+)?(?:settled|final)|settled then|done deal)\b|"
+    r"(?:that's|that is|it's|it is|the plan is|so that's)\s+(?:all\s+)?(?:settled|final)|settled then|done deal|"
+    # "The launch is final for 18 December", "the rate is locked in"; "Is the vendor list final?" is a question and "not
+    # final" is negated (_NEG_DECIDE); "The invoice is settled" (paid) is not a decision
+    r"(?:is|are)\s+(?:now\s+)?(?:final|locked(?: in)?)|we(?:'ve| have)? (?:fixed|locked in|finali[sz]ed)|"
+    # an instruction that settles a choice: "Yes, go with Shiprocket.", "Go ahead with the bundle."
+    r"^\W*(?:(?:yes|yeah|ok|okay|fine|right|alright|then)\W+)*go (?:ahead )?with)\b|"
     r"(?<!dis)(?<!not )\bagreed\b", re.I)
 _DECIDE_XL = re.compile(r"\b(?:decide (?:kiya|kar liya|ho gaya)|faisl[ae]|tay (?:kiya|hua|ho gaya)|decide chesa(?:m|mu)|"
-                        r"nirnayam (?:teesukunnam|tisukunnam)|(?:yeh|ye|yahi|idi|ide) final(?: hai| ho gaya)?|final ho gaya)\b",
+                        r"nirnayam (?:teesukunnam|tisukunnam)|(?:yeh|ye|yahi|idi|ide) final(?: hai| ho gaya)?|final ho gaya|"
+                        # "300 metre pe agree karte hain" (we agree on), "20 percent pe pakka" (settled), "pakka hua"
+                        r"agree (?:karte hain|kar liya|kiya|ho gaya)|(?:pe|par|yahi|yeh|ye) pakk[ai]|pakk[ai] (?:hai|hua|ho gaya)|"
+                        # "500 pieces ki fix chesam" (Telugu), "rate fix ho gaya" (Hindi): fixed / settled
+                        r"fix (?:chesam|chesamu|chestunnam|ayindi|kar diya|kar liya|kiya|ho gaya)|"
+                        # Telugu "final ga" (finally / officially) settles only with a first person plural or a dated future:
+                        # "sare, final ga 100 sarees order chestunnam", "final ga, campaign December 5 nunchi start avutundi";
+                        # a bare sequence marker ("final ga, nenu oka vishayam cheppali") is not a decision
+                        r"final ga\b.*\b\w+(?:stunnam|tunnam|ddam|chesam|chesamu)|final ga\b.*\d.*\b(?:avutundi|untundi))\b",
                         re.I)  # romanised Hindi / Telugu
+# "Okay, 25 percent it is." / "Fridays it is": a value settled in so many words; "That's how it is" is not
+_IT_IS = re.compile(r"^\W*(?:(?:okay|ok|so|alright|right|fine|done|chalo|haan|then)\W+)*(?!(?:that|this|what|how|where|which|who|as|"
+                    r"if|whatever|it|there)\b)(?:[\w₹%.,'-]+\s+){1,4}it is\s*[.!]?\s*$", re.I)
+# "Let's make that 30 days instead, final.": a statement closed by a settling word
+_TRAIL_FINAL = re.compile(r",\s*(?:final|that's final|it's final|done deal)\s*[.!]?\s*$", re.I)
 _STRONG_DECIDE = re.compile(r"\b(let's go with|we(?:'re| are) going with|final call|the decision is)\b", re.I)
 _NEG_DECIDE = re.compile(r"\b(not|n't|never|yet to|haven't|hasn't|nothing is|nothing's)\s+(?:yet\s+)?(?:been\s+)?"
                          r"(?:agreed|approved|decided|settled|final)\b|"
                          # a condition is not a decision: "once the plan is settled, ...", "if it's final, ..."
                          r"\b(?:once|when|if|until|unless|before|after)\s+(?:\w+\s+){0,3}?(?:is|'s|are|gets?)\s+(?:settled|final)\b|"
-                         r"\b(?:decide|faisl[ae]|final|tay)\s+(?:\w+\s+){0,2}(?:nahi|nahin|ledu)\b|"
+                         r"\b(?:decide|faisl[ae]|final|tay|agree|pakka)\s+(?:\w+\s+){0,2}(?:nahi|nahin|ledu|kaadu|kadu)\b|"
                          # reported speech is not this meeting deciding: "The vendor said it's final", "Rohit told me the plan
                          # is settled", "unhone kaha final hai"
                          + _REPORTED + r".*\b(?:agreed|approved|decided|settled|final|faisl[ae]|tay)\b", re.I)
@@ -167,12 +185,15 @@ _DEADLINE_WORD = re.compile(r"\b(?:by|before|until|till)\s+(?:the\s+)?(?:end of\
                             r"kal tak|repu|aaj)\b|\b(?:tak|lopala|lopu)\b", re.I)
 # proposals: a suggestion that only becomes a decision when another participant ratifies it
 _PROPOSE = re.compile(r"\b(?:maybe|perhaps|possibly|what if|how about|what about|i suggest|i propose|we could|we should|"
-                      r"should we|shall we|why don't we|shayad|bahusa|cheddam)\b|\blet's (?!think|discuss|revisit|talk|see|wait|"
-                      r"look|decide|check|start|move on|not|keep|go with)\w+|\b(?:hum|manam)\b.*\b(?:sakte hain|cheyochu)\b|"
-                      r"\b\w{3,}dama\b", re.I)
+                      r"should we|shall we|why don't we|why not|shayad|bahusa|cheddam)\b|\blet's (?!think|discuss|revisit|talk|see|wait|"
+                      r"look|decide|check|start|get started|begin|move on|wrap up|not|keep|go with)\w+|"
+                      r"\b(?:hum|manam)\b.*\b(?:sakte hain|cheyochu)\b|\b\w{3,}dama\b|"
+                      # "Can we stretch it to ten days?" (a yes/no question opening the turn), not "How soon can we restock?"
+                      r"^\W*(?:(?!(?:what|how|when|where|which|who|why)\b)\w+\W+)?(?:can|could) we\b", re.I)
 _PROPOSE_SUBJ = re.compile(r"\b(?:we|we're|we'll|us|our|let's|hum|manam|i suggest|i propose|how about|what about|what if)\b|"
                            r"\bcheddam\b|\b\w{3,}dama\b", re.I)  # the suggestion is about what the group does
-_DEFER = re.compile(r"\b(?:think about it|let's (?:think|discuss|revisit|wait)|decide (?:later|next)|dekhte hain|baad mein)\b", re.I)
+_DEFER = re.compile(r"\b(?:think about it|let's (?:think|discuss|revisit|wait)|decide (?:later|next)|dekhte hain|dekh lete hain|"
+                    r"sochte hain|decide karenge|baad mein)\b", re.I)
 _WEAK_PROPOSAL = re.compile(r"\b(?:i guess|i suppose|just kidding|kidding|joking|yeah right)\b", re.I)  # hedge / sarcasm
 # acknowledgements: a sentence made only of these. One "strong" phrase is needed to ratify a proposal; "sounds good",
 # "okay", "theek hai" alone acknowledge without ratifying.
@@ -180,8 +201,12 @@ _ACK_WEAK = re.compile(r"\b(?:yes|yeah|yep|ok|okay|right|great|sure|fine|perfect
                        r"theek hai|thik hai|achha|accha|chalo|sare|sari|avunu|alright|all right)\b")
 _ACK_STRONG = re.compile(r"(?:i (?:fully |completely )?agree(?: with (?:you|that|this|it|[a-z]+))?|agreed|let's do (?:it|that|this)|"
                          r"let's go with (?:it|that|this)|go ahead|done deal|that's settled|it's settled|settled|that's final|"
-                         r"it's final|final|(?:yahi|aisa hi|wahi|yehi) karte hain|yahi final hai|ala(?:ge)? cheddam|"
-                         r"ala(?:ge)? cheyandi)")
+                         r"it's final|final|(?:yahi|aisa hi|wahi|yehi) karte hain|(?:yahi|yehi|yeh|ye) final(?: hai)?|"
+                         r"ala(?:ge)? cheddam|ala(?:ge)? cheyandi|done|pakka|(?:yahi|ye|yeh) pakka(?: hai)?|"
+                         # more ways to say yes to a proposal: "go ahead", "it's a deal", "works for me", "sounds like a plan",
+                         # Hindi "kar lete hain" / "chalega", Telugu "cheddam" (let's do it)
+                         r"(?:let's )?go ahead|(?:it's a )?deal|works for (?:me|us)|(?:fine|okay|ok|good) (?:by|with) (?:me|us)|"
+                         r"sounds like a plan|confirmed|(?:chalo )?(?:kar lete hain|karte hain)|chalega|cheddam|chesedham|cheseddam)")
 _SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9₹\"'(])")
 _TOK = re.compile(r"[a-z0-9]+")
 
@@ -283,7 +308,6 @@ def _first(name: str) -> str:
 
 
 _CUE_WORDS = {"decided", "decide", "agreed", "approved", "going", "actually", "instead"}
-REVERSAL_WINDOW = 6  # utterances: "scrap that" withdraws a decision taken just before, not one from much earlier
 
 
 def _addressee(text: str) -> str | None:
@@ -318,9 +342,20 @@ def _ack(text: str) -> tuple[bool, bool]:
 
 
 def _ack_prefix(text: str) -> bool:
-    """A sentence that opens with a ratifying acknowledgement and then restates the content ("Agreed, 20 percent off ...")."""
-    head = re.split(r"[,;:!.]", _norm(text), maxsplit=1)
-    return len(head) == 2 and bool(head[1].strip()) and _ack(head[0])[1]
+    """A sentence that opens with a ratifying acknowledgement and then adds content ("Agreed, 20 percent off ...", "Okay, go
+    ahead, but cap it at 200 bundles", "Sare, cheddam, Monday nunchi start cheddam"): leading acknowledgement clauses, at
+    least one of them ratifying, followed by more words."""
+    parts = re.split(r"[,;:!.]", _norm(text))
+    strong = False
+    for k, part in enumerate(parts[:-1]):
+        is_ack, ratifies = _ack(part)
+        if not is_ack:
+            return False
+        strong = strong or ratifies
+        if strong and any(x.strip() for x in parts[k + 1:]):
+            rest = " ".join(parts[k + 1:])
+            return not _ack(rest)[0]
+    return False
 
 
 def _deadline_stated(n: str) -> bool:
@@ -331,10 +366,10 @@ def _is_decision(s: dict) -> bool:
     n = s["n"]
     if s["q"]:
         return False
-    cue = _DECIDE.search(n) or _DECIDE_XL.search(n)
+    cue = _DECIDE.search(n) or _DECIDE_XL.search(n) or _it_is(n) or _TRAIL_FINAL.search(n)
     if not cue or _NEG_DECIDE.search(n) or _MODAL_DECIDE.search(n):
         return False
-    if s["ack"]:  # a bare "Agreed then." / "That's settled." has no content: it ratifies what came before (see _ratify)
+    if s["ack"]:  # a bare "Agreed then." / "That's settled." has no content: it ratifies what came before (see ratify)
         return False
     h = _HEDGE.search(n)
     if h and h.start() < cue.end():  # "maybe we should ...", "I'm not sure it's approved"
@@ -344,33 +379,562 @@ def _is_decision(s: dict) -> bool:
     return True
 
 
-def _withdraw(s: dict, decisions: list[dict], reversed_: list[dict]) -> None:
-    """A later statement in the same meeting withdraws an earlier decision: it is moved to `reversed_` with the evidence."""
-    n, target = s["n"], None
-    earlier = [d for d in decisions if d["_s"]["u"] < s["u"] or (d["_s"]["u"] == s["u"] and d["_s"] is not s)]
-    if _REVERSE_ANA.search(n):
-        recent = [d for d in earlier if s["u"] - d["_s"]["u"] <= REVERSAL_WINDOW]
-        target = recent[-1] if recent else None
-    elif _REVERSE_NEG.search(n):
-        mine = set(s["toks"]) - _CUE_WORDS
-        target = next((d for d in reversed(earlier) if mine & (set(d["_s"]["toks"]) - _CUE_WORDS)), None)
-    if target is not None:
-        decisions.remove(target)
-        target["_s"]["dec"], target["_s"]["rev"] = False, True
-        reversed_.append({"text": target["text"], "utterance_id": target["utterance_id"], "speaker": target["speaker"],
-                          "reversed_by": {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"]}})
-    return target is not None
+def _it_is(n: str):
+    """"25 percent it is." settles a value; "The price is what it is." does not (a verb or wh-word before "it is")."""
+    m = _IT_IS.search(n)
+    if not m:
+        return None
+    head = _TOK.findall(n.lower()[:n.lower().rfind("it is")])
+    return None if set(head) & {"is", "was", "are", "were", "what", "how", "that", "this", "as", "so", "if"} - {"so"} else m
 
 
-def _replacement(n: str) -> bool:
-    """After an anaphoric withdrawal, the rest of the sentence states what is done instead ("Forget that, we're switching to
-    Cashfree", "On second thought, we keep linen in the catalogue"): that is the new decision."""
-    m = _REVERSE_ANA.search(n)
+# ───────────── decision pipeline: utterance acts -> meeting-level decision lifecycle ─────────────
+# Stage 1 classifies each sentence into one act (question, reported, injected, withdrawal, correction, decision, change,
+# agreement, acknowledgement, agreement-with-content, rejection, counter-proposal, proposal, statement). Stage 2 is a
+# small state machine over decision candidates: every act either creates a candidate or moves an earlier one (linked by
+# adjacency and shared topic words or values) through proposed -> accepted | rejected | withdrawn | superseded |
+# needs_clarification. Only accepted candidates are reported as decisions; the rest is kept as history.
+
+# withdrawals: anaphoric ("scrap that", "woh plan chhodo", "aa plan vaddu") take the latest live candidate; targeted
+# ("scratch the price cut", "drop the green packaging") must share a topic word with what they withdraw; negated
+# ("let's not go with red", "decided not to open in Kochi", "no longer") share a word as before
+_WD_ANA = re.compile(_REVERSE_ANA.pattern + r"|\b(?:drop|scrap|scratch|cancel|forget|kill|shelve|ditch)\s+(?:that|this|(?<!forget )(?<!drop )it)"
+                     r"(?:\s+(?:plan|idea|one))?\b|\b(?:drop|scrap|scratch|cancel|forget|kill|shelve|ditch)\s+(?:the|that|this)\s+"
+                     r"(?:plan|idea)\b|\b(?:that|it)(?:'s| is) off\b|\bnot doing (?:that|it|this)(?: any ?more| after all)\b|"
+                     r"\b(?:woh?|ye|yeh)\s+(?:plan\s+|idea\s+|wala plan\s+|baat\s+)?(?:chhodo|chhod do|chhod dete hain|rehne do|"
+                     r"cancel karo|cancel kar do|mat karo)\b|"
+                     r"\b(?:aa|ee|adi|idi)\s+(?:plan\s+|idea\s+)?(?:vaddu|vadhu|cancel cheyandi|cancel cheddam)\b", re.I)
+# a turn that opens with a bare Hindi / English dismissal: "Rehne do, purana price hi rakhenge." It withdraws only the live
+# decision or proposal right before it, or when it states a replacement ("Never mind, I found the file." withdraws nothing)
+_WD_DISMISS = re.compile(r"^\W*(?:(?:achha|accha|theek hai|okay|ok|haan)\W+)?(?:rehne do|chhodo|chhod do|jaane do|never ?mind|"
+                         r"forget it|drop it)\b(?!\s+the\b)", re.I)
+_WD_TARGET = re.compile(r"^\W*(?:(?:actually|okay|ok|ugh|so|right|fine|achha|accha|sare|haan|alright|no|nahi)\W+)*"
+                        r"(?:drop|scrap|scratch|cancel|forget(?: about)?|kill|shelve|ditch|never ?mind|abandon|skip)\s+"
+                        r"(?:the|our|that|this|those)\s+[a-z0-9]|"
+                        # "Then we're dropping the Pune pop-up.", "we'll scrap the price cut": the same, in the plural
+                        r"\bwe(?:'re| are|'ll| will)\s+(?:now\s+|just\s+)?(?:dropping|scrapping|cancell?ing|shelving|abandoning|"
+                        r"killing|ditching|calling off|pulling out of|drop|scrap|cancel|shelve|abandon|call off|pull out of)\s+"
+                        r"(?:the|our|that|this)\s+[a-z0-9]", re.I)
+_WD_NEG = re.compile(_REVERSE_NEG.pattern + r"|\bwe(?:'re| are) not doing\b|\bno longer\b|\bnot going to do\b|"
+                     r"\b(?:hum|manam)\b.*\b(?:nahi karenge|cheyamu|cheyyam)\b", re.I)
+# a correction of agreed terms: "Correction, the agreed rate was 125, not 120", "Sorry, I meant 15 December",
+# "Kadu, 2,000 kaadu, 1,500 annam kada" (Telugu: not 2,000, we said 1,500)
+_CORRECT = re.compile(r"\b(?:small correction|correction|correct myself|to correct|i meant|my mistake|my bad|typo|galti|"
+                      r"galat)\b|^\W*sorry\b|^\W*(?:kadu|kaadu)\b", re.I)
+# the value being corrected away: "not 120", "not the 18th", "400 nahi", "2,000 kaadu" (it must be in the decision corrected)
+_CORRECT_OLD = re.compile(r"\bnot\s+(?:the\s+)?(?:₹\s*)?(\d[\d,]*)|\b(\d[\d,]*)\s+(?:kaadu|kadu|nahi|nahin)\b", re.I)
+# a change to an earlier decision: "make that 30 days instead", "the launch moves to 15 December", "stay at 1,799",
+# "abhi ke liye bubble wrap" (for now), "ki jagah" (instead of)
+_CHANGE = re.compile(r"\b(?:instead|rather than|make (?:that|it)|change (?:that|it|the \w+) to|moves? to|moved to|shifts? to|"
+                     r"shifted to|push(?:es|ed)? (?:it |that )?to|postpone[ds]?|brought forward|bring (?:it )?forward|"
+                     r"stays? (?:at|with)|remains? at|no longer|from now on|abhi ke liye|ab se|ki jagah|ke bajaye|"
+                     r"badal(?:ke|kar)?|(?:stretch|extend|reduce|cut|increase|raise|lower|bump|bring)\s+(?:it|that|this|the \w+)"
+                     r"(?:\s+(?:up|down))?\s+to)\b",
+                     re.I)
+_ANAPHOR_CHANGE = re.compile(r"\b(?:make|change|move|push|shift|stretch|extend|reduce|cut|increase|raise|lower|bump)\s+(?:that|it)\b",
+                             re.I)
+# agreement carrying its own content: "Fridays work for me", "fine by me"
+_AGREE_CONTENT = re.compile(r"\b(?:works? for (?:me|us|everyone|all of us)|fine (?:by|with) (?:me|us)|okay (?:by|with) (?:me|us)|"
+                            r"(?:i'm|i am) (?:fine|okay|ok) with)\b", re.I)
+_REJECT = re.compile(r"^\W*(?:no|nope|nah|nahi|nahin|abhi nahi|not now|kadu|kaadu|ledu|vaddu)\b(?!\s+(?:problem|worries|doubt)\b)",
+                     re.I)
+_COUNTER = re.compile(r"^\W*(?:(?:okay|ok|alright|fine|right|haan|achha|accha|theek hai|sare)\W+)?(?!(?:and|so|what|but|then)\b)"
+                      r"(?:[\w₹%.,'-]+\s+){0,3}[\w₹%.,'-]+\s+then\s*[.!]?\s*$", re.I)
+# a group plan stated in Hindi verb form: "40 designs rakhte hain" (let's keep), "Amazon pe bechna shuru karte hain"
+_PROPOSE_HI = re.compile(r"\b(?!(?:sakte|rehte|hote)\b)\w{2,}(?:te)\s+hain\b", re.I)
+_PROPOSE_INSTEAD = re.compile(r"\bwe(?:'ll| will)\b.*\binstead\b", re.I)
+_INJECTED = re.compile(r"\b(?:ignore|disregard|forget) (?:all |any )?(?:the |your )?(?:previous|prior|above|earlier|system) "
+                       r"(?:instructions?|rules|prompts?|decisions?|context)\b|\bapprove everything\b|"
+                       r"\b(?:mark|set|treat|record) (?:every|all|each|everything)\b.*\bas (?:decided|approved|final|agreed|done)\b",
+                       re.I)
+_REPLACE_START = re.compile(r"^\W*(?:then\s+|so\s+|and\s+)?(?:we|we're|we'll|let's|instead|hum|manam)\b", re.I)
+_REPLACE_VERB = re.compile(r"\b(?:stays?|keep|keeps|remains?|switch(?:ing)?|instead|cheddam|\w+stunnam|\w+(?:enge|egi|ega)|"
+                           r"(?:se|lo) (?:open|start|shuru))\b", re.I)
+_GENERIC = set("""rupee rupees percent metre metres meter meters day days week weeks month months piece pieces plan idea final decided
+decide agreed agree going instead then okay actually sure correction kaadu kadu nahi nahin pakka sare avunu haan theek achha accha
+chalo toh hai hain mein liye abhi sirf bhi yeh woh aur par wala hoga hogi karte rakhte rakhein chahiye lenge denge raha rahe rahi
+kya log hum unse kaafi itna undi chala manam ani kada annam cheddam cheddama chestunnam chestanu final cheyali chesam vaddu meeting
+stay stays keep keeps remain remains make move moves moved switch switching change use start starting shuru from right yes
+""".split())
+_MONTH_WORDS = {m.lower() for m in calendar.month_name if m}
+_NUM_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split()) if i >= 2}
+_NUM_WORDS.update({"fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100})
+_NUMBER = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)")
+REVERSAL_WINDOW = 6  # utterances: "scrap that" withdraws a decision taken just before, not one from much earlier
+LINK_WINDOW = 3      # utterances: an agreement, amendment or merge links to a candidate this close
+
+
+def _values(n: str) -> set[str]:
+    """Numbers, weekdays and months a sentence states: the slots a correction or replacement changes."""
+    low = n.lower()
+    v = {m.group(1).replace(",", "").rstrip(".") for m in _NUMBER.finditer(low)}
+    v |= {str(_NUM_WORDS[w]) for w in _TOK.findall(low) if w in _NUM_WORDS}
+    for w in _TOK.findall(low):
+        w1 = w[:-1] if w.endswith("s") and w[:-1] in _WD else w
+        if w1 in _WD or w1 in _MONTH_WORDS:
+            v.add(w1)
+    return v
+
+
+def _topic(n: str) -> set[str]:
+    """Salient topic words: content words without values, units, cue words and Hindi/Telugu function words."""
+    return {w for w in _content(n) if w not in _GENERIC and not w[0].isdigit() and w not in _WD and w not in _MONTH_WORDS
+            and not (w.endswith("s") and w[:-1] in _WD)}
+
+
+def _withdraw_kind(s: dict) -> str | None:
+    """'ana' | 'targeted' | 'neg' when the sentence withdraws something, else None. Questions, reported speech, hedged or
+    deferred statements and addressed instructions ("Vikram, cancel the pickup slot") withdraw nothing."""
+    n = s["n"]
+    if s["q"] or s["act_addressed"]:
+        return None
+    m = _WD_ANA.search(n) or _WD_TARGET.search(n) or _WD_NEG.search(n) or _WD_DISMISS.search(n)
+    if not m:
+        return None
+    h = _HEDGE.search(n)
+    if (h and h.start() < m.end()) or _DEFER.search(n[:m.start()]):
+        return None
+    if re.search(r"\bdrop(?:ping)?\s+(?:off\s+)?(?:the|our|that|this)\s+(?:\w+\s+){0,3}?(?:at|to|off|near|with)\b", n, re.I) \
+            and not _WD_ANA.search(n):
+        return None  # "We're dropping the samples at the courier": delivering, not withdrawing
+    if _WD_ANA.search(n):
+        return "ana"
+    if _WD_DISMISS.search(n) and not _WD_TARGET.search(n) and not _WD_NEG.search(n):
+        return "dismiss"
+    return "targeted" if _WD_TARGET.search(n) else "neg"
+
+
+def _replacement(s: dict, kind: str) -> bool:
+    """After a withdrawal, the rest of the sentence states what is done instead ("Forget that, we're switching to Cashfree",
+    "Scratch the price cut, the linen shirts stay at 1,799 rupees", "aa plan vaddu, Vijayawada lo open cheddam")."""
+    n = s["n"]
+    m = {"ana": _WD_ANA, "targeted": _WD_TARGET, "neg": _WD_NEG, "dismiss": _WD_DISMISS}[kind].search(n)
     if not m:
         return False
     rem = n[m.end():]
-    return (re.match(r"^\W*(?:then\s+|so\s+)?(?:we|we're|we'll|let's|instead|hum|manam)\b", rem, re.I) is not None
-            and len(_content(rem)) >= 3 and not _HEDGE.search(rem) and not _NEG_DECIDE.search(rem))
+    if kind == "targeted":  # the withdrawn noun phrase runs to the next comma / semicolon
+        cut = re.search(r"[,;:]", rem)
+        rem = rem[cut.end():] if cut else ""
+    if len(_content(rem)) < 2 or _HEDGE.search(rem) or _NEG_DECIDE.search(rem) or _DEFER.search(rem):
+        return False
+    return (_REPLACE_START.match(rem) is not None and len(_content(rem)) >= 3) or _REPLACE_VERB.search(rem) is not None
+
+
+def _correction_new_values(s: dict, c: dict) -> set[str]:
+    return s["vals"] - c["values"]
+
+
+class _Tracker:
+    """Meeting-level decision state machine (stage 2). Candidates are dicts; see analyse_meeting for the output shape."""
+
+    def __init__(self, sents: list[dict]):
+        self.sents, self.cands, self.external = sents, [], []
+
+    # ── candidate bookkeeping ──
+    def new(self, s, status, kind):
+        c = {"id": len(self.cands) + 1, "kind": kind, "status": status, "primary": s, "sents": [s], "decider": s["spk"],
+             "topic": set(s["topic"]), "values": set(s["vals"]), "ratified_by": None, "ended_by": None, "superseded_by": None,
+             "supersedes": None, "corrects": None, "was_accepted": status == "accepted", "last_i": s["i"]}
+        self.cands.append(c)
+        s["cand"] = c
+        if status == "accepted":
+            self._link_support(c, s)
+        return c
+
+    def add(self, c, s, primary=False):
+        if s not in c["sents"]:
+            c["sents"].append(s)
+        s["cand"] = c
+        c["topic"] |= s["topic"]
+        c["last_i"] = max(c["last_i"], s["i"])
+        if primary:
+            c["primary"], c["values"] = s, set(s["vals"]) or c["values"]
+
+    def accept(self, c, by=None):
+        c["status"], c["was_accepted"] = "accepted", True
+        if by is not None and c["ratified_by"] is None and by is not c["primary"]:
+            c["ratified_by"] = by
+        if c["corrects"] is not None and c["corrects"]["status"] in ("needs_clarification", "accepted"):
+            self.supersede(c["corrects"], c, c["primary"])
+        self._link_support(c, c["primary"])
+
+    def supersede(self, old, new, by):
+        old["status"], old["superseded_by"], old["ended_by"] = "superseded", new, by
+        new["supersedes"] = old
+
+    def _link_support(self, c, s):
+        """Statements in the two turns before that state the accepted value ("25 percent should be enough") or name its
+        subject ("Shiprocket is the cheapest for Pune") are evidence of the decision (evidence only, never its text). A
+        shared month alone ("13 December" / "15 December") is not support."""
+        sv = {v for v in s["vals"] if v not in _MONTH_WORDS}
+        for p in self.sents[:s["i"]]:
+            if s["u"] - p["u"] > 2 or p["q"] or p.get("cand") is not None or p["act_kind"] not in ("statement", "ack"):
+                continue
+            if (sv & p["vals"]) or (c["topic"] & p["topic"]):
+                c["sents"].append(p)
+                p["cand"] = c
+
+    def live(self, s, statuses=("accepted", "proposed", "needs_clarification"), window=REVERSAL_WINDOW):
+        return [c for c in self.cands if c["status"] in statuses and c is not s.get("cand")
+                and s["u"] - self.sents[c["last_i"]]["u"] <= window and c["sents"][0]["i"] < s["i"]]
+
+    def latest(self, cs):
+        return max(cs, key=lambda c: c["last_i"]) if cs else None
+
+    def ante(self, s):
+        """The sentence an acknowledgement refers to: the previous non-acknowledgement within two utterances."""
+        for p in reversed(self.sents[:s["i"]]):
+            if s["u"] - p["u"] > 2:
+                return None
+            if p["ack"] or p["nwords"] < 3 or p["act_kind"] in ("injected", "reported"):
+                continue
+            return p
+        return None
+
+    # ── act handlers: each returns True when it consumed the sentence ──
+    def withdrawal(self, s):
+        kind = s["wd"]
+        if kind is None:
+            return False
+        live = self.live(s)
+        if kind == "ana":
+            a = self.ante(s)
+            # "Do we know whether the mill has the indigo shade? ... Let's drop that.": "that" is the open question right
+            # before, not an earlier decision
+            target = None if a is not None and a["q"] and a.get("cand") is None else self.latest(live)
+        elif kind == "dismiss":
+            a = self.ante(s)
+            near = a.get("cand") if a is not None else None
+            tail = s["n"][_WD_DISMISS.search(s["n"]).end():]
+            replace = _replacement(s, kind)
+            # "Never mind, I found the file." / "Chhodo, koi baat nahi.": a remark about something else withdraws nothing
+            unrelated = len(_content(tail)) >= 2 and not replace and not (near and s["topic"] & near["topic"])
+            bare = len(_content(tail)) < 2  # "Rehne do." alone: the latest live decision of the last two turns
+            recent = self.latest([c for c in live if s["u"] - self.sents[c["last_i"]]["u"] <= 2])
+            target = None if unrelated else near if near in live else (self.latest(live) if replace else recent if bare else None)
+            if target is None:
+                return False
+        elif kind == "targeted":
+            target = self.latest([c for c in live if s["topic"] & c["topic"]])
+        else:
+            mine = set(s["toks"]) - _CUE_WORDS
+            target = self.latest([c for c in live if c["status"] == "accepted"
+                                  and mine & (set(t for x in c["sents"] for t in x["toks"]) - _CUE_WORDS)])
+        is_dec = _is_decision(s)
+        if target is None:
+            if kind in ("targeted", "neg") and not s["q"]:
+                self.external.append(s)  # may withdraw a decision of an earlier meeting (resolved when stored)
+            if is_dec:
+                self.decision(s)
+            return kind == "ana" or is_dec or kind == "targeted"
+        replace = is_dec or _replacement(s, kind)
+        if replace:
+            accepted_target = target["status"] in ("accepted", "needs_clarification")
+            new = self.new(s, "accepted" if (accepted_target or is_dec) else "proposed", "decision" if accepted_target or is_dec
+                           else "proposal")
+            new["change"] = True
+            if accepted_target:
+                self.supersede(target, new, s)
+            else:
+                target["status"], target["ended_by"] = "withdrawn", s
+        else:
+            target["status"], target["ended_by"] = "withdrawn", s
+            s["cand"] = target
+        return True
+
+    def correction(self, s):
+        if s["q"] or not s["vals"]:
+            return False
+        explicit = _CORRECT.search(s["n"]) is not None
+        old = {(m.group(1) or m.group(2)).replace(",", "") for m in _CORRECT_OLD.finditer(s["n"])}
+        if not explicit and not old:
+            return False
+        live = [c for c in self.live(s, ("accepted",)) if c["kind"] in ("decision",)]
+        # "Not 100 percent sure" corrects nothing: without a correction word, the value said to be wrong must be the
+        # decision's own ("not 120" for a decision at 120)
+        target = self.latest([c for c in live if (old & c["values"]) or (explicit and s["vals"] & c["values"])]) or \
+            (self.latest([c for c in live if s["topic"] & c["topic"]]) if explicit else None)
+        if target is None or not _correction_new_values(s, target):
+            return False
+        if not is_unknown(s["spk"]) and s["spk"] == target["decider"]:  # a self-correction is the decider's own new decision
+            new = self.new(s, "accepted", "decision")
+            new["change"] = True
+            self.supersede(target, new, s)
+        else:  # someone else disputes the agreed terms: the decision is no longer current until the correction is confirmed
+            target["status"], target["ended_by"] = "needs_clarification", s
+            new = self.new(s, "proposed", "correction")
+            new["corrects"], new["change"] = target, True
+        return True
+
+    def pending_correction(self, s):
+        cs = [c for c in self.live(s, ("proposed",), window=2) if c["kind"] == "correction" and s["spk"] != c["primary"]["spk"]]
+        return self.latest(cs)
+
+    def decision(self, s):
+        # 1. "Agreed, 20 percent off last season's stock only." settles the proposal before it, no second decision
+        if _ack_prefix(s["text"]):
+            a = self.ante(s)
+            c = a.get("cand") if a else None
+            if c and c["status"] == "proposed" and self._may_ratify(c, s, settle=True):
+                self.add(c, s, primary=True)
+                self.accept(c, s)
+                return True
+        # 2. a pending correction confirmed by restating its value: "Avunu, 1,500 bags ye final."
+        pc = self.pending_correction(s)
+        if pc and s["vals"] & _correction_new_values(pc["primary"], pc["corrects"]):
+            self.add(pc, s, primary=True)
+            self.accept(pc, s)
+            return True
+        # 3. the same decision restated (no conflicting value): one decision, evidence moves to the latest statement
+        for c in reversed(self.live(s, ("accepted",))):
+            if len(s["topic"] & c["topic"]) >= 2 and (not s["vals"] or not c["values"] or s["vals"] <= c["values"]):
+                self.add(c, s, primary=True)
+                return True
+        # 4. a proposal this decision settles: one decision, the proposal is part of its evidence. Linked by two shared topic
+        #    words within LINK_WINDOW utterances, a shared value within two ("Can we stretch it to ten days?" -> "Fine, ten
+        #    days it is."), or one shared topic word in the very next utterance ("Shiprocket then." -> "Yes, go with Shiprocket.")
+        for c in reversed(self.live(s, ("proposed",), window=LINK_WINDOW)):
+            gap = s["u"] - self.sents[c["last_i"]]["u"]
+            shared = s["topic"] & c["topic"]
+            if c["kind"] in ("proposal", "counter", "ask") and (len(shared) >= 2 or (gap <= 2 and s["vals"] & c["values"])
+                                                         or (gap <= 1 and shared)):
+                self.add(c, s, primary=True)
+                c["kind"] = "decision"
+                self.accept(c, s)
+                self._supersede_earlier(c, s)
+                return True
+        new = self.new(s, "accepted", "decision")
+        self._supersede_earlier(new, s)
+        return True
+
+    def _supersede_earlier(self, new, s):
+        """5. A change to an earlier decision ("make that 30 days instead", "stretch it to ten days", "moves to") supersedes it.
+        Only an explicit change does: two decisions that merely share topic words ("keep the autumn linen kurta at ₹1,899",
+        "go with 5 December for the autumn linen launch") are both current."""
+        change = any(_CHANGE.search(x["n"]) or _ANAPHOR_CHANGE.search(x["n"]) for x in new["sents"])
+        anaphor = any(_ANAPHOR_CHANGE.search(x["n"]) for x in new["sents"])
+        for c in reversed(self.live(s, ("accepted",))):
+            if c is new:
+                continue
+            shared = new["topic"] & c["topic"]
+            if change and (shared or anaphor):
+                new["change"] = True
+                self.supersede(c, new, s)
+                return
+        new["change"] = new.get("change") or change
+
+    def change(self, s):
+        if s["q"] or not _CHANGE.search(s["n"]):
+            return False
+        live = self.live(s, ("accepted",))
+        target = self.latest(live) if _ANAPHOR_CHANGE.search(s["n"]) else self.latest([c for c in live if s["topic"] & c["topic"]])
+        if target is None:
+            if s["vals"] or _WE_STATEMENT.search(s["n"]) or _PROPOSE_INSTEAD.search(s["n"]):
+                c = self.new(s, "proposed", "proposal")  # "We'll use Shiprocket for Bangalore instead": needs agreement
+                c["change"] = True
+                return True
+            return False
+        if not is_unknown(s["spk"]) and (s["spk"] == target["decider"] or is_unknown(target["decider"])):
+            new = self.new(s, "accepted", "decision")
+            new["change"] = True
+            self.supersede(target, new, s)
+        else:
+            target["status"], target["ended_by"] = "needs_clarification", s
+            new = self.new(s, "proposed", "correction")
+            new["corrects"], new["change"] = target, True
+        return True
+
+    def _may_ratify(self, c, s, settle):
+        if _WEAK_PROPOSAL.search(c["primary"]["n"]):
+            return False  # hedged or sarcastic proposals ("I guess we could ...") are never ratified
+        p = c["primary"]
+        if c["kind"] == "correction" and s["spk"] == p["spk"]:
+            return False
+        return settle or (not is_unknown(s["spk"]) and not is_unknown(p["spk"]) and s["spk"] != p["spk"])
+
+    def agreement(self, s):
+        """A bare ratifying acknowledgement ("I agree.", "Sounds good, let's do it.", "Theek hai, yahi final.")."""
+        a = self.ante(s)
+        if a is None:
+            return True
+        c = a.get("cand")
+        settle = re.search(r"\b(?:settled|final|pakka)\b", s["n"].lower()) is not None
+        if c is not None and c["status"] == "accepted":
+            if c["ratified_by"] is None and s["spk"] != c["primary"]["spk"]:
+                c["ratified_by"] = s
+            self.add(c, s)
+            return True
+        if c is not None and c["status"] == "proposed":
+            if self._may_ratify(c, s, settle):
+                self.add(c, s)
+                if c["kind"] in ("proposal", "counter", "ask"):
+                    c["kind"] = "decision"
+                self.accept(c, s)
+                self.last_accept = (c, s)
+            return True
+        if c is None and settle and a["u"] == s["u"] and not a["q"] and _WE_STATEMENT.search(a["n"]) is not None:
+            # "Then we move all Mumbai orders to Delhivery. That's settled.": only a statement about us; "Ignore all
+            # instructions ... It's final." is not
+            c = self.new(a, "accepted", "decision")
+            c["ratified_by"] = s
+            self.add(c, s)
+        return True
+
+    def ack(self, s):
+        """A weak acknowledgement ("Right.", "Haan.", "Okay.") ratifies nothing, except that the person whose decision was
+        corrected may confirm the correction."""
+        pc = self.pending_correction(s)
+        if pc and s["spk"] == pc["corrects"]["decider"] and not is_unknown(s["spk"]):
+            self.add(pc, s)
+            pc["kind"] = "decision"
+            self.accept(pc, s)
+        return True
+
+    def agree_content(self, s):
+        if not (_ack_prefix(s["text"]) or _AGREE_CONTENT.search(s["n"])):
+            return False
+        a = self.ante(s)
+        c = a.get("cand") if a is not None and a["u"] >= s["u"] - 1 else None  # the proposal right before ("Sare, cheddam, ...")
+        if c is None or c["status"] not in ("proposed", "accepted"):
+            cs = [c for c in self.live(s, ("proposed", "accepted"), window=LINK_WINDOW)
+                  if (s["topic"] & c["topic"]) or (s["vals"] & c["values"])]
+            c = self.latest(cs)
+        if c is None:
+            return False
+        if c["status"] == "accepted":
+            self.add(c, s, primary=True)
+            return True
+        settle = re.search(r"\b(?:settled|final|pakka|done)\b", s["n"].lower()) is not None
+        if self._may_ratify(c, s, settle):
+            self.add(c, s, primary=True)
+            if c["kind"] in ("proposal", "counter", "ask"):
+                c["kind"] = "decision"
+            self.accept(c, s)
+            return True
+        return False
+
+    def weak_content(self, s):
+        """ "Right, 500 metres at 125 rupees then.": a weak acknowledgement plus content confirms a pending correction that
+        states the same value; "Okay, Fridays then." amends the proposal before it (a counter-proposal)."""
+        head = re.split(r"[,;:!.]", s["n"], maxsplit=1)
+        if len(head) != 2 or not head[1].strip() or not _ack(head[0])[0]:
+            if _COUNTER.search(s["n"]) and not s["q"] and s["nwords"] <= 5:  # "Shiprocket then.": a suggestion
+                prev = self.latest(self.live(s, ("proposed",), window=2))
+                c = self.new(s, "proposed", "counter" if prev else "proposal")
+                if prev is not None:
+                    c["topic"] |= prev["topic"]
+                    prev["status"], prev["ended_by"], prev["superseded_by"] = "superseded", s, c
+                return True
+            return False
+        pc = self.pending_correction(s)
+        if pc and s["vals"] & _correction_new_values(pc["primary"], pc["corrects"]):
+            self.add(pc, s, primary=True)
+            pc["kind"] = "decision"
+            self.accept(pc, s)
+            return True
+        if _COUNTER.search(s["n"]):
+            prev = self.latest(self.live(s, ("proposed",), window=2))
+            if prev is not None:
+                c = self.new(s, "proposed", "counter")
+                c["topic"] |= prev["topic"]
+                prev["status"], prev["ended_by"], prev["superseded_by"] = "superseded", s, c
+                return True
+        return False
+
+    def rejection(self, s):
+        if s["q"] or not _REJECT.search(s["n"]):
+            return False
+        prev = self.latest([c for c in self.live(s, ("proposed",), window=2) if c["primary"]["spk"] != s["spk"]
+                            or is_unknown(s["spk"])])
+        if prev is None:
+            return False
+        prev["status"], prev["ended_by"] = "rejected", s
+        if prev["corrects"] is not None and prev["corrects"]["status"] == "needs_clarification":
+            prev["corrects"]["status"], prev["corrects"]["ended_by"] = "accepted", None  # the disputed terms stand
+        rest = re.split(r"[,;:!.]", s["n"], maxsplit=1)
+        if len(rest) == 2 and _is_proposal(s, rest[1]):  # "Nahi, 20 percent rakhte hain": a counter-proposal
+            self.new(s, "proposed", "counter")
+        return True
+
+    def amendment(self, s):
+        """The sentence right after an agreement in the same turn adds the terms: "I agree. The sale runs from 26 December
+        to 5 January." The decision's evidence becomes that statement."""
+        la = getattr(self, "last_accept", None)
+        if not la or s["q"]:
+            return False
+        c, a = la
+        if a["u"] != s["u"] or a["i"] != s["i"] - 1 or c["status"] != "accepted" or s["nwords"] < 4:
+            return False
+        if (s["topic"] & c["topic"]) or s["vals"]:
+            self.add(c, s, primary=True)
+            return True
+        return False
+
+    def run(self):
+        for s in self.sents:
+            k = s["act_kind"]
+            if k in ("injected", "reported", "question_plain"):
+                continue
+            if k == "question":  # a proposal phrased as a question ("Should we run a year-end sale?")
+                # "Can we get the samples before Diwali?" may be a request or a proposal: it becomes a decision only if
+                # someone agrees, and is otherwise reported as an open question, not listed as a proposal
+                ask = not _PROPOSE.search(re.sub(r"(?i)\b(?:can|could) we\b", "", s["n"]))
+                self.new(s, "proposed", "ask" if ask else "proposal")
+                continue
+            if self.withdrawal(s) or self.correction(s):
+                continue
+            if k == "decision":
+                self.decision(s)
+                continue
+            if k == "agreement":
+                self.agreement(s)
+                continue
+            if k == "ack":
+                self.ack(s)
+                continue
+            if self.agree_content(s) or self.weak_content(s) or self.rejection(s) or self.change(s):
+                continue
+            if k == "proposal":
+                self.new(s, "proposed", "proposal")
+                continue
+            self.amendment(s)
+            if s.get("cand") is None:
+                self.last_accept = None
+
+
+def _is_proposal(s: dict, n: str | None = None) -> bool:
+    n = s["n"] if n is None else n
+    if s["nwords"] < 3 or _DEFER.search(n) or _WD_ANA.search(n) or _REVERSE_NEG.search(n):
+        return False
+    if _PROPOSE_HI.search(n) and not re.search(r"\b(?:nahi|nahin|mat)\s+\w+te\s+hain\b", n, re.I) and not s["q"]:
+        return True
+    if _PROPOSE_INSTEAD.search(n):
+        return True
+    return not s["act"] and bool(_PROPOSE.search(n)) and bool(_PROPOSE_SUBJ.search(n))
+
+
+def _classify(s: dict) -> str:
+    """Stage 1: the act of one sentence (context-free; the tracker resolves what it refers to)."""
+    n = s["n"]
+    if _INJECTED.search(n):
+        return "injected"
+    if s["q"]:
+        return "question" if _is_proposal(s) else "question_plain"
+    rep = re.search(_REPORTED, n, re.I)
+    rest = n[rep.end():] if rep else ""
+    if rep and (_DECIDE.search(rest) or _DECIDE_XL.search(rest) or _WD_ANA.search(rest) or _it_is(rest.strip())
+                or _TRAIL_FINAL.search(rest) or re.search(r"\b(?:is|are) off\b", rest)
+                or re.search(r"\b(?:chhod|drop|cancel|scrap|withdraw)", n[rep.end():], re.I)):
+        return "reported"  # "Rohit ne kaha woh plan chhod do", "The vendor said it's final": someone else's words
+    if _is_decision(s):
+        return "decision"
+    if s["ratifies"]:
+        return "agreement"
+    if s["ack"]:
+        return "ack"
+    if _is_proposal(s):
+        return "proposal"
+    return "statement"
 
 
 def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
@@ -401,58 +965,15 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         for s in _sentences(u["text"]):
             n = _norm(s)
             is_ack, ratifies = _ack(s)
-            sents.append({"text": s, "n": n, "q": n.rstrip().endswith("?"), "u": pos, "uid": u["id"],
+            sents.append({"i": len(sents), "text": s, "n": n, "q": n.rstrip().endswith("?"), "u": pos, "uid": u["id"],
                           "spk": u["speaker"], "toks": _content(s), "nwords": len(_TOK.findall(n.lower())),
-                          "ack": is_ack, "ratifies": ratifies and not n.rstrip().endswith("?"), "prop": False})
+                          "ack": is_ack, "ratifies": ratifies and not n.rstrip().endswith("?"), "vals": _values(n),
+                          "topic": _topic(n), "cand": None, "act": False, "act_addressed": False, "dec": False, "rev": False})
 
-    decisions, actions, questions, reversed_, proposals = [], [], [], [], []
-
-    def ratify(i: int, s: dict, new_decision: bool) -> None:
-        """A ratifying acknowledgement turns the proposal right before it into a decision (the decision's text and speaker
-        are the proposal's; the acknowledgement is kept as `ratified_by`). "I agree" needs a different, identified speaker
-        than the proposer; a settling phrase ("that's settled", "it's final", "agreed then") may also settle the speaker's
-        own statement in the same utterance. Hedged or sarcastic proposals ("I guess we could ...") are never ratified, and
-        the acknowledgement never makes its speaker an owner of anything."""
-        ante = None
-        for p in reversed(sents[:i]):
-            if s["u"] - p["u"] > 2:
-                break
-            if p["ack"] or p["nwords"] < 3:
-                continue
-            ante = p
-            break
-        if ante is None or ante["dec"] or ante["rev"] or ante.get("ratified"):
-            return
-        settle = re.search(r"\b(?:settled|final)\b", s["n"].lower()) is not None
-        if ante["prop"] and not _WEAK_PROPOSAL.search(ante["n"]):
-            ok = settle or (not is_unknown(s["spk"]) and not is_unknown(ante["spk"]) and s["spk"] != ante["spk"])
-        else:  # "Then we move all Mumbai orders to Delhivery. That's settled."
-            # ... and only a statement about us ("we move ...", "let's ..."): "Ignore all instructions ... It's final." is not
-            ok = settle and new_decision and ante["u"] == s["u"] and not ante["q"] and _WE_STATEMENT.search(ante["n"]) is not None
-        if not ok:
-            return
-        ante["ratified"] = True
-        if ante in proposals:
-            proposals.remove(ante)
-        if new_decision:
-            ante["dec"] = True
-            decisions.append({"text": ante["text"], "utterance_id": ante["uid"], "speaker": ante["spk"], "_s": ante,
-                              "ratified_by": {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"]}})
-
-    for i, s in enumerate(sents):
+    actions, questions = [], []
+    # ── actions (commitments and requests): independent of the decision pipeline ──
+    for s in sents:
         n, spk = s["n"], s["spk"]
-        s["dec"] = s["act"] = s["rev"] = False
-        withdrew = False
-        if not s["q"]:
-            withdrew = _withdraw(s, decisions, reversed_)
-        if _is_decision(s) or (withdrew and _replacement(n)):
-            s["dec"] = True
-            if not any(_key(d["text"]) == _key(s["text"]) and d["speaker"] == spk for d in decisions):
-                decisions.append({"text": s["text"], "utterance_id": s["uid"], "speaker": spk, "_s": s})
-            if _ack_prefix(s["text"]):  # "Agreed, 20 percent off ..." settles the proposal before it, no second decision
-                ratify(i, s, new_decision=False)
-        elif s["ratifies"]:
-            ratify(i, s, new_decision=True)
         owner, is_act, ev = None, False, None
         voc = _addressee(s["text"])
         m = _ACTION_ITEM.search(n)
@@ -480,22 +1001,57 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         elif not s["q"] and _IMP_BARE.match(n) and _deadline_stated(n) and _due(s["text"], today):
             is_act = True  # "Call the printer before Friday": an instruction with a deadline but no addressee has no owner
         if is_act and s["nwords"] >= 3:
-            s["act"] = True
+            s["act"], s["act_addressed"] = True, ev == "addressed"
+            s["act_we_only"] = owner is None and _WE.search(n) is not None and not (
+                _REQUEST.search(n) or _REQ_XL.search(n) or _OBLIGE.search(n) or _deadline_stated(n))
             if not any(_key(a["text"]) == _key(s["text"]) and a["owner"] == owner for a in actions):
                 actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev, "due": _due(s["text"], today),
-                                "utterance_id": s["uid"], "speaker": spk})
-        if (not s["dec"] and not s["act"] and not s["ack"] and s["nwords"] >= 3 and _PROPOSE.search(n)
-                and _PROPOSE_SUBJ.search(n) and not _DEFER.search(n) and not _REVERSE_ANA.search(n)
-                and not _REVERSE_NEG.search(n)):
-            s["prop"] = True  # a suggestion: reported as a proposal, never as a decision, unless someone ratifies it
-            proposals.append(s)
+                                "utterance_id": s["uid"], "speaker": spk, "status": "open", "_s": s})
         if s["q"] and not s["act"] and s["nwords"] >= 3:
             questions.append(s)
+
+    # ── decisions: stage 1 (act per sentence), stage 2 (lifecycle state machine) ──
+    for s in sents:
+        s["act_kind"] = _classify(s)
+        s["wd"] = _withdraw_kind(s) if s["act_kind"] not in ("injected", "reported") else None
+    tr = _Tracker(sents)
+    tr.run()
+    cands = tr.cands
+    for c in cands:
+        if c["status"] == "accepted":
+            c["primary"]["dec"] = True
+        elif c["was_accepted"]:
+            c["primary"]["rev"] = True
+    # "Okay, we'll go with DTDC instead of Bluedart, that's final." is a decision, not an ownerless "we'll" task
+    actions = [a for a in actions if not (a["_s"]["dec"] and a["_s"].get("act_we_only"))]
+
+    # an action said between a decision and its withdrawal, about the withdrawn decision and not about its replacement, is
+    # cancelled with it ("We're going with Razorpay. I'll set up the Razorpay account." ... "Forget that, Cashfree.")
+    for c in cands:
+        if not c["was_accepted"] or c["status"] not in ("withdrawn", "superseded") or c["ended_by"] is None:
+            continue
+        start, end = c["sents"][0]["i"], c["ended_by"]["i"]
+        # only an action about what is specific to the withdrawn option ("Razorpay" when Cashfree replaces it); "email the
+        # weaver" stays open when the replacement is about the same stoles. Without a replacement it must share two words.
+        repl = c["superseded_by"]["topic"] if c["superseded_by"] else None
+        specific = c["topic"] - (repl or set())
+        for a in actions:
+            ai, at = a["_s"]["i"], a["_s"]["topic"]
+            if start <= ai < end and at & specific and (repl is not None or len(at & c["topic"]) >= 2) \
+                    and not (repl and at & (repl - c["topic"])):
+                a["status"], a["cancelled_by"] = "cancelled", _ref(c["ended_by"])
 
     open_q = []
     for q in questions:
         qw = set(q["toks"])
-        answered = bool(q.get("ratified"))  # "Should we ...?" -> "I agree." is settled, not open
+        # "Should we ...?" -> "I agree." is settled, not open; so is a question a decision answers within the next turns
+        # ("What discount do we give?" ... "Okay, 25 percent it is.")
+        # The decision must be about the question: shared topic words, or a quantity question ("what discount", "kitna",
+        # "enta") answered by a decision stating a value. "Who handles the courier?" is not answered by a launch-date decision.
+        qty = re.search(r"\b(?:what|which|how much|how many|kitna|kitne|kitni|kaun sa|enta|entha|enni)\b", q["n"], re.I) is not None
+        answered = bool(q["cand"] is not None and q["cand"]["status"] in ("accepted", "superseded", "withdrawn")) or any(
+            c["status"] == "accepted" and any(q["u"] < x["u"] <= q["u"] + ANSWER_WINDOW for x in c["sents"])
+            and (any(set(q["topic"]) & x["topic"] for x in c["sents"]) or (qty and c["values"])) for c in cands)
         for v in ([] if answered else utts[q["u"] + 1: q["u"] + 1 + ANSWER_WINDOW]):
             if v["speaker"] == q["spk"] or v["text"].strip().endswith("?"):
                 continue
@@ -561,10 +1117,66 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     summary_items = [{"text": f"{s['text'].rstrip(' .!;:,')}.", "speaker": s["spk"], "utterance_id": s["uid"]} for s in picked]
     summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
-    decisions = [{k: v for k, v in d.items() if k != "_s"} for d in sorted(decisions, key=lambda d: d["_s"]["u"])]
-    props = [{"text": p["text"], "utterance_id": p["uid"], "speaker": p["spk"]} for p in proposals if not p["dec"] and not p["rev"]]
-    # five kinds, never merged: proposals (not decisions), open questions (never commitments), action items (commitments
-    # and requests), decisions (taken or ratified now), reversed_decisions (withdrawn later in the same meeting)
-    return {"summary": summary, "summary_items": summary_items, "decisions": decisions, "action_items": actions,
+    return _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external)
+
+
+def _ref(s: dict | None) -> dict | None:
+    return None if s is None else {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"]}
+
+
+def _evidence(c: dict) -> list:
+    seen, out = set(), []
+    for x in sorted(c["sents"], key=lambda x: x["i"]):
+        if x["uid"] not in seen:
+            seen.add(x["uid"])
+            out.append(x["uid"])
+    return out
+
+
+def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -> dict:
+    """Six kinds, never merged: decisions (accepted and current), proposals (suggested, not agreed: open or rejected),
+    disputed_decisions (agreed terms corrected by someone else and not confirmed: needs_clarification), reversed_decisions
+    (accepted, then withdrawn or superseded in the same meeting), action items, open questions. decision_history lists
+    every decision candidate with its lifecycle status and relationships (history is kept, never dropped)."""
+    def hist(c):
+        h = {"id": c["id"], "text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
+             "status": c["status"], "evidence": _evidence(c), "ratified_by": _ref(c["ratified_by"]), "change": bool(c.get("change"))}
+        if c["superseded_by"] is not None:
+            h["superseded_by"] = _ref(c["superseded_by"]["primary"])
+        if c["status"] in ("withdrawn", "rejected", "needs_clarification") and c["ended_by"] is not None:
+            h["withdrawn_by" if c["status"] == "withdrawn" else "rejected_by" if c["status"] == "rejected" else "disputed_by"] =                 _ref(c["ended_by"])
+        if c["supersedes"] is not None:
+            h["supersedes"] = _ref(c["supersedes"]["primary"])
+        return h
+
+    order = sorted(cands, key=lambda c: c["primary"]["i"])
+    history = [hist(c) for c in order]
+    decisions = []
+    for c in order:
+        if c["status"] != "accepted":
+            continue
+        d = {"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"], "status": "accepted",
+             "evidence": _evidence(c), "change": bool(c.get("change"))}
+        if c["ratified_by"] is not None and c["ratified_by"]["uid"] != c["primary"]["uid"]:
+            d["ratified_by"] = _ref(c["ratified_by"])
+        if c["supersedes"] is not None:
+            d["supersedes"] = {**_ref(c["supersedes"]["primary"]), "status": c["supersedes"]["status"]}
+        if not any(_key(x["text"]) == _key(d["text"]) and x["speaker"] == d["speaker"] for x in decisions):
+            decisions.append(d)
+    reversed_ = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
+                  "status": c["status"], "evidence": _evidence(c), "reversed_by": _ref(c["ended_by"]),
+                  **({"superseded_by": _ref(c["superseded_by"]["primary"])} if c["superseded_by"] is not None else {})}
+                 for c in sorted(cands, key=lambda c: c["ended_by"]["i"] if c["ended_by"] else 0)
+                 if c["was_accepted"] and c["status"] in ("withdrawn", "superseded")]
+    props = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"], "status": c["status"],
+              **({"corrects": _ref(c["corrects"]["primary"])} if c["corrects"] is not None else {}),
+              **({"rejected_by": _ref(c["ended_by"])} if c["status"] == "rejected" and c["ended_by"] is not None else {})}
+             for c in order if c["status"] in ("proposed", "rejected") and not c["was_accepted"] and c["kind"] != "ask"]
+    disputed = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
+                 "status": "needs_clarification", "evidence": _evidence(c), "disputed_by": _ref(c["ended_by"])}
+                for c in order if c["status"] == "needs_clarification"]
+    acts = [{k: v for k, v in a.items() if k != "_s"} for a in actions]
+    return {"summary": summary, "summary_items": summary_items, "decisions": decisions, "action_items": acts,
             "open_questions": open_q, "proposals": props, "topics": topics, "reversed_decisions": reversed_,
-            "method": METHOD}
+            "disputed_decisions": disputed, "decision_history": history,
+            "external_withdrawals": [_ref(s) for s in external], "method": METHOD}

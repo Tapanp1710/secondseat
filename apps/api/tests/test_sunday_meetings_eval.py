@@ -24,8 +24,11 @@ from secondseat.sunday.meeting_extract import analyse_meeting
 FIXTURES = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtures"
 SETS = {"dev": FIXTURES / "wovenwhale_meetings_eval.json",          # the rules were fixed against this set
         "holdout": FIXTURES / "wovenwhale_meetings_holdout.json",   # written afterwards, never tuned on
-        "dev2": FIXTURES / "wovenwhale_meetings_dev2.json"}         # H3: implicit decisions / conversational commitments,
+        "dev2": FIXTURES / "wovenwhale_meetings_dev2.json",         # H3: implicit decisions / conversational commitments,
                                                                     # written before the rules for them
+        "dev3": FIXTURES / "wovenwhale_meetings_dev3.json",         # R3: decision lifecycle (withdrawals, corrections,
+                                                                    # replacements, agreements with content), written first
+        "dev4": FIXTURES / "wovenwhale_meetings_dev4.json"}         # R3 robustness: paraphrases, written before running on it
 CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 
 # Minimum precision / recall per category on this set. Set from the measured values (see the module docstring for how
@@ -40,12 +43,23 @@ CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 # open questions 0.500/1.000 -> after 1.000/0.933, 1.000/1.000, 1.000/1.000, 1.000/1.000; holdout (aggregates only, never
 # inspected per item) decisions 1.000/0.875, actions 1.000/0.857, owners 1.000/1.000, deadlines 1.000/0.909, open
 # questions 1.000/1.000.
+# R3 (decision lifecycle pipeline: act classification + state machine; decisions now match on the labelled utterance or
+# another line of the same decision chain, see evaluate). dev3 (written first) before: decisions 0.556/0.500, 8 withdrawn
+# decisions kept, lifecycle 0.000 -> after 1.000/1.000, 0 kept, lifecycle 1.000. dev4 (paraphrases, written after dev3
+# passed and before running on it) before generalising: decisions 0.500/0.385, 5 kept, lifecycle 0.333 -> after
+# 1.000/1.000, 0 kept, lifecycle 1.000. dev decisions 1.000/0.933 -> 1.000/1.000 (m15), dev2 unchanged 1.000/0.933 (d13).
+# Holdout (aggregates only): decisions 1.000/0.875 -> 1.000/1.000 (strict, exact evidence line: 0.875/0.875), actions
+# 1.000/0.857 unchanged, deadlines 1.000/0.909 unchanged.
 THRESHOLDS = {
-    "dev": {"decisions": (0.95, 0.9), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+    "dev": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
             "open_questions": (0.9, 0.9)},
-    "holdout": {"decisions": (0.95, 0.85), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.9),
+    "holdout": {"decisions": (0.95, 0.95), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.9),
                 "open_questions": (0.9, 0.9)},
     "dev2": {"decisions": (0.95, 0.9), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.9, 0.9)},
+    "dev3": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.9, 0.9)},
+    "dev4": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
              "open_questions": (0.9, 0.9)},
 }
 
@@ -75,7 +89,40 @@ def evaluate(m: dict) -> dict:
         problems.extend(f"{cat} FP u{u}: {texts[u]}" for u in sorted(pred - gold))
         problems.extend(f"{cat} FN u{u}: {texts[u]}" for u in sorted(gold - pred))
 
-    prf("decisions", {d["utterance_id"] for d in out["decisions"]}, set(t["decisions"]))
+    # A predicted decision matches a labelled one when its evidence utterance is the labelled utterance or another line of the
+    # same decision chain (decision_alt: the proposal it ratifies or the agreeing line), or when its evidence lines include
+    # the labelled utterance. Evidence attribution = the predicted evidence utterance is exactly the labelled one.
+    alt = {int(k): set(v) for k, v in t.get("decision_alt", {}).items()}
+    gold_d = set(t["decisions"])
+    pred_d: dict[int, int | None] = {}
+    for d in out["decisions"]:
+        ev = {d["utterance_id"], *(d.get("evidence") or []), (d.get("ratified_by") or {}).get("utterance_id")}
+        g = next((g for g in sorted(gold_d) if d["utterance_id"] == g), None)
+        g = g or next((g for g in sorted(gold_d) if d["utterance_id"] in alt.get(g, ()) or g in ev), None)
+        pred_d[d["utterance_id"]] = g
+    hit = {g for g in pred_d.values() if g is not None}
+    c["decisions"]["tp"] += len(hit)
+    c["decisions"]["fp"] += sum(1 for g in pred_d.values() if g is None) + (len([g for g in pred_d.values() if g is not None]) - len(hit))
+    c["decisions"]["fn"] += len(gold_d - hit)
+    problems.extend(f"decisions FP u{u}: {texts[u]}" for u, g in sorted(pred_d.items()) if g is None)
+    problems.extend(f"decisions FN u{u}: {texts[u]}" for u in sorted(gold_d - hit))
+    evidence_ok = sum(1 for u, g in pred_d.items() if g is not None and u == g)
+    problems.extend(f"decision evidence u{u} (labelled u{g}): {texts[u]}" for u, g in sorted(pred_d.items())
+                    if g is not None and u != g and u not in alt.get(g, ()))
+    strict_tp = len(set(pred_d) & gold_d)  # strict: the predicted evidence utterance is exactly the labelled one
+    lifecycle_ok = lifecycle_n = 0
+    hist = {h["utterance_id"]: h for h in out.get("decision_history", [])}
+    for lc in t.get("lifecycle", []):
+        lifecycle_n += 1
+        h = hist.get(lc["u"])
+        by = (h or {}).get("superseded_by") or (h or {}).get("withdrawn_by") or {}
+        if h and h["status"] == lc["status"] and (lc.get("by") is None or by.get("utterance_id") == lc["by"]
+                                                   or lc["by"] in alt.get(by.get("utterance_id"), ()) or by.get("utterance_id") in alt.get(lc["by"], ())):
+            lifecycle_ok += 1
+        else:
+            problems.append(f"lifecycle u{lc['u']}: want {lc['status']} by u{lc.get('by')}, got {(h or {}).get('status')} by u{by.get('utterance_id')}")
+    unsupported = sum(1 for d in out["decisions"] if d["utterance_id"] not in texts or d["text"] not in texts[d["utterance_id"]]
+                      or any(e not in texts for e in d.get("evidence") or []))
     gold_a = {a["u"]: a for a in t["actions"]}
     opt_a = {a["u"]: a for a in t.get("actions_optional", [])}
     pred_a: dict[int, list[dict]] = {}
@@ -98,10 +145,14 @@ def evaluate(m: dict) -> dict:
             if label is not None and "due" in label and p["due"] is not None and label["due"] is None:
                 invented_due += 1
                 problems.append(f"invented deadline {p['due']} (none stated) u{u}: {texts[u]}")
+    owner_ok = due_ok = matched_a = 0
     for u, label in gold_a.items():
         if u not in pred_a:
             continue
         p = pred_a[u][0]
+        matched_a += 1
+        owner_ok += p["owner"] == label["owner"]
+        due_ok += p["due"] == label["due"]
         for cat, key in (("owners", "owner"), ("deadlines", "due")):
             want, got = label[key], p[key]
             if want is not None and got == want:
@@ -118,13 +169,19 @@ def evaluate(m: dict) -> dict:
                     problems.append(f"{key} wrong (want {want}, got {got}) u{u}: {texts[u]}")
     return {"counts": c, "invented_owner": invented_owner, "invented_due": invented_due, "wrong_owner": wrong_owner,
             "wrong_due": wrong_due, "problems": problems,
-            "reversed_kept": sorted(set(t.get("reversed", [])) & {d["utterance_id"] for d in out["decisions"]})}
+            "reversed_kept": sorted(set(t.get("reversed", [])) & {d["utterance_id"] for d in out["decisions"]}),
+            "false_active": sum(1 for g in pred_d.values() if g is None), "evidence_ok": evidence_ok, "evidence_n": len(hit),
+            "lifecycle_ok": lifecycle_ok, "lifecycle_n": lifecycle_n, "unsupported": unsupported,
+            "owner_ok": owner_ok, "due_ok": due_ok, "matched_actions": matched_a,
+            "strict_tp": strict_tp, "pred_decisions": len(pred_d), "gold_decisions": len(gold_d)}
 
 
 @lru_cache(maxsize=4)
 def totals(which: str = "dev") -> dict:
     tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES}
-    agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0}
+    agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0, "false_active": 0,
+           "evidence_ok": 0, "evidence_n": 0, "lifecycle_ok": 0, "lifecycle_n": 0, "unsupported": 0, "owner_ok": 0, "due_ok": 0,
+           "matched_actions": 0, "strict_tp": 0, "pred_decisions": 0, "gold_decisions": 0}
     per = {}
     for m in meetings(which):
         e = evaluate(m)
@@ -132,7 +189,9 @@ def totals(which: str = "dev") -> dict:
         for k in CATEGORIES:
             for f in ("tp", "fp", "fn"):
                 tot[k][f] += e["counts"][k][f]
-        for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due"):
+        for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "false_active", "evidence_ok", "evidence_n",
+                  "lifecycle_ok", "lifecycle_n", "unsupported", "owner_ok", "due_ok", "matched_actions", "strict_tp",
+                  "pred_decisions", "gold_decisions"):
             agg[k] += e[k]
         agg["reversed_kept"] += len(e["reversed_kept"])
     scores = {}
@@ -196,20 +255,42 @@ def test_reversed_decisions_are_not_reported_as_decisions(which):
 
 
 # Known unsupported constructions: listed with reasons rather than weakening the per-meeting check.
+# (m15, Telugu "Final ga, campaign December 5 nunchi start avutundi", was listed here; R3 accepts "final ga" only with a
+# first person plural verb or a dated future, which keeps the sequence-marker reading out and now finds this decision.)
 XFAIL: dict[str, str] = {
-    "m15": "Telugu 'Final ga, ...' (finally / officially) is ambiguous between a decision and a sequence marker, so it is "
-           "deliberately not a decision cue; the labelled decision is missed (recall, never an invented decision).",
     "d13": "An unattributed proposal followed by 'I agree': the extractor cannot verify that the two speakers differ (the "
            "unattributed line may be the same person), so the proposal is kept as a proposal, not a ratified decision.",
 }
 
 
-@pytest.mark.parametrize("which,mid", [(w, m["id"]) for w in ("dev", "dev2") for m in meetings(w)])
+@pytest.mark.parametrize("which,mid", [(w, m["id"]) for w in ("dev", "dev2", "dev3", "dev4") for m in meetings(w)])
 def test_meeting_exact(which, mid, request):
     if mid in XFAIL:
         request.node.add_marker(pytest.mark.xfail(reason=XFAIL[mid], strict=True))
     e = totals(which)["per_meeting"][mid]
     assert e["problems"] == [] and e["reversed_kept"] == []
+
+
+@pytest.mark.parametrize("which", ["dev3", "dev4"])
+def test_lifecycle_targets_on_the_lifecycle_sets(which):
+    """Engineering targets (synthetic): decisions P >= 0.90 / R >= 0.80, actions P/R >= 0.90, lifecycle status and the
+    replacing line right, no withdrawn or superseded decision reported as current, nothing invented or unsupported."""
+    r = report(which)
+    assert r["decision_P"] >= 0.9 and r["decision_R"] >= 0.8 and r["action_P"] >= 0.9 and r["action_R"] >= 0.9, r
+    assert r["lifecycle_accuracy"] >= 0.95 and r["withdrawn_retained"] == 0 and r["false_active_decisions"] == 0, r
+    assert r["invented_owners"] == 0 and r["invented_deadlines"] == 0 and r["unsupported_decisions"] == 0, r
+
+
+def test_dev3_and_dev4_cover_every_lifecycle_family_and_language():
+    for which in ("dev3", "dev4"):
+        ms = meetings(which)
+        assert {"en", "hi-en", "te-en"} <= {m["lang"] for m in ms}
+        for m in ms:
+            t, n = m["truth"], len(m["utterances"])
+            assert all(1 <= i <= n for i in t["decisions"] + t["reversed"] + [a["u"] for a in t["actions"]]), m["id"]
+            assert {lc["u"] for lc in t.get("lifecycle", [])} == set(t["reversed"]), m["id"]
+    statuses = {lc["status"] for w in ("dev3", "dev4") for m in meetings(w) for lc in m["truth"].get("lifecycle", [])}
+    assert statuses == {"withdrawn", "superseded"}
 
 
 def test_every_decision_and_action_carries_source_evidence():
@@ -224,6 +305,23 @@ def test_every_decision_and_action_carries_source_evidence():
             assert (a["owner"] is None) == (a["owner_evidence"] is None)
 
 
+def report(which: str) -> dict:
+    """The evaluation report for one set (aggregates only; per-item problems are returned separately)."""
+    t = totals(which)
+    sc = t["scores"]
+    ratio = lambda a, b: round(a / b, 3) if b else None
+    return {"set": which, "meetings": len(meetings(which)),
+            "decision_P": sc["decisions"]["precision"], "decision_R": sc["decisions"]["recall"],
+            "decision_P_strict": ratio(t["strict_tp"], t["pred_decisions"]) or 0.0 if t["pred_decisions"] else 1.0,
+            "decision_R_strict": ratio(t["strict_tp"], t["gold_decisions"]) or 0.0 if t["gold_decisions"] else 1.0,
+            "action_P": sc["actions"]["precision"], "action_R": sc["actions"]["recall"],
+            "owner_accuracy": ratio(t["owner_ok"], t["matched_actions"]), "deadline_accuracy": ratio(t["due_ok"], t["matched_actions"]),
+            "evidence_attribution": ratio(t["evidence_ok"], t["evidence_n"]), "lifecycle_accuracy": ratio(t["lifecycle_ok"], t["lifecycle_n"]),
+            "false_active_decisions": t["false_active"], "withdrawn_retained": t["reversed_kept"],
+            "invented_owners": t["invented_owner"], "invented_deadlines": t["invented_due"], "unsupported_decisions": t["unsupported"],
+            "open_question_P": sc["open_questions"]["precision"], "open_question_R": sc["open_questions"]["recall"]}
+
+
 if __name__ == "__main__":
     for which in SETS:
         t = totals(which)
@@ -231,6 +329,7 @@ if __name__ == "__main__":
         for k, v in t["scores"].items():
             print(f"{k:15s} P={v['precision']:.3f} R={v['recall']:.3f} (tp={v['tp']} fp={v['fp']} fn={v['fn']})")
         print({k: t[k] for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "reversed_kept")})
+        print("report:", report(which))
         if which == "holdout":
             continue  # aggregates only: per-item misses of the held-out set are never printed, so they cannot be tuned on
         for mid, e in t["per_meeting"].items():
