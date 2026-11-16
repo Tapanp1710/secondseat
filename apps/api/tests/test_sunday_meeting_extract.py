@@ -67,7 +67,7 @@ def test_fixture_action_items_owner_and_due():
     a = find("restock banner")
     assert (a["owner"], a["due"]) == ("Meera", "2026-11-20")
     a = find("follow up on the restock")
-    assert (a["owner"], a["due"]) == ("Ananya", "2026-11-23")
+    assert (a["owner"], a["due"]) == (None, "2026-11-23")  # "we'll follow up" names no single owner
     assert len(r["action_items"]) == 7
 
 
@@ -180,3 +180,116 @@ def test_performance_1000_utterances():
     r = analyse_meeting(inp, TODAY)
     assert time.perf_counter() - t < 1.0
     assert len(r["summary"]) <= 6
+
+
+# ───────────── regressions found by the evaluation set (test_sunday_meetings_eval.py) ─────────────
+
+def _acts(r):
+    return {a["text"]: a for a in r["action_items"]}
+
+
+def test_two_digit_day_deadline_without_owner_is_an_action():
+    # was missed: the deadline cue matched only a single digit ("by 5 Nov", not "by 20 November")
+    r = analyse_meeting(U(("Ananya", "The GST filing for October needs to be submitted by 20 November.")), TODAY)
+    a = r["action_items"]
+    assert len(a) == 1 and a[0]["owner"] is None and a[0]["due"] == "2026-11-20"
+
+
+def test_status_with_a_date_or_by_percent_is_not_an_action():
+    # was an action: any "by|before <something>" made a task, including statuses and amounts
+    r = analyse_meeting(U(("Rohit", "The courier rates went up by 8 percent this quarter."),
+                          ("Priya", "The printer usually delivers by Tuesday."),
+                          ("Rohit", "The supplier told me they can't deliver before December 10.")), TODAY)
+    assert r["action_items"] == []
+
+
+def test_question_with_a_deadline_is_an_open_question_not_a_task():
+    r = analyse_meeting(U(("Meera", "Do we need to update the size chart by Friday?")), TODAY)
+    assert r["action_items"] == [] and [q["utterance_id"] for q in r["open_questions"]] == [1]
+
+
+def test_vocative_question_is_not_a_task_for_the_named_person():
+    # was an action owned by Rohit ("Rohit, will ...?" matched the request pattern): an invented owner
+    r = analyse_meeting(U(("Meera", "Rohit, will the new batch arrive before Black Friday?"),
+                          ("Ananya", "Rohit, would the warehouse be ready by Monday?"),
+                          ("Ananya", "Rohit, could you share the customs paperwork by Friday?")), TODAY)
+    assert [(a["text"][:14], a["owner"]) for a in r["action_items"]] == [("Rohit, could y", "Rohit")]
+    assert len(r["open_questions"]) == 2
+
+
+def test_let_me_know_and_going_to_be_are_not_the_speakers_commitments():
+    r = analyse_meeting(U(("Ananya", "Let me know by Thursday if the fit feedback looks bad."),
+                          ("Kabir", "I'm going to be travelling on Thursday and Friday."),
+                          ("Ananya", "Then let me review the sale dashboard on Tuesday.")), TODAY)
+    a = _acts(r)
+    assert "I'm going to be travelling on Thursday and Friday." not in a
+    lmk = a.get("Let me know by Thursday if the fit feedback looks bad.")
+    assert lmk is None or lmk["owner"] is None  # was a task owned by Ananya: an invented owner
+    assert a["Then let me review the sale dashboard on Tuesday."]["owner"] == "Ananya"
+
+
+def test_we_commitment_names_no_single_owner():
+    r = analyse_meeting(U(("Meera", "We'll update the store locator page once the warehouse is live."),
+                          ("Meera", "We'll launch on Friday and I'll write the email.")), TODAY)
+    a = _acts(r)
+    x = a["We'll update the store locator page once the warehouse is live."]
+    assert (x["owner"], x["owner_evidence"]) == (None, None)  # was Meera: invented
+    assert a["We'll launch on Friday and I'll write the email."]["owner"] == "Meera"  # a singular commitment is present
+
+
+def test_requirement_hedge_and_past_reference_are_not_decisions():
+    r = analyse_meeting(U(("Ananya", "The catalogue proof must be approved by Monday."),
+                          ("Meera", "The models must not be approved before we see their portfolios."),
+                          ("Meera", "I'm not sure the new price is approved by the brand team."),
+                          ("Kabir", "Last week we agreed to keep the shawl price at ₹2,499."),
+                          ("Ananya", "Let's go with Saturday 5 December for the launch, as we agreed before."),
+                          ("Ananya", "The budget for the spring catalogue has been approved.")), TODAY)
+    assert [d["utterance_id"] for d in r["decisions"]] == [5, 6]
+
+
+def test_decision_reversed_in_the_same_meeting_is_withdrawn_with_evidence():
+    r = analyse_meeting(U(("Ananya", "For the gift boxes, we've decided to use kraft paper packaging."),
+                          ("Rohit", "The kraft paper supplier can't deliver in time."),
+                          ("Ananya", "Okay, scrap that. We're going with the printed cardboard boxes."),
+                          ("Ananya", "We have decided to open a store in Kochi next quarter."),
+                          ("Rohit", "The Kochi lease costs double what we budgeted."),
+                          ("Ananya", "In that case we've decided not to open in Kochi this year.")), TODAY)
+    assert [d["utterance_id"] for d in r["decisions"]] == [3, 6]
+    rev = {x["utterance_id"]: x["reversed_by"]["utterance_id"] for x in r["reversed_decisions"]}
+    assert rev == {1: 3, 4: 6}
+    assert not any("kraft paper packaging" in s for s in r["summary"])  # a withdrawn decision is not summarised
+    # an unrelated negative choice withdraws nothing; "scrap that" long after a decision does not either
+    r = analyse_meeting(U(("A", "We've decided to launch the linen edit on Friday."), ("B", "Let's not order more denim.")), TODAY)
+    assert len(r["decisions"]) == 1 and r["reversed_decisions"] == []
+    far = U(*([("A", "We've decided to launch the linen edit on Friday.")] + [("B", f"Note number {i} about stock levels.") for i in range(7)]
+              + [("A", "Scrap that idea about the banner colour.")]))
+    assert len(analyse_meeting(far, TODAY)["decisions"]) == 1
+
+
+def test_code_mixed_hindi_and_telugu():
+    r = analyse_meeting(U(("Ananya", "Humne decide kiya hai ki linen kurta ka price ₹1,899 hi rahega."),
+                          ("Rohit", "Main Friday tak mill se revised date confirm kar dunga."),
+                          ("Ananya", "Meera, kya aap product page Wednesday tak update kar sakti hain?"),
+                          ("Ananya", "Dono ideas acche hain, lekin abhi final nahi hai."),
+                          ("Ananya", "Manam decide chesam, silk sarees ki 200 pieces order chestunnam."),
+                          ("Rohit", "Nenu Wednesday lopala supplier ki order pampistanu."),
+                          (None, "Nenu repu video shoot plan chestanu.")), TODAY)
+    assert [d["utterance_id"] for d in r["decisions"]] == [1, 5]
+    got = {a["utterance_id"]: (a["owner"], a["due"]) for a in r["action_items"]}
+    assert got == {2: ("Rohit", "2026-11-20"), 3: ("Meera", "2026-11-18"), 6: ("Rohit", "2026-11-18"), 7: (None, "2026-11-17")}
+    assert r["open_questions"] == []  # a request phrased as a question is a task
+
+
+def test_more_relative_dates():
+    def due(text, today=dt.date(2026, 11, 27)):  # a Friday
+        return analyse_meeting(U(("Sam", text)), today)["action_items"][0]["due"]
+
+    assert due("I'll file the vendor payments by the 3rd.") == "2026-12-03"  # next such day of a month
+    assert due("I'll file the vendor payments by the 28th.") == "2026-11-28"
+    assert due("I'll check the courier invoices in two days.") == "2026-11-29"
+    assert due("I'll check the courier invoices in 2 weeks.") == "2026-12-11"
+    assert due("I'll check the courier invoices the day after tomorrow.") == "2026-11-29"
+    assert due("Main kal tak bhej dunga.") == "2026-11-28"
+    assert due("Main parso tak staff arrange kar dunga.") == "2026-11-29"
+    assert due("Nenu Monday lopala order pampistanu.") == "2026-11-30"
+    assert due("I'll send the report by 31 Feb.") is None  # impossible dates are never guessed

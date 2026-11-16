@@ -5,7 +5,19 @@ open questions and topics.
 
 Conventions: weekday names resolve to the next occurrence strictly after
 ``today``; "next <weekday>" is that weekday of next calendar week; "end of
-week" is the coming Friday (today if Friday); "next week" is today + 7 days.
+week" is the coming Friday (today if Friday); "next week" is today + 7 days;
+"the 3rd" is the next such day of a month on or after today; "in N days" and
+"day after tomorrow" count from today. Romanised Hindi/Telugu: "kal tak" /
+"repu" = tomorrow, "parso" / "ellundi" = day after tomorrow, "<day> tak" /
+"<day> lopala" = by <day>.
+
+Owners are only ever stated ones: the speaker of a first-person singular
+commitment ("I'll", "main ... karunga", "nenu ... chestanu"), the person a
+request is addressed to by name, or a named participant ("Rohit will ...").
+"We'll ..." names no single owner. Questions are not tasks unless they are
+requests ("can you ...?"). Proposals, hedged or past-tense references, and
+decisions later reversed in the same meeting ("scrap that", "decided not to
+...") are not reported as decisions; reversed ones are listed separately.
 """
 from __future__ import annotations
 
@@ -38,22 +50,55 @@ _WD_RE = "|".join(_WD)
 _DAY_MONTH = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MON})\b\.?(?:,?\s+(\d{{4}}))?", re.I)
 _MONTH_DAY = re.compile(rf"\b({_MON})\b\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}}))?", re.I)
 _WEEKDAY = re.compile(rf"\b(next\s+)?({_WD_RE})\b", re.I)
-_TOMORROW = re.compile(r"\btomorrow\b", re.I)
+_TOMORROW = re.compile(r"\b(?<!after )(?:tomorrow|kal tak|repu)\b", re.I)
+_DAY_AFTER = re.compile(r"\b(?:day after tomorrow|parso|parson|ellundi)\b", re.I)
+_IN_DAYS = re.compile(r"\bin\s+(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?)\b", re.I)
+_NUMS = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "ten": 10}
+_ORDINAL = re.compile(r"\b(?:by|before|on|due|until)\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:of\s+)?(?:" + _MON + r")\b)", re.I)
 _TODAY = re.compile(r"\b(today|tonight)\b", re.I)
 _EOW = re.compile(r"\b(end of (?:the )?week|eow)\b", re.I)
 _EOM = re.compile(r"\b(end of (?:the )?month|eom)\b", re.I)
-_NEXTWEEK = re.compile(r"\bnext week\b", re.I)
+_NEXTWEEK = re.compile(r"\b(?:next week|agle hafte|vachhe vaaram)\b", re.I)
 _PREP = re.compile(r"\b(by|before|on|until|due|for)\s+(?:the\s+)?$", re.I)
+_POSTP = re.compile(r"^\s*(?:tak|lopala|lopu|varaku)\b", re.I)  # Hindi/Telugu postpositions: "Friday tak" = by Friday
 
 _DECIDE = re.compile(
     r"\b(we(?:'ve| have)? decided|decided to|let's go with|we(?:'re| are) going with|"
     r"final call|the decision is|approved)\b|(?<!dis)(?<!not )\bagreed\b", re.I)
-_NEG_DECIDE = re.compile(r"\b(not|n't|never|yet to|haven't|hasn't)\s+(?:yet\s+)?(?:been\s+)?(?:agreed|approved|decided)\b", re.I)
-_COMMIT = re.compile(r"\b(i'll|i will|we'll|we will|i'm going to|let me)\b", re.I)
-_NOT_COMMIT = re.compile(r"\b(i'll|we'll|i will|we will|let me)\s+(be honest|see|say|admit|think|be)\b", re.I)
+_DECIDE_XL = re.compile(r"\b(?:decide (?:kiya|kar liya|ho gaya)|faisl[ae]|tay (?:kiya|hua|ho gaya)|decide chesa(?:m|mu)|"
+                        r"nirnayam (?:teesukunnam|tisukunnam))\b", re.I)  # romanised Hindi / Telugu
+_STRONG_DECIDE = re.compile(r"\b(let's go with|we(?:'re| are) going with|final call|the decision is)\b", re.I)
+_NEG_DECIDE = re.compile(r"\b(not|n't|never|yet to|haven't|hasn't)\s+(?:yet\s+)?(?:been\s+)?(?:agreed|approved|decided)\b|"
+                         r"\b(?:decide|faisl[ae]|final|tay)\s+(?:\w+\s+){0,2}(?:nahi|nahin|ledu)\b", re.I)
+# a requirement ("must be approved"), a hedge or proposal, or a reference to an earlier meeting is not a decision taken now
+_MODAL_DECIDE = re.compile(r"\b(?:to|must|should|will|would|could|can|may|might|need|needs)\s+(?:not\s+)?(?:be|get)\s+"
+                           r"(?:approved|agreed|decided)\b", re.I)
+_HEDGE = re.compile(r"\b(maybe|perhaps|might|possibly|probably|not sure|unsure|what if|how about|i suggest|i propose|we could|"
+                    r"shayad|bahusa)\b", re.I)
+_PAST_REF = re.compile(r"\b(last (?:week|month|meeting|time|quarter)|previous meeting|previously|earlier|yesterday|"
+                       r"as (?:we )?(?:agreed|decided) (?:before|earlier))\b", re.I)
+# a later statement withdrawing a decision: anaphoric ("scrap that") withdraws the latest decision; a negated choice
+# ("let's not go with red", "decided not to open in Kochi") withdraws the latest earlier decision sharing a topic word
+_REVERSE_ANA = re.compile(r"\b(scrap that|scratch that|cancel that|forget that|on second thought|change of plan|ignore that|"
+                          r"we(?:'re| are) reversing|reverse (?:that|the decision))\b", re.I)
+_REVERSE_NEG = re.compile(r"\b(let's not|let us not|decided not to|we(?:'re| are) not going with|not going ahead with|"
+                          r"no longer going (?:with|to))\b", re.I)
+_COMMIT = re.compile(r"\b(i'll|i will|we'll|we will|i'm going to|i am going to|let me)\b", re.I)
+_COMMIT_XL = re.compile(r"\bmain\b.*\b(?:kar dunga|kar dungi|karunga|karungi|karoonga|karoongi|dunga|dungi|lunga|lungi|bhejunga|"
+                        r"bhejungi)\b|\bnenu\b.*\b\w+(?:stanu|sthanu|tanu|thanu)\b", re.I)  # Hindi / Telugu first person future
+_WE = re.compile(r"\b(we'll|we will)\b", re.I)
+_NOT_COMMIT = re.compile(r"\b(i'll|we'll|i will|we will|let me)\s+(be honest|see|say|admit|think|be|know)\b|"
+                         r"\b(i'm|i am|we're|we are) going to be\b", re.I)
 _REQUEST = re.compile(r"\b(can|could|would|will) you\b|\bplease\b|\baction item\b|\bfollow[- ]?up\b|\bto[- ]do\b", re.I)
-_DEADLINE = re.compile(r"\b(by|before|due)\s+(?:the\s+)?(?:end of|next|tomorrow|today|\d|" + _MON + "|" + _WD_RE + r")\b", re.I)
-_VOCATIVE = re.compile(r"^\s*([A-Z][a-z]+)\s*,\s*(?:can|could|would|will|please)\b")
+_YOU_REQ = re.compile(r"\b(can|could|would|will) you\b|\bplease\b", re.I)  # a question that is really a request
+_REQ_XL = re.compile(r"\bkya (?:aap|tum)\b.*\b(?:sakte|sakti|sakoge|sakogi|karenge|karengi|karoge|karogi)\b|"
+                     r"\b(?:dena|dijiye|dijiyega)\b|\b\w+(?:galava|galara|galaru)\b|\b(?:cheyandi|cheyyi|pampandi)\b", re.I)
+_OBLIGE = re.compile(r"\b(needs? to|has to|have to|must|is due|are due|deadline)\b", re.I)  # "X needs to be filed by Friday"
+# "Zed will order the samples by Friday": a named person's commitment is a task even when the person is not a participant
+# (it then has no owner: the name is not verified as someone in the meeting)
+_NAMED_WILL = re.compile(r"\b(?!(?:The|It|They|This|That|There|We|He|She|You|What|Who|Which)\b)[A-Z][a-z]+ will [a-z]{3,}")
+_VOCATIVE = re.compile(r"^\s*([A-Z][a-z]+)\s*,\s*(?:(?:can|could|would|will)\s+you\b|please\b)")
+_VOC_NAME = re.compile(r"^\s*([A-Z][a-z]+)\s*,")
 _ACTION_ITEM = re.compile(r"\baction item\b\s*[:\-]?\s*([A-Z][a-z]+)\s+(?:to|will|should)\b", re.I)
 _NOT_NAMES = {"We", "I", "It", "They", "That", "This", "He", "She", "You", "There", "Yes", "No", "Okay", "Sure",
               "Great", "Thanks", "Also", "So", "And", "But", "Please", "Maybe", "Well", "Right", "Next"}
@@ -89,6 +134,7 @@ def _mk(y: int, m: int, d: int):
 
 
 def _candidates(s: str, today: _dt.date):
+    """[(start, end, date)] for every date expression in s."""
     c = []
     for rx, md in ((_DAY_MONTH, False), (_MONTH_DAY, True)):
         for m in rx.finditer(s):
@@ -103,24 +149,37 @@ def _candidates(s: str, today: _dt.date):
                 if d and d < today:
                     d = _mk(today.year + 1, mon, day)
             if d:
-                c.append((m.start(), d))
+                c.append((m.start(), m.end(), d))
     for m in _WEEKDAY.finditer(s):
         wd = _WD[m.group(2).lower()]
         if m.group(1):
             d = today + _dt.timedelta(days=7 - today.weekday() + wd)
         else:
             d = today + _dt.timedelta(days=((wd - today.weekday()) % 7) or 7)
-        c.append((m.start(), d))
+        c.append((m.start(), m.end(), d))
     for m in _TOMORROW.finditer(s):
-        c.append((m.start(), today + _dt.timedelta(days=1)))
+        c.append((m.start(), m.end(), today + _dt.timedelta(days=1)))
+    for m in _DAY_AFTER.finditer(s):
+        c.append((m.start(), m.end(), today + _dt.timedelta(days=2)))
+    for m in _IN_DAYS.finditer(s):
+        n = int(m.group(1)) if m.group(1).isdigit() else _NUMS[m.group(1).lower()]
+        c.append((m.start(), m.end(), today + _dt.timedelta(days=n * (7 if m.group(2).lower().startswith("week") else 1))))
+    for m in _ORDINAL.finditer(s):
+        day, y, mo = int(m.group(1)), today.year, today.month
+        d = _mk(y, mo, day)
+        if d is None or d < today:
+            y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+            d = _mk(y, mo, day)
+        if d:
+            c.append((m.start(1), m.end(), d))
     for m in _TODAY.finditer(s):
-        c.append((m.start(), today))
+        c.append((m.start(), m.end(), today))
     for m in _EOW.finditer(s):
-        c.append((m.start(), today + _dt.timedelta(days=(4 - today.weekday()) % 7)))
+        c.append((m.start(), m.end(), today + _dt.timedelta(days=(4 - today.weekday()) % 7)))
     for m in _EOM.finditer(s):
-        c.append((m.start(), _dt.date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])))
+        c.append((m.start(), m.end(), _dt.date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])))
     for m in _NEXTWEEK.finditer(s):
-        c.append((m.start(), today + _dt.timedelta(days=7)))
+        c.append((m.start(), m.end(), today + _dt.timedelta(days=7)))
     return c
 
 
@@ -129,8 +188,8 @@ def _due(s: str, today: _dt.date):
     c = _candidates(ns, today)
     if not c:
         return None
-    pref = [x for x in c if _PREP.search(ns[max(0, x[0] - 14):x[0]])]
-    return min(pref or c, key=lambda x: x[0])[1].isoformat()
+    pref = [x for x in c if _PREP.search(ns[max(0, x[0] - 14):x[0]]) or _POSTP.match(ns[x[1]:x[1] + 10])]
+    return min(pref or c, key=lambda x: x[0])[2].isoformat()
 
 
 def is_unknown(name) -> bool:
@@ -141,6 +200,51 @@ def is_unknown(name) -> bool:
 def _first(name: str) -> str:
     parts = re.sub(r"\(.*?\)", "", name or "").split()
     return parts[0] if parts else ""
+
+
+_CUE_WORDS = {"decided", "decide", "agreed", "approved", "going", "actually", "instead"}
+REVERSAL_WINDOW = 6  # utterances: "scrap that" withdraws a decision taken just before, not one from much earlier
+
+
+def _addressee(text: str) -> str | None:
+    """The name a request is addressed to ("Rohit, can you ...", "Meera, kya aap ... kar sakti hain?"), else None.
+    A vocative question that is not a request ("Rohit, will the shipment arrive?") has no addressee-owner."""
+    m = _VOC_NAME.match(_norm(text))
+    if not m or m.group(1) in _NOT_NAMES:
+        return None
+    return m.group(1) if (_VOCATIVE.match(_norm(text)) or _REQ_XL.search(_norm(text))) else None
+
+
+def _is_decision(s: dict) -> bool:
+    n = s["n"]
+    if s["q"]:
+        return False
+    cue = _DECIDE.search(n) or _DECIDE_XL.search(n)
+    if not cue or _NEG_DECIDE.search(n) or _MODAL_DECIDE.search(n):
+        return False
+    h = _HEDGE.search(n)
+    if h and h.start() < cue.end():  # "maybe we should ...", "I'm not sure it's approved"
+        return False
+    if _PAST_REF.search(n) and not _STRONG_DECIDE.search(n):  # "last week we agreed to ..." restates, it does not decide
+        return False
+    return True
+
+
+def _withdraw(s: dict, decisions: list[dict], reversed_: list[dict]) -> None:
+    """A later statement in the same meeting withdraws an earlier decision: it is moved to `reversed_` with the evidence."""
+    n, target = s["n"], None
+    earlier = [d for d in decisions if d["_s"]["u"] < s["u"] or (d["_s"]["u"] == s["u"] and d["_s"] is not s)]
+    if _REVERSE_ANA.search(n):
+        recent = [d for d in earlier if s["u"] - d["_s"]["u"] <= REVERSAL_WINDOW]
+        target = recent[-1] if recent else None
+    elif _REVERSE_NEG.search(n):
+        mine = set(s["toks"]) - _CUE_WORDS
+        target = next((d for d in reversed(earlier) if mine & (set(d["_s"]["toks"]) - _CUE_WORDS)), None)
+    if target is not None:
+        decisions.remove(target)
+        target["_s"]["dec"], target["_s"]["rev"] = False, True
+        reversed_.append({"text": target["text"], "utterance_id": target["utterance_id"], "speaker": target["speaker"],
+                          "reversed_by": {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"]}})
 
 
 def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
@@ -159,12 +263,12 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     # participant names (speakers + vocatives) for "X will ..." attribution
     names = {_first(u["speaker"]) for u in utts if not is_unknown(u["speaker"])} - {""}
     for u in utts:
-        m = _VOCATIVE.match(u["text"])
-        if m and m.group(1) not in _NOT_NAMES:
-            names.add(m.group(1))
+        v = _addressee(u["text"])
+        if v:
+            names.add(v)
     alt = "|".join(map(re.escape, sorted(names)))
     name_will = re.compile(r"\b(" + alt + r")\s+(?:will|to)\s+[a-z]{3,}") if names else None
-    name_req = re.compile(r"\b(" + alt + r"),?\s+(?:can|could|would|will|please)\b") if names else None
+    name_req = re.compile(r"\b(" + alt + r"),?\s+(?:(?:can|could|would|will)\s+you|please)\b") if names else None
 
     sents = []
     for pos, u in enumerate(utts):
@@ -173,29 +277,38 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             sents.append({"text": s, "n": n, "q": n.rstrip().endswith("?"), "u": pos, "uid": u["id"],
                           "spk": u["speaker"], "toks": _content(s), "nwords": len(_TOK.findall(n.lower()))})
 
-    decisions, actions, questions = [], [], []
+    decisions, actions, questions, reversed_ = [], [], [], []
     for s in sents:
         n, spk = s["n"], s["spk"]
-        s["dec"] = s["act"] = False
-        if not s["q"] and _DECIDE.search(n) and not _NEG_DECIDE.search(n):
+        s["dec"] = s["act"] = s["rev"] = False
+        if not s["q"]:
+            _withdraw(s, decisions, reversed_)
+        if _is_decision(s):
             s["dec"] = True
             if not any(_key(d["text"]) == _key(s["text"]) and d["speaker"] == spk for d in decisions):
-                decisions.append({"text": s["text"], "utterance_id": s["uid"], "speaker": spk})
+                decisions.append({"text": s["text"], "utterance_id": s["uid"], "speaker": spk, "_s": s})
         owner, is_act, ev = None, False, None
-        m = _VOCATIVE.match(s["text"]) or _ACTION_ITEM.search(n)
+        voc = _addressee(s["text"])
+        m = _ACTION_ITEM.search(n)
         mm = None
-        if m and m.group(1) not in _NOT_NAMES:
+        if voc:
+            owner, is_act, ev = voc, True, "addressed"
+        elif m and m.group(1) not in _NOT_NAMES:
             owner, is_act, ev = m.group(1), True, "addressed"
         elif name_req and (mm := name_req.search(n)):
             owner, is_act, ev = mm.group(1), True, "addressed"
-        elif _COMMIT.search(n) and not _NOT_COMMIT.search(n) and not s["q"]:
-            # a first-person commitment is owned by its speaker only when the speaker is a named participant
-            owner, is_act = (None, True) if is_unknown(spk) else (spk, True)
+        elif (_COMMIT.search(n) or _COMMIT_XL.search(n)) and not _NOT_COMMIT.search(n) and not s["q"]:
+            # a first-person singular commitment is owned by its speaker, only when the speaker is a named participant;
+            # "we'll ..." is a task with no single stated owner
+            singular = _COMMIT_XL.search(n) or any(not _WE.fullmatch(x.group(0)) for x in _COMMIT.finditer(n))
+            owner, is_act = (None, True) if is_unknown(spk) or not singular else (spk, True)
             ev = None if owner is None else "speaker"
         elif name_will and not s["q"] and (mm := name_will.search(n)):
             owner, is_act, ev = mm.group(1), True, "named"
-        elif _REQUEST.search(n) or _DEADLINE.search(n):
+        elif (_REQUEST.search(n) or _REQ_XL.search(n)) and (not s["q"] or _YOU_REQ.search(n) or _REQ_XL.search(n)):
             is_act = True
+        elif not s["q"] and (_OBLIGE.search(n) or _NAMED_WILL.search(n)) and _due(s["text"], today):
+            is_act = True  # a deadline counts only with an obligation ("needs to be filed by Friday"), never a status
         if is_act and s["nwords"] >= 3:
             s["act"] = True
             if not any(_key(a["text"]) == _key(s["text"]) and a["owner"] == owner for a in actions):
@@ -231,7 +344,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         ws = set(s["toks"])
         return sum(freq[w] for w in ws) / (len(ws) ** 0.5) if ws else 0.0
 
-    cand = [(i, s) for i, s in enumerate(sents) if not s["q"] and 4 <= s["nwords"] <= 45]
+    cand = [(i, s) for i, s in enumerate(sents) if not s["q"] and not s["rev"] and 4 <= s["nwords"] <= 45]
     picked, seen_keys, covered = [], [], set()
 
     def near_dup(s):
@@ -273,5 +386,6 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     summary_items = [{"text": f"{s['text'].rstrip(' .!;:,')}.", "speaker": s["spk"], "utterance_id": s["uid"]} for s in picked]
     summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
+    decisions = [{k: v for k, v in d.items() if k != "_s"} for d in decisions]
     return {"summary": summary, "summary_items": summary_items, "decisions": decisions, "action_items": actions,
-            "open_questions": open_q, "topics": topics, "method": METHOD}
+            "open_questions": open_q, "topics": topics, "reversed_decisions": reversed_, "method": METHOD}
