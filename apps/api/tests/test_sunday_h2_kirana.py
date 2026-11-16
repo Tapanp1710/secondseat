@@ -256,6 +256,8 @@ def test_db_revision_refreshes_the_pending_decision_and_old_terms_cannot_be_conf
     _say(c, cid, S, "wait, tomato 40 now, new stock")
     [d1] = open_decisions(c, cid)
     assert d1["id"] == d0["id"] and d1["version"] == d0["version"] + 1  # the same decision, new terms, new version
+    # owner decision 2 (round 3): the reopened decision waits for the customer's acceptance of the new price
+    assert (d1["status"], d1["agreement"]) == ("needs_clarification", "revised_unaccepted")
     assert d1["proposal"]["unit_price_paise"] == 4000 and d1["proposal"]["total_paise"] == 4000
     assert any("not agreed" in x for x in d1["uncertainty"])
     ts = _txns(c, cid)
@@ -271,6 +273,7 @@ def test_db_revision_refreshes_the_pending_decision_and_old_terms_cannot_be_conf
     _say(c, cid, C, "ok fine")
     [d2] = open_decisions(c, cid)
     assert d2["id"] == d0["id"] and d2["proposal"]["unit_price_paise"] == 4000
+    assert (d2["status"], d2["agreement"], d2["version"]) == ("pending", "agreed", d1["version"] + 1)
     assert not any("not agreed" in x for x in d2["uncertainty"])
     assert [(t["state"], t["agreed_total_paise"]) for t in _txns(c, cid)] == [("AGREED", 4000)]
     assert stock(tom["id"]) == s0 and revenue() == r0  # agreement is not a sale

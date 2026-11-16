@@ -120,8 +120,8 @@ def evaluate(c: Case) -> list[str]:
             continue
         t = ts[0]
         got = {"state": t.state, "qty": t.qty_milli, "unit": t.agreed_price_paise, "total": t.agreed_total_paise,
-               "decision": "yes" if t.needs_decision else "no"}
-        for k in ("state", "qty", "unit", "total", "decision"):
+               "decision": "yes" if t.needs_decision else "no", "agreement": t.agreement}
+        for k in ("state", "qty", "unit", "total", "decision", "agreement"):
             if k in e and str(got[k]) != e[k]:
                 errs.append(f"{e['sku']}: {k} expected {e[k]}, got {got[k]} ({t.uncertainty})")
         if e["state"] != "AGREED" and (t.agreed_price_paise is not None or t.agreed_total_paise is not None):

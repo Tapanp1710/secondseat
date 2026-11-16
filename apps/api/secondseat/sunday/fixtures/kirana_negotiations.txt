@@ -8,6 +8,7 @@
 #                                               Telugu), te (Telugu script), mix (code-switching)
 #   C: / S: / U@<conf>: <text>                  customer / shopkeeper / unknown speaker (speaker confidence)
 #   expect: <SKU> <STATE> [qty=<milli>] [unit=<paise per catalogue unit>] [total=<paise>] [decision=yes|no] [maxconf=<x>]
+#           [agreement=agreed|not_agreed|revised_unaccepted]   (owner decisions 1 and 2; see negotiation.Txn.agreement)
 #   expect: none                                no transaction at all (unknown / ambiguous product)
 #   unresolved: <n>                             at least n unresolved mentions
 #   xfail: <reason>                             known unsupported case (reported, assertions unchanged)
@@ -635,3 +636,242 @@ C: ok
 S: wait, tomato 40 now, new stock
 C: ok fine
 expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes
+
+# ───────────── Round 3: owner decisions 1-2, product-less revisions, wider coverage (synthetic) ─────────────
+
+## en-18 correction "wait, 40 now" without the product, one agreed sale, accepted again | en | ended=false
+C: 1 kg tomatoes please
+S: 35
+C: ok
+S: Wait, 40 now.
+C: ok fine
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## en-19 correction "wait, 40 now" without the product, not accepted yet | en | ended=false
+C: 1 kg tomatoes please
+S: 35
+C: ok
+S: Wait, 40 now.
+expect: VEG-TOM NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted
+
+## en-20 correction without the product, two agreed products: ambiguous, nothing applied | en | ended=false
+C: 1 kg tomatoes and 2 kg onions
+S: Tomatoes 35 a kilo, onions 45 a kilo
+C: Okay, fine
+S: Wait, 40 now.
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes agreement=agreed
+expect: VEG-ONI AGREED qty=2000 unit=4500 total=9000 decision=yes agreement=agreed
+unresolved: 1
+
+## en-21 correction without the product and nothing under discussion | en | ended=false
+C: Good morning
+S: Wait, 40 now.
+expect: none
+unresolved: 1
+
+## en-22 price quoted, no agreement at the end (owner decision 1) | en | ended=true
+C: 2 kg sugar
+S: 88 rupees
+C: 80?
+expect: SPC-SUG NEGOTIATING qty=2000 decision=yes agreement=not_agreed
+
+## en-23 partial agreement, one of two products agreed | en | ended=true
+C: 1 kg potatoes and 1 kg onions
+S: Potatoes 40, onions 50
+C: Potatoes ok, onions too much
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+expect: VEG-ONI NEGOTIATING qty=1000 decision=yes agreement=not_agreed
+
+## en-24 later-turn price after small talk | en | ended=false
+C: Do you have toor dal?
+S: Yes, fresh stock came today
+C: One kg. How much?
+S: 150
+C: 140
+S: 145, last
+C: Okay
+expect: PUL-TOO AGREED qty=1000 unit=14500 total=14500 decision=yes agreement=agreed
+
+## en-25 interruption by an unknown voice mid-negotiation | en | ended=false
+C: 1 kg onions
+S: 45
+U@0.3: Bhaiya, is the bus stand this way?
+C: 40
+S: 42 final
+C: ok
+expect: VEG-ONI AGREED qty=1000 unit=4200 total=4200 decision=yes agreement=agreed
+
+## en-26 revised price accepted only by an unknown speaker | en | ended=false
+C: 1 kg tomatoes
+S: 35
+C: ok
+S: Wait, 40 now.
+U@0.3: ok
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=revised_unaccepted maxconf=0.5
+
+## en-27 transcription gap: the price line was garbled | en | ended=false
+C: 1 kg potatoes
+S: [inaudible] rupees
+C: ok
+expect: VEG-POT NEGOTIATING qty=1000 decision=no agreement=not_agreed
+
+## en-28 customer withdraws after agreeing | en | ended=false
+C: 1 kg apples
+S: 180
+C: ok
+C: Actually leave it, I don't want it
+expect: FRU-APP CANCELLED decision=no
+
+## en-29 several acceptances of the same price are one sale | en | ended=false
+C: 1 kg rice
+S: 55
+C: ok
+C: yes, done
+S: deal
+expect: GRN-RIC AGREED qty=1000 unit=5500 total=5500 decision=yes agreement=agreed
+
+## hi-18 "ruko, ab 40" without the product, one agreed sale | hi-rom | ended=false
+C: ek kilo tamatar
+S: 35
+C: theek hai
+S: ruko, ab 40
+C: chalo theek hai
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## hi-19 "ruko, ab 40" with two agreed products: not guessed | hi-rom | ended=false
+C: ek kilo aloo aur ek kilo pyaaz
+S: aloo 40, pyaaz 50
+C: theek hai
+S: ruko, ab 45
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=5000 total=5000 decision=yes
+unresolved: 1
+
+## hi-20 withdrawn after agreement "rehne do" | hi-rom | ended=false
+C: ek kilo seb
+S: 180
+C: theek hai
+C: nahi bhaiya, rehne do
+expect: FRU-APP CANCELLED decision=no
+
+## hi-21 "do sau" is 200, "do kilo" is 2 kg | hi-rom | ended=false
+C: do kilo chawal
+S: do sau rupaye
+C: ek sau assi
+S: ek sau nabbe
+C: theek hai
+expect: GRN-RIC AGREED qty=2000 unit=9500 total=19000 decision=yes agreement=agreed
+
+## hi-22 offer refused, earlier offer accepted later | hi-rom | ended=false
+C: aadha kilo paneer
+S: 190
+C: 170
+S: nahi, 190 hi lagega
+C: theek hai
+expect: DAI-PAN AGREED qty=500 unit=38000 total=19000 decision=yes agreement=agreed
+
+## hi-23 price quoted, conversation ended without agreement | hi-rom | ended=true
+C: ek litre sarson ka tel
+S: 170
+C: 150 mein do
+expect: OIL-MUS NEGOTIATING qty=1000 decision=yes agreement=not_agreed
+
+## hd-15 "रुको, अब 40" without the product | hi | ended=false
+C: एक किलो टमाटर
+S: 35
+C: ठीक है
+S: रुको, अब 40
+C: ठीक है
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## hd-16 revision not accepted yet | hi | ended=false
+C: एक किलो टमाटर
+S: 35
+C: ठीक है
+S: रुको, अब 40
+expect: VEG-TOM NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted
+
+## hd-17 two products, separate prices, different quantities | hi | ended=false
+C: दो किलो आलू और एक किलो प्याज
+S: आलू 80, प्याज 50
+C: ठीक है
+expect: VEG-POT AGREED qty=2000 unit=4000 total=8000 decision=yes agreement=agreed
+expect: VEG-ONI AGREED qty=1000 unit=5000 total=5000 decision=yes agreement=agreed
+
+## tr-16 "aagandi, ippudu nalabhai" without the product | te-rom | ended=false
+C: oka kilo tamata ivvandi
+S: muppai aidu
+C: sare
+S: aagandi, ippudu nalabhai
+C: sare
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## tr-17 "aagandi, ippudu nalabhai" with two agreed products | te-rom | ended=false
+C: oka kilo tamata, oka kilo ullipaya
+S: tamata muppai aidu, ullipaya nalabhai aidu
+C: sare
+S: aagandi, ippudu nalabhai
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+unresolved: 1
+
+## tr-18 withdrawn after agreement "vaddu" | te-rom | ended=false
+C: oka kilo biyyam
+S: yabhai aidu
+C: sare
+C: vaddu andi
+expect: GRN-RIC CANCELLED decision=no
+
+## tr-19 not agreed at the end | te-rom | ended=true
+C: rendu kilolu ullipaya
+S: tombhai
+C: enabhai
+expect: VEG-ONI NEGOTIATING qty=2000 decision=yes agreement=not_agreed
+
+## ts-14 "ఆగండి, ఇప్పుడు నలభై" without the product | te | ended=false
+C: ఒక కిలో టమాటా
+S: ముప్పై ఐదు
+C: సరే
+S: ఆగండి, ఇప్పుడు నలభై
+C: సరే
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## ts-15 revision not accepted yet | te | ended=false
+C: ఒక కిలో టమాటా
+S: ముప్పై ఐదు
+C: సరే
+S: ఆగండి, ఇప్పుడు నలభై
+expect: VEG-TOM NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted
+
+## cs-15 code-switching revision without the product | mix | ended=false
+C: 1 kg tomato dena
+S: 35 rupees
+C: ok bhaiya
+S: wait bhaiya, ab 40
+C: chalo ok
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=agreed
+
+## cs-16 bundle price for two products, accepted | mix | ended=false
+C: 1 kg aloo and 1 kg pyaaz
+S: dono ka 90
+C: ok
+expect: VEG-POT NEGOTIATING decision=yes agreement=agreed
+expect: VEG-ONI NEGOTIATING decision=yes agreement=agreed
+
+## cs-17 product context carried across turns | mix | ended=false
+C: bhaiya ghee hai?
+S: haan hai
+C: ek litre kitna?
+S: 620
+C: 600 kar do
+S: ok 600
+expect: OIL-GHE AGREED qty=1000 unit=60000 total=60000 decision=yes agreement=agreed
+
+## cs-18 revision after agreement refused, old price re-accepted | mix | ended=false
+C: 1 kg tomato
+S: 35
+C: ok
+S: wait, 40 now
+C: nahi, 35 hi
+S: ok 35
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes agreement=agreed
