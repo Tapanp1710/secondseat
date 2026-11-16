@@ -35,7 +35,13 @@ def run(base: str, users: int, seconds: float, password: str) -> int:
     lock = threading.Lock()
     stop = time.monotonic() + seconds
 
+    throttled: dict[str, int] = defaultdict(int)
+
     def rec(op, t0, ok):
+        if ok == 429:  # the API's own per-user limit (intended); not an error, not a latency sample
+            with lock:
+                throttled[op] += 1
+            return
         with lock:
             lat[op].append((time.perf_counter() - t0) * 1000)
             if not ok:
@@ -44,9 +50,15 @@ def run(base: str, users: int, seconds: float, password: str) -> int:
     def worker(i: int):
         email, biz = USERS[i % len(USERS)]
         c = httpx.Client(base_url=base, timeout=60)
-        r = c.post("/api/auth/login", json={"email": email, "password": password})
+        try:
+            r = c.post("/api/auth/login", json={"email": email, "password": password})
+        except httpx.HTTPError:
+            with lock:
+                errs["login"] += 1
+            return
         if r.status_code != 200:
-            errs["login"] += 1
+            with lock:
+                errs["login"] += 1
             return
         b = f"/api/sunday/b/{biz}"
         rnd = random.Random(i)
@@ -60,9 +72,12 @@ def run(base: str, users: int, seconds: float, password: str) -> int:
                         conv = c.post(f"{b}/conversations", json={"kind": "counter", "consent": True}).json()["id"]
                         step = 0
                     role, text = SCRIPT[step]
-                    ok = c.post(f"{b}/conversations/{conv}/utterances",
-                                json={"text": text, "speaker_role": role, "client_key": uuid.uuid4().hex}).status_code == 200
-                    rec("utterance", t0, ok)
+                    sc = c.post(f"{b}/conversations/{conv}/utterances",
+                                json={"text": text, "speaker_role": role, "client_key": uuid.uuid4().hex}).status_code
+                    rec("utterance", t0, 429 if sc == 429 else sc == 200)
+                    if sc == 429:
+                        time.sleep(0.5)
+                        continue
                     step += 1
                     if step == len(SCRIPT):
                         full = c.get(f"{b}/conversations/{conv}").json()
@@ -95,7 +110,8 @@ def run(base: str, users: int, seconds: float, password: str) -> int:
         t.join()
     wall = time.monotonic() - t_start
     total = sum(len(v) for v in lat.values())
-    print(f"users={users} seconds={wall:.0f} requests={total} rps={total / wall:.1f} errors={sum(errs.values())}")
+    print(f"users={users} seconds={wall:.0f} requests={total} rps={total / wall:.1f} errors={sum(errs.values())} "
+          f"throttled_by_api_limits={sum(throttled.values())}")
     print(f"{'operation':24} {'n':>6} {'p50 ms':>8} {'p95 ms':>8} {'max ms':>8} {'errors':>7}")
     for op in sorted(lat):
         v = sorted(lat[op])
