@@ -38,9 +38,8 @@ def test_blind_meetings_meet_their_floors_and_invent_nothing():
     assert t["reversed_kept"] <= 2
 
 
-def test_blind_negotiations_all_pass(monkeypatch):
-    monkeypatch.setattr(KF, "FIXTURES", FIXTURES / "kirana_negotiations_blind.txt")
-    cases = KF.load()
+def test_blind_negotiations_all_pass():
+    cases = KF.load(FIXTURES / "kirana_negotiations_blind.txt")  # load() takes the path (round 3c)
     assert len(cases) == 15
     failures = {c.id: KF.evaluate(c) for c in cases}
     assert {k: v for k, v in failures.items() if v} == {}
