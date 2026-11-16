@@ -42,7 +42,12 @@ test('a spoken negotiation is transcribed live and resolves to the agreed price'
   await page.getByRole('button', { name: /Stop listening/ }).click();
 
   const conv = (await (await page.request.get('/api/sunday/b/kirana/conversations?kind=counter')).json()).items[0] as { id: string };
-  const full = await (await page.request.get(`/api/sunday/b/kirana/conversations/${conv.id}`)).json();
+  // The log also shows the in-progress (partial) text, so "Okay, 55" can appear before that line is stored and analysed;
+  // wait for the stored conversation to reflect it (seen under load in the final regression), then assert as before.
+  const fetchFull = async () => (await (await page.request.get(`/api/sunday/b/kirana/conversations/${conv.id}`)).json());
+  await expect.poll(async () => ((await fetchFull()).transactions as { product_name: string; state: string }[])
+    .find((t) => /potato/i.test(t.product_name))?.state, { timeout: 30_000 }).toBe('AGREED');
+  const full = await fetchFull();
   const origins = new Set((full.utterances as { transcript_origin: string }[]).map((u) => u.transcript_origin));
   expect([...origins]).toEqual(['live_stt']); // real recognition, not the development adapter
   const potato = (full.transactions as { product_name: string; agreed_price_paise: number; state: string }[]).find((t) => /potato/i.test(t.product_name));
