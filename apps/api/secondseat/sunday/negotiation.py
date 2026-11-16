@@ -20,7 +20,12 @@ Negotiation rules (summary)
     offer.  A price restated by the accepting party counts only if it equals
     an offer by the other party on the table; otherwise it is treated as a
     counteroffer (and flagged if the accepting word was a strong one).
-  * Rejection keeps negotiating; a customer walk-away -> CANCELLED.
+  * Rejection keeps negotiating; a customer walk-away -> CANCELLED.  The standing offer is the latest one not
+    rejected, so after a refused counter the refusing party's own earlier offer stands again.
+  * A bare price with a known quantity other than one unit is read per unit or as the total, whichever gives a unit
+    price closer to the previous offer's (or the list) price ("2 kilo" ... "88" = Rs 88 total at Rs 44/kg).
+  * "No, two kilo" (a reject word with a new quantity and no price) corrects the quantity; the price stands.
+  * A bare acceptance after several products were priced in ONE turn accepts each of those offers.
   * State is never COMPLETED; only the backend completes after human OK.
 
 Extra rules (scenario hardening)
@@ -194,6 +199,7 @@ def _hi_table() -> dict[str, int]:
 
 _HI = _hi_table()
 _HI_100 = {"sau"}
+_SAADE = {"saade", "sade", "saadhe", "sadhe", "saadey"}  # "and a half" before a number: "saade teen" = 3.5
 
 _FRACTIONS = {
     "half": Fraction(1, 2), "aadha": Fraction(1, 2), "adha": Fraction(1, 2),
@@ -404,7 +410,7 @@ _NATIVE_WORDS = {
     "दीजिये": "dijiye", "चाहिए": "chahiye", "चाहिये": "chahiye", "डील": "deal", "ओके": "ok", "डन": "done",
     "बहुत": "bahut", "ज़्यादा": "zyada", "ज्यादा": "zyada", "महंगा": "mehnga", "स्टॉक": "stock", "खत्म": "khatam",
     "ख़त्म": "khatam", "बाय": "bye", "चलता": "chalta", "हूं": "hu", "हूँ": "hu", "आधा": "aadha", "डेढ़": "dedh",
-    "ढाई": "dhai", "मत": "mat", "दे": "de", "दो": "do", "या": "ya", "पक्का": "pakka", "रहने": "rehne", "भैया": "bhaiya",
+    "ढाई": "dhai", "साढ़े": "saade", "साढे": "saade", "मत": "mat", "दे": "de", "दो": "do", "या": "ya", "पक्का": "pakka", "रहने": "rehne", "भैया": "bhaiya",
     "जी": "ji", "और": "aur", "लो": "lo", "ले": "le", "सस्ता": "sasta", "मिलेगा": "milega", "कहीं": "kahin",
     "जा": "ja", "रहा": "raha", "प्रति": "per",
     # Telugu
@@ -428,6 +434,9 @@ def _native_table() -> dict[str, str]:
         rev.setdefault(v, w)  # first (canonical) romanisation of each value
     out = {_fold(w): rev[i + 1] for i, w in enumerate(_DEVANAGARI_NUMS)}
     out.update({_fold("छः"): "chhe", _fold("छ"): "chhe", _fold("पाँच"): "paanch"})
+    # common alternative spellings (single vs double consonant) of Devanagari number words
+    out.update({_fold(k): v for k, v in {"अठासी": "athasi", "अठाईस": "athais", "अठावन": "athavan", "अठहत्तर": "athattar",
+                                          "उनासी": "unasi", "चौसठ": "chausath", "अड़तालिस": "adtalis"}.items()})
     out.update({_fold(k): v for k, v in _TELUGU_NUMS.items()})
     # fused Telugu tens+ones in script ("యాభైఐదు")
     tens = {k: v for k, v in _TELUGU_NUMS.items() if v in _TE_TENS}
@@ -586,10 +595,27 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
             out.append(_Tok(w, Fraction(w)))
             i += 1
             continue
+        if w in _FRACTIONS and i + 1 < n and raw[i + 1] == "sau" and _FRACTIONS[w] > 1:
+            out.append(_Tok(f"{w} sau", _FRACTIONS[w] * 100))  # "dedh sau" = 150, "dhai sau" = 250
+            i += 2
+            continue
         if w in _FRACTIONS:
             out.append(_Tok(w, _FRACTIONS[w], True))
             i += 1
             continue
+        if w in _SAADE and i + 1 < n:
+            res = _parse_en(raw, i + 1) or _parse_hi(raw, i + 1)
+            if res:  # "saade teen sau" = 350, "saade teen kilo" = 3.5 kilo
+                val, j = res
+                if raw[j - 1] == "sau" and val % 100 == 0:
+                    v = Fraction(val + 50)
+                elif j < n and raw[j] == "sau":
+                    v, j = (Fraction(val) + Fraction(1, 2)) * 100, j + 1
+                else:
+                    v = Fraction(val) + Fraction(1, 2)
+                out.append(_Tok(" ".join(raw[i:j]), v))
+                i = j
+                continue
         if w in _AMBIG_NUM and (
                 (w == "do" and i > 0 and raw[i - 1] in _QTY_FIRST_EXCLUDE)
                 # a final "do" with no unit/price word after it is the verb "give" ("aloo ek kilo do")
@@ -685,12 +711,18 @@ def _build_index(catalogue: list[CatalogueItem]) -> list[_Entry]:
     return entries
 
 
+# Hindi first-person auxiliaries: a one-word "product" right before one is a verb participle ("aata hu", "aata hoon").
+_FIRST_PERSON = {"hu", "hun", "hoon", "hoo"}
+
+
 def _find_products(toks: list[_Tok], index: list[_Entry]):
     """Return [(start, end, item)] non-overlapping, longest-first, in order."""
     cands = []
     for ei, e in enumerate(index):
         k = len(e.words)
         for s in range(len(toks) - k + 1):
+            if k == 1 and s + 1 < len(toks) and toks[s + 1].text in _FIRST_PERSON:
+                continue  # "aata hu" (I'll come) is a verb, not the product "aata"
             if all(toks[s + x].val is None and _word_eq(toks[s + x].text, e.words[x])
                    for x in range(k)):
                 cands.append((s, s + k, ei))
@@ -906,7 +938,9 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
             continue
         nxt = toks[i + 1].text if i + 1 < n else ""
         make = any(toks[k].text == "make" for k in range(max(0, i - 3), i))
-        if (make or nxt in ("kar", "karo", "kardo")) and t.val <= 20:
+        prv = toks[i - 1].text if i > 0 and toks[i - 1].val is None else ""
+        if (make or nxt in ("kar", "karo", "kardo") or prv in ("all", "sab", "sabhi", "saare", "saaron")) and t.val <= 20:
+            # "make it 2", "do kar do", "100 for all three": a count of items, not a price
             qtys.append((i, t.val, None))
         elif (i + 1) in prod_starts and t.val <= 25:
             qtys.append((i, t.val, None))
@@ -1062,6 +1096,27 @@ def _unit_price(price: int, basis: str, oq: int | None):
     return None
 
 
+def _ref_unit_price(t: _T) -> Fraction | None:
+    """Per-unit price of the latest offer whose unit price is known, else the catalogue list price."""
+    for o in reversed(t.offers):
+        up = _unit_price(o.price, o.basis, o.oq)
+        if up:
+            return up
+    return Fraction(t.item.price_paise) if t.item.price_paise else None
+
+
+def _bare_basis(price: int, qty: int | None, ref: Fraction | None, default: str) -> str:
+    """Basis of a bare price ("88" after "2 kilo"): with a known quantity other than one unit, the reading (per unit or
+    total for the quantity) whose unit price is closer to the reference unit price; otherwise ``default``."""
+    if not qty or qty == 1000 or not ref or ref <= 0 or price <= 0:
+        return default
+    per_unit, total = Fraction(price) / ref, Fraction(price * 1000, qty) / ref
+    d_pu, d_tot = max(per_unit, 1 / per_unit), max(total, 1 / total)
+    if d_pu == d_tot:
+        return default
+    return "per_unit" if d_pu < d_tot else "total"
+
+
 def _same_price(o: _O, price: int, basis: str, qty: int | None) -> bool:
     if o.price == price:
         return True
@@ -1070,8 +1125,11 @@ def _same_price(o: _O, price: int, basis: str, qty: int | None) -> bool:
 
 
 def _standing(t: _T) -> int | None:
-    if t.offers and not t.offers[-1].rejected:
-        return len(t.offers) - 1
+    """The latest offer not rejected. Once a counteroffer is refused ("40" / "35?" / "nahi"), the refusing party's own
+    earlier offer is what stands again, so a following "ok" accepts it."""
+    for k in range(len(t.offers) - 1, -1, -1):
+        if not t.offers[k].rejected:
+            return k
     return None
 
 
@@ -1427,6 +1485,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     last_decisive = eff
                 continue
 
+            qty_now = False  # this turn changed the quantity
             if info.qty is not None:
                 q, mism = _to_milli(info.qty[0], info.qty[1], t.item.unit)
                 if mism:
@@ -1436,6 +1495,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 if q > 0:
                     if t.qty is not None and q != t.qty:
                         t.qty_changed = True
+                        qty_now = True
                         acted = True
                     t.qty = q
 
@@ -1453,17 +1513,27 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 elif info.qty is not None:
                     basis = "total"
                 elif t.offers:
-                    basis = t.offers[-1].basis
+                    basis = _bare_basis(price, t.qty, _ref_unit_price(t), t.offers[-1].basis)
                 else:
-                    basis = "total" if t.qty is not None else "per_unit"
+                    basis = _bare_basis(price, t.qty, Fraction(t.item.price_paise or 0),
+                                        "total" if t.qty is not None else "per_unit")
 
             agreed = False
             if info.accept:
                 agreed = _try_accept(t, eff, uid, price, basis)
                 acted = acted or agreed
+                if agreed and clause.item is None and price is None and info.qty is None and len(clauses) == 1:
+                    # a bare "ok" after several products were priced in ONE turn accepts each of those offers
+                    src = t.offers[t.agreed_idx].uid
+                    for x in txns:
+                        sx = _standing(x) if x is not t and x.state in _OPEN and x.bundle is None else None
+                        if sx is not None and x.offers[sx].uid == src and _try_accept(x, eff, uid, None, x.offers[sx].basis):
+                            for y in (t, x):
+                                y.note("one acceptance covered several products priced in the same turn")
             if not agreed:
                 st = _standing(t)
-                if info.reject and st is not None and _other(t.offers[st], eff):
+                # "no, two kilo": the "no" corrects the quantity; it does not refuse the price on the table
+                if info.reject and st is not None and _other(t.offers[st], eff) and not (qty_now and price is None):
                     t.offers[st].rejected = True
                     acted = True
                 if price is not None:
