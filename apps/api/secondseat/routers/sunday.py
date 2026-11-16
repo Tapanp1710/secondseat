@@ -2,6 +2,7 @@
 server (core.member); nothing in a request selects a business, user or role."""
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -11,6 +12,7 @@ from sqlalchemy.engine import Connection
 from ..auth import current_user, limiter
 from ..db import get_conn, get_engine
 from ..errors import ApiError
+from ..sunday import analytics as AN
 from ..sunday import conversations as C
 from ..sunday import core
 from ..sunday import decisions as D
@@ -69,7 +71,9 @@ def products(biz: str, q: str | None = Query(None, max_length=80), category: str
 
 @router.get("/b/{biz}/products/{pid}")
 def product(biz: str, pid: int, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return core.product(conn, _m(conn, user, biz), pid)
+    m = _m(conn, user, biz)
+    p = core.product(conn, m, pid)
+    return {**p, **AN.product_reorder_rule(conn, m.business_id, pid)}
 
 
 class ProductPatch(BaseModel):
@@ -77,11 +81,25 @@ class ProductPatch(BaseModel):
     low_stock_milli: int | None = Field(None, ge=0, le=10_000_000_000)
     active: bool | None = None
     reason: str | None = Field(None, max_length=300)  # recorded in the price/availability audit
+    # reorder overrides (owner decision 3; analytics.reorder_calc). Send null to clear an override (back to the business rule).
+    reorder_cover_days: int | None = Field(None, ge=1, le=90)
+    reorder_level_multiplier: Decimal | None = Field(None, ge=1, le=10, max_digits=3, decimal_places=1)
+    pack_size_milli: int | None = Field(None, gt=0, le=10_000_000_000)   # purchasing unit in the product's unit (5000 = 5 kg)
 
 
 @router.patch("/b/{biz}/products/{pid}")
 def patch_product(biz: str, pid: int, body: ProductPatch, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return core.update_product(conn, _m(conn, user, biz), pid, body.model_dump())
+    m = _m(conn, user, biz)
+    sent = {k: getattr(body, k) for k in AN.REORDER_PRODUCT_FIELDS if k in body.model_fields_set}
+    if sent:
+        core.require_owner(m)
+        try:
+            AN.set_product_reorder_rule(conn, m.business_id, pid, sent)  # same transaction: update_product commits both
+        except Exception:
+            conn.rollback()
+            raise
+    p = core.update_product(conn, m, pid, body.model_dump())
+    return {**p, **AN.product_reorder_rule(conn, m.business_id, pid)}
 
 
 @router.get("/b/{biz}/products/{pid}/history")

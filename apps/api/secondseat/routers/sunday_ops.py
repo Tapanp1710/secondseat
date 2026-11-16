@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hmac
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -152,6 +153,9 @@ class AlertSettingsIn(BaseModel):
     decision_age_hours: int | None = Field(None, ge=1, le=720)
     price_deviation_pct: int | None = Field(None, ge=1, le=100)
     cooldown_hours: int | None = Field(None, ge=1, le=720)
+    # business-level reorder rule (analytics.reorder_calc; products may override): defaults 14 days and 2 x the low-stock level
+    reorder_cover_days: int | None = Field(None, ge=1, le=90)
+    reorder_level_multiplier: Decimal | None = Field(None, ge=1, le=10, max_digits=3, decimal_places=1)
 
 
 @router.post("/b/{biz}/alert-settings")

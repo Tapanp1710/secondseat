@@ -141,7 +141,7 @@ Detectors (SQL over this business's rows only; each finding has evidence `[{type
 
 | detector | rule | output |
 |---|---|---|
-| `low_stock` | stock ≤ low-stock level, or days of cover (14-day sales rate) < `low_stock_days_cover` | notification (critical at 0) + `purchase_order_draft` proposal (the shared reorder rule, `analytics.reorder_plan`: up to 14 IST days of demand, at least twice the low-stock level, whole pieces and packs; the same quantity as Insights and Ask; product's supplier) |
+| `low_stock` | stock ≤ low-stock level, or days of cover (the shared reorder rate) < `low_stock_days_cover` | notification (critical at 0) + `purchase_order_draft` proposal with the quantity of the shared reorder calculation (below) and its inputs in each line's `reorder` and in the rationale; the same quantity as Insights and Ask; product's supplier |
 | `sales_change` | yesterday's revenue vs the 7 days before, `abs(change) ≥ sales_change_pct` (needs ≥ 3 prior orders) | notification |
 | `decision_ageing` | open decisions older than `decision_age_hours`, or deferred ≥ 2 times | one notification with the decisions |
 | `price_anomaly` | decision price vs the list price snapshotted with it, deviation ≥ `price_deviation_pct` (last 7 days) | notification + `price_flag` proposal |
@@ -151,7 +151,65 @@ Detectors (SQL over this business's rows only; each finding has evidence `[{type
 
 `notify()` takes a per-key advisory lock and writes at most one notification per `dedupe_key` per `cooldown_hours`.
 Settings defaults: all kinds enabled, `low_stock_days_cover 3`, `sales_change_pct 40`, `decision_age_hours 24`,
-`price_deviation_pct 15`, `cooldown_hours 12`.
+`price_deviation_pct 15`, `cooldown_hours 12`, `reorder_cover_days 14`, `reorder_level_multiplier 2.0`.
+
+### Reorder calculation (owner decision 3)
+
+One deterministic function, `analytics.reorder_calc`, computes every purchase quantity in Sunday; `analytics.reorder_plan`
+feeds it from the database for every active product. Insights (`GET /insights`: `reorder[]`, `low_stock[]`), `/analytics`
+(`reorder[]`), Ask (`reorder` intent), the proactive `low_stock` proposal and a `purchase_order_draft` requested without lines
+all read `reorder_plan`; nothing else computes a quantity.
+
+```
+rate         = completed sales in the last 14 IST calendar days (incl. today) ÷ history days        (floored, milli-units/day)
+history days = IST days from the product's first record (earliest stock movement or completed sale) to today, at most 14;
+               0 when the product has no record at all (Sunday stores no product creation date)
+demand       = rate × cover days                                                           cover days: default 14
+level target = ⌈low-stock level × multiplier⌉                                              multiplier: default 2.0
+target       = max(demand, level target)
+usable stock = on-hand stock − reserved stock            reserved = 0: Sunday has no reservations (orders are only completed
+               or cancelled and stock moves at completion; an open sale decision is not an agreement to deliver)
+need         = max(target − usable stock − confirmed incoming, 0)
+order        = need rounded UP to the product's pack size if set, else to whole units for piece/pack, else exact (kg, g, l, ml)
+```
+
+* **Confirmed incoming = 0.** `reorder_calc` takes it as an explicit input, but Sunday's purchase orders are stored drafts
+  (`sd.purchase_orders.status` can only be `draft`): never sent, never confirmed by a supplier, never received. Draft purchase
+  orders of the last 14 days are reported (`draft_po_milli`, `draft_po_count`, a note in the explanation) and NOT subtracted,
+  so a draft can never hide a real shortage.
+* **No sales history** (no record at all, or no completed sale in the window): rate and demand are 0 and the target is the level
+  target alone; the explanation says "No sales history". Nothing is extrapolated.
+* **Short history** (first record less than 14 days ago): the rate divides by the days that exist, and the explanation says
+  "Only N day(s) of history (first record YYYY-MM-DD)". Dividing a 3-day-old product's sales by 14 understated its demand
+  almost 5× (regression test `test_short_history_is_not_diluted_over_fourteen_days`).
+* **No lead time.** Sunday records no supplier lead time and uses none. The 5-day horizon (`REORDER_HORIZON_DAYS`) only decides
+  which products the Insights/Ask lists show (stock < rate × 5, or at/below the low-stock level); the proactive alert uses the
+  owner's `low_stock_days_cover`. Neither changes the quantity.
+* **Configuration.** Business: `reorder_cover_days` (1–90) and `reorder_level_multiplier` (1.0–10.0, one decimal) in
+  `POST /b/{biz}/alert-settings` (`sd.alert_settings`; no row = 14 / 2.0). Product (owner, `PATCH /b/{biz}/products/{pid}`;
+  `null` clears): `reorder_cover_days`, `reorder_level_multiplier`, `pack_size_milli` (purchasing unit in the product's unit,
+  e.g. 5000 = packs of 5 kg; whole units for piece/pack). Product value > business value > default. Ranges are validated by
+  the request models and again by check constraints (migration 0033). `GET /b/{biz}/products/{pid}` returns the overrides and
+  `reorder_rule_in_effect`.
+* **Explained everywhere.** Each recommendation carries `reorder` = {daily_rate_milli, sold_milli, window_days, history_days,
+  first_record, basis, cover_days, demand_milli, low_stock_milli, level_multiplier, level_target_milli, target_milli,
+  stock_milli, reserved_milli, usable_stock_milli, incoming_milli, draft_po_milli, draft_po_count, need_milli, pack_size_milli,
+  rounding, suggested_qty_milli, notes, explanation, rule}. Insights puts the explanation in `reason`; Ask adds a "How: …"
+  line and the figures `daily rate`, `history days`, `target stock`, `usable stock`, `confirmed incoming`, `suggested reorder`;
+  each purchase-order line carries `reorder` (computed server-side, never taken from the request) and `qty_source`
+  (`reorder_rule` | `requested`: an owner's own quantity is kept as asked), and the proposal rationale quotes the explanation.
+
+Worked examples (milli-units in the code; shown in units):
+
+| case | inputs | arithmetic | order |
+|---|---|---|---|
+| fast mover, kg, packs of 5 kg | 28 kg sold, 14 days of history, level 4 kg, stock 3.5 kg, defaults | rate 2 kg/day; demand 28; level target 8; target 28; need 24.5 | **25 kg** (5 packs) |
+| slow mover, kg | 4.9 kg sold in 14 days, level 1 kg, stock 0.07 kg | rate 0.35; demand 4.9; level target 2; target 4.9; need 4.83 | **4.83 kg** (exact) |
+| new product, pieces | no record, level 3, stock 1 | no sales history: demand 0; level target 6; need 5 | **5 pieces** |
+| short history, litres | 6 l sold, first record 3 days ago (4 IST days of history incl. today), level 1 l, stock 1 l | rate 6 ÷ 4 = 1.5 l/day; demand 21; target 21; need 20 | **20 l** |
+| business rule 10 days / 2.5×, packs of 4 pieces | 10 pieces sold over 5 IST days of history, level 6, stock 5 | rate 2/day; demand 20; level target 15; target 20; need 15 | **16 pieces** |
+| draft PO exists | as row 1 plus a 7 kg draft | drafts are not subtracted | **25 kg** (draft reported) |
+| enough stock | target 28 kg, stock 40 kg | need max(28 − 40, 0) = 0 | **0** |
 
 ## 4. Routes (all `/api/sunday`)
 

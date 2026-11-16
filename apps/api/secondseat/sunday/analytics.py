@@ -13,15 +13,17 @@ Rules (see docs/sunday/INTELLIGENCE_AND_REASONING.md):
 """
 from __future__ import annotations
 
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from ..db import one, rows, scalar
+from ..errors import ApiError
 
 TZ = "Asia/Kolkata"
 ALLOWED_DAYS = (7, 14, 30)
-LEAD_DAYS = 3                 # reorder: restock when cover < lead + safety days
-SAFETY_DAYS = 2
-TARGET_COVER_DAYS = 14        # suggested quantity tops stock up to this many days at the observed rate
+REORDER_HORIZON_DAYS = 5      # reorder lists: products with less than this many days of stock (a review horizon, NOT a lead time)
+LEAD_DAYS, SAFETY_DAYS = 3, 2  # legacy names for the 5-day horizon (Sunday records no supplier lead time and uses none)
+TARGET_COVER_DAYS = 14        # default cover days of the reorder target (DEFAULT_COVER_DAYS; configurable per business/product)
 REORDER_WINDOW_DAYS = 14      # sales window behind every reorder figure (insights, /ask, proactive purchase orders)
 PRICE_DEVIATION_PCT = 10      # a sale / agreement this far from list price is an anomaly
 REPEAT_DISCOUNT_MIN = 2       # discounted this many times in the window = repeated discounting
@@ -277,68 +279,233 @@ def unavailable_demand(conn: Connection, b: str, days: int = 7) -> dict:
     return {"by_product": items, "unidentified": other[:EVIDENCE_CAP], "total_requests": sum(g["requests"] for g in items) + len(other)}
 
 
-# ───────────── reorder (the ONE reorder rule: insights, /ask and the proactive low-stock purchase order all use it) ─────────────
+# ───────────── reorder (the ONE reorder calculation: Insights, /ask, /analytics and every purchase-order proposal use it) ─────────────
+#
+# Owner decision 3 (docs/sunday/OPERATIONS_ENGINE.md "Reorder calculation"):
+#   target = max(forecast demand over cover days, level multiplier × low-stock level)        defaults 14 days and 2×
+#   order  = target − usable stock − confirmed incoming stock, never below 0, rounded UP to the pack size (or whole pieces)
+# `reorder_calc` is the pure arithmetic; `reorder_plan` gathers its inputs from the database for every active product. Nothing
+# else in Sunday computes a purchase quantity.
+
+DEFAULT_COVER_DAYS = 14
+DEFAULT_LEVEL_MULTIPLIER_TENTHS = 20       # 2.0 × the low-stock level (integer tenths: exact arithmetic)
+WHOLE_UNITS = ("piece", "pack")
+BASES = ("sales_full_window", "sales_short_history", "no_sales_history")
+
+
+def _mult_txt(tenths: int) -> str:
+    return f"{tenths // 10}" if tenths % 10 == 0 else f"{tenths // 10}.{tenths % 10}"
+
+
+def reorder_calc(*, stock_milli: int, low_stock_milli: int, sold_milli: int, history_days: int, unit: str,
+                 window_days: int = REORDER_WINDOW_DAYS, cover_days: int = DEFAULT_COVER_DAYS,
+                 level_multiplier_tenths: int = DEFAULT_LEVEL_MULTIPLIER_TENTHS, pack_size_milli: int | None = None,
+                 reserved_milli: int = 0, incoming_milli: int = 0, draft_po_milli: int = 0, draft_po_count: int = 0,
+                 first_record: str | None = None) -> dict:
+    """The reorder quantity for one product and every input behind it (integer milli-units of the product's unit).
+
+    Inputs (all explicit, so every surface passes the same numbers):
+      stock_milli       on-hand stock (sd.products.stock_milli; sales move it only when they complete)
+      reserved_milli    stock promised but not yet moved. Sunday has no reservations (orders are only completed or cancelled;
+                        an open sale decision is not an agreement to deliver), so callers pass 0. usable = stock − reserved.
+      incoming_milli    CONFIRMED incoming stock. Sunday's purchase orders are drafts that are never sent or received, so
+                        nothing is confirmed and callers pass 0. Drafts are reported (draft_po_*) but never subtracted.
+      sold_milli        completed sales in the window; history_days = days of that window the product has records for
+                        (≤ window_days; 0 = no record at all)
+    Rule: rate = sold ÷ history days (floored); demand = rate × cover days; level target = ⌈level × multiplier⌉;
+    target = max(demand, level target); need = max(target − usable − incoming, 0); order = need rounded UP to the pack size,
+    else to whole units for piece/pack, else exact (kg, g, l, ml). No sales in the window (or no history at all): demand is 0
+    and the target is the level target alone (the documented fallback); nothing is extrapolated and no lead time is used.
+    Raises ValueError on impossible inputs (negative quantities, a fractional pack of a countable unit, ...)."""
+    ints = dict(stock_milli=stock_milli, low_stock_milli=low_stock_milli, sold_milli=sold_milli, history_days=history_days,
+                window_days=window_days, cover_days=cover_days, level_multiplier_tenths=level_multiplier_tenths,
+                reserved_milli=reserved_milli, incoming_milli=incoming_milli, draft_po_milli=draft_po_milli, draft_po_count=draft_po_count)
+    for k, v in ints.items():
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            raise ValueError(f"{k} must be a non-negative integer")
+    if not 1 <= window_days or history_days > window_days:
+        raise ValueError("history_days must be between 0 and window_days")
+    if not 1 <= cover_days <= 90 or not 10 <= level_multiplier_tenths <= 100:
+        raise ValueError("cover_days must be 1..90 and the level multiplier 1.0..10.0")
+    if pack_size_milli is not None and (not isinstance(pack_size_milli, int) or isinstance(pack_size_milli, bool) or pack_size_milli <= 0
+                                        or (unit in WHOLE_UNITS and pack_size_milli % 1000)):
+        raise ValueError("pack_size_milli must be a positive integer (whole units for piece/pack)")
+    usable = max(stock_milli - reserved_milli, 0)
+    if sold_milli and history_days:
+        rate = sold_milli // history_days
+        basis = "sales_full_window" if history_days >= window_days else "sales_short_history"
+    else:
+        rate, basis = 0, "no_sales_history"
+    demand = rate * cover_days
+    level_target = -(-low_stock_milli * level_multiplier_tenths // 10)
+    target = max(demand, level_target)
+    need = max(target - usable - incoming_milli, 0)
+    if pack_size_milli:
+        order, rounding = -(-need // pack_size_milli) * pack_size_milli, "pack"
+    elif unit in WHOLE_UNITS:
+        order, rounding = -(-need // 1000) * 1000, "whole_unit"
+    else:
+        order, rounding = need, "exact"
+    mult = _mult_txt(level_multiplier_tenths)
+    notes = []
+    if basis == "no_sales_history":
+        notes.append(f"No sales history: no completed sale in the last {window_days} days" if history_days else
+                     "No sales history: no sale or stock record for this product yet")
+        notes[-1] += f", so the target is {mult} × the low-stock level (no demand is assumed)."
+    elif basis == "sales_short_history":
+        notes.append(f"Only {history_days} day(s) of history" + (f" (first record {first_record})" if first_record else "")
+                     + f": the daily rate uses those {history_days} day(s), not {window_days}.")
+    if draft_po_milli:
+        notes.append(f"Draft purchase orders ({qty(draft_po_milli, unit)} in {draft_po_count} draft(s)) are not subtracted: "
+                     "Sunday never sends them, so nothing is confirmed incoming.")
+    q = lambda m: qty(m, unit)
+    rate_txt = (f"daily rate {q(rate)}/day = {q(sold_milli)} sold ÷ {history_days} day(s) of history (window {window_days} days)"
+                if basis != "no_sales_history" else f"daily rate 0 (no completed sales in the last {window_days} days)")
+    explanation = (f"{rate_txt}; demand for {cover_days} days = {q(demand)}; {mult} × low-stock level {q(low_stock_milli)} = "
+                   f"{q(level_target)}; target = the larger = {q(target)}; usable stock {q(usable)}"
+                   + (f" ({q(stock_milli)} on hand − {q(reserved_milli)} reserved)" if reserved_milli else "")
+                   + f"; confirmed incoming {q(incoming_milli)}; need {q(need)}; order {q(order)}"
+                   + {"pack": f" (rounded up to whole packs of {q(pack_size_milli or 0)})",
+                      "whole_unit": f" (rounded up to whole {unit}s)", "exact": ""}[rounding] + ".")
+    return {"daily_rate_milli": rate, "window_days": window_days, "history_days": history_days, "first_record": first_record,
+            "sold_milli": sold_milli, "basis": basis, "cover_days": cover_days, "demand_milli": demand,
+            "low_stock_milli": low_stock_milli, "level_multiplier": float(mult), "level_target_milli": level_target,
+            "target_milli": target, "stock_milli": stock_milli, "reserved_milli": reserved_milli, "usable_stock_milli": usable,
+            "incoming_milli": incoming_milli, "draft_po_milli": draft_po_milli, "draft_po_count": draft_po_count,
+            "need_milli": need, "pack_size_milli": pack_size_milli, "rounding": rounding, "unit": unit,
+            "suggested_qty_milli": order, "notes": notes, "explanation": explanation + (" " + " ".join(notes) if notes else ""),
+            "rule": reorder_rule(window_days, cover_days, level_multiplier_tenths)}
+
 
 def reorder_qty_milli(stock_milli: int, low_stock_milli: int, daily_rate_milli: int, unit: str) -> int:
-    """The suggested purchase quantity for one product (integer milli-units; pieces/packs rounded up to whole units).
-
-    Order-up-to level = max(daily rate × TARGET_COVER_DAYS, 2 × the owner's low-stock level); suggestion = level − stock (≥ 0).
-
-    Why this definition (it replaced three different formulas, see docs/sunday/FINAL_PRODUCT_STATUS.md §3 item 5):
-    * TARGET_COVER_DAYS of demand is the documented /analytics and /ask rule ("tops up to 14 days of cover"). Ordering only up
-      to the reorder point (the old insights formula: need − stock + low-stock level) leaves stock right at the trigger, so the
-      product would be flagged again on the next sale.
-    * The 2 × low-stock-level floor is the documented proactive rule. It matters for slow or zero-velocity products the owner
-      marked as low: without it a product with no recent sales would get a suggestion of 0 (or a quantity that still leaves it
-      at or below its own level, so the low-stock alert would fire again immediately after the delivery).
-    * No forecast, no seasonality: the rate is observed sales only, and lead time is assumed (LEAD_DAYS), never recorded.
-    """
-    level = max(daily_rate_milli * TARGET_COVER_DAYS, 2 * low_stock_milli)
-    return _whole_units(max(level - stock_milli, 0), unit)
+    """Default-rule quantity for a product with a full window of history at `daily_rate_milli` (kept for callers and tests that
+    reason in rates): exactly reorder_calc with sold = rate × window."""
+    return reorder_calc(stock_milli=stock_milli, low_stock_milli=low_stock_milli, sold_milli=daily_rate_milli * REORDER_WINDOW_DAYS,
+                        history_days=REORDER_WINDOW_DAYS, unit=unit)["suggested_qty_milli"]
 
 
-def reorder_rule(d: int = REORDER_WINDOW_DAYS) -> str:
+def reorder_rule(d: int = REORDER_WINDOW_DAYS, cover_days: int = DEFAULT_COVER_DAYS,
+                 level_multiplier_tenths: int = DEFAULT_LEVEL_MULTIPLIER_TENTHS) -> str:
     """The stated rule behind every reorder figure (shown with each recommendation)."""
-    return (f"daily rate = completed sales in the last {d} Asia/Kolkata calendar days (incl. today) ÷ {d}; "
-            f"reorder when stock < rate × {LEAD_DAYS + SAFETY_DAYS} days (lead {LEAD_DAYS} + safety {SAFETY_DAYS}) "
-            f"(a product at or below your low-stock level is flagged too, with the same quantity rule); "
-            f"suggested quantity tops stock up to the larger of "
-            f"{TARGET_COVER_DAYS} days of cover and twice your low-stock level (pieces and packs rounded up to whole units); "
-            "draft purchase orders are not subtracted because Sunday never sends them")
+    mult = _mult_txt(level_multiplier_tenths)
+    return (f"daily rate = completed sales in the last {d} Asia/Kolkata calendar days (incl. today) ÷ the days of that window the "
+            f"product has records for (fewer for a new product; no sales = no demand assumed); "
+            f"listed when stock < rate × {REORDER_HORIZON_DAYS} days or at or below your low-stock level; "
+            f"target = the larger of {cover_days} days of demand and {mult} × your low-stock level; "
+            f"order = target − usable stock − confirmed incoming stock, never below 0, rounded up to the pack size "
+            f"(pieces and packs to whole units; kg and litres exact); "
+            "draft purchase orders are shown but not subtracted because Sunday never sends them, and no supplier lead time is used")
+
+
+def reorder_settings(conn: Connection, b: str) -> dict:
+    """The business-level reorder rule (sd.alert_settings; defaults 14 days and 2× when the business has no row)."""
+    r = one(conn, "select reorder_cover_days, reorder_level_multiplier from sd.alert_settings where business_id = :b", b=b)
+    if not r:
+        return {"cover_days": DEFAULT_COVER_DAYS, "level_multiplier_tenths": DEFAULT_LEVEL_MULTIPLIER_TENTHS}
+    return {"cover_days": int(r["reorder_cover_days"]), "level_multiplier_tenths": int(round(r["reorder_level_multiplier"] * 10))}
+
+
+REORDER_PRODUCT_FIELDS = ("reorder_cover_days", "reorder_level_multiplier", "pack_size_milli")
+
+
+def product_reorder_rule(conn: Connection, b: str, pid: int) -> dict:
+    """A product's own reorder settings (null = use the business setting / no pack) and the values in effect."""
+    r = one(conn, "select unit, reorder_cover_days, reorder_level_multiplier, pack_size_milli from sd.products where business_id = :b and id = :p",
+            b=b, p=pid)
+    if not r:
+        return {}
+    biz = reorder_settings(conn, b)
+    mult = float(r["reorder_level_multiplier"]) if r["reorder_level_multiplier"] is not None else None
+    return {"reorder_cover_days": r["reorder_cover_days"], "reorder_level_multiplier": mult, "pack_size_milli": r["pack_size_milli"],
+            "reorder_rule_in_effect": {"cover_days": r["reorder_cover_days"] or biz["cover_days"],
+                                       "level_multiplier": mult if mult is not None else biz["level_multiplier_tenths"] / 10,
+                                       "pack_size_milli": r["pack_size_milli"],
+                                       "source": "product" if (r["reorder_cover_days"] or mult is not None) else "business"}}
+
+
+def set_product_reorder_rule(conn: Connection, b: str, pid: int, fields: dict) -> None:
+    """Write a product's reorder overrides (the only write in this module; the caller checked the owner role and commits).
+    `fields` holds only the keys the owner sent; None clears an override. Ranges are enforced by the request model and again
+    by the table's check constraints (migration 0033); a pack of a countable unit must be whole units."""
+    fields = {k: v for k, v in fields.items() if k in REORDER_PRODUCT_FIELDS}
+    if not fields:
+        return
+    unit = scalar(conn, "select unit from sd.products where business_id = :b and id = :p for update", b=b, p=pid)
+    if unit is None:
+        raise ApiError(404, "not_found", "Product not found.")
+    pack = fields.get("pack_size_milli")
+    if pack is not None and unit in WHOLE_UNITS and pack % 1000:
+        raise ApiError(422, "invalid_request", f"A pack of {unit}s must be a whole number of {unit}s (pack_size_milli in steps of 1000).")
+    conn.execute(text(f"update sd.products set {', '.join(f'{k} = :{k}' for k in fields)}, updated_at = now() "
+                      "where business_id = :b and id = :p"),
+                 {**{k: (str(v) if k == "reorder_level_multiplier" and v is not None else v) for k, v in fields.items()}, "b": b, "p": pid})
 
 
 def reorder_plan(conn: Connection, b: str, per: list[dict] | None = None) -> list[dict]:
-    """Every active product with the shared reorder figures (the single source of truth for reorder quantities).
+    """Every active product with the shared reorder figures: the single source of truth for reorder quantities.
 
     `per` may be passed only if it was computed by `_per_product(conn, b, REORDER_WINDOW_DAYS)`.
-    Fields: daily_rate_milli (sold in the window ÷ window, floored), days_of_cover (floored to 0.1, None without sales),
-    below_cover (rate > 0 and stock < rate × (lead + safety)), at_or_below_level (stock ≤ low-stock level),
-    suggested_qty_milli (reorder_qty_milli).
+    Each row keeps the _per_product fields and adds: daily_rate_milli and days_of_cover (from reorder_calc: sold ÷ days of
+    history; days of cover = usable stock ÷ rate, floored to 0.1, None without sales), below_cover (rate > 0 and usable stock
+    < rate × REORDER_HORIZON_DAYS), at_or_below_level (stock ≤ low-stock level), suggested_qty_milli, and `reorder` (the full
+    reorder_calc result: every input, the rule, the rounding and an explanation).
 
-    Window: the last REORDER_WINDOW_DAYS calendar days in Asia/Kolkata including today, like every other /analytics figure and
-    like the window /ask names in its answer ("last 14 days (date – date)"). A rolling 14 × 24 h window would move with the
-    clock and disagree with the dates the answer states.
-    Draft purchase orders (sd.purchase_orders) are NOT treated as stock on the way: they are stored drafts that Sunday never
-    sends and nothing records a delivery, so subtracting them would hide a real shortage.
+    Window: the last REORDER_WINDOW_DAYS calendar days in Asia/Kolkata including today. History: a product's first record is
+    its earliest stock movement or completed sale (Sunday stores no product creation date); history days = days from that IST
+    date to today inclusive, capped at the window. Rule settings: product override, else the business setting, else 14 / 2×.
     """
     per = per if per is not None else _per_product(conn, b, REORDER_WINDOW_DAYS)
+    d = REORDER_WINDOW_DAYS
+    biz = reorder_settings(conn, b)
+    extra = {r["product_id"]: r for r in rows(conn, f"""
+        select p.id product_id, p.reorder_cover_days, p.reorder_level_multiplier, p.pack_size_milli,
+               (now() at time zone '{TZ}')::date today,
+               (least((select min(v.at) from sd.inventory_movements v where v.business_id = p.business_id and v.product_id = p.id),
+                      (select min(o.created_at) from sd.order_items i join sd.orders o on o.id = i.order_id and o.business_id = i.business_id
+                       where i.business_id = p.business_id and i.product_id = p.id and o.status = 'completed'))
+                at time zone '{TZ}')::date first_day,
+               coalesce(po.qty, 0)::bigint draft_po_milli, coalesce(po.n, 0)::int draft_po_count
+        from sd.products p
+        left join (select l.product_id, sum(l.qty_milli) qty, count(distinct l.purchase_order_id) n
+                   from sd.purchase_order_lines l join sd.purchase_orders o on o.id = l.purchase_order_id and o.business_id = l.business_id
+                   where l.business_id = :b and o.status = 'draft'
+                     and (o.created_at at time zone '{TZ}')::date > (now() at time zone '{TZ}')::date - :d
+                   group by l.product_id) po on po.product_id = p.id
+        where p.business_id = :b and p.active""", b=b, d=d)}
     out = []
     for r in per:
-        rate = r["daily_rate_milli"]
-        out.append({**r, "below_cover": bool(rate) and r["stock_milli"] < rate * (LEAD_DAYS + SAFETY_DAYS),
+        x = extra.get(r["product_id"])
+        if x is None:  # deactivated between the two reads: not reorderable
+            continue
+        first = None
+        hist = 0
+        if x["first_day"] is not None:
+            first = x["first_day"].isoformat()
+            hist = max(1, min(d, (x["today"] - x["first_day"]).days + 1))
+        calc = reorder_calc(
+            stock_milli=r["stock_milli"], low_stock_milli=r["low_stock_milli"], sold_milli=r["sold_milli"], history_days=hist,
+            unit=r["unit"], window_days=d,
+            cover_days=int(x["reorder_cover_days"]) if x["reorder_cover_days"] is not None else biz["cover_days"],
+            level_multiplier_tenths=(int(round(x["reorder_level_multiplier"] * 10)) if x["reorder_level_multiplier"] is not None
+                                     else biz["level_multiplier_tenths"]),
+            pack_size_milli=int(x["pack_size_milli"]) if x["pack_size_milli"] is not None else None,
+            reserved_milli=0,   # no reservation concept in Sunday (see reorder_calc)
+            incoming_milli=0,   # no confirmed purchase orders exist: drafts are never sent or received (see reorder_calc)
+            draft_po_milli=int(x["draft_po_milli"]), draft_po_count=int(x["draft_po_count"]), first_record=first)
+        rate, usable = calc["daily_rate_milli"], calc["usable_stock_milli"]
+        out.append({**r, "daily_rate_milli": rate, "days_of_cover": (usable * 10 // rate) / 10 if rate else None,
+                    "below_cover": bool(rate) and usable < rate * REORDER_HORIZON_DAYS,
                     "at_or_below_level": r["stock_milli"] <= r["low_stock_milli"],
-                    "suggested_qty_milli": reorder_qty_milli(r["stock_milli"], r["low_stock_milli"], rate, r["unit"])})
+                    "suggested_qty_milli": calc["suggested_qty_milli"], "reorder": calc})
     return out
 
 
 def reorder_recommendations(conn: Connection, b: str, days: int = REORDER_WINDOW_DAYS, per: list[dict] | None = None,
                             include_low_level: bool = False) -> list[dict]:
-    """Products to reorder now, from reorder_plan. Default: those below lead + safety days of cover (the documented list).
+    """Products to reorder now, from reorder_plan. Default: those below REORDER_HORIZON_DAYS of cover (the documented list).
     include_low_level=True also lists products at or below the owner's low-stock level (after the cover-based ones).
-    `per`, if given, must come from `_per_product(conn, b, days)`. Every reorder surface (insights, /ask, /analytics, the
-    proactive purchase order) uses the default REORDER_WINDOW_DAYS so their quantities agree."""
-    d = _days(days)
-    per = per if per is not None else _per_product(conn, b, d)
+    `per`, if given, must come from `_per_product(conn, b, REORDER_WINDOW_DAYS)`; `days` is accepted for compatibility and
+    ignored: every reorder figure uses REORDER_WINDOW_DAYS so the surfaces agree."""
     out = []
     for r in reorder_plan(conn, b, per):
         if not (r["below_cover"] or (include_low_level and r["at_or_below_level"])):
@@ -346,17 +513,12 @@ def reorder_recommendations(conn: Connection, b: str, days: int = REORDER_WINDOW
         out.append({"product_id": r["product_id"], "name": r["name"], "unit": r["unit"], "stock_milli": r["stock_milli"],
                     "low_stock_milli": r["low_stock_milli"], "daily_rate_milli": r["daily_rate_milli"], "days_of_cover": r["days_of_cover"],
                     "below_cover": r["below_cover"], "at_or_below_level": r["at_or_below_level"],
-                    "suggested_qty_milli": r["suggested_qty_milli"],
+                    "suggested_qty_milli": r["suggested_qty_milli"], "reorder": r["reorder"],
                     "evidence": [ev("product", r["product_id"], r["name"])] + [ev("order", o, f"order {o}") for o in r["order_ids"]],
-                    "rule": reorder_rule(d)})
+                    "rule": r["reorder"]["rule"]})
     # cover-based first (most urgent first), then products only flagged by the owner's own level
     out.sort(key=lambda x: (not x["below_cover"], x["days_of_cover"] if x["days_of_cover"] is not None else 0, x["product_id"]))
     return out
-
-
-def _whole_units(milli: int, unit: str) -> int:
-    """Countable units (piece, pack) are ordered whole: round the suggestion up to the next 1000 milli-units."""
-    return -(-milli // 1000) * 1000 if unit in ("piece", "pack") else milli
 
 
 # ───────────── pricing anomalies ─────────────

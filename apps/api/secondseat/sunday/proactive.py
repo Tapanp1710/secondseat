@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
@@ -25,7 +26,9 @@ TZ = "Asia/Kolkata"
 IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
 DETECTORS = ("low_stock", "sales_change", "decision_ageing", "price_anomaly", "unavailable_demand", "follow_up", "reminder")
 DEFAULTS = {"enabled_kinds": list(DETECTORS), "low_stock_days_cover": 3, "sales_change_pct": 40, "decision_age_hours": 24,
-            "price_deviation_pct": 15, "cooldown_hours": 12}
+            "price_deviation_pct": 15, "cooldown_hours": 12,
+            # the business-level reorder rule (analytics.reorder_calc): target = max(cover days of demand, multiplier × level)
+            "reorder_cover_days": 14, "reorder_level_multiplier": 2.0}
 WINDOW_DAYS = 14
 UNAVAILABLE_MIN_MENTIONS = 2
 
@@ -34,10 +37,11 @@ UNAVAILABLE_MIN_MENTIONS = 2
 
 def settings(conn: Connection, business_id: str) -> dict:
     r = one(conn, """select enabled_kinds, low_stock_days_cover, sales_change_pct, decision_age_hours, price_deviation_pct, cooldown_hours,
-                            updated_at from sd.alert_settings where business_id = :b""", b=business_id)
+                            reorder_cover_days, reorder_level_multiplier, updated_at from sd.alert_settings where business_id = :b""",
+            b=business_id)
     if not r:
         return {**DEFAULTS, "enabled_kinds": list(DEFAULTS["enabled_kinds"]), "updated_at": None, "defaults": True}
-    return {**r, "enabled_kinds": list(r["enabled_kinds"]), "defaults": False}
+    return {**r, "enabled_kinds": list(r["enabled_kinds"]), "reorder_level_multiplier": float(r["reorder_level_multiplier"]), "defaults": False}
 
 
 def save_settings(conn: Connection, m: Member, body: dict) -> dict:
@@ -47,15 +51,20 @@ def save_settings(conn: Connection, m: Member, body: dict) -> dict:
     if bad:
         raise ApiError(422, "invalid_request", f"Unknown alert kind(s): {', '.join(bad)}.")
     new["enabled_kinds"] = sorted(set(new["enabled_kinds"]), key=DETECTORS.index)
+    mult = Decimal(str(new["reorder_level_multiplier"]))
+    if not 1 <= int(new["reorder_cover_days"]) <= 90 or not Decimal(1) <= mult <= Decimal(10) or mult != mult.quantize(Decimal("0.1")):
+        raise ApiError(422, "invalid_request", "reorder_cover_days must be 1 to 90 and reorder_level_multiplier 1.0 to 10.0 (one decimal).")
     conn.execute(text("""insert into sd.alert_settings(business_id, enabled_kinds, low_stock_days_cover, sales_change_pct, decision_age_hours,
-                                                      price_deviation_pct, cooldown_hours, updated_by)
-                         values (:b, :ek, :ls, :sc, :da, :pd, :cd, cast(:u as uuid))
+                                                      price_deviation_pct, cooldown_hours, reorder_cover_days, reorder_level_multiplier, updated_by)
+                         values (:b, :ek, :ls, :sc, :da, :pd, :cd, :rc, :rm, cast(:u as uuid))
                          on conflict (business_id) do update set enabled_kinds = excluded.enabled_kinds,
                            low_stock_days_cover = excluded.low_stock_days_cover, sales_change_pct = excluded.sales_change_pct,
                            decision_age_hours = excluded.decision_age_hours, price_deviation_pct = excluded.price_deviation_pct,
-                           cooldown_hours = excluded.cooldown_hours, updated_by = excluded.updated_by, updated_at = now()"""),
+                           cooldown_hours = excluded.cooldown_hours, reorder_cover_days = excluded.reorder_cover_days,
+                           reorder_level_multiplier = excluded.reorder_level_multiplier, updated_by = excluded.updated_by, updated_at = now()"""),
                  {"b": m.business_id, "ek": new["enabled_kinds"], "ls": new["low_stock_days_cover"], "sc": new["sales_change_pct"],
-                  "da": new["decision_age_hours"], "pd": new["price_deviation_pct"], "cd": new["cooldown_hours"], "u": m.user_id})
+                  "da": new["decision_age_hours"], "pd": new["price_deviation_pct"], "cd": new["cooldown_hours"],
+                  "rc": int(new["reorder_cover_days"]), "rm": str(mult), "u": m.user_id})
     conn.commit()
     return settings(conn, m.business_id)
 
@@ -116,9 +125,9 @@ def _low_stock(conn: Connection, b: str, s: dict) -> list[dict]:
             continue
         qty = r["suggested_qty_milli"]
         cover_txt = f"{cover:.1f} days of cover at {rate / 1000:g} {p['unit']}/day" if cover is not None else "no recent sales rate"
-        out.append({"product": p, "rate": rate, "cover": cover, "qty": qty,
-                    "qty_rule": f"Suggested quantity tops stock up to the larger of {AN.TARGET_COVER_DAYS} days of cover and twice the "
-                                "low-stock level (the same rule as Insights and Ask).",
+        out.append({"product": p, "rate": rate, "cover": cover, "qty": qty, "reorder": r["reorder"],
+                    "qty_rule": f"Suggested order {AN.qty(qty, p['unit'])} (the same reorder rule as Insights and Ask): "
+                                f"{r['reorder']['explanation']}",
                     "severity": "critical" if p["stock_milli"] == 0 else "warning",
                     "title": f"Low stock: {p['name']} ({p['stock_milli'] / 1000:g} {p['unit']} left)",
                     "body": f"{cover_txt}; low-stock level {p['low_stock_milli'] / 1000:g} {p['unit']}.",
