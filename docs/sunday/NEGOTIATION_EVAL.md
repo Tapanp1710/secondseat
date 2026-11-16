@@ -2,7 +2,9 @@
 
 Module: `apps/api/secondseat/sunday/negotiation.py` (deterministic, pure Python, no I/O, no LLM).
 Tests: `apps/api/tests/test_sunday_negotiation.py` (77, unchanged), `apps/api/tests/test_sunday_negotiation_scenarios.py` (133: 107 original + 26 regression)
-and `apps/api/tests/test_sunday_multilingual.py` (111: 80 original + 31 regression).
+and `apps/api/tests/test_sunday_multilingual.py` (111: 80 original + 31 regression). Round 3 (owner decisions 1 and 2, more
+wordings): `test_sunday_r3_kirana.py` and `test_sunday_r3c_kirana.py`; the counts and the run below are the 2026-11-16 run
+and do not include them.
 
 Final run (2026-11-16): `cd apps/api && ../../.venv/Scripts/python.exe -m pytest tests/test_sunday_negotiation.py tests/test_sunday_negotiation_scenarios.py tests/test_sunday_multilingual.py -q -p no:cacheprovider`
 Result: **321 passed, 0 failed** (77 + 133 + 111; every earlier assertion kept, none weakened). The 57 new cases are the
@@ -17,7 +19,7 @@ Pass counts are parametrised test cases (several English and Hinglish phrasings 
 | # | Scenario | Expected | Actual | Pass |
 |---|----------|----------|--------|------|
 | 1 | C 50, S 60, C 55, S accepts | AGREED 55, offers [50,60,55] with utterance ids, evidence 1-4 | as expected (4 phrasings incl. Rs/₹/Hinglish) | 4/4 |
-| 2 | S "ok 55... sorry, 58 is the lowest" | not agreed at 55; reopened; agreed 58 only if C then accepts; uncertainty says "corrected" | same-turn and next-turn corrections both reopen (NEGOTIATING, conf <= 0.5); C "theek hai" gives AGREED 58 | 6/6 |
+| 2 | S "ok 55... sorry, 58 is the lowest" | not agreed at 55; reopened; agreed 58 only if C then accepts; uncertainty says "corrected" | same-turn and next-turn corrections both reopen (NEGOTIATING, conf <= 0.5); C "theek hai" gives AGREED 58. Round 3: a price correction after an agreement is a recorded revision (`Txn.revisions`; `agreement = revised_unaccepted` until C accepts; see "Owner decisions 1 and 2") | 6/6 |
 | 3 | Quantity changes mid-negotiation | final qty used; per-unit rescales total; total not re-confirmed is flagged | AGREED 2 kg, 55/kg gives 110; new total 100 for 2 kg accepted; unreconfirmed total flagged "not re-confirmed", conf <= 0.6 | 5/5 |
 | 4 | "1 kg potatoes and 2 kg onions for 150" | no invented split | two Txns, both NEGOTIATING, `bundle_total_paise=15000`, shared `bundle_id`, uncertainty "bundle price, split not stated", conf <= 0.5, `needs_decision` once accepted, no per-product offers | 6/6 |
 | 5 | C rejects final offer and leaves | CANCELLED, nothing decision-ready | CANCELLED, `cancel_reason` customer_left / customer_declined, no agreed price | 4/4 |
@@ -28,7 +30,7 @@ Pass counts are parametrised test cases (several English and Hinglish phrasings 
 | 10 | Product unclear ("that one", "woh wala", not in catalogue) | no product invented | no Txn; reported in `Analysis.unresolved`; unknown product does not pollute an open Txn; single open Txn + "woh wala" is attached but flagged | 8/8 |
 | 11 | "fifty or sixty, whatever" | uncertainty, no confident price | no offer, "price unclear", conf <= 0.5, a later "ok" agrees nothing; "2 or 3 kg" gives "quantity unclear" | 5/5 |
 | 12 | Shopkeeper not confidently identified | uncertainty + conf <= 0.5 | role unknown or confidence < 0.6 on offer or accepting turn gives conf <= 0.5 and "speaker of the decisive turn is uncertain" | 6/6 |
-| 13 | Customer leaves without completing | `ended=True`: NEGOTIATING + "final price was not agreed" + needs_decision; explicit leave: CANCELLED | as defined below | 8/8 |
+| 13 | Customer leaves without completing | `ended=True`: NEGOTIATING + "final price was not agreed" + needs_decision (`agreement = not_agreed`: a "Not agreed" decision); explicit leave: CANCELLED | as defined below | 8/8 |
 | 14 | Earlier transaction corrected later | qty updated, "corrected later", key stable | Txn keeps key, qty updated, unit price kept, total rescaled and flagged; price correction reopens | 7/7 |
 | - | Adversarial (repeated numbers, word prices, Rs/₹/rs./INR/55/-/1,200, quantities that are not prices, garbage, 300-char statements, evidence ids, determinism, defaults) | no crash, correct parse | all pass; worst case per statement well under 20 ms | 21/21 |
 
@@ -73,8 +75,9 @@ pending decision; only an explicit human confirmation in `decisions.py` executes
 `test_sunday_voice_pipeline.py`).
 
 Known multilingual gaps (honest):
-* Devanagari PRODUCT names are not built in (the existing test pins that a catalogue without a Devanagari alias guesses nothing); the
-  seed should add them (aliases listed in docs/sunday/VOICE_PIPELINE.md).
+* Devanagari PRODUCT names are not built into the engine (the existing test pins that a catalogue without a Devanagari alias guesses
+  nothing); they come from the catalogue. Round 3 added Devanagari and Telugu-script aliases for every seeded Kirana product to
+  `scripts/seed_sunday.py`; a real catalogue needs its own.
 * Telugu morphology beyond "-lu" plurals and a few listed inflections is not analysed (e.g. "bangaladumpalanu", "kilolaki").
 * "padi" (10) and "aaru" (6) are also ordinary words in some contexts; there is no language model to disambiguate.
 * Telugu "sari" also means "saree"; it is read as "okay" (Kirana counter context).
@@ -103,9 +106,29 @@ Bugs reproduced by an independent review by calling `analyse()`, now fixed and p
 
 ## Definitions chosen
 
-* **Scenario 13**: while the call is live nothing needs a decision. At `ended=True`, an unfinished negotiation with an offer or quantity stays NEGOTIATING with "final price was not agreed" and `needs_decision=True` so a human decides. If the customer explicitly leaves ("bye", "chalta hu", "kahin aur", "leave it", "nahi chahiye") every open Txn becomes CANCELLED (`cancel_reason` customer_left / customer_declined) and needs no decision. A leave word in an accepting turn ("ok bye") is an acceptance, not a walk-away. A shopkeeper "bye" is ignored.
+* **Scenario 13** (owner decision 1): while the conversation is live nothing needs a decision. At `ended=True`, an unfinished negotiation with an offer or quantity stays NEGOTIATING with "final price was not agreed", `agreement = "not_agreed"` and `needs_decision=True`: the backend creates a `pending` decision labelled "Not agreed" (first uncertainty line) that keeps the last quoted price and the transcript evidence, changes no stock or revenue, and can only be confirmed with the explicit terms (422 `terms_required` otherwise; API.md "Pending decisions"). A negotiation with no price at all ("1 kg potatoes", "ok") carries "no price was stated" and no price is fabricated. If the customer explicitly leaves ("bye", "chalta hu", "kahin aur", "leave it", "nahi chahiye") before agreeing, every open Txn becomes CANCELLED (`cancel_reason` customer_left / customer_declined) and needs no decision. A leave word in an accepting turn ("ok bye") is an acceptance, not a walk-away. A shopkeeper "bye" is ignored. A withdrawal AFTER agreeing is handled differently (see "Owner decisions 1 and 2").
 * **Scenario 4 (bundle)**: several products plus exactly one non-per-unit price in the last product clause. Never AGREED, because no per-product price exists. The human sees the bundle total and splits it.
-* **Scenario 2/14 (corrections)**: a correction cue (sorry, galti, actually, earlier, pehle ...) with a number after an AGREED Txn. A price reopens it; a quantity updates it in place.
+* **Scenario 2/14 (corrections and revisions)** (owner decision 2): a correction or revision cue (sorry, galti, actually, earlier, pehle, wait, ruko, aagandi, "naya rate", "new price", "kotha rate" ...) with a number after an AGREED Txn. A price change is a **revision**: the Txn returns to NEGOTIATING, the revision is appended to `Txn.revisions` (`from_price_paise`, `from_basis`, `from_utterance_id`, `to_price_paise`, `to_basis`, `utterance_id`, `by`; never rewritten) and `agreement = "revised_unaccepted"` until the customer explicitly accepts the new price (then `accepted_utterance_id` is set, the Txn is AGREED and `agreed` again; acceptance by an unidentified voice keeps it `revised_unaccepted` with "the revised price was accepted by an unidentified speaker; confirm it with the customer"). A quantity correction updates the Txn in place (same key, total rescaled and flagged). A revision cue on a negotiation that was never agreed is an ordinary counter-offer (no revision recorded).
+
+## Owner decisions 1 and 2 (round 3, as implemented)
+
+Engine: `negotiation.py` (`Txn.agreement`, `Txn.revisions`, `cancel_reason = "customer_withdrew"`); decisions:
+`decisions.py` and migration 0032 (`sd.decisions.agreement`); contract: API.md "Pending decisions". Tests:
+`apps/api/tests/test_sunday_r3_kirana.py` (engine and HTTP), `test_sunday_r3c_kirana.py` (more wordings),
+`test_sunday_kirana_fixtures.py` (development fixtures `kirana_negotiations.txt`).
+
+| Situation | Engine | Decision (backend) |
+|---|---|---|
+| Price quoted, never accepted, conversation ends (decision 1) | NEGOTIATING, `agreement = not_agreed`, `needs_decision` | `pending`, `agreement: not_agreed`, label "Not agreed: the customer did not accept a final price; nothing is recorded until you confirm the exact terms"; last quoted price and evidence kept; confirm requires all four explicit terms (else 422 `terms_required`); no stock or revenue change before |
+| Price revised after an agreement (decision 2) | back to NEGOTIATING; revision appended; `agreement = revised_unaccepted` | the SAME decision reopens: version + 1, `needs_clarification`, `revised_unaccepted`, label "Not agreed: the price was revised after the agreement (₹old → ₹new); …", `price_revised` event with the old and new price and the evidence ids. Old version → 409 `version_mismatch`; old terms → 409 `terms_mismatch`; **the owner cannot confirm a `revised_unaccepted` decision at all, not even with the exact new terms: 409 `revision_not_accepted`** |
+| Customer explicitly accepts the revised price | AGREED, `agreement = agreed`, `accepted_utterance_id` on the revision | `pending` and `agreed` again (version + 1, `revision_accepted` event); the shopkeeper still confirms; one decision for the whole history, one order, one stock movement |
+| Revised price "accepted" only by an unidentified voice | stays `revised_unaccepted`, confidence ≤ 0.5 | stays `needs_clarification` |
+| Customer withdraws after agreeing ("rehne do", "vaddu", "leave it", "नहीं चाहिए", "apple rehne do") | the same Txn becomes CANCELLED, `cancel_reason = customer_withdrew` (never a second, separate line); a shopkeeper's "rehne do" withdraws nothing | an open decision becomes `needs_clarification`, `agreement: not_agreed` (version + 1, "Not agreed: the customer withdrew after agreeing; …"); never auto-rejected, never executed |
+| Withdrawal with two agreed products under discussion | nothing cancelled; reported in `unresolved` | unchanged |
+| Product-less revision ("Wait, 40 now", "ruko, ab 40", "aagandi, ippudu 40") | applied only when exactly one product context is plausible (one agreed sale, one open negotiation or one bundle); with several or none it is never guessed and goes to `unresolved` | as for a revision, or nothing |
+| Revision after the sale was confirmed | the COMPLETED Txn's terms are frozen | a `revised_after_completion` clarification on the confirmed decision (once per revising utterance; also in the utterance response's `unresolved`); order, stock, revenue, terms and version unchanged; nothing is re-executed |
+| Partial agreement (one of two products accepted), conversation ends | accepted product `agreed`, the other `not_agreed` | one agreed and one "Not agreed" decision |
+| Transcription gap ("[inaudible] rupees", "...") | no offer, no price fabricated | none |
 
 ## Interface additions (all optional with defaults)
 

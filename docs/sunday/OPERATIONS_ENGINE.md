@@ -43,7 +43,7 @@ it. So the queue lives in Postgres (no Redis) and the worker runs in the API pro
 | `proactive.scan_all` → `proactive.scan` | global → business | runs the detectors (§3) |
 | `report.daily_all` → `report.daily` | global → business | the scheduled daily report (§2) for each listed complete IST day (never today), once per business and day. The payload date is required (missing, today or future is dead-lettered at once). A failed report is retried in place with the queue's backoff, dead-lettered after `max_attempts` and recorded on the action (redacted error, `dead_lettered` event); retries, races, stale leases and re-runs still make exactly one report for that IST day |
 | `actions.sweep` | global | expires stale proposals, queues execution of approved actions that are due (reminders) or were interrupted |
-| `action.execute` | business | `actions.run` (idempotent) |
+| `action.execute` | business | `actions.run` (idempotent). A transient database error (dropped connection, failover, serialisation failure, deadlock: SQLSTATE 40001, 40P01, 57P01–57P03, 08xxx, or an `OperationalError` / `InterfaceError`) leaves the action `approved`/`executing` and the job retries with the queue's backoff; on the job's last attempt `actions.mark_failed` records a terminal `failed` (`verified = false`, a `failed` event with `dead_lettered: true`) so the sweep does not requeue it for ever. A code defect fails the action at once |
 
 ### Scheduler
 
@@ -60,10 +60,34 @@ that died, still gets that day reported, once (the `report.daily:<date>` once-ke
 
 * `SUNDAY_WORKER_MODE=inline` (default): a daemon thread started in the API lifespan. Each iteration: recover stuck leases,
   claim due slots (at most every 30 s), run up to `SUNDAY_WORKER_BATCH` jobs, heartbeat (`sd.worker_heartbeats`).
-* `external`: `python -m secondseat.sunday.worker` (same loop; SIGTERM/SIGINT finish the current job and exit).
+* `external`: `python -m secondseat.sunday.worker` (same loop; SIGTERM/SIGINT finish the current job and exit), run from
+  `apps/api` with the API's environment. Flags: `--once` (one iteration: recover leases, claim due slots, run one batch,
+  heartbeat, then exit), `--no-schedule` (never claim scheduler slots: run queued jobs only), `--batch N` (jobs per
+  iteration; default `SUNDAY_WORKER_BATCH`). The fault-injection tests run real worker processes as
+  `python -m secondseat.sunday.worker --once --no-schedule --batch 1`.
 * `off`: nothing in-process; the cron endpoint still works.
 
 Inline and external workers can run together.
+
+### Fault injection (local tests and drills only)
+
+`sunday/faults.py`. Every stage of a job's life calls `fault(stage)`; nothing happens unless a fault is armed, in-process
+by a test (`faults.arm(...)`) or for a whole worker process through the environment variable `SUNDAY_FAULT_INJECT`:
+
+```
+SUNDAY_FAULT_INJECT="<stage>:<mode>[:<times>[:<job kind>]][,...]"
+stages  enqueue | claim | handler_start | mid_write | commit | after_commit | mark_done | notification
+modes   raise (a code defect; its message carries a FAKE credential to prove it is never stored or logged)
+        transient (a sqlalchemy OperationalError: must be retried, not failed)
+        exit (os._exit(75): the process dies on the spot)
+times   how many times it fires in this process (default 1);  kind  only while a job of that kind runs, e.g. action.execute
+```
+
+**It is never active when `APP_ENV=production`** (the environment form is ignored there), it is not a `Settings` field and is
+deliberately absent from both `.env` templates: never set it on a deployed host. Tests: `test_sunday_r3_automation.py`
+(every stage, real worker processes killed after commit / mid-write / at mark-done, a worker failure that logs and stores
+no secret), e.g. `SUNDAY_FAULT_INJECT=mid_write:exit:1:action.execute python -m secondseat.sunday.worker --once
+--no-schedule --batch 1` from `apps/api` against a local test database.
 
 ### Cron trigger and health
 
@@ -104,8 +128,13 @@ are logged; the sweeps catch up).
 
 OBSERVE → UNDERSTAND → RECOMMEND → APPROVE → EXECUTE → VERIFY → RECORD.
 
-* **Proposals** come only from deterministic detectors (§3), the scheduler (daily report) or an explicit user request
-  (`POST /operations`). The LLM never proposes terms and never executes anything.
+* **Proposals** come from deterministic detectors (§3), the scheduler (daily report), an explicit user request
+  (`POST /operations`), or a model's *suggestion* through `actions.propose_from_model`: the reply must pass
+  `llm.validate_tool_call` (a known tool, strict types, this business only, every number grounded in the computed facts;
+  INTELLIGENCE_AND_REASONING.md "LLM output validation"), its terms are then recomputed by `normalise` from this
+  business's records, and the result is an ordinary proposal (detector `assistant`) that the owner must approve like any
+  other. A model never sets terms, never approves and never executes anything. No route or job requests such a suggestion
+  today (the gate is implemented and tested in `test_sunday_r3_ai.py`, not wired in).
 * **Exact terms**: `payload` holds everything that will happen (ids, names, quantities, list-price estimates);
   `payload_hash = sha256(canonical JSON of {kind, payload})`. A detector that sees new terms updates the open proposal
   (same dedupe key) with a new `version` and hash (event `updated`); identical terms do not bump it.
@@ -113,6 +142,17 @@ OBSERVE → UNDERSTAND → RECOMMEND → APPROVE → EXECUTE → VERIFY → RECO
   `expected_payload_hash`. The action row is locked; the key is re-checked after the lock (a racing retry returns the
   original outcome, `replayed: true`); version → `409 version_mismatch`, hash → `409 terms_mismatch`, not proposed →
   `409 not_open`, past `expires_at` → becomes `expired`, `409 expired`. The same key for another action → `409 key_reused`.
+* **Stale-approval revalidation** (`actions.revalidate`, at approval time, read-only): the reason for the proposal and its
+  exact terms are recomputed from today's data. Detector proposals: the detector's condition is evaluated again for that
+  subject (a low-stock purchase order: the product is still below its reorder level and the shared reorder rule still gives
+  the same quantity; a price flag: the deviation and both prices are unchanged; a follow-up: the meeting action item is
+  still open and overdue). Every user-requestable kind: `normalise` recomputes the terms (ids must still exist in this
+  business; names, units, list prices and supplier are re-read) and the payload hash must be identical. If anything
+  changed, the proposal becomes `expired` (an `expired` event with `stale: true` and the reason) and the approval is
+  refused with `409 stale` ("This proposal is out of date: <reason>. Ask Sunday to look again."); nothing executes. Tests:
+  `test_low_stock_po_restocked_before_any_scan_is_stale_at_approval`, `test_low_stock_po_whose_price_changed_is_stale_and_an_unchanged_one_executes`,
+  `test_user_po_request_whose_list_price_changed_is_stale`, `test_price_flag_whose_decision_price_was_corrected_is_stale`,
+  `test_expired_proposal_is_409_expired_and_never_executes` (`test_sunday_r3_automation.py`).
 * **Execute** (deterministic code per kind; effects keyed by the action id, so a retry never applies twice):
 
 | kind | effect | verify |
@@ -127,6 +167,14 @@ OBSERVE → UNDERSTAND → RECOMMEND → APPROVE → EXECUTE → VERIFY → RECO
   Status goes `approved → executing` (committed) `→ executed` with `verified = true`, or `failed` with `verified = false`
   and a sanitised `error` (the effect is rolled back; e.g. "stock cannot go below zero"). An interrupted `executing`
   action is re-run by the sweep; the effect check makes that safe.
+* **Transient errors** (`actions.TransientExecError`): a transient database error during execution commits nothing of that
+  step and leaves the action `approved`/`executing` instead of `failed`. When it happens inside `approve`, the approval
+  stays committed and execution is handed to the worker (`action.execute` job, dedupe key `action.execute:<id>`; the
+  actions sweep also finds it). Retries are bounded by the job's `max_attempts`; the last one marks the action `failed`
+  (`mark_failed`, terminal and recorded). The scheduled daily report follows the same rule (a transient failure is retried
+  in place; the last attempt records the failure on the report action and dead-letters the job), so retries, races, stale
+  leases and re-runs still produce exactly one report per IST day. Tests: `test_transient_failure_on_every_attempt_is_bounded_and_terminal`,
+  `test_daily_report_transient_on_every_attempt_is_dead_lettered_and_recorded`.
 * **Scheduled daily report**: the one exception to owner approval: a read-only computation stored as a report. Its history
   records `approved` by actor `policy`. One per business per IST date, for complete days only (see Scheduler).
 * **Dates and times are IST** (`Asia/Kolkata`): a reminder `due_at` without an offset (`2026-11-20T09:00:00`) is IST wall-clock
@@ -262,6 +310,7 @@ numbers, `.invalid` e-mail domains); Sunday never contacts anyone.
 | `SUNDAY_MEMORY_SWEEP_MIN` | 60 | memory sweep period |
 | `SUNDAY_DAILY_REPORT_HOUR_IST` | 7 | IST hour from which the previous complete IST day is reported (plus a 2-day backfill) |
 | `SUNDAY_PROPOSAL_TTL_HOURS` | 72 | proposal expiry |
+| `SUNDAY_FAULT_INJECT` | unset | tests and drills only; ignored when `APP_ENV=production`; not in the templates (see "Fault injection") |
 
-Tests: `apps/api/tests/test_sunday_jobs.py`, `test_sunday_actions.py`, `test_sunday_proactive.py`, and the generated
-isolation matrix in `test_sunday_isolation.py`.
+Tests: `apps/api/tests/test_sunday_jobs.py`, `test_sunday_actions.py`, `test_sunday_proactive.py`, `test_sunday_r3_automation.py`,
+`test_sunday_r3_reorder.py`, and the generated isolation matrix in `test_sunday_isolation.py`.

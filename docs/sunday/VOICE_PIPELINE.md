@@ -14,7 +14,8 @@ browser mic -> VAD-gated 500 ms PCM16 chunks
          -> conversations.add_utterance (transcript_origin: sarvam | live_stt | dev_fixture | upload)
          -> sd.utterance_stt (language, probability, chunk timestamps; remote providers only)
          -> negotiation.analyse() over the whole conversation (customer AND shopkeeper turns)
-         -> AGREED -> pending decision (never a sale)
+         -> AGREED -> pending decision (never a sale); at the end of a conversation a quoted but unaccepted price ->
+            a "Not agreed" pending decision; a revised price -> the same decision reopened (NEGOTIATION_EVAL.md)
   POST /api/sunday/b/{biz}/decisions/{did}/confirm  (explicit human confirmation, idempotency key, expected version)
     -> order + stock movement + revenue, exactly once
 ```
@@ -42,9 +43,10 @@ A silent/empty upload now returns 422 `no_speech` (nothing sent).
 English, Hindi (romanised + Devanagari), Telugu (romanised + Telugu script) and code-switching. See NEGOTIATION_EVAL.md for the
 80 scenario cases and known gaps.
 
-### Aliases the seed should add (scripts/seed_sunday.py is not edited by this change)
-Telugu names are already recognised inside negotiation.py for these products; adding them to the catalogue too would make search and
-other features see them. Devanagari names are NOT built in and must come from the catalogue:
+### Aliases for the seed (added to scripts/seed_sunday.py in round 3)
+Telugu names are already recognised inside negotiation.py for these products. Devanagari names are NOT built into the
+engine and must come from the catalogue. Round 3 (r3c/kirana2) added Devanagari and Telugu-script names for every seeded
+Kirana product to `scripts/seed_sunday.py` (`_MORE_ALIASES`, data only); the table below is the original recommendation:
 
 | Product | Devanagari (needed) | Telugu (recommended) |
 |---|---|---|
@@ -126,9 +128,11 @@ Checked: no migration declares a `bytea`/blob column (`ss.meeting_audio_streams.
 `memory_only_until_transcribed`); the audio code (`live/*.py`, `sunday/live.py`, `sunday/speaker.py`) opens no files
 (WAV encoding uses in-memory buffers); speaker enrolment stores derived features only. A test enforces both.
 
-### Sunday never speaks to customers: one violation found (outside this workstream's files)
-The backend has no text-to-speech. But `apps/sunday/app/b/[biz]/counter/page.tsx`, `askPending()`, reads the oldest
-pending decision aloud with the browser's `speechSynthesis` ("Ask me about the oldest one"). At a Kirana counter the
-customer hears it, and while live capture is on the microphone can pick it up as speech. Recommended fix (owner of that
-page): show the question as text only (remove the `SpeechSynthesisUtterance` / `synth.speak` block and the `speaking`
-orb state), and keep e2e test 4b, which already checks the on-screen question only.
+### Sunday never speaks to customers: one violation found, fixed in round 3
+The backend has no text-to-speech. The audio workstream found that `apps/sunday/app/b/[biz]/counter/page.tsx`,
+`askPending()`, read the oldest pending decision aloud with the browser's `speechSynthesis` ("Ask me about the oldest
+one"); at a Kirana counter the customer would hear it, and the live microphone could pick it up as speech. **Fixed** by the
+round-3 frontend merge (r3b/frontend): the question is shown as text only and no app, component or lib file uses speech
+synthesis. Guarded by `apps/sunday/tests/neverSpeaks.test.ts` (no `speechSynthesis` / `SpeechSynthesisUtterance` anywhere
+in `app`, `components`, `lib`; no speaking path on the counter page) and e2e test 4b in `apps/sunday/e2e/sunday.spec.ts`
+("the oldest waiting sale is shown as text when the shopkeeper chooses; Sunday never speaks").

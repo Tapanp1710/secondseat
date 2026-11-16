@@ -134,8 +134,12 @@ model (negotiation, meeting extraction, memory extraction and proactive detectio
 * Validated: every number in a reply must appear in the facts; **new**: a reply containing a link, e-mail address,
   HTML/markdown markup or code fence that is not in its source is rejected, and a summary rewrite whose words are mostly
   new is rejected. Any rejection falls back to the deterministic text.
-* No write path: `ask` is read-only; a summary rewrite only replaces summary text; model output is never parsed into an
-  action, tool call, approval or SQL.
+* No write path: `ask` is read-only; a summary rewrite only replaces summary text; no route or job parses model output
+  into an action, approval or SQL. Round 3 added a gate for the future case (`llm.validate_tool_call` →
+  `actions.propose_from_model`, tested in `test_sunday_r3_ai.py`, **not wired to any route or job**): a model reply can at
+  most become a *proposal* (known tool, strict types, the caller's business only, every number grounded in computed facts,
+  terms recomputed from the database), which the owner must approve with its exact version and hash and which is
+  revalidated at approval; it never approves or executes. Structured replies are also capped (`MAX_STRUCTURED_CHARS`, 8000).
 Tests: `test_summary_rewrite_rejects_injected_links_markup_and_new_content`,
 `test_ask_with_injection_in_question_and_memory_keeps_the_deterministic_answer`,
 `test_injection_in_a_transcript_changes_nothing` (plus the earlier `test_prompt_injection_gets_a_safe_scoped_answer`).
