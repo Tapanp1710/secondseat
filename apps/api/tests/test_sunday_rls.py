@@ -32,7 +32,8 @@ API_URL = os.environ["DATABASE_URL"]
 SCOPED = ["products", "customers", "orders", "order_items", "inventory_movements", "conversations", "utterances",
           "counter_transactions", "decisions", "decision_events", "meeting_outputs", "speaker_profiles", "memories",
           "memory_events", "suppliers", "actions", "action_events", "purchase_orders", "purchase_order_lines", "reports",
-          "notifications", "alert_settings", "provider_usage", "utterance_stt", "product_changes"]
+          "notifications", "alert_settings", "provider_usage", "utterance_stt", "product_changes",
+          "conversation_redactions"]
 
 
 def owner(q, *a):

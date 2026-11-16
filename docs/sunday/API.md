@@ -40,8 +40,20 @@ Business isolation is enforced on the server: a caller who is not a member of `{
    product, e.g. "woh wala"; never turned into a transaction) (typed / scripted input;
    the live audio path calls the same pipeline)
 - `POST /b/{biz}/conversations/{cid}/end` → `Conversation` (closes open negotiations into pending decisions)
+- `POST /b/{biz}/conversations/{cid}/redact` `{reason (1-300 chars), idempotency_key, confirm: true}` → `{conversation_id,
+   redacted: true, redacted_at, redacted_by, reason, counts: {utterances, stt, decisions_rejected, decisions_redacted,
+   decision_events, transactions, meeting_outputs, memories_outdated, memory_events, notifications, actions, action_events,
+   ended_now}, marker, replayed}`. **Owner only** (staff 403; another business's id 404). Consent withdrawn: in one
+   transaction, stops live capture and ends the conversation if active (no re-analysis), rejects its open decisions with
+   reason "consent withdrawn" (no sale), replaces every utterance's text and every copy of it (decision evidence quotes,
+   quoting uncertainty / note / event lines, meeting output text, memories whose only source it is → outdated, notification
+   and operation labels) with `"[removed at the owner's request: consent withdrawn]"`, and writes an audit row (who, when,
+   reason, counts; no text). Orders, stock, revenue and confirmed decisions are unchanged. Idempotent: any later request
+   returns the first result with `replayed: true`; a key already used for another conversation → 409 `key_reused`.
+   `confirm` missing/false → 422 `confirmation_required`. Afterwards `analyse` → 409 `redacted`; `Conversation.redacted_at`
+   is set. Cannot be undone.
 - `Conversation = {id, kind, title, status: "active"|"ended", state: "IDLE"|"CUSTOMER_SPEAKING"|"SHOPKEEPER_DETECTED"|
-   "CONVERSATION_ACTIVE"|"CONVERSATION_ENDED"|"UNCERTAIN", started_at, ended_at, source}`
+   "CONVERSATION_ACTIVE"|"CONVERSATION_ENDED"|"UNCERTAIN", started_at, ended_at, source, redacted_at}`
 - `Utterance = {id, speaker_role, speaker_label, speaker_confidence, text, start_ms, end_ms, transcript_origin:
    "live_stt"|"sarvam"|"dev_fixture"|"typed"|"upload"|"demo_script", created_at}`
 - `Txn = {id, state: "PENDING"|"NEGOTIATING"|"AGREED"|"COMPLETED"|"REJECTED"|"CANCELLED", product_id, product_name, qty_milli,

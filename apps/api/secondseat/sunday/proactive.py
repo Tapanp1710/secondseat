@@ -241,8 +241,9 @@ def _follow_ups(conn: Connection, b: str, s: dict) -> list[dict]:
     biz = one(conn, "select id, kind, name from sd.businesses where id = :b", b=b)
     items = C.open_actions(conn, Member(biz["id"], biz["kind"], biz["name"], "system", ""))  # read-only
     out = []
+    from .privacy import is_marker
     for i in items:
-        if not i["overdue"]:
+        if not i["overdue"] or is_marker(i["text"]):  # words removed (consent withdrawn / retention): nothing to chase
             continue
         h = hashlib.sha256(i["text"].encode()).hexdigest()[:12]
         out.append({"key": f"follow_up:{i['source']['conversation_id']}:{h}", "item": i, "severity": "warning" if i["days_overdue"] < 7 else "critical",
