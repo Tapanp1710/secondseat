@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import { useRequireAuth } from '@/components/AuthProvider';
 import { BizContext, NAV } from '@/components/BizContext';
+import { NotificationBell } from '@/components/NotificationBell';
 import { Orb } from '@/components/Orb';
 import { Badge, ErrorBox, SkeletonList, useAsync } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -45,6 +46,7 @@ export default function BizLayout({ children, params }: { children: React.ReactN
             </div>
             <div className="flex items-center gap-2 md:mt-6 md:block md:space-y-2">
               <p className="hidden truncate text-xs text-fog-500 md:block" title={user.email}>{user.display_name ?? user.email}<span className="ml-1 text-fog-600">({business.role})</span></p>
+              <NotificationBell biz={biz} />
               <button onClick={() => void signOut()} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-fog-300 hover:bg-ink-800 hover:text-fog-100">
                 <LogOut size={14} aria-hidden /> Sign out
               </button>

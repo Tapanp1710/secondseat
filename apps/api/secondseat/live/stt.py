@@ -8,10 +8,13 @@
                   deterministically. Every utterance it produces is stored with transcript_origin='dev_fixture' and shown as
                   "Development transcript - not recognised from audio".
 
-No paid or hosted speech service is implemented, and none may be added without the owner's cost approval.
+  sarvam          Sarvam AI (remote, billed per request; needs SARVAM_API_KEY). REST per final segment; optional batch job
+                  with diarization for uploaded meeting recordings. Verified against docs.sarvam.ai only, never live
+                  (docs/sunday/SARVAM.md). No fallback: a missing key disables live audio, a failure is an error.
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -37,6 +40,27 @@ class Transcript:
     confidence: float | None           # 0..1 when the provider gives one; None otherwise (never invented)
     latency_ms: int = 0
     words: list[dict] = field(default_factory=list)
+    language_probability: float | None = None  # Sarvam: only when the language was auto-detected
+    chunks: list[dict] = field(default_factory=list)  # [{text, start_ms, end_ms}] relative to the audio sent
+
+
+def audio_problem(pcm: bytes, min_seconds: float = 0.25, max_seconds: float | None = None,
+                  silence_rms: float = 0.003) -> str | None:
+    """Why this PCM16 mono 16 kHz audio must NOT be sent to a billed provider, or None when it may be.
+    `odd_bytes` / `too_long` are caller errors; `empty`, `too_short` and `silent` are simply not worth a request."""
+    if len(pcm) % 2:
+        return "odd_bytes"
+    if not pcm:
+        return "empty"
+    seconds = len(pcm) / 2 / SAMPLE_RATE
+    if max_seconds is not None and seconds > max_seconds:
+        return "too_long"
+    if seconds < min_seconds:
+        return "too_short"
+    x = pcm16_to_float(pcm)
+    if float(np.sqrt(np.mean(x * x))) < silence_rms:  # about -50 dBFS: digital silence or an unplugged mic
+        return "silent"
+    return None
 
 
 class TranscriptionProvider:
@@ -163,15 +187,22 @@ class SarvamProvider(TranscriptionProvider):
     kind = "remote_stt"
     origin = "sarvam"
     MAX_SECONDS = 30.0
+    MIN_SECONDS = 0.25   # shorter audio is not sent (the segmenter itself drops bursts under 0.3 s)
     MAX_BODY_ERR_CODES = {"invalid_request_error", "unprocessable_entity_error", "insufficient_quota_error",
                           "invalid_api_key_error", "authentication_error", "rate_limit_exceeded_error", "model_call_error",
                           "gateway_timeout_error", "internal_server_error", "billing_service_unavailable_error"}
 
     def __init__(self, api_key: str, model: str, url: str, language: str, client=None, *, mode: str = "",
                  connect_timeout_s: float = 5.0, read_timeout_s: float = 20.0, max_retries: int = 1,
-                 backoff_s: float = 0.5, sleep=time.sleep):
+                 backoff_s: float = 0.5, sleep=time.sleep, with_timestamps: bool = False):
         self._key, self.model, self.url, self.language = api_key, model, url, language
         self.mode = (mode or "").strip()
+        self.with_timestamps = bool(with_timestamps)
+        self.stats = {"requests": 0, "ok": 0, "failed": 0, "refused": 0, "audio_ms": 0}
+        self.last_error: str | None = None   # an error CODE only (never a message body)
+        self.last_error_at: float | None = None
+        self.last_ok_at: float | None = None
+        self._slock = threading.Lock()
         self.connect_timeout_s, self.read_timeout_s = connect_timeout_s, read_timeout_s
         self.max_retries = max(0, min(int(max_retries), 3))
         self.backoff_s, self._sleep = backoff_s, sleep
@@ -195,6 +226,26 @@ class SarvamProvider(TranscriptionProvider):
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
         return buf.getvalue()
+
+    def health(self) -> dict:
+        """Configured / ready / last error class and process-lifetime counters. Never includes the key or any body."""
+        ok, why = self.ready()
+        with self._slock:
+            return {"provider": self.name, "configured": bool(self._key), "ready": ok, "detail": why, "model": self.model,
+                    "language": self.language or "unknown", "with_timestamps": self.with_timestamps,
+                    "last_error": self.last_error, "last_error_at": self.last_error_at, "last_ok_at": self.last_ok_at,
+                    "counters": dict(self.stats), "verified_live": False}
+
+    def _note(self, outcome: str, audio_ms: int = 0, code: str | None = None) -> None:
+        with self._slock:
+            self.stats[outcome] += 1
+            if outcome != "refused":
+                self.stats["requests"] += 1
+                self.stats["audio_ms"] += audio_ms
+            if outcome == "failed":
+                self.last_error, self.last_error_at = code, time.time()
+            elif outcome == "ok":
+                self.last_ok_at = time.time()
 
     def _once(self, wav: bytes, data: dict) -> dict:
         import httpx
@@ -238,25 +289,193 @@ class SarvamProvider(TranscriptionProvider):
         if seconds > self.MAX_SECONDS:
             raise TranscriptionError("audio_too_long", f"segment is {seconds:.1f}s; Sarvam REST accepts at most "
                                      f"{self.MAX_SECONDS:.0f}s. Refused, not truncated")
-        if not pcm:
+        why = audio_problem(pcm, min_seconds=self.MIN_SECONDS)
+        if why:  # empty, very short or silent audio is never sent (and never billed): an honest "no speech"
+            self._note("refused")
             return Transcript("", language, None)
         wav = self._wav(pcm)
         data = {"model": self.model, "language_code": self.language or "unknown"}
         if self.mode and self.model == "saaras:v3":   # `mode` is documented for saaras:v3 only
             data["mode"] = self.mode
+        if self.with_timestamps:
+            data["with_timestamps"] = "true"
         t0 = time.perf_counter()
         attempt = 0
+        audio_ms = int(seconds * 1000)
         while True:
             try:
                 j = self._once(wav, data)
                 break
             except TranscriptionError as e:
                 if not e.retryable or attempt >= self.max_retries:
+                    self._note("failed", audio_ms, e.code)
                     raise
                 self._sleep(self.backoff_s * (2 ** attempt))
                 attempt += 1
-        return Transcript(text=(j.get("transcript") or "").strip(), language=j.get("language_code") or language,
-                          confidence=None, latency_ms=int((time.perf_counter() - t0) * 1000))
+        self._note("ok", audio_ms)
+        return Transcript(text=(j.get("transcript") or "").strip(), language=_lang(j.get("language_code")) or language,
+                          confidence=None, latency_ms=int((time.perf_counter() - t0) * 1000),
+                          language_probability=_prob(j.get("language_probability")), chunks=sarvam_chunks(j.get("timestamps")))
+
+
+_LANG_RE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+
+
+def _lang(v) -> str | None:
+    """A BCP-47 code as Sarvam documents it ("te-IN"), or None. Anything else from the wire is dropped."""
+    return v if isinstance(v, str) and _LANG_RE.match(v) else None
+
+
+def _prob(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(f, 3) if 0.0 <= f <= 1.0 else None
+
+
+def sarvam_chunks(ts, offset_ms: int = 0) -> list[dict]:
+    """Sarvam `timestamps` ({words: [chunk text], start_time_seconds: [...], end_time_seconds: [...]}; the docs say the
+    "words" are sentence/phrase chunks, not words) -> [{text, start_ms, end_ms}], shifted by `offset_ms`. Malformed or
+    mismatched lists give [] rather than invented times."""
+    if not isinstance(ts, dict):
+        return []
+    w, a, b = ts.get("words"), ts.get("start_time_seconds"), ts.get("end_time_seconds")
+    if not (isinstance(w, list) and isinstance(a, list) and isinstance(b, list)) or not (len(w) == len(a) == len(b)):
+        return []
+    out = []
+    for text, s0, s1 in zip(w, a, b):
+        try:
+            s0, s1 = float(s0), float(s1)
+        except (TypeError, ValueError):
+            return []
+        if s0 < 0 or s1 < s0:
+            return []
+        out.append({"text": str(text)[:500], "start_ms": offset_ms + int(round(s0 * 1000)),
+                    "end_ms": offset_ms + int(round(s1 * 1000))})
+    return out[:200]
+
+
+class SarvamBatchClient:
+    """Sarvam batch speech-to-text job with speaker diarization, for uploaded recordings (not realtime).
+
+    HTTP flow (docs.sarvam.ai batch guide for init/status/download; upload-links and start paths and the blob PUT header
+    from the official `sarvamai` Python SDK 0.1.46 source, which the docs use for those steps):
+      1. POST {base}/speech-to-text/job/v1                      {"job_parameters": {...}}            -> job_id
+      2. POST {base}/speech-to-text/job/v1/upload-files         {"job_id", "files": [name]}          -> upload_urls[name].file_url
+      3. PUT  <file_url>  (x-ms-blob-type: BlockBlob; the API key is NOT sent to the storage URL)
+      4. POST {base}/speech-to-text/job/v1/{job_id}/start
+      5. GET  {base}/speech-to-text/job/v1/{job_id}/status      until job_state Completed | Failed
+      6. POST {base}/speech-to-text/job/v1/download-files       {"job_id", "files": [output names]}  -> download_urls
+      7. GET  <download file_url>  -> {"transcript", "language_code", "diarized_transcript": {"entries": [...]}}
+    NOT exercised live (no key). Any failure raises TranscriptionError; nothing falls back to another provider."""
+    TERMINAL = ("Completed", "Failed")
+
+    def __init__(self, api_key: str, base_url: str = "https://api.sarvam.ai", model: str = "saaras:v4",
+                 language: str = "unknown", num_speakers: int | None = None, client=None, *, timeout_s: float = 300.0,
+                 poll_s: float = 5.0, sleep=time.sleep, clock=time.monotonic):
+        self._key, self.base = api_key, base_url.rstrip("/")
+        self.model, self.language, self.num_speakers = model, language, num_speakers
+        self.timeout_s, self.poll_s, self._sleep, self._clock = timeout_s, poll_s, sleep, clock
+        self._client = client
+
+    def _http(self):
+        import httpx
+        if self._client is None:
+            self._client = httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
+        return self._client
+
+    def _call(self, method: str, url: str, *, api: bool = True, **kw):
+        import httpx
+        headers = dict(kw.pop("headers", {}) or {})
+        if api:
+            headers["api-subscription-key"] = self._key
+        try:
+            r = self._http().request(method, url, headers=headers, **kw)
+        except httpx.TimeoutException:
+            raise TranscriptionError("transcription_failed", "Sarvam batch request timed out", retryable=True)
+        except httpx.HTTPError as e:
+            raise TranscriptionError("transcription_failed", f"Sarvam batch network error ({type(e).__name__})", retryable=True)
+        if r.status_code in (401, 403) and api:
+            raise TranscriptionError("provider_unavailable", "Sarvam rejected the API key")
+        if not 200 <= r.status_code < 300:
+            raise TranscriptionError("transcription_failed", f"Sarvam batch step failed, HTTP {r.status_code}",
+                                     retryable=r.status_code == 429 or r.status_code >= 500)
+        return r
+
+    def _json(self, r) -> dict:
+        try:
+            j = r.json()
+            if isinstance(j, dict):
+                return j
+        except ValueError:
+            pass
+        raise TranscriptionError("transcription_failed", "Sarvam batch returned a non-JSON reply")
+
+    def run(self, wav: bytes, name: str = "recording.wav") -> dict:
+        params = {"model": self.model, "language_code": self.language or "unknown", "with_diarization": True,
+                  "with_timestamps": True}
+        if self.num_speakers:
+            params["num_speakers"] = int(self.num_speakers)
+        job = self._json(self._call("POST", f"{self.base}/speech-to-text/job/v1", json={"job_parameters": params}))
+        jid = job.get("job_id")
+        if not isinstance(jid, str) or not jid:
+            raise TranscriptionError("transcription_failed", "Sarvam batch job has no id")
+        up = self._json(self._call("POST", f"{self.base}/speech-to-text/job/v1/upload-files", json={"job_id": jid, "files": [name]}))
+        url = ((up.get("upload_urls") or {}).get(name) or {}).get("file_url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise TranscriptionError("transcription_failed", "Sarvam batch gave no upload URL")
+        self._call("PUT", url, api=False, content=wav, headers={"x-ms-blob-type": "BlockBlob", "Content-Type": "audio/wav"})
+        self._call("POST", f"{self.base}/speech-to-text/job/v1/{jid}/start")
+        t_end = self._clock() + self.timeout_s
+        while True:
+            st = self._json(self._call("GET", f"{self.base}/speech-to-text/job/v1/{jid}/status"))
+            state = st.get("job_state")
+            if state in self.TERMINAL:
+                break
+            if self._clock() >= t_end:
+                raise TranscriptionError("transcription_failed", f"Sarvam batch job did not finish in {self.timeout_s:.0f}s",
+                                         retryable=True)
+            self._sleep(self.poll_s)
+        if state == "Failed":
+            raise TranscriptionError("transcription_failed", "Sarvam batch job failed")
+        outs = [o.get("file_name") for d in (st.get("job_details") or []) for o in (d.get("outputs") or [])
+                if isinstance(o, dict) and isinstance(o.get("file_name"), str)]
+        if not outs:
+            raise TranscriptionError("transcription_failed", "Sarvam batch job finished without an output file")
+        dl = self._json(self._call("POST", f"{self.base}/speech-to-text/job/v1/download-files", json={"job_id": jid, "files": outs[:1]}))
+        durl = ((dl.get("download_urls") or {}).get(outs[0]) or {}).get("file_url")
+        if not isinstance(durl, str) or not durl.startswith("https://"):
+            raise TranscriptionError("transcription_failed", "Sarvam batch gave no download URL")
+        return self._json(self._call("GET", durl, api=False))
+
+
+def diarized_segments(output: dict) -> list[dict]:
+    """Sarvam batch output -> [{speaker_label, speaker_id, text, start_ms, end_ms}] in time order. Provider speaker ids
+    ("0", "1", ...) become "Speaker 1", "Speaker 2", ... in order of first appearance: never a name, never a role.
+    Without a diarized transcript there are no segments (the caller decides; nothing is invented)."""
+    entries = ((output or {}).get("diarized_transcript") or {}).get("entries") if isinstance(output, dict) else None
+    if not isinstance(entries, list):
+        return []
+    labels: dict[str, str] = {}
+    out = []
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        text = str(e.get("transcript") or "").strip()
+        try:
+            s0, s1 = float(e.get("start_time_seconds")), float(e.get("end_time_seconds"))
+        except (TypeError, ValueError):
+            continue
+        if not text or s0 < 0 or s1 < s0:
+            continue
+        sid = str(e.get("speaker_id") if e.get("speaker_id") is not None else "?")[:20]
+        if sid not in labels:
+            labels[sid] = f"Speaker {len(labels) + 1}"
+        out.append({"speaker_label": labels[sid], "speaker_id": sid, "text": text[:4000],
+                    "start_ms": int(round(s0 * 1000)), "end_ms": int(round(s1 * 1000))})
+    out.sort(key=lambda x: (x["start_ms"], x["end_ms"]))
+    return out
 
 
 _providers: dict[str, TranscriptionProvider] = {}
@@ -281,9 +500,50 @@ def get_provider(settings) -> TranscriptionProvider | None:
                                                   settings.sarvam_language, mode=getattr(settings, "sarvam_mode", "") or "",
                                                   connect_timeout_s=getattr(settings, "sarvam_connect_timeout_s", 5.0),
                                                   read_timeout_s=getattr(settings, "sarvam_timeout_s", 20.0),
-                                                  max_retries=getattr(settings, "sarvam_max_retries", 1))
+                                                  max_retries=getattr(settings, "sarvam_max_retries", 1),
+                                                  with_timestamps=bool(getattr(settings, "sarvam_with_timestamps", False)))
             elif name == "faster_whisper":
                 _providers[name] = FasterWhisperProvider(settings.live_stt_model, cpu_threads=settings.live_stt_threads)
             else:
                 return None
         return _providers[name]
+
+
+def batch_client(settings) -> SarvamBatchClient | None:
+    """The diarizing batch client, only when the provider is sarvam, a key is set and SARVAM_BATCH_DIARIZATION is on."""
+    if (getattr(settings, "live_stt_provider", "") or "").lower() != "sarvam" or not getattr(settings, "sarvam_api_key", None):
+        return None
+    if not getattr(settings, "sarvam_batch_diarization", False):
+        return None
+    return SarvamBatchClient(settings.sarvam_api_key, getattr(settings, "sarvam_base_url", "https://api.sarvam.ai"),
+                             settings.sarvam_stt_model, settings.sarvam_language,
+                             num_speakers=getattr(settings, "sarvam_num_speakers", None),
+                             timeout_s=getattr(settings, "sarvam_batch_timeout_s", 300.0))
+
+
+def provider_health(settings) -> dict:
+    """Provider status for operators: which provider, whether it is configured and ready, the last error CODE and
+    counters since process start. Never contains a key, a URL with credentials, or any provider response body."""
+    name = (getattr(settings, "live_stt_provider", None) or "none").lower()
+    out = {"provider": name, "configured": False, "ready": False, "last_error": None, "detail": "",
+           "streaming": False, "batch_diarization": False, "verified_live": False}
+    if name == "none":
+        out["detail"] = "Live transcription is not configured (LIVE_STT_PROVIDER=none)."
+        return out
+    if name == "sarvam":
+        out["batch_diarization"] = bool(getattr(settings, "sarvam_batch_diarization", False))
+        out["streaming"] = False  # segment REST only; see docs/sunday/SARVAM.md "Streaming"
+        if not getattr(settings, "sarvam_api_key", None):
+            out["detail"] = "Sarvam API key is not set: live audio is refused (no fallback)."
+            return out
+    p = get_provider(settings)
+    if p is None:
+        out["detail"] = "Provider not available in this environment."
+        return out
+    if isinstance(p, SarvamProvider):
+        h = p.health()
+        h.update({k: out[k] for k in ("streaming", "batch_diarization")})
+        return h
+    ok, why = p.ready()
+    out.update(configured=True, ready=ok, detail=why)
+    return out

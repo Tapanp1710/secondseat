@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", env_ignore_empty=True)  # KEY= (blank) means unset
 
     environment: str = Field("development", alias="APP_ENV")
     database_url: str = Field(..., alias="DATABASE_URL")          # ss_api role, never the owner
@@ -57,6 +57,44 @@ class Settings(BaseSettings):
     alert_scan_token: str | None = Field(None, alias="ALERT_SCAN_TOKEN", min_length=24)
     alert_scan_interval_s: int = Field(900, alias="ALERT_SCAN_INTERVAL_S")   # 0 disables the in-process loop
     alert_cooldown_days: int = Field(7, alias="ALERT_COOLDOWN_DAYS", ge=0, le=90)
+
+    # Sunday intelligence LLM (optional; docs/sunday/INTELLIGENCE_AND_REASONING.md). Unset/none = deterministic only.
+    # Providers: none | local | openai_compatible | xai | gemini | anthropic. Keys stay on the server and are never logged.
+    # Empty key for xai/gemini reuses XAI_API_KEY / GEMINI_API_KEY; empty model reuses XAI_MODEL / GEMINI_MODEL / LOCAL_LLM_MODEL.
+    sunday_llm_provider: str | None = Field(None, alias="SUNDAY_LLM_PROVIDER")
+    sunday_llm_api_key: str | None = Field(None, alias="SUNDAY_LLM_API_KEY")
+    sunday_llm_base_url: str | None = Field(None, alias="SUNDAY_LLM_BASE_URL")
+    sunday_llm_model: str | None = Field(None, alias="SUNDAY_LLM_MODEL")            # reasoning answers
+    sunday_llm_fast_model: str | None = Field(None, alias="SUNDAY_LLM_FAST_MODEL")  # summary / extraction / classification
+    sunday_llm_fallback_provider: str | None = Field(None, alias="SUNDAY_LLM_FALLBACK_PROVIDER")
+    sunday_llm_fallback_api_key: str | None = Field(None, alias="SUNDAY_LLM_FALLBACK_API_KEY")
+    sunday_llm_fallback_base_url: str | None = Field(None, alias="SUNDAY_LLM_FALLBACK_BASE_URL")
+    sunday_llm_fallback_model: str | None = Field(None, alias="SUNDAY_LLM_FALLBACK_MODEL")
+    sunday_llm_timeout_s: float = Field(15.0, alias="SUNDAY_LLM_TIMEOUT_S", gt=0, le=120)
+    sunday_llm_max_tokens: int = Field(600, alias="SUNDAY_LLM_MAX_TOKENS", ge=50, le=4000)
+    sunday_llm_max_retries: int = Field(1, alias="SUNDAY_LLM_MAX_RETRIES", ge=0, le=3)
+    sunday_ask_per_minute: int = Field(20, alias="SUNDAY_ASK_PER_MINUTE", ge=1, le=600)
+
+    # Sunday operations engine (docs/sunday/OPERATIONS_ENGINE.md): Postgres job queue, scheduler, proactive alerts.
+    # inline = worker thread inside the API; external = `python -m secondseat.sunday.worker`; off = only the cron endpoint.
+    sunday_worker_mode: str = Field("inline", alias="SUNDAY_WORKER_MODE", pattern=r"^(inline|external|off)$")
+    sunday_worker_poll_s: float = Field(5.0, alias="SUNDAY_WORKER_POLL_S", ge=0.2, le=300)
+    sunday_worker_batch: int = Field(5, alias="SUNDAY_WORKER_BATCH", ge=1, le=100)
+    sunday_job_lock_timeout_min: int = Field(10, alias="SUNDAY_JOB_LOCK_TIMEOUT_MIN", ge=1, le=1440)
+    # enables POST /api/sunday/internal/scheduled (header X-Sunday-Cron-Token); unset = the route is 404
+    sunday_cron_token: str | None = Field(None, alias="SUNDAY_CRON_TOKEN", min_length=24)
+    sunday_scan_interval_min: int = Field(15, alias="SUNDAY_SCAN_INTERVAL_MIN", ge=1, le=1440)
+    sunday_memory_sweep_min: int = Field(60, alias="SUNDAY_MEMORY_SWEEP_MIN", ge=5, le=1440)
+    sunday_daily_report_hour_ist: int = Field(21, alias="SUNDAY_DAILY_REPORT_HOUR_IST", ge=0, le=23)
+    sunday_proposal_ttl_hours: int = Field(72, alias="SUNDAY_PROPOSAL_TTL_HOURS", ge=1, le=720)
+
+    # Sarvam extras (voice pipeline, docs/sunday/SARVAM.md). REST: ask for chunk timestamps. Batch (uploads only):
+    # diarized meeting recordings via the async job API; off by default (slower, separate billing).
+    sarvam_with_timestamps: bool = Field(False, alias="SARVAM_WITH_TIMESTAMPS")
+    sarvam_batch_diarization: bool = Field(False, alias="SARVAM_BATCH_DIARIZATION")
+    sarvam_base_url: str = Field("https://api.sarvam.ai", alias="SARVAM_BASE_URL", pattern=r"^https://")
+    sarvam_num_speakers: int | None = Field(None, alias="SARVAM_NUM_SPEAKERS", ge=1, le=20)
+    sarvam_batch_timeout_s: float = Field(300.0, alias="SARVAM_BATCH_TIMEOUT_S", gt=0, le=1800)
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")

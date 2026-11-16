@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useBiz } from '@/components/BizContext';
-import { Card, Empty, ErrorBox, PageTitle, Skeleton, useAsync } from '@/components/ui';
+import { AnalyticsPanel } from '@/components/AnalyticsPanel';
+import { Button, Card, Empty, ErrorBox, PageTitle, Skeleton, inputCls, useAsync } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatPaise, formatPaiseShort, formatQty } from '@/lib/format';
 
@@ -73,6 +75,7 @@ function Insights({ biz }: { biz: string }) {
 
 export default function Dashboard() {
   const { id, business } = useBiz();
+  const router = useRouter();
   const s = useAsync(() => api.summary(id), [id]);
   return (
     <div>
@@ -116,7 +119,12 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+      <form className="mt-6 flex gap-2" role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q'); router.push(`/b/${id}/ask${q ? `?q=${encodeURIComponent(String(q))}` : ''}`); }}>
+        <input name="q" aria-label="Ask Sunday a question" className={inputCls} placeholder="Ask Sunday about your business…" />
+        <Button type="submit" variant="primary">Ask</Button>
+      </form>
       <div className="mt-6"><Insights biz={id} /></div>
+      <AnalyticsPanel biz={id} />
     </div>
   );
 }

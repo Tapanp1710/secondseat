@@ -1,0 +1,75 @@
+# Sunday API on Render — a SEPARATE service from the SecondSeat API in /render.yaml (which stays untouched).
+# Create it in Render: New → Blueprint → this repository → "Blueprint path" = deploy/render.sunday.yaml.
+# Nothing here is applied automatically; creating the Blueprint is the owner's explicit action.
+# Secrets are sync:false: Render asks for them on creation (values: .env.production.example, docs/sunday/ENVIRONMENT_SETUP.md).
+# Full procedure, verification and rollback: docs/sunday/FINAL_DEPLOYMENT_GUIDE.md
+services:
+  - type: web
+    name: sunday-api
+    runtime: python
+    rootDir: apps/api
+    region: singapore           # closest Render region to India; match the Supabase region
+    plan: free                  # sleeps after 15 min idle; the GitHub Actions cron wakes it for scheduled jobs
+    branch: hackathon/sunday-autonomous-build
+    autoDeploy: false           # deploy deliberately (Manual Deploy) after migrations
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "4"
+      - key: LIVE_STT_PROVIDER     # Sarvam; local Whisper cannot run on this instance (measured CPU deficit)
+        value: sarvam
+      - key: LIVE_MAX_STREAMS
+        value: "4"
+      - key: SARVAM_STT_MODEL
+        value: saaras:v4
+      - key: SARVAM_LANGUAGE
+        value: unknown
+      - key: SUNDAY_WORKER_MODE    # inline worker thread; switch to external if you add the worker below
+        value: inline
+      - key: SUNDAY_LLM_PROVIDER   # none = deterministic answers; see ENVIRONMENT_SETUP.md to enable an LLM
+        value: none
+      - key: LLM_PROVIDER
+        value: none
+      - key: DATABASE_URL          # ss_api role via the Supabase transaction pooler (port 6543, sslmode=require)
+        sync: false
+      - key: JWT_SECRET            # >= 32 random characters
+        sync: false
+      - key: ALLOWED_ORIGINS       # the Sunday web origin on Vercel (https)
+        sync: false
+      - key: SARVAM_API_KEY        # Sarvam dashboard → API keys
+        sync: false
+      - key: SUNDAY_CRON_TOKEN     # >= 24 random characters; same value as the GitHub secret SUNDAY_CRON_TOKEN
+        sync: false
+      - key: SUNDAY_LLM_API_KEY    # optional (only if SUNDAY_LLM_PROVIDER is changed)
+        sync: false
+
+# Optional, PAID (Render background workers have no free plan). Only when you need jobs to run continuously without the
+# cron wake-ups. Then set SUNDAY_WORKER_MODE=external on sunday-api.
+#  - type: worker
+#    name: sunday-worker
+#    runtime: python
+#    rootDir: apps/api
+#    region: singapore
+#    plan: starter
+#    branch: hackathon/sunday-autonomous-build
+#    buildCommand: pip install -r requirements.txt
+#    startCommand: python -m secondseat.sunday.worker
+#    envVars:
+#      - key: PYTHON_VERSION
+#        value: 3.11.9
+#      - key: APP_ENV
+#        value: production
+#      - key: SUNDAY_WORKER_MODE   # informational: `python -m secondseat.sunday.worker` always runs the loop
+#        value: external
+#      - key: DATABASE_URL
+#        sync: false
+#      - key: JWT_SECRET
+#        sync: false

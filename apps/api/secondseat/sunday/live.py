@@ -5,6 +5,12 @@ Every speech segment is transcribed, whoever spoke: the customer's words carry t
 Speaker roles for a counter conversation come from the enrolled shopkeeper voice (speaker.verify): match → shopkeeper,
 no_match → customer, uncertain or no enrolment → unknown (and an unknown speaker never makes anything executable).
 Raw audio stays in memory until transcribed and is never stored; voice enrolment stores derived features only.
+
+Remote providers (Sarvam): every request actually sent is recorded in sd.provider_usage (business, audio ms, outcome,
+error code; migration 0028) and the detected language / chunk timestamps go to sd.utterance_stt. Empty, very short or
+silent audio is never sent. A failure is an error event or a 503, never a silent switch to another transcriber.
+Meeting uploads can use Sarvam's batch API with diarization (SARVAM_BATCH_DIARIZATION=true): speakers become
+"Speaker 1", "Speaker 2"... in order of first appearance (never a name). Realtime audio is never diarized.
 """
 from __future__ import annotations
 
@@ -23,7 +29,7 @@ from ..db import get_engine, one
 from ..errors import ApiError
 from ..live.audio import SAMPLE_RATE, Segmenter
 from ..live.streams import LiveManager
-from ..live.stt import TranscriptionError, get_provider
+from ..live.stt import TranscriptionError, audio_problem, batch_client, diarized_segments, get_provider
 from . import conversations as C
 from . import speaker as SPK
 from .core import Member
@@ -35,6 +41,80 @@ _LOCK = threading.Lock()
 MAX_UPLOAD_SECONDS = 300
 MAX_SHOWN_CONFIDENCE = 0.95  # a demo-grade voice match never displays as certainty
 CUSTOMER_MAX_SCORE = 0.25  # speaker v2 evaluation: 0 shopkeepers labelled customer at 0.25 (3 at 0.30); see docs/sunday/SPEAKER_EVAL.md
+
+
+class _Metered:
+    """Per-stream wrapper around the shared provider: records each request sent to a REMOTE provider against the
+    stream's business. Everything else (name, kind, origin, ready, describe) is the wrapped provider's."""
+
+    def __init__(self, inner, business_id: str, conversation_id: str, source: str):
+        self._inner, self._b, self._c, self._source = inner, business_id, conversation_id, source
+
+    def __getattr__(self, k):
+        return getattr(self._inner, k)
+
+    def transcribe(self, pcm: bytes, language, final: bool, **kw):
+        inner = self._inner
+        sent = (final and getattr(inner, "kind", "") == "remote_stt"
+                and audio_problem(pcm, min_seconds=getattr(inner, "MIN_SECONDS", 0.25),
+                                  max_seconds=getattr(inner, "MAX_SECONDS", None)) is None)
+        try:
+            tr = inner.transcribe(pcm, language, final, **kw)
+        except TranscriptionError as e:
+            if sent:
+                record_usage(self._b, self._c, inner.name, "rest", self._source, len(pcm) // 32, "failed", e.code)
+            raise
+        if sent:
+            record_usage(self._b, self._c, inner.name, "rest", self._source, len(pcm) // 32, "ok")
+        return tr
+
+
+def record_usage(business_id: str, conversation_id: str | None, provider: str, api: str, source: str, audio_ms: int,
+                 outcome: str, error_code: str | None = None) -> None:
+    """One durable row per request sent to a remote speech provider. Best effort: a failure to record is logged and
+    never breaks transcription (the provider's own dashboard stays the billing authority)."""
+    log.info('"stt usage business=%s provider=%s api=%s source=%s audio_ms=%d outcome=%s code=%s"', business_id, provider,
+             api, source, audio_ms, outcome, error_code or "-")
+    try:
+        with get_engine().connect() as conn:
+            conn.execute(text("""insert into sd.provider_usage(business_id, conversation_id, provider, api, source, audio_ms, outcome,
+                                 error_code) values (:b, cast(:c as uuid), :p, :a, :s, :ms, :o, :e)"""),
+                         {"b": business_id, "c": conversation_id, "p": provider, "a": api, "s": source, "ms": max(0, int(audio_ms)),
+                          "o": outcome, "e": error_code if error_code and error_code.replace("_", "").isalpha() else None})
+            conn.commit()
+    except Exception as e:  # e.g. migration 0028 not applied yet
+        log.warning('"stt usage not recorded type=%s"', type(e).__name__)
+
+
+def _record_stt(conn, business_id: str, utterance_id: int, provider: str, model: str | None, language: str | None,
+                probability: float | None, chunks: list[dict], speaker_id: str | None = None) -> None:
+    """Language / timestamps / diarization id beside the (immutable) utterance. Only for remote providers."""
+    try:
+        conn.execute(text("""insert into sd.utterance_stt(utterance_id, business_id, provider, model, language_code, language_probability,
+                             chunks, speaker_id) values (:u, :b, :p, :m, :l, :lp, cast(:ch as jsonb), :sp)
+                             on conflict (utterance_id) do nothing"""),
+                     {"u": utterance_id, "b": business_id, "p": provider, "m": (model or None) and model[:40], "l": language,
+                      "lp": probability, "ch": __import__("json").dumps(chunks[:200]), "sp": speaker_id})
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        log.warning('"stt metadata not recorded type=%s"', type(e).__name__)
+
+
+def usage_summary(conn, m: Member, days: int = 30) -> dict:
+    """Requests, audio seconds and failures per provider for THIS business over the last `days` days."""
+    from ..db import rows
+    from .core import require_owner
+    require_owner(m)
+    rs = rows(conn, """select provider, api, count(*) as requests, coalesce(sum(audio_ms), 0) as audio_ms,
+                              count(*) filter (where outcome = 'failed') as failures
+                       from sd.provider_usage where business_id = :b and created_at >= now() - make_interval(days => :d)
+                       group by provider, api order by provider, api""", b=m.business_id, d=days)
+    return {"days": days, "items": [{"provider": r["provider"], "api": r["api"], "requests": int(r["requests"]),
+                                     "audio_seconds": round(int(r["audio_ms"]) / 1000, 1), "failures": int(r["failures"])}
+                                    for r in rs],
+            "note": "Requests actually sent to a remote speech provider (refused empty/silent audio is not sent). "
+                    "The provider's own dashboard is the billing authority."}
 
 
 def provider_info() -> dict:
@@ -80,9 +160,14 @@ def _persist(st, seg, tr, meta) -> list[dict]:
         r = C.add_utterance(conn, m, info["conversation_id"], tr.text, role, f"live-{st.id}-{seg.index}", origin=st.provider.origin,
                             speaker_confidence=conf, speaker_label=label, start_ms=seg.start_ms, end_ms=seg.end_ms,
                             stt_confidence=tr.confidence)
-    u = r["utterance"]
+        u = r["utterance"]
+        if getattr(st.provider, "kind", "") == "remote_stt" and not r.get("duplicate"):
+            _record_stt(conn, m.business_id, u["id"], st.provider.name, getattr(st.provider, "model", None), tr.language,
+                        tr.language_probability, [dict(c, start_ms=c["start_ms"] + seg.start_ms, end_ms=c["end_ms"] + seg.start_ms)
+                                                  for c in (tr.chunks or [])])
     out = [{"type": "final", "text": u["text"], "utterance_id": u["id"], "speaker_role": u["speaker_role"],
-            "speaker_confidence": u["speaker_confidence"], "speaker_label": u["speaker_label"], **meta}]
+            "speaker_confidence": u["speaker_confidence"], "speaker_label": u["speaker_label"],
+            "language_probability": tr.language_probability, **meta}]
     out += [{"type": "transaction", "transaction": t} for t in r["transactions"]]
     out += [{"type": "decision", "decision": d} for d in r["decisions"] if d["status"] in ("pending", "deferred", "needs_clarification")]
     out.append({"type": "conversation_state", "state": r["conversation_state"]})
@@ -108,7 +193,8 @@ def start(conn, m: Member, cid: str, consent: bool) -> dict:
     _prune()
     sid = str(uuid.uuid4())
     st = MANAGER.create(session_id=cid, user_id=m.user_id, user_email="", source_kind="microphone", speaker_policy="unknown",
-                        provider=prov, language="en", stream_id=sid, max_active=get_settings().live_max_streams)
+                        provider=_Metered(prov, m.business_id, cid, "live"), language="en", stream_id=sid,
+                        max_active=get_settings().live_max_streams)
     with _LOCK:
         _STREAMS[sid] = {"business_id": m.business_id, "conversation_id": cid, "user_id": m.user_id, "kind": c["kind"]}
     conn.execute(text("update sd.conversations set source = 'live_audio' where id = :c"), {"c": c["id"]})
@@ -183,12 +269,18 @@ def upload(conn, m: Member, cid: str, data: bytes) -> dict:
     for i in range(0, len(pcm), 32000):
         segments += [s for s in seg.feed(pcm[i:i + 32000]) if s.final]
     segments += seg.flush()
+    if not segments:  # empty or silent recording: refused before any (billed) request
+        raise ApiError(422, "no_speech", "No speech was detected in this recording; nothing was sent for transcription.")
+    key = hashlib.sha256(data).hexdigest()[:24]  # the same recording again adds nothing; a different one never collides
+    bc = batch_client(get_settings()) if c["kind"] == "meeting" and prov.name == "sarvam" else None
+    if bc is not None:
+        return _upload_diarized(conn, m, cid, pcm, key, bc, prov)
     profile = _profile(conn, m.business_id) if c["kind"] == "counter" else None
     added = []
-    key = hashlib.sha256(data).hexdigest()[:24]  # the same recording again adds nothing; a different one never collides
+    metered = _Metered(prov, m.business_id, cid, "upload")
     for s in segments:
         try:
-            tr = prov.transcribe(s.pcm, "en", True, **({"segment_index": s.index} if prov.kind == "development" else {}))
+            tr = metered.transcribe(s.pcm, "en", True, **({"segment_index": s.index} if prov.kind == "development" else {}))
         except TranscriptionError as e:
             raise ApiError(503, "stt_failed", f"Transcription failed ({e.code}); nothing more was added.")
         if not tr.text.strip():
@@ -196,8 +288,48 @@ def upload(conn, m: Member, cid: str, data: bytes) -> dict:
         role, conf, label = role_for(profile, s.pcm, c["kind"])
         r = C.add_utterance(conn, m, cid, tr.text, role, f"upload-{key}-{s.index}", origin="upload" if prov.origin == "live_stt" else prov.origin,
                             speaker_confidence=conf, speaker_label=label, start_ms=s.start_ms, end_ms=s.end_ms, stt_confidence=tr.confidence)
+        if prov.kind == "remote_stt" and not r.get("duplicate"):
+            _record_stt(conn, m.business_id, r["utterance"]["id"], prov.name, getattr(prov, "model", None), tr.language,
+                        tr.language_probability, [dict(x, start_ms=x["start_ms"] + s.start_ms, end_ms=x["end_ms"] + s.start_ms)
+                                                  for x in (tr.chunks or [])])
         added.append(r["utterance"])
     return {"utterances": added, "segments": len(segments), "provider": prov.describe()}
+
+
+def _wav16(pcm: bytes) -> bytes:
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE); w.writeframes(pcm)
+    return b.getvalue()
+
+
+def _upload_diarized(conn, m: Member, cid: str, pcm: bytes, key: str, bc, prov) -> dict:
+    """Meeting recording through Sarvam's batch API with diarization. One utterance per diarized entry, labelled
+    "Speaker N" (role participant, confidence 0.4: diarization separates voices, it does not identify people)."""
+    audio_ms = len(pcm) // 32
+    try:
+        out = bc.run(_wav16(pcm), f"{key}.wav")
+    except TranscriptionError as e:
+        record_usage(m.business_id, cid, "sarvam", "batch", "upload", audio_ms, "failed", e.code)
+        raise ApiError(503, "stt_failed", f"Transcription failed ({e.code}); nothing was added.")
+    record_usage(m.business_id, cid, "sarvam", "batch", "upload", audio_ms, "ok")
+    segs = diarized_segments(out)
+    if not segs:
+        raise ApiError(502, "no_diarization", "Sarvam returned no speaker-separated transcript; nothing was added.")
+    lang = out.get("language_code") if isinstance(out.get("language_code"), str) else None
+    from ..live.stt import _lang
+    lang = _lang(lang)
+    added = []
+    for i, s in enumerate(segs):
+        r = C.add_utterance(conn, m, cid, s["text"], "participant", f"upload-{key}-d{i}", origin="upload",
+                            speaker_confidence=0.4, speaker_label=s["speaker_label"], start_ms=s["start_ms"], end_ms=s["end_ms"],
+                            stt_confidence=None)
+        if not r.get("duplicate"):
+            _record_stt(conn, m.business_id, r["utterance"]["id"], "sarvam", bc.model, lang, None,
+                        [{"text": s["text"][:500], "start_ms": s["start_ms"], "end_ms": s["end_ms"]}], speaker_id=s["speaker_id"])
+        added.append(r["utterance"])
+    return {"utterances": added, "segments": len(segs), "diarized": True,
+            "speakers": sorted({s["speaker_label"] for s in segs}, key=lambda x: int(x.split()[-1])), "provider": prov.describe()}
 
 
 # ───────────── shopkeeper voice ─────────────

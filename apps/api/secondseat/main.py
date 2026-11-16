@@ -31,7 +31,10 @@ async def lifespan(_app):
     from .live.service import warm_provider
     warm_provider()  # no-op unless LIVE_STT_PROVIDER names a local model
     stop = start_alert_loop()
+    from .sunday.worker import start_inline
+    stop_sunday_worker = start_inline()  # SUNDAY_WORKER_MODE=inline (default) runs the Sunday job worker in-process
     yield
+    stop_sunday_worker()
     stop()
 
 
@@ -83,6 +86,11 @@ app.include_router(team_router)
 app.include_router(live_router)  # before meetings_router: /api/meetings/live/* must not match /{session_id}
 app.include_router(meetings_router)
 app.include_router(sunday_router)
+from .routers.sunday_voice import router as sunday_voice_router; app.include_router(sunday_voice_router)  # noqa: E402,E702
+from .routers.sunday_memory import router as sunday_memory_router; app.include_router(sunday_memory_router)  # noqa: E402,E702
+from .routers.sunday_intel import router as sunday_intel_router  # noqa: E402  (Sunday analytics + ask)
+app.include_router(sunday_intel_router)
+from .routers.sunday_ops import router as sunday_ops_router; app.include_router(sunday_ops_router)  # noqa: E402,E702
 
 
 def start_alert_loop():

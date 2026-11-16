@@ -78,6 +78,7 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
     if slow:
         headline.append(f"Not selling: {slow[0]['name']} has stock but no sales in {window_days} days.")
     return {"window_days": window_days, "label": label, "demo_data": demo,
+            "data_label": "synthetic_demo" if demo else "live",  # same vocabulary as /analytics and /ask
             "basis": {"orders": basis["orders"], "days_with_sales": basis["days_with_sales"], "revenue_paise": int(basis["revenue_paise"]),
                       "first_at": basis["first_at"], "last_at": basis["last_at"]},
             "headline": headline, "best_sellers": [strip(r) for r in best], "slow_movers": [strip(r) for r in slow],

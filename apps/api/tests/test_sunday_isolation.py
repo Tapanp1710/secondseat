@@ -58,11 +58,19 @@ ROUTES = {
     ("GET", "/conversations/{cid}/insights"): {},
     ("POST", "/conversations/{cid}/upload"): dict(raw=AUDIO, write=True),
     ("GET", "/memory"): dict(query=_q(q="anything")),
+    ("GET", "/memories"): dict(query=_q(q="anything")),
+    ("POST", "/memories"): dict(json=lambda B: {"kind": "note", "subject": "isolation", "content": f"note {k()}"}, write=True),
+    ("POST", "/memories/{mid}/verify"): dict(owner=True, write=True),
+    ("POST", "/memories/{mid}/outdated"): dict(owner=True, write=True),
+    ("POST", "/memories/extract"): dict(owner=True, write=True),
+    ("GET", "/analytics"): dict(query=_q(days=7)),
+    ("POST", "/ask"): dict(json=lambda B: {"question": "what needs attention today"}),
     ("POST", "/conversations/{cid}/live"): dict(json=lambda B: {"consent": True}, write=True),
     ("POST", "/conversations/{cid}/live/{sid}/chunks"): dict(raw=AUDIO, query=_q(seq=0, offset_ms=0), write=True),
     ("GET", "/conversations/{cid}/live/{sid}/events"): {},
     ("POST", "/conversations/{cid}/live/{sid}/stop"): dict(write=True),
     ("GET", "/speaker"): {},
+    ("GET", "/live/usage"): dict(owner=True),
     ("POST", "/speaker/enrol"): dict(raw=AUDIO, owner=True, write=True),
     ("POST", "/speaker/verify"): dict(raw=AUDIO),
     ("GET", "/decisions"): {},
@@ -72,6 +80,22 @@ ROUTES = {
     ("POST", "/decisions/{did}/defer"): dict(json=lambda B: {"idempotency_key": k()}, write=True),
     ("POST", "/decisions/{did}/clarify"): dict(json=lambda B: {"idempotency_key": k(), "note": "which one?"}, write=True),
     ("POST", "/decisions/{did}/edit"): dict(json=lambda B: {"idempotency_key": k(), "expected_version": 1, "qty_milli": 1000}, write=True),
+    # operations engine (routers/sunday_ops.py)
+    ("GET", "/operations"): {},
+    ("GET", "/operations/{aid}"): {},
+    ("POST", "/operations"): dict(json=lambda B: {"kind": "daily_report", "idempotency_key": k()}, owner=True, write=True),
+    ("POST", "/operations/{aid}/approve"): dict(json=lambda B: {"expected_version": 1, "idempotency_key": k(), "expected_payload_hash": "0" * 64},
+                                                owner=True, write=True),
+    ("POST", "/operations/{aid}/reject"): dict(json=lambda B: {"idempotency_key": k()}, owner=True, write=True),
+    ("POST", "/operations/{aid}/cancel"): dict(json=lambda B: {"idempotency_key": k()}, owner=True, write=True),
+    ("GET", "/reports"): {},
+    ("GET", "/reports/{rid}"): {},
+    ("GET", "/purchase-orders"): {},
+    ("GET", "/notifications"): {},
+    ("POST", "/notifications/read-all"): dict(write=True),
+    ("POST", "/notifications/{nid}/read"): dict(write=True),
+    ("GET", "/alert-settings"): {},
+    ("POST", "/alert-settings"): dict(json=lambda B: {"cooldown_hours": 13}, owner=True, write=True),
 }
 
 
@@ -126,7 +150,8 @@ class Biz:
         self.pnames = [r[0] for r in sql("select name from sd.products where business_id = %s", slug)]
 
     def ids(self):
-        return dict(biz=self.slug, pid=self.pid, cid=self.cid, sid=self.sid, did=self.did)
+        return dict(biz=self.slug, pid=self.pid, cid=self.cid, sid=self.sid, did=self.did, mid=self.mid,
+                    aid=self.aid, rid=self.rid, nid=self.nid)
 
 
 def _mk_decision(B, status="pending"):
@@ -154,6 +179,16 @@ def world(app):
         B.oid = o.json()["id"]
         B.did = _mk_decision(B)
         B.sid = str(uuid.uuid4())
+        B.mid = sql("""insert into sd.memories(business_id, kind, subject, content, status, confidence, source_type, dedupe_key)
+                       values (%s, 'note', %s, %s, 'inferred', 0.5, 'user', encode(extensions.digest(%s, 'sha256'), 'hex')) returning id""",
+                    B.slug, f"memo {B.token_text}", f"memory {B.token_text}", B.token_text)[0][0]
+        B.aid = sql("""insert into sd.actions(business_id, kind, title, payload, payload_hash, source, created_by)
+                       values (%s, 'daily_report', %s, '{"date": "2026-01-01"}', encode(extensions.digest(%s, 'sha256'), 'hex'), 'user', 'sunday')
+                       returning id""", B.slug, f"report {B.token_text}", B.token_text)[0][0]
+        B.rid = sql("""insert into sd.reports(business_id, kind, report_date, action_id, data) values (%s, 'daily', '2026-01-01', %s, '{}')
+                       returning id""", B.slug, B.aid)[0][0]
+        B.nid = sql("insert into sd.notifications(business_id, kind, severity, title) values (%s, 'low_stock', 'info', %s) returning id",
+                    B.slug, f"note {B.token_text}")[0][0]
         L._STREAMS[B.sid] = {"business_id": B.slug, "conversation_id": B.cid, "user_id": B.uid, "kind": B.kind}
     yield K, W
     for B in (K, W):
@@ -262,7 +297,7 @@ def _variants(key):
 
 
 CASES_C = [(key, v) for key in MATRIX for v in _variants(key)]
-BOGUS = dict(pid=BOGUS_INT, did=BOGUS_INT, cid=BOGUS_UUID, sid=BOGUS_UUID)
+BOGUS = dict(pid=BOGUS_INT, did=BOGUS_INT, cid=BOGUS_UUID, sid=BOGUS_UUID, mid=BOGUS_INT, aid=BOGUS_INT, rid=BOGUS_INT, nid=BOGUS_INT)
 
 
 @pytest.mark.parametrize("who", ["kirana_caller", "wovenwhale_caller"])
@@ -304,7 +339,10 @@ OWNER_ONLY = [x for x in MATRIX if ROUTES[x].get("owner")]
 
 
 def test_d_owner_only_catalogue_is_what_the_api_documents():
-    assert {x[1] for x in OWNER_ONLY} == {"/products/{pid}", "/products/{pid}/restock", "/speaker/enrol"}
+    assert {x[1] for x in OWNER_ONLY} == {"/products/{pid}", "/products/{pid}/restock", "/speaker/enrol",
+                                                 "/memories/{mid}/verify", "/memories/{mid}/outdated", "/memories/extract",
+                                                 "/operations", "/operations/{aid}/approve", "/operations/{aid}/reject",
+                                                 "/operations/{aid}/cancel", "/alert-settings", "/live/usage"}
 
 
 @pytest.mark.parametrize("key", OWNER_ONLY, ids=case_ids(OWNER_ONLY))

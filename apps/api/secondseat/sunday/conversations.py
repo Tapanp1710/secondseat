@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from ..db import one, rows, scalar
 from ..errors import ApiError
 from . import decisions as D
-from .core import Member
+from .core import Member, _event_hook
 
 COMMAND_MIN_CONFIDENCE = 0.6
 MAX_COUNTER_UTTERANCES = 200    # a counter conversation is a few exchanges; longer ones must be split (bounded analysis)
@@ -93,6 +93,7 @@ def end(conn: Connection, m: Member, cid: str) -> dict:
                      {"c": c["id"]})
         if c["kind"] == "counter":
             _reanalyse(conn, m, c, ended=True)
+        _event_hook(conn, m.business_id, "conversation_ended", c["id"])
         conn.commit()
     try:
         from .live import stop_for_conversation  # live capture never outlives its conversation
@@ -311,6 +312,7 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
     for tp in out.get("topics", []):
         ins("topic", tp)
+    _event_hook(conn, m.business_id, "meeting_analysed", c["id"])
     conn.commit()
     return insights(conn, m, cid)
 

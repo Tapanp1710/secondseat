@@ -29,7 +29,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..db import one, rows, scalar
 from ..errors import ApiError
-from .core import Member, _order, _sell, line_total
+from .core import Member, _event_hook, _order, _sell, line_total
 
 OPEN = ("pending", "deferred", "needs_clarification")
 STALE_AFTER = timedelta(hours=48)
@@ -133,6 +133,7 @@ def propose(conn: Connection, business_id: str, conversation_id: str | None, tra
                         "tt": total, "cf": confidence, "u": uncertainty, "qq": question, "e": json.dumps(evidence)}).scalar()
     _event(conn, business_id, did, "created", None, None, {"confidence": confidence, "uncertainty": uncertainty,
                                                            "list_price_paise": _list_price(conn, business_id, product)})
+    _event_hook(conn, business_id, "decision_created", did)
     return {"id": did, "changed": True}
 
 
@@ -261,6 +262,7 @@ def confirm(conn: Connection, m: Member, did: int, key: str, expected_version: i
         _event(conn, m.business_id, did, "confirmed", m.user_id, key,
                {"order_id": oid, "version": expected_version, "product_id": d["product_id"], "qty_milli": d["qty_milli"],
                 "unit_price_paise": d["unit_price_paise"], "total_paise": total, "list_price_paise": p["price_paise"]})
+        _event_hook(conn, m.business_id, "decision_confirmed", did)
         conn.commit()
     except IntegrityError:
         conn.rollback()  # a concurrent identical request recorded it first

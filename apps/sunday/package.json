@@ -8,7 +8,8 @@
     "start": "next start -p 3200",
     "lint": "next lint",
     "e2e": "playwright test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "env:check": "node ../../scripts/run_env_check.mjs"
   },
   "dependencies": {
     "lucide-react": "0.468.0",
@@ -29,5 +30,7 @@
     "typescript": "5.7.2",
     "vitest": "4.1.12"
   },
-  "overrides": { "postcss": "8.5.32" }
+  "overrides": {
+    "postcss": "8.5.32"
+  }
 }

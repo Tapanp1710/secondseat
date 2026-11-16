@@ -40,6 +40,15 @@ def member(conn: Connection, user: dict, biz: str) -> Member:
     return Member(r["id"], r["kind"], r["name"], r["role"], user["id"])
 
 
+def _event_hook(conn: Connection, business_id: str, event: str, ref_id) -> None:
+    """Queue background work (memory extraction, a debounced proactive scan) in the same transaction. Never raises."""
+    try:
+        from .jobs import enqueue_after_event
+    except ImportError:  # pragma: no cover
+        return
+    enqueue_after_event(conn, business_id, event, ref_id)
+
+
 def require_owner(m: Member) -> None:
     if not m.owner:
         raise ApiError(403, "forbidden", "Only the business owner can do this.")
@@ -163,6 +172,7 @@ def create_order(conn: Connection, m: Member, items: list[dict], key: str, custo
                             "u": m.user_id}).scalar()
         for pid, q, price, line in lines:
             _sell(conn, m, oid, pid, q, price, line, "storefront_order")
+        _event_hook(conn, m.business_id, "order_created", oid)
         conn.commit()
     except IntegrityError:
         conn.rollback()  # a concurrent request with the same key won: return its order

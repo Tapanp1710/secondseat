@@ -203,3 +203,61 @@ export function errorText(e: unknown, fallback = 'Something went wrong.'): strin
   }
   return e instanceof Error ? e.message : fallback;
 }
+
+// ---------- Sunday v2: ask, memories, operations, notifications, analytics ----------
+export type EvidenceRef = { type: string; id: string | number; label?: string };
+export type DataLabel = 'synthetic_demo' | 'live' | string;
+export type MemoryStatus = 'verified' | 'user_provided' | 'inferred' | 'hypothesis' | 'outdated' | string;
+export type AskMemory = { id: number | string; kind: string; subject: string; content: string; status: MemoryStatus; confidence: number | null; source_type: string | null; source_id: string | number | null };
+export type AskResult = {
+  answer: string; intent: string; figures: { label: string; value: string | number; unit?: string | null }[];
+  evidence: EvidenceRef[]; memories: AskMemory[]; uncertainty: string | null; method: string; data_label: DataLabel;
+};
+export type BizMemory = AskMemory & {
+  source_label?: string | null; observed_at?: string | null; valid_until?: string | null; times_seen?: number; created_at?: string; updated_at?: string;
+};
+export type OperationItem = {
+  id: number; kind: string; status: string; title: string; rationale: string | null; evidence: EvidenceRef[]; payload: Record<string, unknown> | null;
+  payload_hash: string; version: number; created_by: string | null; created_at: string; updated_at: string; result: unknown; due_at: string | null; expires_at: string | null;
+};
+export type OperationEvent = { event: string; actor: string | null; actor_label?: string | null; at?: string; created_at?: string; detail?: unknown };
+export type OperationDetail = OperationItem & { events: OperationEvent[] };
+export type ReportItem = { id: number; kind?: string; title?: string; created_at?: string; body?: unknown; data_label?: DataLabel; [k: string]: unknown };
+export type PurchaseOrder = { id: number; status?: string; supplier?: string | null; lines?: unknown[]; total_paise?: number; created_at?: string; [k: string]: unknown };
+export type NotificationItem = { id: number; kind: string; severity: string; title: string; body: string | null; link: string | null; created_at: string; read_at: string | null };
+export type AlertSettings = Record<string, number | boolean | string | null>;
+
+const bz = (biz: string) => `/api/sunday/b/${encodeURIComponent(biz)}`;
+
+export const apiV2 = {
+  ask: (biz: string, question: string) => post<AskResult>(`${bz(biz)}/ask`, { question }),
+  memories: (biz: string, p: { q?: string; kind?: string; status?: string; limit?: number }) =>
+    json<{ items: BizMemory[]; data_label?: DataLabel }>(`${bz(biz)}/memories${qs(p)}`),
+  verifyMemory: (biz: string, id: number | string) => post<unknown>(`${bz(biz)}/memories/${encodeURIComponent(id)}/verify`),
+  outdateMemory: (biz: string, id: number | string) => post<unknown>(`${bz(biz)}/memories/${encodeURIComponent(id)}/outdated`),
+  addNote: (biz: string, subject: string, content: string) => post<unknown>(`${bz(biz)}/memories`, { kind: 'note', subject, content }),
+  extractMemories: (biz: string) => post<{ written: number }>(`${bz(biz)}/memories/extract`),
+
+  operations: (biz: string, status?: string) => json<{ items: OperationItem[] }>(`${bz(biz)}/operations${qs({ status })}`),
+  operation: (biz: string, id: number) => json<OperationDetail>(`${bz(biz)}/operations/${encodeURIComponent(id)}`),
+  approveOperation: (biz: string, op: Pick<OperationItem, 'id' | 'version' | 'payload_hash'>, idempotency_key: string) =>
+    post<unknown>(`${bz(biz)}/operations/${encodeURIComponent(op.id)}/approve`, { expected_version: op.version, idempotency_key, expected_payload_hash: op.payload_hash }),
+  rejectOperation: (biz: string, id: number, idempotency_key: string = crypto.randomUUID()) =>
+    post<unknown>(`${bz(biz)}/operations/${encodeURIComponent(id)}/reject`, { idempotency_key }),
+  cancelOperation: (biz: string, id: number, idempotency_key: string = crypto.randomUUID()) =>
+    post<unknown>(`${bz(biz)}/operations/${encodeURIComponent(id)}/cancel`, { idempotency_key }),
+  /** reminder: `text` (and optional due_at); purchase_order_draft without lines is filled from the reorder rule by the server. */
+  createOperation: (biz: string, body: { kind: 'daily_report' | 'purchase_order_draft' | 'reminder'; text?: string; due_at?: string }, idempotency_key: string = crypto.randomUUID()) =>
+    post<unknown>(`${bz(biz)}/operations`, { ...body, idempotency_key }),
+  reports: (biz: string, kind = 'daily') => json<{ items: ReportItem[] }>(`${bz(biz)}/reports${qs({ kind })}`),
+  report: (biz: string, id: number) => json<ReportItem>(`${bz(biz)}/reports/${encodeURIComponent(id)}`),
+  purchaseOrders: (biz: string) => json<{ items: PurchaseOrder[] }>(`${bz(biz)}/purchase-orders`),
+
+  notifications: (biz: string, unread = true) => json<{ items: NotificationItem[]; unread_count: number }>(`${bz(biz)}/notifications${qs({ unread: unread ? 1 : undefined })}`),
+  markRead: (biz: string, id: number) => post<unknown>(`${bz(biz)}/notifications/${encodeURIComponent(id)}/read`),
+  markAllRead: (biz: string) => post<unknown>(`${bz(biz)}/notifications/read-all`),
+  alertSettings: (biz: string) => json<AlertSettings | { settings: AlertSettings }>(`${bz(biz)}/alert-settings`),
+  saveAlertSettings: (biz: string, s: AlertSettings) => post<unknown>(`${bz(biz)}/alert-settings`, s),
+
+  analytics: (biz: string, days: 7 | 14 | 30) => json<unknown>(`${bz(biz)}/analytics${qs({ days })}`),
+};

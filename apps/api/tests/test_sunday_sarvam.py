@@ -158,7 +158,8 @@ def test_over_long_audio_is_refused_not_truncated_and_never_sent():
     with pytest.raises(TranscriptionError) as e:
         provider(lambda r: calls.append(r) or httpx.Response(200, json={"transcript": "x"})).transcribe(long_pcm, None, final=True)
     assert e.value.code == "audio_too_long" and not e.value.retryable and calls == []
-    ok = b"\x00\x00" * (16000 * 30)
+    # exactly 30 s is still accepted (real audio: digital silence is now refused before billing, see below)
+    ok = (np.sin(np.arange(16000 * 30) / 16000 * 2 * np.pi * 220) * 8000).astype("<i2").tobytes()
     assert provider(lambda r: httpx.Response(200, json={"transcript": "x"})).transcribe(ok, None, final=True).text == "x"
 
 
@@ -200,3 +201,187 @@ def test_key_never_appears_in_errors_or_logs(caplog):
         msgs.append(str(e.value))
     assert not any(KEY in m for m in msgs)
     assert KEY not in caplog.text and KEY not in repr(provider(lambda r: httpx.Response(200, json={})).describe())
+
+
+# ───────────── timestamps, language metadata, audio validation, health (mock HTTP only) ─────────────
+
+def test_with_timestamps_is_requested_and_chunks_are_mapped_to_ms():
+    seen = {}
+
+    def handler(req):
+        seen["body"] = req.content
+        return httpx.Response(200, json={"transcript": "yabhai aidu", "language_code": "te-IN", "language_probability": 0.91,
+                                         "timestamps": {"words": ["yabhai aidu"], "start_time_seconds": [0.12],
+                                                        "end_time_seconds": [0.98]}})
+    t = provider(handler, with_timestamps=True).transcribe(PCM, None, final=True)
+    assert b'name="with_timestamps"' in seen["body"] and b"true" in seen["body"]
+    assert t.language == "te-IN" and t.language_probability == 0.91
+    assert t.chunks == [{"text": "yabhai aidu", "start_ms": 120, "end_ms": 980}]
+
+
+def test_timestamps_are_not_requested_by_default():
+    seen = {}
+
+    def handler(req):
+        seen["b"] = req.content
+        return httpx.Response(200, json={"transcript": "x"})
+    provider(handler).transcribe(PCM, None, True)
+    assert b"with_timestamps" not in seen["b"]
+
+
+def test_malformed_language_and_timestamps_are_dropped_not_invented():
+    from secondseat.live.stt import sarvam_chunks
+    t = provider(lambda r: httpx.Response(200, json={"transcript": "x", "language_code": "<script>", "language_probability": 7,
+                                                     "timestamps": {"words": ["a", "b"], "start_time_seconds": [0.1],
+                                                                    "end_time_seconds": [0.2]}})).transcribe(PCM, "en", True)
+    assert t.language == "en" and t.language_probability is None and t.chunks == []
+    assert sarvam_chunks({"words": ["a"], "start_time_seconds": [0.5], "end_time_seconds": [0.2]}) == []
+    assert sarvam_chunks({"words": ["a"], "start_time_seconds": [0.5], "end_time_seconds": [0.75]}, offset_ms=1000) == \
+        [{"text": "a", "start_ms": 1500, "end_ms": 1750}]
+
+
+@pytest.mark.parametrize("pcm,reason", [(b"", "empty"), (b"\x00\x00" * 16000, "silent"), (PCM[:3200], "too_short")],
+                         ids=["empty", "silent", "too_short"])
+def test_empty_silent_or_tiny_audio_is_never_sent(pcm, reason):
+    from secondseat.live.stt import audio_problem
+    calls = []
+    p = provider(lambda r: calls.append(r) or httpx.Response(200, json={"transcript": "x"}))
+    assert audio_problem(pcm) == reason
+    t = p.transcribe(pcm, None, final=True)
+    assert t.text == "" and calls == [] and p.stats["refused"] == 1 and p.stats["requests"] == 0
+
+
+def test_health_reports_counters_and_last_error_code_without_secrets():
+    p = provider(lambda r: httpx.Response(429, json={"error": {"message": KEY}}), max_retries=0)
+    with pytest.raises(TranscriptionError):
+        p.transcribe(PCM, None, True)
+    h = p.health()
+    assert (h["configured"], h["ready"], h["last_error"], h["verified_live"]) == (True, True, "transcription_failed", False)
+    assert h["counters"]["requests"] == 1 and h["counters"]["failed"] == 1 and h["counters"]["audio_ms"] == 1000
+    assert KEY not in repr(h)
+
+
+def _settings(**kw):
+    base = dict(live_stt_provider="sarvam", is_production=False, sarvam_api_key=None, sarvam_stt_model="saaras:v4",
+                sarvam_stt_url="https://x", sarvam_language="unknown", sarvam_batch_diarization=False)
+    base.update(kw)
+    return type("S", (), base)
+
+
+def test_provider_health_function_states_none_missing_key_and_ready():
+    import secondseat.live.stt as m
+    from secondseat.live.stt import provider_health
+    assert provider_health(_settings(live_stt_provider="none"))["ready"] is False
+    h = provider_health(_settings())
+    assert (h["configured"], h["ready"], h["streaming"]) == (False, False, False) and "SARVAM" not in str(h)
+    m._providers.pop("sarvam", None)
+    try:
+        h = provider_health(_settings(sarvam_api_key=KEY, sarvam_batch_diarization=True))
+        assert (h["configured"], h["ready"], h["batch_diarization"], h["streaming"]) == (True, True, True, False)
+        assert KEY not in repr(h)
+    finally:
+        m._providers.pop("sarvam", None)
+
+
+# ───────────── batch API with diarization (meeting uploads) ─────────────
+
+BATCH_OUT = {"request_id": "r1", "transcript": "...", "language_code": "en-IN",
+             "diarized_transcript": {"entries": [
+                 {"transcript": "We launch the linen edit on Friday.", "start_time_seconds": 0.5, "end_time_seconds": 2.9, "speaker_id": "1"},
+                 {"transcript": "Rohit will confirm the fabric by Monday.", "start_time_seconds": 3.4, "end_time_seconds": 6.0, "speaker_id": "0"},
+                 {"transcript": "Agreed.", "start_time_seconds": 6.2, "end_time_seconds": 6.8, "speaker_id": "1"}]}}
+
+
+def batch_handler(log, states=("Running", "Completed"), output=BATCH_OUT, init_status=200):
+    import json
+    st = list(states)
+
+    def handler(req: httpx.Request):
+        log.append((req.method, str(req.url), req.headers.get("api-subscription-key"), req.headers.get("x-ms-blob-type")))
+        u = str(req.url)
+        if u == "https://api.sarvam.ai/speech-to-text/job/v1":
+            if init_status != 200:
+                return httpx.Response(init_status, json={"error": {"message": KEY}})
+            body = json.loads(req.content)
+            log.append(("params", body["job_parameters"]))
+            return httpx.Response(200, json={"job_id": "job-1", "job_state": "Accepted", "storage_container_type": "Azure",
+                                              "job_parameters": body["job_parameters"]})
+        if u.endswith("/upload-files"):
+            return httpx.Response(200, json={"job_id": "job-1", "job_state": "Accepted", "storage_container_type": "Azure",
+                                             "upload_urls": {"rec.wav": {"file_url": "https://blob.example/in/rec.wav?sig=1"}}})
+        if u.startswith("https://blob.example/in/"):
+            return httpx.Response(201)
+        if u.endswith("/job-1/start"):
+            return httpx.Response(200, json={"job_id": "job-1", "job_state": "Pending"})
+        if u.endswith("/job-1/status"):
+            s = st.pop(0) if len(st) > 1 else st[0]
+            return httpx.Response(200, json={"job_id": "job-1", "job_state": s, "created_at": "", "updated_at": "",
+                                             "storage_container_type": "Azure",
+                                             "job_details": [{"inputs": [{"file_name": "rec.wav", "file_id": "0"}],
+                                                              "outputs": [{"file_name": "0.json", "file_id": "0"}],
+                                                              "state": "Success"}]})
+        if u.endswith("/download-files"):
+            return httpx.Response(200, json={"job_id": "job-1", "job_state": "Completed", "storage_container_type": "Azure",
+                                             "download_urls": {"0.json": {"file_url": "https://blob.example/out/0.json?sig=2"}}})
+        if u.startswith("https://blob.example/out/"):
+            return httpx.Response(200, json=output)
+        return httpx.Response(404)
+    return handler
+
+
+def batch(handler, **kw):
+    from secondseat.live.stt import SarvamBatchClient
+    kw.setdefault("sleep", lambda s: None)
+    return SarvamBatchClient(KEY, "https://api.sarvam.ai", "saaras:v4", "unknown", num_speakers=2,
+                             client=httpx.Client(transport=httpx.MockTransport(handler)), **kw)
+
+
+def test_batch_flow_follows_the_documented_steps_and_never_sends_the_key_to_storage():
+    log = []
+    out = batch(batch_handler(log)).run(b"RIFF....WAVE", "rec.wav")
+    assert out == BATCH_OUT
+    calls = [(x[0], x[1]) for x in log if x[0] != "params"]
+    assert calls == [("POST", "https://api.sarvam.ai/speech-to-text/job/v1"),
+                     ("POST", "https://api.sarvam.ai/speech-to-text/job/v1/upload-files"),
+                     ("PUT", "https://blob.example/in/rec.wav?sig=1"),
+                     ("POST", "https://api.sarvam.ai/speech-to-text/job/v1/job-1/start"),
+                     ("GET", "https://api.sarvam.ai/speech-to-text/job/v1/job-1/status"),
+                     ("GET", "https://api.sarvam.ai/speech-to-text/job/v1/job-1/status"),
+                     ("POST", "https://api.sarvam.ai/speech-to-text/job/v1/download-files"),
+                     ("GET", "https://blob.example/out/0.json?sig=2")]
+    for m, u, key, _blob in [x for x in log if x[0] != "params"]:
+        assert (key == KEY) == u.startswith("https://api.sarvam.ai")  # the key goes to Sarvam only, never to storage URLs
+    assert next(x for x in log if x[0] == "params")[1] == {"model": "saaras:v4", "language_code": "unknown",
+                                                          "with_diarization": True, "with_timestamps": True, "num_speakers": 2}
+    assert [x[3] for x in log if x[0] == "PUT"] == ["BlockBlob"]
+
+
+def test_diarized_entries_become_numbered_speakers_in_order_of_first_appearance():
+    from secondseat.live.stt import diarized_segments
+    segs = diarized_segments(BATCH_OUT)
+    assert [(s["speaker_label"], s["speaker_id"], s["start_ms"], s["end_ms"]) for s in segs] == [
+        ("Speaker 1", "1", 500, 2900), ("Speaker 2", "0", 3400, 6000), ("Speaker 1", "1", 6200, 6800)]
+    assert diarized_segments({"transcript": "no diarization here"}) == []
+    assert diarized_segments({"diarized_transcript": {"entries": [{"transcript": "x", "start_time_seconds": "bad"}]}}) == []
+
+
+def test_batch_job_failure_timeout_and_bad_key_are_errors_not_fallbacks():
+    with pytest.raises(TranscriptionError) as e:
+        batch(batch_handler([], states=("Failed",))).run(b"x", "rec.wav")
+    assert "failed" in str(e.value)
+    ticks = iter(range(0, 10_000, 100))
+    with pytest.raises(TranscriptionError) as e:
+        batch(batch_handler([], states=("Running",)), timeout_s=250, clock=lambda: next(ticks)).run(b"x", "rec.wav")
+    assert "did not finish" in str(e.value) and e.value.retryable
+    with pytest.raises(TranscriptionError) as e:
+        batch(batch_handler([], init_status=403)).run(b"x", "rec.wav")
+    assert e.value.code == "provider_unavailable" and KEY not in str(e.value)
+
+
+def test_batch_client_only_when_sarvam_key_and_flag_are_set():
+    from secondseat.live.stt import batch_client
+    assert batch_client(_settings(sarvam_api_key=KEY)) is None                          # flag off
+    assert batch_client(_settings(sarvam_batch_diarization=True)) is None               # no key
+    assert batch_client(_settings(live_stt_provider="faster_whisper", sarvam_api_key=KEY, sarvam_batch_diarization=True)) is None
+    b = batch_client(_settings(sarvam_api_key=KEY, sarvam_batch_diarization=True))
+    assert b is not None and b.base == "https://api.sarvam.ai"

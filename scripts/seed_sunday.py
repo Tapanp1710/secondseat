@@ -54,6 +54,20 @@ KIRANA = [
     ("HOU-SOP", "Soap", "Household", "piece", 35, 50, 10, ["soap", "sabun"]),
     ("HOU-DET", "Detergent", "Household", "kg", 110, 20, 5, ["detergent", "surf", "washing powder"]),
 ]
+# Devanagari and Telugu (romanised + script) names, so spoken Hindi/Telugu transcripts resolve products
+# (docs/sunday/VOICE_PIPELINE.md). Added to new catalogues and merged into existing ones (idempotent).
+LOCAL_ALIASES = {
+    "VEG-POT": ["आलू", "bangaladumpa", "alugadda", "బంగాళాదుంప"], "VEG-ONI": ["प्याज", "ullipaya", "ఉల్లిపాయ"],
+    "VEG-TOM": ["टमाटर", "tamata", "టమాటా"], "VEG-GIN": ["अदरक", "allam"], "VEG-GAR": ["लहसुन", "vellulli"],
+    "VEG-CHI": ["हरी मिर्च", "pachimirchi"], "VEG-COR": ["धनिया", "kothimeera"], "FRU-BAN": ["केला", "केले", "aratipandu"],
+    "FRU-APP": ["सेब"], "GRN-RIC": ["चावल", "biyyam", "బియ్యం"], "GRN-ATT": ["आटा", "godhuma pindi"],
+    "PUL-TOO": ["अरहर दाल", "दाल", "kandi pappu", "pappu"], "PUL-MOO": ["मूंग दाल", "pesara pappu"],
+    "PUL-CHA": ["चना दाल", "senaga pappu"], "OIL-SUN": ["तेल", "nune"], "OIL-MUS": ["सरसों का तेल", "ava nune"],
+    "OIL-GHE": ["घी", "neyyi"], "SPC-SUG": ["चीनी", "शक्कर", "panchadara", "chakkera"], "SPC-SAL": ["नमक", "uppu"],
+    "SPC-TUR": ["हल्दी", "pasupu"], "SPC-CHL": ["लाल मिर्च", "karam"], "DAI-MLK": ["दूध", "paalu"], "DAI-CUR": ["दही", "perugu"],
+    "DAI-PAN": ["पनीर"], "BAK-EGG": ["अंडे", "अंडा", "gudlu"], "BEV-TEA": ["चाय", "tea podi"], "HOU-SOP": ["साबुन", "sabbu"],
+}
+KIRANA = [(s, n, c, u, pr, st, lo, al + [x for x in LOCAL_ALIASES.get(s, []) if x not in al]) for s, n, c, u, pr, st, lo, al in KIRANA]
 WOVENWHALE = [
     ("WW-KUR-LIN", "Linen kurta (autumn)", "Kurtas", "piece", 1899, 42, 10, ["linen kurta", "kurta"]),
     ("WW-KUR-COT", "Cotton block-print kurta", "Kurtas", "piece", 1299, 65, 12, ["cotton kurta", "block print kurta"]),
@@ -66,6 +80,38 @@ WOVENWHALE = [
     ("WW-TOT-CAN", "Canvas tote", "Accessories", "piece", 549, 90, 15, ["tote", "bag"]),
     ("WW-FAB-LIN", "Linen fabric (per metre)", "Fabric", "piece", 449, 300, 60, ["linen fabric", "fabric"]),
 ]
+
+# Synthetic suppliers (migration 0026). (name, phone, email, product categories / sku prefixes they supply). Fictional:
+# the phone numbers are not real (+91 00000 …) and the e-mail domain is the reserved .invalid TLD; nothing is ever sent.
+SUPPLIERS = {
+    "kirana": [
+        ("Fresh Farm Vegetables (synthetic)", "+91 00000 00101", "orders@freshfarm.example.invalid", ["Vegetables", "Fruits"]),
+        ("Annapurna Grains & Pulses (synthetic)", "+91 00000 00102", "sales@annapurna.example.invalid", ["Grains", "Pulses", "Staples", "Spices"]),
+        ("Daily Dairy Co. (synthetic)", "+91 00000 00103", None, ["Dairy", "Bakery"]),
+        ("City Wholesale FMCG (synthetic)", "+91 00000 00104", "desk@citywholesale.example.invalid", ["Oil & Ghee", "Beverages", "Household"]),
+    ],
+    "wovenwhale": [
+        ("Jaipur Block Print Collective (synthetic)", "+91 00000 00201", "studio@jaipurblock.example.invalid", ["Kurtas", "Dupattas", "Bottoms"]),
+        ("Varanasi Silk House (synthetic)", "+91 00000 00202", None, ["Sarees", "Accessories"]),
+        ("Linen Mills Co. (synthetic)", "+91 00000 00203", "trade@linenmills.example.invalid", ["Shirts", "Jackets", "Fabric"]),
+    ],
+}
+
+
+def seed_suppliers(conn) -> None:
+    """Idempotent: adds missing suppliers and links only products that have no supplier yet. Skipped before migration 0026."""
+    if not conn.execute("select to_regclass('sd.suppliers')").fetchone()[0]:
+        print("sd.suppliers not present (migration 0026 not applied): suppliers skipped")
+        return
+    for bid, sups in SUPPLIERS.items():
+        for name, phone, email, cats in sups:
+            conn.execute("""insert into sd.suppliers(business_id, name, phone, email, notes, synthetic) values (%s, %s, %s, %s, %s, true)
+                            on conflict (business_id, name) do nothing""",
+                         (bid, name, phone, email, "Synthetic demo supplier. Sunday never contacts suppliers."))
+            sid = conn.execute("select id from sd.suppliers where business_id = %s and name = %s", (bid, name)).fetchone()[0]
+            conn.execute("""update sd.products set supplier_id = %s where business_id = %s and supplier_id is null and category = any(%s)""",
+                         (sid, bid, cats))
+    print("suppliers: synthetic suppliers present and linked")
 
 
 def main() -> int:
@@ -92,7 +138,12 @@ def main() -> int:
                                 on conflict (business_id, user_id) do nothing""", (bid, row[0], role))
         for bid, items in (("kirana", KIRANA), ("wovenwhale", WOVENWHALE)):
             if conn.execute("select count(*) from sd.products where business_id = %s", (bid,)).fetchone()[0]:
-                print(f"{bid}: products exist, catalogue left unchanged")
+                merged = 0
+                for sku, *_rest, aliases in items:  # add missing local-language aliases only; nothing else changes
+                    merged += conn.execute("""update sd.products set aliases = aliases || array(select a from unnest(%s::text[]) a
+                                              where a <> all(aliases)) where business_id = %s and sku = %s
+                                              and not (%s::text[] <@ aliases)""", (aliases, bid, sku, aliases)).rowcount
+                print(f"{bid}: products exist, catalogue left unchanged" + (f" (local-language aliases added to {merged})" if merged else ""))
                 continue
             ids = []
             for sku, name, cat, unit, price, stock, low, aliases in items:
@@ -127,6 +178,7 @@ def main() -> int:
                         conn.execute("""insert into sd.inventory_movements(business_id, product_id, delta_milli, reason, ref, at)
                                         values (%s, %s, %s, 'storefront_order', %s, %s)""", (bid, pid, -q, f"order:{oid}", at))
             print(f"{bid}: {len(ids)} products, {n} demo orders")
+        seed_suppliers(conn)
         conn.commit()
     return 0
 

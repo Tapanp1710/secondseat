@@ -13,17 +13,21 @@ export function useBiz(): BizCtx {
 export const NAV: Record<'kirana' | 'fashion', { slug: string; label: string }[]> = {
   kirana: [
     { slug: 'dashboard', label: 'Dashboard' },
+    { slug: 'ask', label: 'Ask' },
     { slug: 'store', label: 'Store' },
     { slug: 'inventory', label: 'Inventory' },
     { slug: 'orders', label: 'Orders' },
     { slug: 'counter', label: 'Counter' },
     { slug: 'decisions', label: 'Decisions' },
+    { slug: 'operations', label: 'Operations' },
     { slug: 'memory', label: 'Memory' },
   ],
   fashion: [
     { slug: 'dashboard', label: 'Dashboard' },
+    { slug: 'ask', label: 'Ask' },
     { slug: 'meetings', label: 'Meetings' },
     { slug: 'decisions', label: 'Decisions' },
+    { slug: 'operations', label: 'Operations' },
     { slug: 'memory', label: 'Memory' },
     { slug: 'inventory', label: 'Inventory' },
     { slug: 'orders', label: 'Orders' },

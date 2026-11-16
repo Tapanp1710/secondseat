@@ -7,6 +7,7 @@ import { useLiveCapture } from '@/components/useLiveCapture';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { api, errorText, newKey, type ConversationDetail, type MeetingInsights } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { meetingSourceLabel } from '@/lib/sunday';
 
 function Insights({ ins }: { ins: MeetingInsights }) {
   return (
@@ -125,6 +126,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
   });
   const upload = (f: File) => act('upload', async () => { await api.uploadWav(biz, cid, await f.arrayBuffer()); if (fileRef.current) fileRef.current.value = ''; });
 
+  const source = meetingSourceLabel(conv?.utterances.map((u) => u.transcript_origin) ?? []);
   if (loading) return <SkeletonList rows={3} />;
   if (!conv) return <ErrorBox message={err || 'Meeting not found.'} onRetry={() => void load()} />;
 
@@ -146,7 +148,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
                 : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop capture</Button>}
               {capture.capturing && <span className="text-xs text-fog-500" aria-live="polite">Capturing. Only speech is uploaded.</span>}
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-3 py-2 text-sm hover:bg-ink-700 focus-within:outline focus-within:outline-2 focus-within:outline-glow">
-                <Upload size={14} aria-hidden /> {busy === 'upload' ? 'Uploading…' : 'Upload WAV'}
+                <Upload size={14} aria-hidden /> {busy === 'upload' ? 'Uploading…' : 'Upload meeting recording (WAV)'}
                 <input ref={fileRef} type="file" accept=".wav,audio/wav,audio/x-wav" className="sr-only" disabled={!!busy}
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
               </label>
@@ -170,7 +172,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
         <Button variant="primary" disabled={!conv.utterances.length || !!busy} onClick={() => void act('analyse', async () => setIns(await api.analyse(biz, cid)))}>{busy === 'analyse' ? 'Analysing…' : 'Analyse'}</Button>
         {active && <Button variant="danger" disabled={!!busy || capture.capturing} onClick={() => void act('end', () => api.endConversation(biz, cid))}>End meeting</Button>}
       </div>
-      {ins && <Card><h3 className="mb-3 text-sm text-fog-300">Insights</h3><Insights ins={ins} /></Card>}
+      {ins && <Card><h3 className="mb-1 text-sm text-fog-300">Insights</h3>{source && <p className="mb-3"><Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge></p>}<Insights ins={ins} /></Card>}
     </div>
   );
 }

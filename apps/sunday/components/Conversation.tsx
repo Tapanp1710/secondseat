@@ -2,6 +2,7 @@
 import { Badge } from './ui';
 import type { Txn, Utterance } from '@/lib/api';
 import { formatMs, formatPaiseShort, formatQty } from '@/lib/format';
+import { displaySpeaker } from '@/lib/sunday';
 import { isAmbiguous, offerWho, originInfo, speakerExplain } from '@/lib/transcript';
 
 const ROLE_LABEL = { shopkeeper: 'Shopkeeper', customer: 'Customer', unknown: 'Unknown', participant: 'Participant' } as const;
@@ -13,7 +14,7 @@ export function TranscriptList({ items, partial, emptyHint, showRoleLabels = tru
       {items.length === 0 && !partial && <p className="text-sm text-fog-500">{emptyHint}</p>}
       {items.map((u) => {
         const o = originInfo(u.transcript_origin);
-        const label = showRoleLabels ? ROLE_LABEL[u.speaker_role] ?? 'Unknown' : u.speaker_label;
+        const label = showRoleLabels ? ROLE_LABEL[u.speaker_role] ?? 'Unknown' : displaySpeaker(u.speaker_label);
         const unknown = showRoleLabels && u.speaker_role === 'unknown';
         const conf = u.speaker_confidence !== null && u.speaker_confidence !== undefined ? Math.round(u.speaker_confidence * 100) : null;
         return (
