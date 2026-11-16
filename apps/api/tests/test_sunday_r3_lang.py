@@ -31,8 +31,18 @@ BUSINESS_INTENTS = {"sales_change", "unavailable_demand", "reorder", "negotiator
                     "attention_today", "product_question", "meeting_question"}
 # English questions keep exactly the routing they had before this workstream (owner requirement). These two English dev
 # questions were already mis-routed by that engine and are deliberately left unchanged (see the report).
-ENGLISH_KNOWN_GAPS = {"Which discounts did I approve last week?": "negotiators",
-                      "Which products are selling best this month?": "unknown"}
+# The two English gaps the workstream left ("Which discounts did I approve last week?" -> negotiators, "Which products are
+# selling best this month?" -> unknown) were fixed at integration with two English cues; they now route to their intents.
+ENGLISH_KNOWN_GAPS: dict[str, str] = {}
+
+
+def test_the_two_english_gaps_are_fixed():
+    assert _old_english_intent("which discounts did i approve last week?", False) == "past_decisions"
+    assert _old_english_intent("which products are selling best this month?", False) == "sales_change"
+    assert _old_english_intent("which products earn the most?", False) == "sales_change"
+    assert _old_english_intent("who asked for a discount this week?", False) == "negotiators"  # was unavailable_demand
+    assert _old_english_intent("which items did customers ask for that we did not have?", False) == "unavailable_demand"
+    assert _old_english_intent("what was asked for but out of stock?", False) == "unavailable_demand"
 
 DISCLOSED = [  # the 13 formerly-blind failures (now development data)
     ("hd-11", "इस हफ्ते किसने सबसे ज़्यादा डिस्काउंट माँगा?", "negotiators"),
