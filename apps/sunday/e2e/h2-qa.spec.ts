@@ -34,16 +34,16 @@ test('meetings page: proposals and withdrawn decisions in their own sections, no
   await expect(page.getByRole('log', { name: 'Live transcript' }).getByText(/switching to Bluedart/)).toBeVisible();
   await page.getByRole('button', { name: 'Analyse', exact: true }).click();
 
-  const decisions = page.getByRole('region', { name: 'Decisions' });
+  const decisions = page.getByRole('region', { name: 'Decisions', exact: true });
   await expect(decisions.getByText(/Bluedart/).first()).toBeVisible({ timeout: 30_000 });
   await expect(decisions.getByText(/zebrafinch/)).toHaveCount(0);
   await expect(decisions.getByText(/through Delhivery/)).toHaveCount(0);
 
-  const proposals = page.getByRole('region', { name: 'Proposals, not agreed' });
+  const proposals = page.getByRole('region', { name: 'Proposals, not agreed', exact: true });
   await expect(proposals.getByText(/zebrafinch launch to March/).first()).toBeVisible();
   await expect(proposals.getByTestId('insight-evidence').first()).toContainText('Said by Priya');
 
-  const withdrawn = page.getByRole('region', { name: 'Withdrawn decisions' });
+  const withdrawn = page.getByRole('region', { name: 'Withdrawn decisions', exact: true });
   await expect(withdrawn.locator('.line-through', { hasText: /through Delhivery/ })).toBeVisible();
   await expect(withdrawn.getByText(/^Withdrawn:/)).toBeVisible();
   await expect(withdrawn.getByTestId('insight-evidence').filter({ hasText: /switching to Bluedart/ })).toBeVisible();
