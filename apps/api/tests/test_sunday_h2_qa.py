@@ -352,10 +352,10 @@ def test_proposals_and_withdrawn_decisions_stay_out_of_memory_ask_and_actions(ap
 # ───────────── reorder: the three surfaces still agree after a confirmed sale and a restock ─────────────
 
 def _three_surfaces_agree(app, biz, user):
-    from test_sunday_h2_reorder import ask_qty, expected_qty, flagged, insights_qty, proactive_qty, sold_14_ist
+    from test_sunday_h2_reorder import ask_qty, expected_qty, flagged, insights_qty, proactive_qty, rate_of, sold_14_ist
     c = login(app, user)
-    data = sold_14_ist(biz)
-    want = {pid: expected_qty(s, low, sold // 14, unit) for pid, (_n, unit, s, low, sold) in data.items() if flagged(s, low, sold // 14)}
+    data = sold_14_ist(biz)  # rate = sold ÷ the product's days of history in the 14-day window (owner decision 3)
+    want = {pid: expected_qty(t[2], t[3], rate_of(t), t[1]) for pid, t in data.items() if flagged(t[2], t[3], rate_of(t))}
     _ins, by_ins = insights_qty(c, biz)
     _ask, by_ask = ask_qty(c, biz)
     by_pro = proactive_qty(biz, set(want))

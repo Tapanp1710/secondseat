@@ -106,19 +106,30 @@ def _po_lines(conn: Connection, business_id: str, lines) -> tuple[list[dict], in
 def normalise(conn: Connection, business_id: str, kind: str, params: dict) -> tuple[dict, str, str, list[dict], datetime | None]:
     """Validate and expand a request into exact terms. Returns (payload, title, rationale, evidence, due_at)."""
     if kind == "purchase_order_draft":
-        if not params.get("lines"):  # no lines given: fill from the deterministic low-stock reorder rule
+        from . import analytics as AN
+        filled = not params.get("lines")
+        if filled:  # no lines given: fill from the deterministic low-stock reorder rule
             from . import proactive as P
             sug = P._low_stock(conn, business_id, P.settings(conn, business_id))
             params = {**params, "lines": [{"product_id": f["product"]["id"], "qty_milli": f["qty"]} for f in sug if f["qty"] > 0][:50]}
             if not params["lines"]:
                 raise ApiError(422, "nothing_to_reorder", "No product is below its reorder rule right now; add lines yourself.")
         lines, total = _po_lines(conn, business_id, params.get("lines"))
+        # Every line carries the shared reorder calculation for its product, computed HERE from the database (never taken
+        # from the request): the inputs, the rule and the suggested quantity. A requested quantity is kept as asked;
+        # qty_source says whether it is the rule's suggestion or the owner's own figure.
+        plan = {r["product_id"]: r["reorder"] for r in AN.reorder_plan(conn, business_id)}
+        for x in lines:
+            calc = plan.get(x["product_id"])
+            x["reorder"] = calc
+            x["qty_source"] = "reorder_rule" if calc and calc["suggested_qty_milli"] == x["qty_milli"] else "requested"
         sup = _supplier(conn, business_id, params.get("supplier_id"))
         payload = {"supplier_id": sup["id"] if sup else None, "supplier_name": sup["name"] if sup else None, "lines": lines,
                    "est_total_paise": total, "note": (params.get("note") or "")[:500], "draft_only": True}
         title = f"Draft purchase order: {', '.join(x['name'] for x in lines[:3])}{'…' if len(lines) > 3 else ''}"[:200]
-        return payload, title, "Requested by the owner. A stored draft only: nothing is sent and stock does not change.", \
-            [{"type": "product", "id": x["product_id"], "label": x["name"]} for x in lines], None
+        why = " ".join(f"{x['name']}: {x['reorder']['explanation']}" for x in lines if x["reorder"] and x["qty_source"] == "reorder_rule")
+        rationale = ("Filled from the reorder rule. " if filled else "Requested by the owner. ") +             "A stored draft only: nothing is sent and stock does not change." + (f" {why}" if why else "")
+        return payload, title, rationale[:2000], [{"type": "product", "id": x["product_id"], "label": x["name"]} for x in lines], None
     if kind == "inventory_adjustment":
         p = _product(conn, business_id, params.get("product_id"), active=False)
         d = params.get("delta_milli")

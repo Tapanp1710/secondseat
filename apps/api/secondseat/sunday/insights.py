@@ -14,8 +14,7 @@ from .core import Member
 
 TZ = "Asia/Kolkata"
 WINDOW_DAYS = 14
-LEAD_DAYS = A.LEAD_DAYS        # the reorder rule is analytics.reorder_plan's (shared with /ask and the proactive purchase order)
-SAFETY_DAYS = A.SAFETY_DAYS
+HORIZON_DAYS = A.REORDER_HORIZON_DAYS  # the reorder rule is analytics.reorder_plan's (shared with /ask and the purchase orders)
 MIN_DAYS_FOR_ADVICE = 7
 
 
@@ -42,6 +41,7 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
     # last 14 Asia/Kolkata calendar days, whatever window_days the other insight figures use, so /ask and the proactive
     # purchase order show the same numbers for the same product.
     plan = {r["product_id"]: r for r in A.reorder_plan(conn, b)}
+    cfg = A.reorder_settings(conn, b)
     for r in per:
         r["days_of_cover"] = plan[r["product_id"]]["days_of_cover"] if r["product_id"] in plan else None
     best = sorted([r for r in per if r["revenue_paise"] > 0], key=lambda r: -r["revenue_paise"])[:5]
@@ -50,9 +50,10 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
     rw = A.REORDER_WINDOW_DAYS
     reorder = [{"product_id": x["product_id"], "name": x["name"], "unit": x["unit"], "stock_milli": x["stock_milli"],
                 "daily_rate_milli": x["daily_rate_milli"], "suggested_qty_milli": x["suggested_qty_milli"], "days_of_cover": x["days_of_cover"],
-                "evidence": x["evidence"],
-                "reason": f"sells about {x['daily_rate_milli'] / 1000:g} {x['unit']}/day over the last {rw} days; "
-                          f"{x['days_of_cover']} days of stock left, below {LEAD_DAYS + SAFETY_DAYS} days (lead {LEAD_DAYS} + safety {SAFETY_DAYS})"}
+                "evidence": x["evidence"], "reorder": x["reorder"],
+                "reason": f"sells about {x['daily_rate_milli'] / 1000:g} {x['unit']}/day over the last {x['reorder']['history_days']} day(s) "
+                          f"of a {rw}-day window; {x['days_of_cover']} days of stock left, below the {HORIZON_DAYS}-day reorder horizon. "
+                          f"Order {A.qty(x['suggested_qty_milli'], x['unit'])}: {x['reorder']['explanation']}"}
                for x in A.reorder_recommendations(conn, b)]
     trend = rows(conn, f"""select to_char(d, 'YYYY-MM-DD') as day,
                                   coalesce(sum(-v.delta_milli) filter (where v.reason in ('storefront_order', 'counter_sale')), 0)::bigint sold_milli,
@@ -83,8 +84,9 @@ def insights(conn: Connection, m: Member, window_days: int = WINDOW_DAYS) -> dic
             "basis": {"orders": basis["orders"], "days_with_sales": basis["days_with_sales"], "revenue_paise": int(basis["revenue_paise"]),
                       "first_at": basis["first_at"], "last_at": basis["last_at"]},
             "headline": headline, "best_sellers": [strip(r) for r in best], "slow_movers": [strip(r) for r in slow],
-            "low_stock": [{**strip(r), "suggested_qty_milli": plan[r["product_id"]]["suggested_qty_milli"]} for r in low],
+            "low_stock": [{**strip(r), "suggested_qty_milli": plan[r["product_id"]]["suggested_qty_milli"],
+                           "reorder": plan[r["product_id"]]["reorder"]} for r in low],
             "reorder": reorder[:8], "inventory_trend": trend, "channels": channels,
-            "decisions": decisions, "rules": {"reorder": A.reorder_rule(),
+            "decisions": decisions, "rules": {"reorder": A.reorder_rule(rw, cfg["cover_days"], cfg["level_multiplier_tenths"]),
                                               "daily_rate": f"Best sellers, slow movers and totals cover the last {window_days} days; "
                                                             f"reorder rates and days of stock use the last {rw} days."}}

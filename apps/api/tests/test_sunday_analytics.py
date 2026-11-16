@@ -99,7 +99,14 @@ def test_figures_equal_independent_sql(app, biz, days):
         sold14 = q1(f"""select coalesce(sum(i.qty_milli), 0) from sd.order_items i join sd.orders o on o.id = i.order_id
                         where i.business_id = %s and i.product_id = %s and o.status = 'completed'
                         and (o.created_at at time zone '{TZ}')::date > (now() at time zone '{TZ}')::date - 14""", biz, r["product_id"])[0]
-        assert r["daily_rate_milli"] == sold14 // 14
+        # ÷ the days of the window the product has records for (first stock movement or completed sale; at most 14): a product
+        # with 8 days of history is not diluted over 14 (owner decision 3, test_sunday_r3_reorder)
+        hist = q1(f"""select least(14, (now() at time zone '{TZ}')::date - (least(
+                          (select min(v.at) from sd.inventory_movements v where v.product_id = %s),
+                          (select min(o.created_at) from sd.order_items i join sd.orders o on o.id = i.order_id
+                           where i.product_id = %s and o.status = 'completed')) at time zone '{TZ}')::date + 1)""",
+                  r["product_id"], r["product_id"])[0]
+        assert r["daily_rate_milli"] == sold14 // hist and r["reorder"]["history_days"] == hist
         assert r["stock_milli"] < r["daily_rate_milli"] * 5 and r["suggested_qty_milli"] >= 0 and r["rule"]
     open_n = q1("select count(*) from sd.decisions where business_id = %s and status in ('pending', 'deferred', 'needs_clarification')", biz)[0]
     assert a["bottlenecks"]["open_decisions"] == open_n == a["summary"]["open_decisions"]

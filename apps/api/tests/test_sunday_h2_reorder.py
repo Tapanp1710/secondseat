@@ -2,7 +2,8 @@
 why?") and in the proactive low-stock purchase-order proposal is the same number for the same product, for both demo
 businesses, and it equals an independent SQL recomputation of the documented rule:
 
-  daily rate = completed sales in the last 14 Asia/Kolkata calendar days (incl. today) ÷ 14 (integer milli-units, floored)
+  daily rate = completed sales in the last 14 Asia/Kolkata calendar days (incl. today) ÷ the days of that window the product
+               has records for (its first stock movement or completed sale; at most 14) (integer milli-units, floored)
   suggested  = max(rate × 14, 2 × low-stock level) − stock, never below 0; pieces and packs rounded up to whole units.
 
 Scenarios per business: the seed's own urgent product, a fast mover (rate × 14 dominates), a slow mover (the low-stock floor
@@ -38,13 +39,23 @@ def owner(q, *a):
 # ───────────── independent SQL (owner connection, no application code) ─────────────
 
 def sold_14_ist(biz):
-    """{product_id: (name, unit, stock, low, sold_milli in the last 14 IST calendar days incl. today)} for active products."""
+    """{product_id: (name, unit, stock, low, sold_milli in the last 14 IST calendar days incl. today, history days)} for active
+    products. History days = IST days from the product's first stock movement or completed sale to today, capped at 14."""
     rs = owner(f"""select p.id, p.name, p.unit, p.stock_milli, p.low_stock_milli,
                           coalesce((select sum(i.qty_milli) from sd.order_items i join sd.orders o on o.id = i.order_id
                                     where i.business_id = p.business_id and i.product_id = p.id and o.status = 'completed'
-                                      and (o.created_at at time zone '{TZ}')::date > (now() at time zone '{TZ}')::date - 14), 0)::bigint
+                                      and (o.created_at at time zone '{TZ}')::date > (now() at time zone '{TZ}')::date - 14), 0)::bigint,
+                          coalesce(least(14, (now() at time zone '{TZ}')::date - (least(
+                              (select min(v.at) from sd.inventory_movements v where v.product_id = p.id),
+                              (select min(o.created_at) from sd.order_items i join sd.orders o on o.id = i.order_id
+                               where i.product_id = p.id and o.status = 'completed')) at time zone '{TZ}')::date + 1), 0)
                    from sd.products p where p.business_id = %s and p.active order by p.id""", biz)
     return {r[0]: r[1:] for r in rs}
+
+
+def rate_of(t):
+    """Daily rate of a sold_14_ist tuple: sold ÷ history days (0 without sales or history)."""
+    return t[4] // t[5] if t[4] and t[5] else 0
 
 
 def expected_qty(stock, low, rate, unit):
@@ -96,25 +107,25 @@ def proactive_qty(biz, pids):
 def scenario(request):
     biz = request.param
     base = sold_14_ist(biz)
-    flagged0 = {pid for pid, (_n, _u, s, low, sold) in base.items() if flagged(s, low, sold // 14)}
+    flagged0 = {pid for pid, t in base.items() if flagged(t[2], t[3], rate_of(t))}
     unit = "kg" if biz == "kirana" else "piece"
     # by daily rate, excluding what the seed already flags (kept as the "seed urgent" case)
-    movers = sorted([(sold // 14, pid) for pid, (_n, u, s, low, sold) in base.items() if sold // 14 and pid not in flagged0])
+    movers = sorted([(rate_of(t), pid) for pid, t in base.items() if rate_of(t) and pid not in flagged0])
     fast = next(pid for rate, pid in reversed(movers) if base[pid][1] == unit)
     slow = next(pid for rate, pid in movers if pid != fast)
-    plenty = max((pid for rate, pid in movers if pid not in (fast, slow)), key=lambda p: (base[p][2] // (base[p][4] // 14), p))  # most cover
+    plenty = max((pid for rate, pid in movers if pid not in (fast, slow)), key=lambda p: (base[p][2] // rate_of(base[p]), p))  # most cover
     above = next(pid for rate, pid in movers if pid not in (fast, slow, plenty))
     saved = {pid: base[pid][2:4] for pid in (fast, slow, plenty, above)}
     sku = f"h4-zero-{uuid.uuid4().hex[:8]}"
     zero = owner("""insert into sd.products(business_id, sku, name, category, unit, price_paise, stock_milli, low_stock_milli)
                     values (%s, %s, %s, 'test', %s, 1000, 1500, 1500) returning id""",
                  biz, sku, f"Zeroseller {sku[-8:]}", unit)[0][0]                          # zero sales, exactly at its level
-    fast_rate = base[fast][4] // 14
+    fast_rate = rate_of(base[fast])
     owner("update sd.products set stock_milli = %s, low_stock_milli = %s where id = %s", fast_rate, fast_rate, fast)   # 1 day
-    owner("update sd.products set stock_milli = %s where id = %s", 2 * (base[slow][4] // 14), slow)                     # 2 days
+    owner("update sd.products set stock_milli = %s where id = %s", 2 * rate_of(base[slow]), slow)                     # 2 days
     owner("update sd.products set low_stock_milli = stock_milli where id = %s", plenty)                                # at level
     owner("""update sd.products set stock_milli = greatest(stock_milli, %s), low_stock_milli = least(low_stock_milli, 1000)
-             where id = %s""", (base[above][4] // 14) * 20 + 5000, above)                                              # above both
+             where id = %s""", rate_of(base[above]) * 20 + 5000, above)                                              # above both
     owner("delete from sd.alert_settings where business_id = %s", biz)  # default alert policy: low_stock on, 3 days of cover
     try:
         yield {"biz": biz, "fast": fast, "slow": slow, "plenty": plenty, "above": above, "zero": zero, "seed": flagged0}
@@ -142,13 +153,19 @@ def test_insights_ask_and_proactive_suggest_the_same_quantity(app, scenario):
     by_pro = proactive_qty(biz, pids | {scenario["above"]})
     units_seen = set()
     for pid in sorted(pids):
-        name, unit, stock, low, sold = data[pid]
-        rate = sold // 14
+        name, unit, stock, low, sold, hist = data[pid]
+        rate = rate_of(data[pid])
         exp = expected_qty(stock, low, rate, unit)
         assert exp > 0, (name, stock, low, rate)
         assert by_ins.get(pid) == exp, ("insights", name, by_ins.get(pid), exp)
         assert by_ask.get(name) == exp, ("ask", name, by_ask, exp)
-        assert by_pro.get(pid) == exp, ("proactive", name, by_pro.get(pid), exp)
+        # the proactive detector alerts on its own policy (at/below the level, or < low_stock_days_cover = 3 days by default),
+        # the Insights/Ask lists on a 5-day horizon: a seed product with 3 to 5 days of cover is listed but not proposed.
+        # Whenever it IS proposed, the quantity is the same.
+        if stock <= low or stock < rate * 3:
+            assert by_pro.get(pid) == exp, ("proactive", name, by_pro.get(pid), exp)
+        else:
+            assert by_pro.get(pid) in (None, exp), ("proactive", name, by_pro.get(pid), exp)
         if unit in WHOLE:
             assert exp % 1000 == 0
         units_seen.add(unit)
@@ -156,10 +173,10 @@ def test_insights_ask_and_proactive_suggest_the_same_quantity(app, scenario):
     above = data[scenario["above"]][0]
     assert scenario["above"] not in by_ins and above not in by_ask and scenario["above"] not in by_pro
     # the fast mover is topped up to 14 days of cover; the slow mover and the zero seller to twice their low-stock level
-    f_name, f_unit, f_stock, f_low, f_sold = data[scenario["fast"]]
-    assert by_ins[scenario["fast"]] == expected_qty(f_stock, 0, f_sold // 14, f_unit)
-    s_name, s_unit, s_stock, s_low, s_sold = data[scenario["slow"]]
-    assert (s_sold // 14) * 14 < 2 * s_low and by_ins[scenario["slow"]] == expected_qty(s_stock, s_low, 0, s_unit)
+    f_name, f_unit, f_stock, f_low, f_sold, _h = data[scenario["fast"]]
+    assert by_ins[scenario["fast"]] == expected_qty(f_stock, 0, rate_of(data[scenario["fast"]]), f_unit)
+    s_name, s_unit, s_stock, s_low, s_sold, _h = data[scenario["slow"]]
+    assert rate_of(data[scenario["slow"]]) * 14 < 2 * s_low and by_ins[scenario["slow"]] == expected_qty(s_stock, s_low, 0, s_unit)
     assert by_ins[scenario["zero"]] == expected_qty(1500, 1500, 0, data[scenario["zero"]][1])
     # the cover-based list on the Insights page keeps its pinned rule; level-only products are in its low-stock list
     for r in ins["reorder"]:
@@ -182,8 +199,8 @@ def test_reorder_demand_estimate_equals_independent_sql(app, biz):
         set_business(conn, biz)
         plan = {r["product_id"]: r for r in A.reorder_plan(conn, biz)}
     assert set(plan) == set(data)
-    for pid, (name, unit, stock, low, sold) in data.items():
-        rate = sold // 14
+    for pid, (name, unit, stock, low, sold, hist) in data.items():
+        rate = rate_of(data[pid])
         p = plan[pid]
         assert p["daily_rate_milli"] == rate, name
         assert p["days_of_cover"] == ((stock * 10 // rate) / 10 if rate else None), name
@@ -192,7 +209,7 @@ def test_reorder_demand_estimate_equals_independent_sql(app, biz):
     # the Insights page's and the Ask answer's daily rates are the same 14-IST-day figure
     c = login(app, USERS[biz])
     for r in c.get(f"/api/sunday/b/{biz}/insights?window_days=30").json()["reorder"]:  # another display window: same rule
-        assert r["daily_rate_milli"] == data[r["product_id"]][4] // 14
+        assert r["daily_rate_milli"] == rate_of(data[r["product_id"]])
     out = c.post(f"/api/sunday/b/{biz}/ask", json={"question": QUESTION}).json()
     for f in out["figures"]:
         if f["label"].startswith("days of cover: "):
