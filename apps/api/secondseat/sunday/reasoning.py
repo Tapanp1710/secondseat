@@ -628,6 +628,27 @@ def display_figure(f: dict) -> dict:
     return {"label": label, "value": shown}
 
 
+_RECORD_NOUN = r"(decision|order|task|action|item|output|product|meeting|sale|question|note|memor)"
+_NUM_THEN_WORDS = re.compile(r"\b(\d[\d,]*)((?:\s+[a-z()]+){1,3})", re.I)
+_NOUN_RX = re.compile(r"^" + _RECORD_NOUN + r"(?:s|ies|y|\(s\))?$", re.I)
+_REF_RX = re.compile(r"\b" + _RECORD_NOUN + r"(?:s|ies|y)?\s*(?:#|no\.?|id)?\s*(\d+)\b", re.I)
+
+
+def _counted(text: str, nearest: bool = False) -> set[tuple[str, str]]:
+    """(number, record noun) pairs: a number followed within three words by decision(s), order(s), task(s), ... The
+    reply side keeps only the nearest noun; the answer side keeps every noun in the window ("30 sale decision(s)")."""
+    out = set()
+    for n, words in _NUM_THEN_WORDS.findall(text):
+        nouns = [m.group(1).lower() for w in words.split() if (m := _NOUN_RX.match(w))]
+        for noun in nouns[:1] if nearest else nouns:
+            out.add((n.replace(",", ""), noun))
+    return out
+
+
+def _referenced(text: str) -> set[tuple[str, str]]:
+    return {(w.lower(), n) for w, n in _REF_RX.findall(text)}
+
+
 def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | None) -> bool:
     """The grounding rules for a rephrased answer (module docstring, step 5). True = acceptable."""
     from . import llm as L
@@ -636,6 +657,9 @@ def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | No
     src = json.dumps(facts, ensure_ascii=False, default=str)
     if L.unclaimed_actions(out, answer) or L.novel_names(out, src):
         return False  # claims a record changed, or names someone/something absent from the facts (invented or injected)
+    if _counted(out, nearest=True) - _counted(answer) or _referenced(out) - _referenced(answer):
+        return False  # "10 decisions" / "meeting output 594": a count or record id the answer never states for that noun
+    #   (every number appearing *somewhere* in the facts is not enough: a decision id or a price can pass for a count)
     stated = L.directions(answer)
     if intent in NUMERIC_INTENTS:
         rest = out

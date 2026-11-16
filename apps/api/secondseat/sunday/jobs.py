@@ -229,7 +229,11 @@ def _run_job(conn: Connection, job: dict, wid: str) -> str:
                      {"s": status, "e": err, "d": backoff_s(job["attempts"]), "i": job["id"], "w": wid})
         conn.commit()
         if not isinstance(e, JobError):
-            log.exception('"job %s (%s) failed"', job["id"], job["kind"])
+            # the redacted message plus the stack frames only: log.exception would print the raw exception text (and any
+            # chained cause), i.e. exactly the credentials sanitise() keeps out of last_error
+            import traceback
+            log.error('"job %s (%s) failed: %s\n%s"', job["id"], job["kind"], err.replace('"', "'"),
+                      "".join(traceback.format_tb(e.__traceback__)).rstrip())
         return status
 
 

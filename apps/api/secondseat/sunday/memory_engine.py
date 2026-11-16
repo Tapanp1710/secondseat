@@ -537,7 +537,7 @@ def extract_from_meeting(conn: Connection, business_id: str, conversation_id) ->
                          where o.business_id = :b and o.conversation_id = cast(:c as uuid) and o.generation = :g
                            and o.kind in ('decision', 'action_item') order by o.id limit 100""", b=business_id, c=c["id"], g=gen)
     title = (c["title"] or "Meeting")[:80]
-    n = 0
+    n, keep = 0, []
     for o in outs:
         explicit = bool(o["utterance_id"] and o["utt"] and _EXPLICIT.search(o["utt"]))
         if o["kind"] == "decision":
@@ -548,9 +548,23 @@ def extract_from_meeting(conn: Connection, business_id: str, conversation_id) ->
                                                      if o["owner"] else (f" (due {o['due_on']})" if o["due_on"] else ""))
             status, conf = ("user_provided", 0.75) if explicit and o["owner_evidence"] in ("speaker", "named") else ("inferred", 0.6)
         label = f"Meeting '{title}' {c['started_at']:%d %b %Y}" + (f", utterance #{o['utterance_id']}" if o["utterance_id"] else "")
-        n += _written(remember(conn, business_id, kind="meeting", subject=title, content=content, status=status, confidence=conf,
-                               source_type="meeting", source_id=f"{c['id']}:{o['utterance_id'] or o['id']}", source_label=label,
-                               observed_at=c["started_at"]))
+        r = remember(conn, business_id, kind="meeting", subject=title, content=content, status=status, confidence=conf,
+                     source_type="meeting", source_id=f"{c['id']}:{o['utterance_id'] or o['id']}", source_label=label,
+                     observed_at=c["started_at"])
+        n += _written(r)
+        keep.append(r["id"])
+    # A re-analysis that no longer yields a decision/action (reversed, corrected, re-attributed) retires the memory an
+    # earlier generation of THIS meeting wrote, so a reversed decision is not kept as a fact. Only machine-extracted
+    # memories whose every source is this meeting; a person's verification and other meetings' sightings are left alone.
+    prefix = f"meeting:{c['id']}:"
+    for mid in [r["id"] for r in rows(conn, """select m.id from sd.memories m where m.business_id = :b and m.kind = 'meeting'
+                    and m.status in ('user_provided', 'inferred', 'hypothesis') and m.source_type = 'meeting' and not (m.id = any(cast(:keep as bigint[])))
+                    and exists (select 1 from sd.memory_events e where e.memory_id = m.id and starts_with(e.detail->>'source', :p))
+                    and not exists (select 1 from sd.memory_events e where e.memory_id = m.id and e.detail->>'source' is not null
+                                    and not starts_with(e.detail->>'source', :p))""", b=business_id, keep=keep, p=prefix)]:
+        conn.execute(text("update sd.memories set status = 'outdated', updated_at = now() where id = :i and business_id = :b"),
+                     {"i": mid, "b": business_id})
+        _event(conn, business_id, mid, "outdated", None, {"reason": "no longer in the meeting's latest analysis", "generation": gen})
     return n
 
 
