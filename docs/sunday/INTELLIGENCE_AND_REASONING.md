@@ -73,7 +73,20 @@ Body `{ "question": str (1–500 chars) }`. Auth + membership as above. Rate lim
 
 Pipeline: (1) deterministic intent classification by keyword/regex (English, romanised Hindi e.g. *bikri, kam kyun, mangana,
 mol bhav, faisla, baar baar, aaj*, romanised Telugu e.g. *ammakalu, taggindi, ledu, konali, beram, malli malli, ivala, emi cheyali,
-samavesham*); a catalogue product named in the question (name or alias) becomes the subject. (2) the intent's deterministic
+samavesham*); a catalogue product named in the question (name or alias) becomes the subject. Before scoring, `sunday/lang.py`
+normalises Hindi and Telugu (Devanagari, Telugu script, romanised, code-mixed): words of a curated vocabulary are matched
+transliteration-insensitively (script → Latin, then a spelling skeleton: aspiration, vowel length, schwa, w/v, z/j, doubled
+letters and unwritten nasals ignored) and replaced by the English words the cues read ("बिक्री" / "bikree" / "అమ్మకాలు" →
+"sales"); Telugu endings are stripped ("meetinglo", "వారంతో"); number words before a unit set windows ("do hafte",
+"రెండు వారాలు" → 2 weeks → 14 days); time words map to today / yesterday / this week / last week / this month / last month.
+Hindi "kal" is read from the tense of the question (becha / hua / tha → yesterday; hoga / karna / chahiye → tomorrow; neither →
+yesterday) and the answer's uncertainty states the day used. Product names also match by skeleton for Hindi / Telugu questions
+("प्याज़" = "pyaaz", "నెయ్యి" = "neyyi"; names shorter than three skeleton letters only by exact word). English questions are left
+byte-for-byte unchanged (a gloss is applied only when a Hindi / Telugu word was recognised). `sales_change` adds a "Yesterday
+(date IST)" line when the question says yesterday (also "kal" / "ninna"). Tests: `test_sunday_h2_multilingual.py` (164 cases
+across Devanagari, romanised Hindi, Telugu script, romanised Telugu and code-mixed, each compared figure-for-figure with its
+English equivalent on both businesses). Not covered: free translation of words outside the vocabulary, topic words in script
+for meeting search (romanised topic words work), day-level windows other than today / yesterday, sentence-level negation. (2) the intent's deterministic
 tools run. (3) a templated answer is assembled from their output only. (4) memories via `memory_engine.context_for(conn,
 business_id, intent, subject=..., limit=8)` (imported lazily; absent or failing → `[]`). Memories with status other than
 confirmed/verified/active/fact are `treat_as: "unverified"`; the answer only says how many related notes exist and how many are

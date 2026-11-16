@@ -35,6 +35,7 @@ from sqlalchemy.engine import Connection
 
 from ..db import rows, scalar
 from . import analytics as A
+from . import lang as NL
 from .analytics import ev, qty, rupees
 from .core import Member
 
@@ -97,19 +98,36 @@ def _span(conn: Connection, days: int, ago: int = 0) -> str:
     return f"{end - timedelta(days=days - 1):%Y-%m-%d} to {end:%Y-%m-%d} IST"
 
 
-def _match_product(conn: Connection, b: str, q: str) -> dict | None:
+def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dict | None:
+    """The catalogue product named in `q` (name or alias, longest wins). With `fuzzy` (Hindi / Telugu questions only), a name
+    also matches when its words have the same spelling skeleton (lang.skeleton) as consecutive words of the question, so
+    "घी" = "ghee", "pyaj" = "pyaaz", "నెయ్యి" = "neyyi" (script and spelling variants of a catalogue name or alias)."""
     best = None
-    for p in rows(conn, "select id, name, unit, aliases from sd.products where business_id = :b and active order by id", b=b):
+    prods = rows(conn, "select id, name, unit, aliases from sd.products where business_id = :b and active order by id", b=b)
+    for p in prods:
         for name in [p["name"], *(p["aliases"] or [])]:
             n = name.lower().strip()
             if len(n) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", q) and (best is None or len(n) > best[0]):
                 best = (len(n), p)
+    if best or not fuzzy:
+        return best[1] if best else None
+    keys, words = NL.word_keys(q), NL.words(q)
+    for p in prods:
+        for name in [p["name"], *(p["aliases"] or [])]:
+            nk, nw = NL.word_keys(name), NL.words(name)
+            # short names collide too easily to match by skeleton ("दी" gave = "दही" curd): only their exact words count
+            hay, needle = (keys, nk) if sum(map(len, nk)) >= 3 else (words, nw) if not name.isascii() else (None, None)
+            if not needle:
+                continue
+            for i in range(len(hay) - len(needle) + 1):
+                if hay[i:i + len(needle)] == needle and (best is None or sum(map(len, nk)) > best[0]):
+                    best = (sum(map(len, nk)), p)
     return best[1] if best else None
 
 
-def classify(conn: Connection, b: str, question: str) -> tuple[str, dict | None]:
-    q = " ".join(question.lower().split())
-    product = _match_product(conn, b, q)
+def _classify(conn: Connection, b: str, n: NL.Normalised) -> tuple[str, dict | None]:
+    q = n.text  # the question with recognised Hindi / Telugu words glossed into English (unchanged for English questions)
+    product = _match_product(conn, b, n.original, fuzzy=n.indic)
     scores = {k: sum(1 for rx in v if rx.search(q)) for k, v in _CUE_RX.items()}
     if product:
         scores["product_question"] += 1
@@ -118,6 +136,10 @@ def classify(conn: Connection, b: str, question: str) -> tuple[str, dict | None]
         return "unknown", None
     intent = next(k for k in _PRIORITY if scores[k] == top)
     return intent, product
+
+
+def classify(conn: Connection, b: str, question: str) -> tuple[str, dict | None]:
+    return _classify(conn, b, NL.normalise(question))
 
 
 # ───────────── handlers: each returns lines, figures, evidence, uncertainty ─────────────
@@ -129,6 +151,7 @@ class R:
         self.evidence: list[dict] = []
         self.uncertainty: list[str] = []
         self.trend: int | None = None  # sign of the computed change the answer is about (sales_change), if any
+        self.lang: NL.Normalised | None = None  # how the question was normalised (Hindi / Telugu recognised?)
 
     def fig(self, label: str, value: Any, unit: str) -> None:
         self.figures.append({"label": label, "value": value, "unit": unit})
@@ -147,6 +170,11 @@ def _sales_change(conn, m, q, product, r: R):
         r.lines.append(f"Today ({td['day']} IST): {rupees(td['revenue_paise'])} from {td['orders']} completed order(s).")
         r.fig("revenue today", td["revenue_paise"], "paise")
         r.fig("orders today", td["orders"], "orders")
+    if re.search(r"\byesterday\b", q) and len(t["daily"]) >= 2:  # also "kal" / "ninna" read as yesterday (lang.normalise)
+        yd = t["daily"][-2]
+        r.lines.append(f"Yesterday ({yd['day']} IST): {rupees(yd['revenue_paise'])} from {yd['orders']} completed order(s).")
+        r.fig("revenue yesterday", yd["revenue_paise"], "paise")
+        r.fig("orders yesterday", yd["orders"], "orders")
     if not tw["orders"] and not lw["orders"]:
         r.lines.append(f"I don't have records of any completed sales in the last two weeks ({_span(conn, 14)}), so I can't explain a change.")
         return
@@ -515,6 +543,9 @@ def _meeting(conn, m, q, product, r: R):
             "were", "was", "from", "with", "this", "that", "have", "has", "had", "previous", "latest", "recent", "most", "any", "all",
             "there", "their", "they", "you", "your", "give", "tell", "show", "list", "summary", "summarise", "summarize",
             "mein", "kya", "hua", "hai", "tha", "pichhli", "pichli", "lo", "emi", "enti", "jarigindi"}
+    if getattr(r, "lang", None) is not None and r.lang.indic:
+        # a Hindi / Telugu question: its function words and the time / question words it was glossed into are not topics
+        stop = stop | NL.FUNCTION_WORDS | NL.GLOSS_FUNCTION_WORDS
     words = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) >= 3 and w not in stop]
     if words:
         hits = [h for h in memory(conn, m, " ".join(words[:6])) if h["kind"] in ("decision", "action_item", "open_question", "summary")][:5]
@@ -699,15 +730,22 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     """Answer `question` for the caller's business (m.business_id from core.member()). provider='default' uses the configured
     reasoning provider (None when unconfigured); pass None to force deterministic, or a stub in tests."""
     q = " ".join((question or "").split())[:MAX_QUESTION]
-    intent, product = classify(conn, m.business_id, q)
+    n = NL.normalise(q)  # Hindi / Telugu words -> the English words the cues and handlers read (English: unchanged)
+    intent, product = _classify(conn, m.business_id, n)
     r = R()
-    years = {int(y) for y in re.findall(r"\b((?:19|20)\d{2})\b", q)}
-    if intent not in ("unknown", "meeting_question", "attention_today") and (years - {_today(conn).year} or re.search(r"\b(last|previous|pichle|pichhle|gata) (year|saal|samvatsaram)\b", q.lower())):
+    r.lang = n
+    years = {int(y) for y in re.findall(r"\b((?:19|20)\d{2})\b", n.text)}
+    if intent not in ("unknown", "meeting_question", "attention_today") and (years - {_today(conn).year} or re.search(r"\b(last|previous|pichle|pichhle|gata) (year|saal|samvatsaram)\b", n.text)):
         # every answer covers at most the last 30 days: never answer a question about another period with today's figures
         r.lines.append(f"I can only answer from the last 7, 14 or 30 days of records (up to {_today(conn):%Y-%m-%d} IST), "
                        "so I don't have an answer for that period.")
     else:
-        HANDLERS[intent](conn, m, q.lower(), product, r)
+        HANDLERS[intent](conn, m, n.text, product, r)
+    if n.kal and intent != "unknown":  # say which day "kal" was read as
+        day = _today(conn) + timedelta(days=1 if n.kal == "tomorrow" else -1)
+        r.uncertainty.append(f"“kal” can mean yesterday or tomorrow; I read it as {n.kal} ({day:%Y-%m-%d} IST)"
+                             + (" because nothing else in the question gives the tense." if n.kal_ambiguous else " from the tense of the question.")
+                             + (" Sunday does not forecast sales; the figures are recorded sales." if n.kal == "tomorrow" and intent == "sales_change" else ""))
     label = A.data_label(conn, m.business_id)
     if label == "synthetic_demo" and intent != "unknown":
         r.uncertainty.append("This business's records are synthetic demo data; patterns are illustrative.")
