@@ -247,6 +247,7 @@ def decode_wav(data: bytes) -> bytes:
         raise ApiError(422, "invalid_audio", "Upload a WAV file with 16-bit PCM audio.")
     if width != 2 or ch not in (1, 2) or not 8000 <= rate <= 48000:
         raise ApiError(422, "invalid_audio", "Upload a 16-bit PCM WAV (mono or stereo, 8–48 kHz).")
+    raw = raw[:len(raw) - len(raw) % (width * ch)]  # a truncated file: decode its complete frames only (never a 500)
     x = np.frombuffer(raw, dtype="<i2").astype(np.float32)
     if ch == 2:
         x = x.reshape(-1, 2).mean(axis=1)

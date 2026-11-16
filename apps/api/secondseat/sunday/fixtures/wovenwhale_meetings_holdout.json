@@ -1,0 +1,85 @@
+{
+  "_comment": "SYNTHETIC WovenWhale HELD-OUT meetings: not real people or data. Written after the extraction rules were fixed against wovenwhale_meetings_eval.json and NOT used to tune them, so its numbers estimate generalisation. Same format and labelling rules as the development set.",
+  "meetings": [
+    {"id": "h01", "lang": "en", "date": "2026-11-17", "title": "Kurta sale plan",
+     "utterances": [
+       ["Ananya", "Alright, the plan is settled: the kurta sale starts on Friday."],
+       ["Rohit", "Fine by me. I'll brief the warehouse team on Thursday."],
+       ["Meera", "Somebody has to fix the broken checkout button before the sale."],
+       ["Ananya", "Meera, please take that."],
+       ["Priya", "Are the sale banners ready?"],
+       ["Meera", "The sale banners went live this morning."],
+       ["Rohit", "Could we push the sale by a day?"]],
+     "truth": {"decisions": [1], "actions": [{"u": 2, "owner": "Rohit", "due": "2026-11-19"}, {"u": 3, "owner": null, "due": null},
+                                            {"u": 4, "owner": "Meera", "due": null}],
+               "open_questions": [7]}},
+
+    {"id": "h02", "lang": "en", "date": "2026-11-19", "title": "Silk scarves",
+     "utterances": [
+       ["Kabir", "I think we should drop the silk scarves from the catalogue."],
+       ["Ananya", "I agree, the scarves barely sell."],
+       ["Ananya", "Kabir, take them off the website by Monday."],
+       ["Kabir", "Done by Monday, promise."],
+       ["Priya", "Do we tell customers who wishlisted them?"]],
+     "truth": {"decisions": [2], "actions": [{"u": 3, "owner": "Kabir", "due": "2026-11-23"}],
+               "actions_optional": [{"u": 4, "owner": "Kabir"}], "open_questions": [5]}},
+
+    {"id": "h03", "lang": "hi-en", "date": "2026-11-23", "title": "Clearance sale (Hinglish)",
+     "utterances": [
+       ["Ananya", "Toh tay hua, Diwali ke baad stock clearance sale karenge."],
+       ["Rohit", "Main Thursday tak clearance list bana dunga."],
+       ["Meera", "Kya clearance mein linen bhi aayega?"],
+       ["Ananya", "Haan, linen bhi clearance mein hoga."],
+       ["Ananya", "Priya, poster design kal tak bhej do."]],
+     "truth": {"decisions": [1], "actions": [{"u": 2, "owner": "Rohit", "due": "2026-11-26"}, {"u": 5, "owner": "Priya", "due": "2026-11-24"}],
+               "open_questions": []}},
+
+    {"id": "h04", "lang": "te-en", "date": "2026-11-25", "title": "Online discount (Tenglish)",
+     "utterances": [
+       ["Ananya", "Manam online sale ki 10 percent discount ivvali ani decide chesamu."],
+       ["Kabir", "Nenu ee roju discount codes create chestanu."],
+       ["Priya", "Ads budget penchala?"],
+       ["Ananya", "Priya, Friday lopala ad creatives ready cheyandi."]],
+     "truth": {"decisions": [1], "actions": [{"u": 2, "owner": "Kabir", "due": "2026-11-25"}, {"u": 4, "owner": "Priya", "due": "2026-11-27"}],
+               "open_questions": [3]}},
+
+    {"id": "h05", "lang": "en", "date": "2026-11-27", "title": "Loyalty programme",
+     "utterances": [
+       ["Meera", "We might consider a loyalty programme next year."],
+       ["Rohit", "The vendor wants payment within 30 days."],
+       ["Ananya", "Who will own the loyalty research?"],
+       ["Meera", "I can look into the loyalty research."],
+       ["Ananya", "OK, Meera will look into it and report back by 11 December."],
+       ["Rohit", "I'm not going to approve extra spend this month."],
+       ["Ananya", "The decision is to keep spending flat until January."]],
+     "truth": {"decisions": [7], "actions": [{"u": 5, "owner": "Meera", "due": "2026-12-11"}],
+               "actions_optional": [{"u": 4, "owner": "Meera"}], "open_questions": []}},
+
+    {"id": "h06", "lang": "en", "date": "2026-11-30", "title": "Courier switch",
+     "utterances": [
+       ["Ananya", "We're going with Bluedart for December shipments."],
+       ["Rohit", "Bluedart just raised its rates by 12 percent."],
+       ["Ananya", "Then forget that, we're switching to Delhivery for December."],
+       ["Rohit", "I'll sign the Delhivery contract tomorrow."]],
+     "truth": {"decisions": [3], "reversed": [1], "actions": [{"u": 4, "owner": "Rohit", "due": "2026-12-01"}], "open_questions": []}},
+
+    {"id": "h07", "lang": "en", "date": "2026-12-02", "title": "Seasonal staff (audio)",
+     "utterances": [
+       [null, "Can you send me the stock report by Thursday?"],
+       [null, "I will, first thing tomorrow."],
+       [null, "We have agreed to hire two seasonal staff."],
+       [null, "Is the hiring budget enough?"]],
+     "truth": {"decisions": [3], "actions": [{"u": 1, "owner": null, "due": "2026-12-03"}, {"u": 2, "owner": null, "due": "2026-12-03"}],
+               "open_questions": [4]}},
+
+    {"id": "h08", "lang": "en", "date": "2026-12-04", "title": "Packaging",
+     "utterances": [
+       ["Priya", "Rohit to share the packaging quotes by next Wednesday."],
+       ["Rohit", "The quotes should be with us on 7 December."],
+       ["Ananya", "Let's go with recycled packaging, final."],
+       ["Meera", "Should the product pages mention recycled packaging?"],
+       ["Ananya", "Yes, add a line about recycled packaging to every product page."]],
+     "truth": {"decisions": [3], "actions": [{"u": 1, "owner": "Rohit", "due": "2026-12-09"}, {"u": 5, "owner": null, "due": null}],
+               "open_questions": []}}
+  ]
+}

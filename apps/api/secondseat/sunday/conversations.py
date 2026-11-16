@@ -389,29 +389,45 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
     q = (q or "").strip()[:100]
     if len(q) < 2:
         return []
-    words = list(dict.fromkeys(w for w in re.findall(r"\w+", q.lower()) if len(w) >= 2))[:6] or [q.lower()]
-    cond = lambda col: " or ".join(f"{col} ilike :w{i} escape '\\'" for i in range(len(words)))
+    # an ISO date in the query ("2026-11-16") restricts the search to meetings held on that IST date
+    day = None
+    dm = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", q)
+    if dm:
+        try:
+            day = date(int(dm.group(1)), int(dm.group(2)), int(dm.group(3)))
+            q = (q[:dm.start()] + " " + q[dm.end():]).strip()
+        except ValueError:
+            day = None
+    words = list(dict.fromkeys(w for w in re.findall(r"\w+", q.lower()) if len(w) >= 2))[:6] or ([q.lower()] if q else [])
+    if not words and day is None:
+        return []
+    # a word matches the text, or the person (owner / speaker label): "Priya" finds what Priya said or owns
+    cond = lambda *cols: "(" + (" or ".join(f"{col} ilike :w{i} escape '\\'" for i in range(len(words)) for col in cols) or "true") + ")"
     pr = {f"w{i}": f"%{_esc(w)}%" for i, w in enumerate(words)}
+    on_day = "and (c.started_at at time zone 'Asia/Kolkata')::date = cast(:day as date)" if day else ""
+    if day:
+        pr["day"] = day.isoformat()
     outs = rows(conn, f"""select o.conversation_id::text conversation_id, c.title, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id,
                                  coalesce(u.created_at, c.started_at) at
                           from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                           left join sd.utterances u on u.id = o.utterance_id
-                          where o.business_id = :b and o.kind <> 'topic' and ({cond('o.text')})
+                          where o.business_id = :b and o.kind <> 'topic' and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
                           order by o.id desc limit 200""", b=m.business_id, **pr)
     covered = {(o["conversation_id"], o["utterance_id"]) for o in outs if o["utterance_id"] and o["kind"] in ("decision", "action_item")}
     uts = rows(conn, f"""select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
                                 u.speaker_label as speaker, null::text as owner, null::date as due_on, u.id utterance_id, u.created_at at
                          from sd.utterances u join sd.conversations c on c.id = u.conversation_id
-                         where u.business_id = :b and ({cond('u.text')}) order by u.id desc limit 200""", b=m.business_id, **pr)
+                         where u.business_id = :b and {cond('u.text', 'u.speaker_label')} {on_day}
+                         order by u.id desc limit 200""", b=m.business_id, **pr)
     items = [o for o in outs if o["kind"] in ("decision", "action_item") or (o["conversation_id"], o["utterance_id"]) not in covered]
     taken = {(o["conversation_id"], o["utterance_id"]) for o in items if o["utterance_id"]}  # one hit per utterance
     items += [u for u in uts if (u["conversation_id"], u["utterance_id"]) not in taken]
     newest = max((i["at"] for i in items if i["at"]), default=None)
     ranked = []
     for i in items:
-        low = i["text"].lower()
-        hit = sum(1 for w in words if w in low) / len(words)
-        score = _KIND_WEIGHT.get(i["kind"], 1.0) + 4 * hit + (3 if q.lower() in low else 0)
+        low = " ".join(x for x in (i["text"], i.get("owner"), i.get("speaker")) if x).lower()
+        hit = sum(1 for w in words if w in low) / len(words) if words else 0.0
+        score = _KIND_WEIGHT.get(i["kind"], 1.0) + 4 * hit + (3 if q and q.lower() in low else 0)
         if newest and i["at"]:
             score += 0.5 * max(0.0, 1 - (newest - i["at"]).total_seconds() / (30 * 86400))
         due = i.pop("due_on")
