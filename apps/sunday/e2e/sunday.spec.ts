@@ -266,9 +266,9 @@ test('8. WovenWhale meeting: analyse and memory search', async ({ page }) => {
   const decisionsSec = page.getByRole('region', { name: 'Decisions' });
   await expect(decisionsSec.getByTestId('decision-text').filter({ hasText: /linen kurta/i })).toBeVisible();
   const actions = page.getByRole('region', { name: 'Action items' });
-  await expect(actions.getByText(/fabric shipment/i)).toBeVisible();
+  await expect(actions.getByTestId('action-text').filter({ hasText: /fabric shipment/i })).toBeVisible();
   await expect(actions.getByText('Owner: Rohit')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Open questions' }).getByText(/autumn campaign/i)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Open questions' }).getByTestId('question-text').filter({ hasText: /autumn campaign/i })).toBeVisible();
 
   await nav(page, 'Memory');
   await page.getByLabel('Search conversation memory').fill('linen');

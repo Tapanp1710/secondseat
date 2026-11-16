@@ -41,6 +41,12 @@ export type ConvState = 'IDLE' | 'CUSTOMER_SPEAKING' | 'SHOPKEEPER_DETECTED' | '
 export type Conversation = {
   id: string; kind: 'counter' | 'meeting'; title: string; status: 'active' | 'ended'; state: ConvState;
   started_at: string; ended_at: string | null; source: string;
+  /** set once the owner removed the conversation (consent withdrawn); its words are then the redaction marker */
+  redacted_at?: string | null;
+};
+export type RedactResult = {
+  conversation_id: string; redacted: true; redacted_at: string; redacted_by: string | null; reason: string;
+  counts: Record<string, number>; marker: string; replayed: boolean;
 };
 export type Utterance = {
   id: number; speaker_role: SpeakerRole; speaker_label: string; speaker_confidence: number | null; text: string;
@@ -197,6 +203,18 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   return s ? `?${s}` : '';
 }
 
+/** The server half of signing out. A confirmed revocation, or a session the server already considers gone (401), counts
+ * as signed out; anything else (network failure, 5xx, 403) is reported, never shown as success. */
+export type SignOutResult = { ok: true } | { ok: false; message: string };
+export async function serverSignOut(call: () => Promise<unknown>): Promise<SignOutResult> {
+  try { await call(); return { ok: true }; }
+  catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { ok: true };
+    const why = e instanceof ApiError && e.status === 0 ? 'The server could not be reached' : 'The server did not confirm the sign-out';
+    return { ok: false, message: `${why}, so your session may still be active. Sign out again to end it.` };
+  }
+}
+
 /** Random idempotency key. Create one per user intent and reuse it on retry. */
 export function newKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -233,6 +251,9 @@ export const api = {
   utterance: (biz: string, cid: string, body: { text: string; speaker_role: SpeakerRole; client_key: string; speaker_confidence?: number; speaker_label?: string; origin?: 'typed' | 'demo_script' }) =>
     post<{ utterance: Utterance; transactions: Txn[]; decisions: Decision[]; conversation_state: ConvState }>(`${c(biz, cid)}/utterances`, body),
   endConversation: (biz: string, cid: string) => post<Conversation>(`${c(biz, cid)}/end`),
+  /** Owner only. Removes the conversation's words everywhere (cannot be undone); recorded sales are untouched. */
+  redactConversation: (biz: string, cid: string, body: { reason: string; idempotency_key: string; confirm: true }) =>
+    post<RedactResult>(`${c(biz, cid)}/redact`, body),
   uploadWav: (biz: string, cid: string, data: ArrayBuffer | Blob) => binary<{ utterances: Utterance[] }>(`${c(biz, cid)}/upload`, data),
   analyse: (biz: string, cid: string) => post<MeetingInsights>(`${c(biz, cid)}/analyse`),
   insights: (biz: string, cid: string) => json<MeetingInsights>(`${c(biz, cid)}/insights`),

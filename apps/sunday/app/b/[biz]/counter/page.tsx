@@ -8,6 +8,8 @@ import { DemoRecording } from '@/components/DemoRecording';
 import { SpeakerEnrol } from '@/components/SpeakerEnrol';
 import { TranscriptList, TxnCards } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
+import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
+import { canRedact, isRedacted } from '@/lib/privacy';
 import { Badge, Button, Card, ErrorBox, PageTitle } from '@/components/ui';
 import { api, errorText, newKey, type ConversationDetail, type LiveEvent, type ProviderInfo } from '@/lib/api';
 import { parseScript } from '@/lib/format';
@@ -52,7 +54,7 @@ export default function Counter() {
     return () => { live = false; };
   }, []);
 
-  const cid = conv && conv.status === 'active' ? conv.id : null;
+  const cid = conv && conv.status === 'active' && !isRedacted(conv) ? conv.id : null;
 
   const refresh = useCallback(async (convId?: string) => {
     // A refresh asked for while one is in flight is not dropped: it runs once more afterwards, so the page always ends
@@ -205,6 +207,11 @@ export default function Counter() {
         )}
       </Card>
 
+      {conv && isRedacted(conv) && <RemovedNotice at={conv.redacted_at} />}
+      {canRedact(isOwner, conv) && conv && (
+        <RedactConversation key={conv.id} biz={id} cid={conv.id} before={async () => { if (capture.capturing) await capture.stop(); }}
+          onRedacted={() => { setPartial(''); void refresh(conv.id); }} />
+      )}
       {conv && (
         <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Card><h2 className="mb-3 text-sm text-fog-300">Transcript</h2><TranscriptList items={conv.utterances} partial={partial} emptyHint="Nothing heard yet. Start listening or use the scripted demo below." /></Card>

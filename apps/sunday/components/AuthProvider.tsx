@@ -1,13 +1,16 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { api, setUnauthorizedHandler, type User } from '@/lib/api';
+import { api, serverSignOut, setUnauthorizedHandler, type User } from '@/lib/api';
 
 type AuthCtx = {
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Set when the server did not confirm the last sign-out (the session may still be valid there). */
+  signOutError: string | null;
+  retrySignOut: () => Promise<void>;
 };
 const Ctx = createContext<AuthCtx | null>(null);
 
@@ -20,6 +23,7 @@ export function useAuth(): AuthCtx {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   // Bumped on every sign-in and sign-out. A page-load /api/auth/me answer is applied only if no sign-in or sign-out
@@ -48,18 +52,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const r = await api.login(email, password);
     gen.current++;
+    setSignOutError(null);
     setUser(r.user);
     setLoading(false);
   }, []);
 
   const signOut = useCallback(async () => {
-    try { await api.logout(); } catch { /* cookie may already be gone */ }
+    const r = await serverSignOut(api.logout);
+    // local state is cleared either way; a sign-out the server did not confirm is reported on the sign-in page, not hidden
+    setSignOutError(r.ok ? null : r.message);
     gen.current++;
     setUser(null);
     router.replace('/login');
   }, [router]);
 
-  const value = useMemo<AuthCtx>(() => ({ user, loading, signIn, signOut }), [user, loading, signIn, signOut]);
+  const retrySignOut = useCallback(async () => {
+    const r = await serverSignOut(api.logout);
+    setSignOutError(r.ok ? null : r.message);
+  }, []);
+
+  const value = useMemo<AuthCtx>(() => ({ user, loading, signIn, signOut, signOutError, retrySignOut }), [user, loading, signIn, signOut, signOutError, retrySignOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

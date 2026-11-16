@@ -4,6 +4,8 @@ import { Mic, Square, Upload } from 'lucide-react';
 import { useBiz } from '@/components/BizContext';
 import { TranscriptList } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
+import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
+import { canRedact, isRedacted } from '@/lib/privacy';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { api, errorText, newKey, type ConversationDetail, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
 import { evidenceTime, formatDateTime } from '@/lib/format';
@@ -70,7 +72,7 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
       <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
         {ins.action_items.length ? (
           <ul className="space-y-2 text-sm">{ins.action_items.map((a, i) => (
-            <li key={i} className="flex flex-wrap items-center gap-2"><span className={a.status === 'cancelled' ? 'line-through' : undefined}>{a.text}</span>
+            <li key={i} className="flex flex-wrap items-center gap-2"><span data-testid="action-text" className={a.status === 'cancelled' ? 'line-through' : undefined}>{a.text}</span>
               <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
               <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
               {a.status === 'cancelled' ? <Badge tone="slate">Cancelled with its decision</Badge> : null}
@@ -78,7 +80,7 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
             </li>))}</ul>
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>
       <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
-        {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}>{q.text}<Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+        {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}><span data-testid="question-text">{q.text}</span><Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.proposals?.length ? (
         <section aria-label="Proposals, not agreed"><h3 className="mb-1 text-sm text-fog-300">Proposals, not agreed</h3>
           <p className="mb-1 text-xs text-fog-500">Suggested in the meeting but never agreed. They are not decisions.</p>
@@ -155,7 +157,7 @@ export default function Meetings() {
               <li key={m.id}>
                 <button onClick={() => setSel(m.id)} aria-current={sel === m.id} className={`w-full rounded-xl border px-4 py-3 text-left text-sm ${sel === m.id ? 'border-glow/60 bg-ink-850' : 'border-ink-700 hover:bg-ink-850'}`}>
                   <span className="block">{m.title}</span>
-                  <span className="mt-0.5 flex items-center gap-2 text-xs text-fog-500">{formatDateTime(m.started_at)} <Badge tone={m.status === 'active' ? 'green' : 'slate'}>{m.status}</Badge></span>
+                  <span className="mt-0.5 flex items-center gap-2 text-xs text-fog-500">{formatDateTime(m.started_at)} <Badge tone={m.status === 'active' ? 'green' : 'slate'}>{m.status}</Badge>{m.redacted_at ? <Badge tone="red">Removed</Badge> : null}</span>
                 </button>
               </li>
             ))}
@@ -187,7 +189,9 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
   }, [biz, cid]);
   useEffect(() => { void load(); }, [load]);
 
-  const active = conv?.status === 'active';
+  const { isOwner } = useBiz();
+  const redacted = isRedacted(conv);
+  const active = conv?.status === 'active' && !redacted;
   const capture = useLiveCapture(biz, active ? cid : null, (evs) => {
     for (const e of evs) { if (e.type === 'partial') setPartial(String(e.text ?? '')); else if (e.type === 'final') setPartial(''); }
     void load();
@@ -222,8 +226,9 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg">{conv.title}</h2>
-        <Badge tone={active ? 'green' : 'slate'}>{conv.status}</Badge>
+        <span className="flex flex-wrap gap-2">{redacted && <Badge tone="red">Removed</Badge>}<Badge tone={active ? 'green' : 'slate'}>{conv.status}</Badge></span>
       </div>
+      {redacted && <RemovedNotice at={conv.redacted_at} />}
       {(err || capture.error) && <ErrorBox message={err || capture.error} onRetry={() => { setErr(''); capture.clearError(); void load(); }} />}
 
       {active && (
@@ -256,10 +261,16 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
         <TranscriptList items={conv.utterances} partial={partial} showRoleLabels={false} emptyHint="No lines yet. Capture audio, upload a WAV, or type lines above." />
       </Card>
 
-      <div className="flex flex-wrap gap-3">
-        <Button variant="primary" disabled={!conv.utterances.length || !!busy} onClick={() => void act('analyse', async () => setIns(await api.analyse(biz, cid)))}>{busy === 'analyse' ? 'Analysing…' : 'Analyse'}</Button>
-        {active && <Button variant="danger" disabled={!!busy || capture.capturing} onClick={() => void act('end', () => api.endConversation(biz, cid))}>End meeting</Button>}
-      </div>
+      {!redacted && (
+        <div className="flex flex-wrap gap-3">
+          <Button variant="primary" disabled={!conv.utterances.length || !!busy} onClick={() => void act('analyse', async () => setIns(await api.analyse(biz, cid)))}>{busy === 'analyse' ? 'Analysing…' : 'Analyse'}</Button>
+          {active && <Button variant="danger" disabled={!!busy || capture.capturing} onClick={() => void act('end', () => api.endConversation(biz, cid))}>End meeting</Button>}
+        </div>
+      )}
+      {canRedact(isOwner, conv) && (
+        <RedactConversation biz={biz} cid={cid} before={async () => { if (capture.capturing) await capture.stop(); }}
+          onRedacted={() => { void load(); onChanged(); }} />
+      )}
       {ins && <Card><h3 className="mb-1 text-sm text-fog-300">Insights</h3>{source && <p className="mb-3"><Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge></p>}<Insights ins={ins} utterances={conv.utterances} /></Card>}
     </div>
   );
