@@ -28,7 +28,7 @@
   An optional local LLM may rewrite the summary only; it is off by default and labelled when used.
 
 ## Business platform
-- Payments, delivery, suppliers, GST invoices: not built (out of scope).
+- Payments, delivery, GST invoices: not built (out of scope). Suppliers exist for purchase-order drafts (synthetic in the demo); Sunday never contacts them.
 - Customer records: a name on the order only.
 - One owner role per business plus "staff" in the schema; no staff UI.
 - Decisions older than 48 hours become stale on confirm and must be edited or rejected.
@@ -36,12 +36,19 @@
 ## Operations
 - Live audio streams live in one API process; a restart loses in-flight audio (reported to the page).
 - Live transcription can't run on the Render free instance (measured CPU deficit). Run the API locally for the demo.
-- The web app (`apps/sunday`) has not been deployed anywhere.
+- The web app (`apps/sunday`) has not been deployed anywhere (deployment guide: docs/sunday/FINAL_DEPLOYMENT_GUIDE.md).
 
-## Security (from the review, see docs/sunday/SECURITY_REVIEW.md)
-- Business isolation is enforced in every API query (tested), not yet by per-request database RLS; some child tables use
-  single-column foreign keys rather than composite (business_id, id) ones.
-- Live capture capacity is server-wide, not per business. Product price and availability edits are not yet in an audit log.
+## Security (final: docs/sunday/FINAL_SECURITY_REVIEW.md)
+- Business isolation is enforced in every API query AND by per-transaction database row-level security (fail-closed),
+  with composite (business_id, id) foreign keys. The worker's job table is readable unscoped (ids and counters only).
+- Live capture has a server-wide cap and a per-business cap. Price/availability edits are audited (product history).
 - Any member of a business (owner or staff) can confirm, edit or reject a sale decision; only the owner edits the catalogue,
   restocks and enrols the shopkeeper's voice.
 - A counter conversation holds at most 200 statements; each statement is analysed on its first 300 characters.
+
+## Final build additions (2026-11-16)
+- Multilingual negotiation (Telugu, Hindi, code-mixed) is rule-based: time words and the verb "do" are handled, but the
+  vocabulary is finite (e.g. "hafta", "mahina" are not time words yet; "55 minute mein dunga" drops the 55).
+- Analytics/reasoning on demo businesses are labelled synthetic; customers are not identified at the counter, so
+  "which customers negotiate" is answered honestly as unknown.
+- Capacity: one API process measured at ~35 req/s with 0 errors; a free instance handles about 4 live streams (estimate).
