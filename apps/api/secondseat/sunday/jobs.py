@@ -172,7 +172,18 @@ _SECRETISH = [(re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.I), "<url>"),
               (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]*"), "<jwt>"), (re.compile(r"\s+"), " ")]
 
 
+def _is_db_error(e: BaseException) -> bool:
+    from sqlalchemy.exc import DBAPIError
+    import psycopg
+    return isinstance(e, (DBAPIError, psycopg.Error)) or isinstance(getattr(e, "orig", None), psycopg.Error)
+
+
 def sanitise(e: BaseException) -> str:
+    # A database error's own message can quote the offending value (Postgres: invalid input syntax ... "<transcript>"),
+    # which hide_parameters does not cover: store only its type and SQLSTATE.
+    if _is_db_error(e):
+        from ..request_safety import safe_summary
+        return safe_summary(e)[:300]
     msg = str(e) if isinstance(e, JobError) else f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
     for rx, rep in _SECRETISH:
         msg = rx.sub(rep, msg)
