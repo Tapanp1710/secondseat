@@ -4,6 +4,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.production.example
+!.env.local.example
+!**/.env.example
+!**/.env.local.example
+!**/.env.production.example
 .secrets/
 node_modules/
 .next/

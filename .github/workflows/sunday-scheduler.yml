@@ -1,0 +1,30 @@
+name: Sunday scheduled jobs
+# Free scheduler for Sunday's background jobs (proactive scans, daily reports, memory sweeps, expiry).
+# It wakes the API (a sleeping free Render instance takes up to ~1 minute) and calls the token-protected
+# endpoint, which enqueues due scheduled jobs (deduplicated, so a late or repeated run is harmless) and runs a
+# bounded batch. GitHub runs scheduled workflows only from the default branch and may delay them: best effort.
+# Requires repository secrets SUNDAY_API_URL (e.g. https://<your-api>.onrender.com) and SUNDAY_CRON_TOKEN
+# (same value as the API's SUNDAY_CRON_TOKEN). Without them the job exits cleanly.
+on:
+  schedule:
+    - cron: "7,37 * * * *"   # every 30 minutes
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Trigger scheduled jobs
+        env:
+          API: ${{ secrets.SUNDAY_API_URL }}
+          TOKEN: ${{ secrets.SUNDAY_CRON_TOKEN }}
+        run: |
+          if [ -z "$API" ] || [ -z "$TOKEN" ]; then
+            echo "::notice::SUNDAY_API_URL / SUNDAY_CRON_TOKEN not configured; scheduled run skipped."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 120 "$API/api/health" > /dev/null
+          curl -fsS --retry 2 --retry-delay 15 --max-time 150 -X POST -H "X-Sunday-Cron-Token: $TOKEN" "$API/api/sunday/internal/scheduled"
