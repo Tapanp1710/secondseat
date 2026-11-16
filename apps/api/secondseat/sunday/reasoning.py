@@ -486,7 +486,7 @@ def _past_decisions(conn, m, q, product, r: R):
             oq = rows(conn, f"""select o.id, o.text, o.conversation_id::text conversation_id, c.title,
                                        to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
                                 from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
-                                where o.business_id = :b and o.kind = 'open_question' order by c.started_at desc, o.id limit 8""", b=b)
+                                where o.business_id = :b and o.kind = 'open_question' and c.redacted_at is null order by c.started_at desc, o.id limit 8""", b=b)
             if oq:
                 r.lines.append(f"Open questions from meetings, not yet decided ({len(oq)}):")
                 r.fig("open meeting questions", len(oq), "items")
@@ -518,7 +518,7 @@ def _past_decisions(conn, m, q, product, r: R):
     md = rows(conn, f"""select o.id, o.text, o.conversation_id::text conversation_id, c.title,
                                to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
                         from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
-                        where o.business_id = :b and o.kind = 'decision'
+                        where o.business_id = :b and o.kind = 'decision' and c.redacted_at is null
                           and (c.started_at at time zone '{A.TZ}')::date > (now() at time zone '{A.TZ}')::date - :d
                         order by c.started_at desc, o.id limit 8""", b=b, d=d)
     if md:
@@ -675,7 +675,7 @@ def _meeting(conn, m, q, product, r: R):
                                  to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
                           from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
                           where o.business_id = :b and o.kind in ('decision', 'action_item', 'open_question')
-                            and coalesce(o.status, '') <> 'cancelled'
+                            and c.redacted_at is null and coalesce(o.status, '') <> 'cancelled'
                           order by c.started_at desc, o.id limit 60""", b=b)
     if not outs:
         r.lines.append("I don't have any analysed meetings for this business yet.")
@@ -690,7 +690,7 @@ def _meeting(conn, m, q, product, r: R):
                               from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
                               left join sd.utterances u on u.business_id = o.business_id and u.id = o.superseded_by_utterance_id
                               left join sd.conversations k2 on k2.business_id = u.business_id and k2.id = u.conversation_id
-                              where o.business_id = :b and o.kind = 'withdrawn_decision'
+                              where o.business_id = :b and o.kind = 'withdrawn_decision' and c.redacted_at is null
                               order by c.started_at desc, o.id limit 200""", b=b)
         # "What did we change about the axolotl capsule?": history about the question's topic words when any match
         hw = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) >= 4 and w not in {

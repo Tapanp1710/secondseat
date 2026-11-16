@@ -191,7 +191,13 @@ an explicit `confirm`.
 - `POST /b/{biz}/decisions/{id}/clarify` `{idempotency_key, note (1–500)}` → same shape (status `needs_clarification`)
 - `POST /b/{biz}/decisions/{id}/edit` `{idempotency_key, expected_version, product_id?, qty_milli? (1–1 000 000),
    unit_price_paise? (1–10 000 000)}` → same shape (new version, status `pending`; must be confirmed separately; a
-   decision past 48 h becomes `stale` instead, 409 `stale`)
+   decision past 48 h becomes `stale` instead, 409 `stale`). Exception: a decision whose price was revised after an
+   agreement and not yet accepted by the customer (`agreement = "revised_unaccepted"`) stays `needs_clarification`
+   after an edit; it becomes `pending`, with the owner's terms kept, only when the customer accepts in the conversation.
+- A proposal whose unit price is more than 3× or under ⅓ of the list price gets the note "unit price … is far from the
+   list price …: check the quantity and unit" and a confidence of at most 0.5 (usually a misheard quantity or unit).
+- Meetings whose words were removed (`redacted_at` set) are left out of `GET /actions/open`, meeting search
+   (`GET /memory`) and Ask's meeting answers.
 - Idempotency keys: 8–80 characters of `[A-Za-z0-9_.:-]`, unique per business across all decision actions.
 
 ## Meetings (WovenWhale)

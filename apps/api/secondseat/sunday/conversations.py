@@ -284,6 +284,14 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
         else:
             price = p["price_paise"]
             uncertainty.append(f"no price was discussed; proposed the list price (₹{price / 100:g}/{p['unit']})")
+    # A unit price far from the list price usually means a misheard quantity or unit ("kill a gram" -> 1 g at ₹55,000/kg):
+    # flag it for the owner and lower the confidence; nothing is blocked, the owner still confirms the exact terms.
+    conf = round(float(t.confidence), 2)
+    lp = p["price_paise"]
+    if lp and price and (price > 3 * lp or price * 3 < lp):
+        uncertainty.append(f"unit price ₹{price / 100:,.2f}/{p['unit']} is far from the list price ₹{lp / 100:,.2f}/{p['unit']}: "
+                           "check the quantity and unit (the speech may have been misheard)")
+        conf = min(conf, 0.5)
     # Owner decisions 1 and 2: the label a person reads first, and the machine-readable `agreement` on the decision.
     if agreement == "not_agreed":
         uncertainty.insert(0, "Not agreed: the customer did not accept a final price; nothing is recorded until you confirm "
@@ -297,7 +305,7 @@ def _propose(conn, m: Member, c: dict, tid: int, t, by_id: dict) -> None:
     # start_ms (None for typed lines) lets the decision card show when each line was said.
     evidence = [{"utterance_id": i, "speaker_role": by_id[i]["speaker_role"], "text": by_id[i]["text"][:300],
                  "start_ms": by_id[i].get("start_ms")} for i in t.evidence if i in by_id]
-    D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), round(float(t.confidence), 2), uncertainty, evidence,
+    D.propose(conn, m.business_id, str(c["id"]), tid, p, int(qty), int(price), conf, uncertainty, evidence,
               total_paise=int(total) if total else None, agreement=agreement, revisions=revisions)
 
 
@@ -608,13 +616,14 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
                           from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                           left join sd.utterances u on u.id = o.utterance_id
                           where o.business_id = :b and o.kind in ('summary', 'decision', 'action_item', 'open_question')
+                            and c.redacted_at is null
                             and coalesce(o.status, '') <> 'cancelled' and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
                           order by o.id desc limit 200""", b=m.business_id, **pr)
     covered = {(o["conversation_id"], o["utterance_id"]) for o in outs if o["utterance_id"] and o["kind"] in ("decision", "action_item")}
     uts = rows(conn, f"""select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
                                 u.speaker_label as speaker, null::text as owner, null::date as due_on, u.id utterance_id, u.created_at at
                          from sd.utterances u join sd.conversations c on c.id = u.conversation_id
-                         where u.business_id = :b and {cond('u.text', 'u.speaker_label')} {on_day}
+                         where u.business_id = :b and c.redacted_at is null and {cond('u.text', 'u.speaker_label')} {on_day}
                          order by u.id desc limit 200""", b=m.business_id, **pr)
     items = [o for o in outs if o["kind"] in ("decision", "action_item") or (o["conversation_id"], o["utterance_id"]) not in covered]
     taken = {(o["conversation_id"], o["utterance_id"]) for o in items if o["utterance_id"]}  # one hit per utterance
@@ -644,6 +653,7 @@ def open_actions(conn: Connection, m: Member, today: date | None = None) -> list
                               o.utterance_id, o.speaker
                        from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                        where o.business_id = :b and o.kind = 'action_item' and coalesce(o.status, 'open') <> 'cancelled'
+                         and c.redacted_at is null  -- consent withdrawn: its items are no longer listed (like the follow-up detector)
                        order by o.id""", b=m.business_id)
     items = [{"id": r["id"], "text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"],
               "due": r["due_on"].isoformat() if r["due_on"] else None, "overdue": bool(r["due_on"] and r["due_on"] < today),
