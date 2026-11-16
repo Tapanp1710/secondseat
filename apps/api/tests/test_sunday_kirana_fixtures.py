@@ -53,9 +53,9 @@ class Case:
     xfail: str | None = None
 
 
-def load() -> list[Case]:
+def load(path: Path = FIXTURES) -> list[Case]:
     cases: list[Case] = []
-    for raw in FIXTURES.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or (line.startswith("#") and not line.startswith("## ")):
             continue
