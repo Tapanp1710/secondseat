@@ -3,6 +3,11 @@
 The authoritative status is **docs/sunday/FINAL_BUILD_REPORT.md** (capabilities, test results, live vs simulated).
 Start there; this file is a short index.
 
+**Phase 2 (deployment and validation), 2026-11-16:** see **docs/sunday/PHASE_2_FINAL_REPORT.md** and
+PRODUCTION_READINESS_REPORT.md (verdict: not yet ready; open gates are owner actions), PHASE_2_DEFECT_REGISTER.md,
+PHASE_2_VERIFICATION.md, PHASE_2_SMOKE_TEST_REPORT.md, KIRANA_REAL_WORLD_VALIDATION.md, WOVENWHALE_REAL_WORLD_VALIDATION.md,
+BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordings.py`, `scripts/sarvam_probe.py`.
+
 | Document | Purpose |
 |---|---|
 | docs/sunday/FINAL_BUILD_AUDIT.md | Starting audit (state before the final mission) |

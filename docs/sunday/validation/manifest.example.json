@@ -1,0 +1,53 @@
+{
+  "_note": "EXAMPLE ONLY. Sessions ref-* have no audio (they test the extractor on human-written references). synth-clear uses the SYNTHESIZED demo recording (scripts/make_demo_audio.ps1; gitignored) and is NOT real-world evidence. For real validation copy this file next to your consented recordings (outside the repository) and replace the sessions.",
+  "catalogue": "kirana_demo",
+  "sessions": [
+    {
+      "id": "ref-en-1", "consent": true, "language": "en-IN", "condition": "reference text only",
+      "segments": [
+        {"speaker": "customer", "reference": "Give me one kg potatoes"},
+        {"speaker": "shopkeeper", "reference": "Sixty rupees"},
+        {"speaker": "customer", "reference": "Fifty?"},
+        {"speaker": "shopkeeper", "reference": "Okay fifty five"},
+        {"speaker": "customer", "reference": "Okay"}
+      ],
+      "expected": [{"product": "Potatoes", "qty_milli": 1000, "price_paise": 5500, "state": "AGREED"}]
+    },
+    {
+      "id": "ref-hi-1", "consent": true, "language": "hi-IN", "condition": "reference text only",
+      "segments": [
+        {"speaker": "customer", "reference": "दो किलो प्याज देना"},
+        {"speaker": "shopkeeper", "reference": "पचास रुपये किलो"},
+        {"speaker": "customer", "reference": "पैंतालीस में दे दो"},
+        {"speaker": "shopkeeper", "reference": "ठीक है पैंतालीस"}
+      ],
+      "expected": [{"product": "Onions", "qty_milli": 2000, "price_paise": 4500, "state": "AGREED"}]
+    },
+    {
+      "id": "ref-te-1", "consent": true, "language": "te-IN", "condition": "reference text only, Telugu-English mixed",
+      "segments": [
+        {"speaker": "customer", "reference": "oka kilo tamata ivvandi"},
+        {"speaker": "shopkeeper", "reference": "forty rupees"},
+        {"speaker": "customer", "reference": "thirty five ki ivvandi"},
+        {"speaker": "shopkeeper", "reference": "sare thirty five"}
+      ],
+      "expected": [{"product": "Tomatoes", "qty_milli": 1000, "price_paise": 3500, "state": "AGREED"}]
+    },
+    {
+      "id": "ref-en-wait", "consent": true, "language": "en-IN", "condition": "trap: time words are not prices",
+      "segments": [
+        {"speaker": "customer", "reference": "One kg rice please"},
+        {"speaker": "shopkeeper", "reference": "Wait two minutes"},
+        {"speaker": "customer", "reference": "Okay"}
+      ],
+      "expected": []
+    },
+    {
+      "id": "synth-clear", "consent": true, "language": "en-IN", "condition": "SYNTHESIZED voices (Windows SAPI), not real-world",
+      "enrol": "../../../apps/sunday/public/demo/shopkeeper_enrol.wav",
+      "audio": "../../../apps/sunday/public/demo/counter_clear.wav",
+      "reference": "I need one kilogram of potatoes for fifty rupees. It is sixty rupees. Fifty five? Okay, fifty five.",
+      "expected": [{"product": "Potatoes", "qty_milli": 1000, "price_paise": 5500, "state": "AGREED"}]
+    }
+  ]
+}

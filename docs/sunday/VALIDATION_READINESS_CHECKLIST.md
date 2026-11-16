@@ -35,6 +35,9 @@ only real use can prove. Record results (date, device, outcome) next to each ite
 | Cross-meeting memory, "open action items" | memory/reasoning tests | answers match what the team remembers |
 
 ## D. What to measure (write down numbers, not impressions)
+Tools (Phase 2): `scripts/sarvam_probe.py` (one authenticated Sarvam check) and `scripts/validate_recordings.py`
+(consented recordings → WER/CER, speaker confusion, price/quantity/product accuracy, false sales); protocol and pass
+criteria in KIRANA_REAL_WORLD_VALIDATION.md.
 - Transcription: words wrong per 100 for each language; segments lost.
 - Speaker identification: shopkeeper turns labelled customer (must stay ~0), customer turns labelled shopkeeper (must stay 0).
 - Negotiation: agreed price correct / wrong / missed per 20 negotiations.

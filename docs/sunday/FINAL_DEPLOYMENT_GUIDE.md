@@ -23,7 +23,7 @@ functions cannot hold that state. Render web services are long-running processes
    `docs/DEPLOYMENT_RUNBOOK.md` §1 (`ss_owner`, `pgcrypto`, `pg_trgm` available in `extensions`).
 3. From your machine (owner connection on the **session** pooler, port 5432):
    ```
-   MIGRATE_DATABASE_URL=<ss_owner url> python scripts/migrate.py          # applies 0001…0030; checksums recorded
+   MIGRATE_DATABASE_URL=<ss_owner url> python scripts/migrate.py          # applies the 27 files 0001…0030 (0008, 0009, 0023 do not exist); checksums recorded
    MIGRATE_DATABASE_URL=<ss_owner url> python scripts/set_role_passwords.py .secrets/local.env
    ```
 4. Choose data:
@@ -50,8 +50,13 @@ functions cannot hold that state. Render web services are long-running processes
 
 ## 4. Scheduler (GitHub Actions)
 Repository → Settings → Secrets and variables → Actions: `SUNDAY_API_URL = https://<api>.onrender.com`,
-`SUNDAY_CRON_TOKEN = <same as the API>`. GitHub runs scheduled workflows only from the **default branch**, so the
-workflow starts after the branch is merged (or run it manually with "Run workflow" before that).
+`SUNDAY_CRON_TOKEN = <same as the API>`. GitHub runs scheduled workflows only from the **default branch**, and the
+"Run workflow" button also appears only for workflow files present on the default branch. Until
+`.github/workflows/sunday-scheduler.yml` is on `main` (a merge, or a one-file PR the owner approves), **no scheduled job
+runs on a sleeping free instance**: daily reports, proactive scans and memory sweeps happen only while someone is using
+the app (the inline worker runs while the instance is awake). Owner options, in order of preference: (a) merge the workflow
+file to `main`; (b) a paid always-on instance; (c) an external cron service calling the endpoint (this hands the cron token
+to that third party — not recommended). Corrected in Phase 2 (PHASE_2_DEFECT_REGISTER.md D-02).
 
 ## 5. Verify the deployment
 ```
