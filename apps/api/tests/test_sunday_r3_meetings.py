@@ -240,7 +240,7 @@ def test_later_meeting_supersedes_an_earlier_decision_only_explicitly_and_keeps_
     # only the current decision is searchable as a decision; Ask lists the old one only as history, labelled
     hits = c.get("/api/sunday/b/wovenwhale/memory", params={"q": "axolotl capsule"}).json()["items"]
     assert [h["text"] for h in hits if h["kind"] == "decision" and "axolotl" in h["text"]] == [LATE[0][1]]
-    ans = ask(c, "Which meeting decisions were withdrawn or replaced?")
+    ans = ask(c, "Which axolotl meeting decisions were withdrawn or replaced?")
     hist = [ln for ln in ans.splitlines() if "Delhivery for the axolotl" in ln]
     assert hist and all(ln.startswith("• [replaced]") for ln in hist), ans
     with psycopg.connect(OWNER_URL) as o:  # nothing was deleted: both rows exist

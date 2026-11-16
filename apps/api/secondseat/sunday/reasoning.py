@@ -544,7 +544,13 @@ def _meeting(conn, m, q, product, r: R):
                               left join sd.utterances u on u.business_id = o.business_id and u.id = o.superseded_by_utterance_id
                               left join sd.conversations k2 on k2.business_id = u.business_id and k2.id = u.conversation_id
                               where o.business_id = :b and o.kind = 'withdrawn_decision'
-                              order by c.started_at desc, o.id limit 8""", b=b)
+                              order by c.started_at desc, o.id limit 200""", b=b)
+        # "What did we change about the axolotl capsule?": history about the question's topic words when any match
+        hw = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) >= 4 and w not in {
+            "withdrawn", "withdrew", "superseded", "replaced", "reversed", "changed", "cancelled", "canceled", "dropped", "history",
+            "meeting", "meetings", "decision", "decisions", "which", "what", "were", "have", "been", "about", "from", "that", "with"}]
+        topical = [x for x in hist if any(w in x["text"].lower() for w in hw)]
+        hist = (topical or hist)[:8]
         r.fig("withdrawn or superseded meeting decisions", len(hist), "items")
         if hist:
             r.lines.append(f"Earlier meeting decisions that are no longer current ({len(hist)}), kept as history:")
