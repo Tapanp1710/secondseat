@@ -105,7 +105,7 @@ def _run(texts: list[str]) -> np.ndarray:
 
 def embed(texts: list[str], prefix: str = "query: ", batch: int = 32) -> np.ndarray:
     """L2-normalised (n, 384) float32 vectors. Raises RuntimeError when unavailable (check available() first).
-    Deterministic for a given input; results are cached per text (bounded LRU)."""
+    Deterministic per text, independent of the other texts in the call; results are cached per text (bounded LRU)."""
     if not available():
         raise RuntimeError("sunday encoder unavailable")
     out = np.zeros((len(texts), DIM), dtype=np.float32)
@@ -122,10 +122,12 @@ def embed(texts: list[str], prefix: str = "query: ", batch: int = 32) -> np.ndar
     # one row per distinct text, in order
     uniq = list(dict.fromkeys(k for _, k in todo))
     vecs: dict[str, np.ndarray] = {}
-    for s in range(0, len(uniq), batch):
-        chunk = uniq[s:s + batch]
-        for k, v in zip(chunk, _run(chunk)):
-            vecs[k] = v
+    # One text per run. The int8 model quantises activations dynamically over the whole input tensor, so a text's vector
+    # changed with whatever it was batched with (measured up to 0.02 per component, also at equal token length): the same
+    # sentence could score differently, and the cache kept whichever variant came first. `batch` is kept for callers but
+    # no longer groups texts.
+    for k in uniq:
+        vecs[k] = _run([k])[0]
     with _lock:
         for i, k in todo:
             out[i] = vecs[k]

@@ -414,6 +414,7 @@ def _content_t(s: str) -> tuple[str, ...]:
     return tuple(_stem(w) for w in _TOK.findall(_norm(s).lower()) if len(w) >= 3 and w not in _STOP)
 
 
+@lru_cache(maxsize=8192)
 def _key(s: str) -> str:
     return " ".join(_TOK.findall(_norm(s).lower()))
 
@@ -511,6 +512,7 @@ _IMP_FINAL_HI = re.compile(r"\b(?!(?:photo|video|logo|promo|metro|combo|mango|ze
 _CUE_WORDS = {"decided", "decide", "agreed", "approved", "going", "actually", "instead"}
 
 
+@lru_cache(maxsize=8192)
 def _addressee(text: str) -> str | None:
     """The name a request is addressed to ("Rohit, can you ...", "Meera, kya aap ... kar sakti hain?"), else None.
     A vocative question that is not a request ("Rohit, will the shipment arrive?") has no addressee-owner."""
@@ -836,6 +838,10 @@ _TE_1PL = re.compile(r"\b(?!(?:anukuntunnam|chustunnam|choostunnam|alochistunnam
                      r"\b(?:cheyyamu|cheyyam|cheyamu|ivvamu|ivvam|pettamu|pettam|teesukomu|marchamu)\b", re.I)
 
 
+_ANCHOR_RE = re.compile(r"\b" + _ANCHOR + r"\b", re.I)  # precompiled: a long pattern built and looked up per call
+_REPORTED_RE = re.compile(_REPORTED, re.I)
+
+
 def _plan(n: str):
     """An announced plan of the group (see _PLAN_EN and the Hindi / Telugu forms): the cue match, else None."""
     if _HEDGE.search(n) or _DEFER.search(n) or _TENTATIVE.search(n) or _MEETING_META.search(n) or _HOPE_JOKE.search(n):
@@ -852,7 +858,7 @@ def _plan(n: str):
     m = _PLAN_EN.search(n) or _PLAN_STAY.search(n) or _TE_1PL.search(n) or _PLAN_NO.match(n) or _PLAN_WE_NOW.match(n)
     if m:
         return m
-    a = re.search(r"\b" + _ANCHOR + r"\b", n, re.I)
+    a = _ANCHOR_RE.search(n)
     # (a plural noun is not a verb: "The orders are down this year", "Let's move all metro orders to Shiprocket" is a proposal)
     if a and (m := _PLAN_ANCHORED.search(n)) and not re.search(r"\b(?:was|were|did|had|ran|last|let's|is|are)\b", n, re.I):
         return m
@@ -1066,7 +1072,11 @@ class _Tracker:
     """Meeting-level decision state machine (stage 2). Candidates are dicts; see analyse_meeting for the output shape."""
 
     def __init__(self, sents: list[dict]):
-        self.sents, self.cands, self.external = sents, [], []
+        self.sents, self.cands, self.external, self.unresolved = sents, [], [], []
+        # sentence index ranges per utterance: turn lookups without scanning the meeting (was quadratic)
+        self.by_u: dict[int, list[dict]] = {}
+        for x in sents:
+            self.by_u.setdefault(x["u"], []).append(x)
 
     # ── candidate bookkeeping ──
     def new(self, s, status, kind):
@@ -1109,7 +1119,10 @@ class _Tracker:
         subject ("Shiprocket is the cheapest for Pune") are evidence of the decision (evidence only, never its text). A
         shared month alone ("13 December" / "15 December") is not support."""
         sv = {v for v in s["vals"] if v not in _MONTH_WORDS}
-        for p in self.sents[:s["i"]]:
+        j = s["i"]  # only the two turns before are scanned (was the whole meeting so far, per accepted decision)
+        while j > 0 and s["u"] - self.sents[j - 1]["u"] <= 2:
+            j -= 1
+        for p in self.sents[j:s["i"]]:
             if s["u"] - p["u"] > 2 or p["q"] or p.get("cand") is not None or p["act_kind"] not in ("statement", "ack"):
                 continue
             if (sv & p["vals"]) or (c["topic"] & p["topic"]):
@@ -1126,7 +1139,8 @@ class _Tracker:
 
     def ante(self, s):
         """The sentence an acknowledgement refers to: the previous non-acknowledgement within two utterances."""
-        for p in reversed(self.sents[:s["i"]]):
+        for j in range(s["i"] - 1, -1, -1):  # no copy of the meeting prefix per call
+            p = self.sents[j]
             if s["u"] - p["u"] > 2:
                 return None
             if p["ack"] or p["nwords"] < 3 or p["act_kind"] in ("injected", "reported"):
@@ -1260,7 +1274,8 @@ class _Tracker:
         if _ack_prefix(s["text"]):
             a = self.ante(s)
             c = a.get("cand") if a else None
-            if c and c["status"] == "proposed" and self._may_ratify(c, s, settle=True):
+            if c and c["status"] == "proposed" and self._may_ratify(c, s, settle=True) \
+                    and (not s.get("model_dec") or self._other_identified(c, s)):
                 self.add(c, s, primary=True)
                 self.accept(c, s)
                 return True
@@ -1288,10 +1303,23 @@ class _Tracker:
             shared = s["topic"] & c["topic"]
             if c["kind"] in ("proposal", "counter", "ask") and (len(shared) >= 2 or (gap <= 2 and s["vals"] & c["values"])
                                                          or (gap <= 1 and shared)):
+                if s.get("model_dec") and not self._other_identified(c, s):
+                    # a classifier-proposed line settles a proposal only as another identified speaker's agreement
+                    s["unresolved"] = "agreement_needs_another_speaker"
+                    self.unresolved.append(s)
+                    return True
                 self.add(c, s, primary=True)
                 c["kind"] = "decision"
                 self.accept(c, s)
                 self._supersede_earlier(c, s)
+                return True
+        if s.get("model_dec"):
+            # a classifier-proposed line right after a decision on the same subject ("we've decided to go with two new
+            # colours" - "Sage green and rust, 120 pieces each, from Linen Mills") spells that decision out: its evidence,
+            # not a second decision
+            prev = self.latest([c for c in self.live(s, ("accepted",), window=1) if s["topic"] & c["topic"]])
+            if prev is not None and s["u"] - self.sents[prev["last_i"]]["u"] == 1:
+                self.add(prev, s)
                 return True
         new = self.new(s, "accepted", "decision")
         self._supersede_earlier(new, s)
@@ -1339,6 +1367,11 @@ class _Tracker:
             new = self.new(s, "proposed", "correction")
             new["corrects"], new["change"] = target, True
         return True
+
+    @staticmethod
+    def _other_identified(c, s) -> bool:
+        p = c["primary"]
+        return not is_unknown(s["spk"]) and not is_unknown(p["spk"]) and s["spk"] != p["spk"]
 
     def _may_ratify(self, c, s, settle):
         if _WEAK_PROPOSAL.search(c["primary"]["n"]):
@@ -1648,6 +1681,8 @@ class _Tracker:
                 continue
             p = c["primary"]
             n = p["n"]
+            if p.get("no_settle"):
+                continue
             if p["q"] or is_unknown(p["spk"]) or not _HORTATIVE.search(n) or _HEDGE.search(n) or _TENTATIVE.search(n) \
                     or _WEAK_PROPOSAL.search(n) or _DEFER.search(n) or _CONDITION_OPEN.match(n) or len(_topic(n)) < 1 \
                     or _MEETING_META.search(n) or _HOPE_JOKE.search(n) \
@@ -1656,8 +1691,9 @@ class _Tracker:
                 continue
             if re.search(r"\b(?:suggest|suggestion|propose|proposal|idea|sujhav|salah)\b", n, re.I):
                 continue  # "... penchudam ani na suggestion": offered as a suggestion
-            nu = next((x["u"] for x in self.sents[p["i"] + 1:] if x["u"] != p["u"]), None)
-            reply = [x for x in self.sents if x["u"] == nu]
+            last = self.by_u[p["u"]][-1]["i"]  # sentences are in meeting order, grouped by utterance
+            nu = self.sents[last + 1]["u"] if last + 1 < len(self.sents) else None
+            reply = self.by_u.get(nu, []) if nu is not None else []
             if reply and reply[0]["spk"] != p["spk"] and any(
                     _NOT_ENDORSE.search(x["n"]) or _OBJECTION.search(x["n"])
                     or (x["q"] and x.get("cand") is not None and _slot_values(x["vals"]) and c["values"]
@@ -1667,9 +1703,10 @@ class _Tracker:
             # seven." ... "We're going ahead with seven days this year.")
             # a hortative opening a topic ("Let's run the clearance for five days." - "Okay.") is a proposal; one that answers
             # the discussion before it resolves it, and one someone else acts on ("I'll order them by Friday") is taken up
-            prev_u = next((x for x in reversed(self.sents[:p["i"]]) if x["u"] != p["u"]), None)
+            first = self.by_u[p["u"]][0]["i"]
+            prev_u = self.sents[first - 1] if first > 0 else None
             responds = prev_u is not None and prev_u["spk"] != p["spk"] and p["u"] - prev_u["u"] == 1
-            later = [x for x in self.sents[p["i"] + 1:] if 0 < x["u"] - p["u"] <= 2 and x["spk"] != p["spk"]]
+            later = [x for k in (p["u"] + 1, p["u"] + 2) for x in self.by_u.get(k, ()) if x["spk"] != p["spk"]]
             taken_up = any(x["act"] and not x["q"] and (x["topic"] & c["topic"] or x["vals"] & c["values"]) for x in later)
             if not (responds or taken_up):
                 continue
@@ -1745,7 +1782,7 @@ def _classify(s: dict) -> str:
         return "injected"
     if s["q"]:
         return "question" if _is_proposal(s) else "question_plain"
-    rep = re.search(_REPORTED, n, re.I)
+    rep = _REPORTED_RE.search(n)
     rest = n[rep.end():] if rep else ""
     if rep and (_DECIDE.search(rest) or _DECIDE_XL.search(rest) or _WD_ANA.search(rest) or _it_is(rest.strip())
                 or _TRAIL_FINAL.search(rest) or re.search(r"\b(?:is|are) off\b", rest) or _plan(rest.strip())
@@ -1768,6 +1805,160 @@ def _classify(s: dict) -> str:
             and not _deadline_stated(n) and not _WD_ANA.search(n):
         return "directive"
     return "statement"
+
+
+_HYPO_JOKE = re.compile(r"\b(?:imagine|what if|suppose|joking|kidding|mazaak)\b", re.I)
+
+# ───────────── learned proposer (round 5): the classifier proposes, these rules validate ─────────────
+# meeting_classifier gives each candidate sentence class probabilities. Only these follow from them, all behind the
+# deterministic checks below: a statement / directive the rules did not recognise may enter the decision state
+# machine as a decision act (where ratification, revision and withdrawal links apply exactly as to a rule-found one); a
+# sentence the classifier reads as conditional is kept out of the decisions; and mid-confidence sentences are listed as
+# `unresolved_candidates` with their evidence, never as decisions. A sentence read as a task
+# may become an action item only with an owner or deadline the existing rules find (_model_actions).
+# A condition anywhere in the sentence ("We'll order 300 if the samples pass", "agar rate 450 hua toh ...") is contingent.
+_CONDITION_ANY = re.compile(r"\b(?:if|unless|in case|provided|as long as|so long as|assuming|subject to|depending on|"
+                            r"once|agar|jab tak|tabhi|warna|nahi toh|ayite|aithe|ithe|ayithe|vasthe|vaste|unte|lekapothe|"
+                            r"lekapoyina)\b", re.I)
+# The model-mode candidates: what the rules left as a statement, proposal or directive, or called a decision (for the
+# conditional check). Questions, reported speech, injected text and bare acknowledgements are never sent to the model.
+_MODEL_KINDS = ("statement", "proposal", "directive", "decision")
+
+
+_REVISION_CUE = re.compile("|".join(r.pattern for r in (_CHANGE, _CORRECT, _REVISE_OPEN, _SELF_FIX, _ANAPHOR_CHANGE)), re.I)
+
+
+def _model_candidate(s: dict) -> bool:
+    return (not s["q"] and s["act_kind"] in _MODEL_KINDS and s["nwords"] >= 4 and not s["ack"] and s["wd"] is None
+            and bool(s["topic"] or s["vals"]))
+
+
+def _promotion_block(s: dict) -> str | None:
+    """Why a sentence the classifier reads as a decision may not become one (None: it may)."""
+    n = s["n"]
+    if is_unknown(s["spk"]):
+        return "unknown_speaker"
+    if _CONDITION_ANY.search(n) or _CONDITION_OPEN.match(n):
+        return "conditional"
+    if _REPORTED_RE.search(n) or _THIRD_PARTY_DECIDE.search(n):
+        return "reported_speech"
+    if _HOPE_JOKE.search(n) or _HYPO_JOKE.search(n):
+        return "hope_or_joke"
+    if _HEDGE.search(n) or _WEAK_PROPOSAL.search(n) or _DEFER.search(n) or _MEETING_META.search(n):
+        return "hedged_or_deferred"
+    if _NEG_DECIDE.search(n) or _MODAL_DECIDE.search(n) or _PAST_REF.search(n):
+        return "not_taken_now"
+    return None
+
+
+MC_VERSION = "v1"
+
+
+def _model_on() -> bool:
+    try:
+        from . import meeting_classifier as MC
+        return MC.available()
+    except Exception:  # never fatal: rules only
+        return False
+
+
+def _model_acts(sents: list[dict]) -> list[dict]:
+    """Model mode only (meeting_classifier.available()). Returns the sentences held back, with s["unresolved"] set."""
+    from . import meeting_classifier as MC
+    th = MC.thresholds()
+    cand = [s for s in sents if _model_candidate(s)]
+    if not cand:
+        return []
+    # cascade: the n-gram head (no encoder) picks what is worth embedding: every rule decision / proposal, and statements it
+    # gives at least th["prefilter"] for a decision, a conditional or a task; the rest keep their rule reading
+    ci = {c: k for k, c in enumerate(MC.CLASSES)}
+    pre = MC.prefilter([s["text"] for s in cand])
+    score = pre[:, ci["decision"]] + pre[:, ci["conditional"]] + pre[:, ci["action"]]
+    # rule decisions always (the conditional / doubt checks); proposals only with a condition word (they are never promoted,
+    # only held when conditional, and with th["settle"] = 0 nothing else reads their score); statements by the prefilter
+    keep = [k for k, (s, v) in enumerate(zip(cand, score))
+            if s["act_kind"] == "decision" or (s["act_kind"] == "proposal" and (_CONDITION_ANY.search(s["n"]) or th.get("settle", 0.0) > 0))
+            or (s["act_kind"] in ("statement", "directive") and v >= th.get("prefilter", 0.0))]
+    # bounded cost on long meetings: at most th["max_embed"] sentences, the highest prefilter scores first (ties: earlier first)
+    cap = int(th.get("max_embed", 10 ** 9))
+    if len(keep) > cap:
+        keep = sorted(sorted(keep, key=lambda k: (-float(score[k]), cand[k]["i"]))[:cap])
+    cand = [cand[k] for k in keep]
+    if not cand:
+        return []
+    probs = MC.predict([s["text"] for s in cand])
+    # one decision act per utterance: an utterance the rules already read as a decision or an agreement gets no second one
+    # from the classifier, and of several sentences it proposes in one utterance only the most confident (then the first)
+    ruled_u = {x["u"] for x in sents if x["act_kind"] in ("decision", "agreement")}
+    best_u: dict[int, tuple[float, int]] = {}
+    for s, p in zip(cand, probs):
+        if s["act_kind"] in ("statement", "directive"):
+            k = (-float(p[ci["decision"]]), s["i"])
+            best_u[s["u"]] = min(best_u.get(s["u"], k), k)
+    out = []
+    for s, p in zip(cand, probs):
+        pd, pc = float(p[ci["decision"]]), float(p[ci["conditional"]])
+        s["model"] = {c: round(float(p[k]), 3) for c, k in ci.items()}
+        reason = None
+        if (pc >= th["conditional"] and pc > pd) or (pc >= th["conditional_marked"] and _CONDITION_ANY.search(s["n"])):
+            # contingent ("Teal tabhi lenge agar ...", "Permission vasthe Golconda lo shoot cheddam"): never an unconditional
+            # decision by any path (stated, agreed or uncontested); kept for the conditional-decision layer as unresolved
+            s["act_kind"], s["held"], reason = "statement", True, "conditional"
+        elif s["act_kind"] == "decision":
+            # the rules found a decision act; the classifier may only hold it back, never add to it
+            if pd < th.get("veto", 0.0):
+                s["act_kind"], s["held"], reason = "statement", True, "rule_decision_doubted"
+        elif s["act_kind"] == "proposal":
+            # a proposal keeps its lifecycle (agreement, counter-proposal, revision, uncontested settling): promoting it
+            # straight to a decision skipped the counter / revision links ("Let's order 200." - "Make it 300?" - "Fine, 300.")
+            if pd < th.get("settle", 0.0):
+                s["no_settle"] = True  # an uncontested hortative the classifier does not read as a decision needs an agreement
+        elif pd >= th["decision"] and (_REVISION_CUE.search(s["n"]) or _REJECT.match(s["n"])):
+            pass  # a change, correction, revision or rejection ("No, not this season.") is the rules' to link to what it answers
+        elif pd >= th["decision"] and (s["u"] in ruled_u or best_u.get(s["u"], (0, -1))[1] != s["i"]):
+            pass  # the utterance already has its decision act
+        elif pd >= th["decision"]:
+            block = _promotion_block(s)
+            if block is None:
+                s["act_kind"], s["model_dec"] = "decision", True
+            else:
+                reason = block
+        elif pd >= th["unresolved"]:
+            reason = "low_confidence"
+        if reason is not None:
+            s["unresolved"] = reason
+            out.append(s)
+    return out
+
+
+# a first person singular commitment: the only way a classifier-proposed task gets its speaker as owner
+_FIRST_SG = re.compile(r"(?:i'll|i will|i shall|i'm going to|i am going to|i can|let me|i'll be|main|mai|nenu)", re.I)
+
+
+def _model_actions(sents: list[dict], actions: list[dict], seen: set, today: _dt.date, th: dict) -> None:
+    """Model mode: a sentence the classifier reads as a task that the rules missed becomes an action item only with a stated
+    owner (a person addressed by name, or the identified speaker of a first person singular commitment); its deadline is
+    the date parser's (with a deadline word), else none; otherwise it is left alone. Owners and deadlines come only from
+    those rules."""
+    t = th.get("action", 2.0)
+    for s in sents:
+        sc = s.get("model")
+        if sc is None or s["act"] or s["q"] or s["act_kind"] == "decision" or sc["action"] < t or sc["action"] < sc["decision"]:
+            continue
+        if _HYPO_JOKE.search(s["n"]) or _HOPE_JOKE.search(s["n"]) or _REPORTED_RE.search(s["n"]) or _CONDITION_ANY.search(s["n"]):
+            continue
+        owner, ev = _addressee(s["text"]), "addressed"
+        if owner is None and not is_unknown(s["spk"]) and _FIRST_SG.search(s["n"]) and not _WE.search(s["n"]):
+            owner, ev = s["spk"], "speaker"
+        due = _due(s["text"], today) if _deadline_stated(s["n"]) else None
+        if owner is None:
+            continue  # an ownerless task stays with the rules (they add one only with an obligation and a stated deadline)
+        s["act"], s["act_addressed"], s["model_act"] = True, ev == "addressed" and owner is not None, True
+        if (_key(s["text"]), owner) not in seen:
+            seen.add((_key(s["text"]), owner))
+            actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev if owner else None, "due": due,
+                            "utterance_id": s["uid"], "speaker": s["spk"], "status": "open", "_s": s})
+    actions.sort(key=lambda a: a["_s"]["i"])
 
 
 def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
@@ -1808,9 +1999,11 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
                           "topic": _topic(n), "cand": None, "act": False, "act_addressed": False, "dec": False, "rev": False})
 
     actions, questions = [], []
+    seen_actions: set[tuple[str, str | None]] = set()
     u_text = [u["text"] for u in utts]
+    u_hypo = {}  # per utterance, computed once: a hypothetical or a joke is nobody's task
     # ── actions (commitments and requests): independent of the decision pipeline ──
-    for s in sents:
+    def detect(s):
         n, spk = s["n"], s["spk"]
         owner, is_act, ev = None, False, None
         voc = _addressee(s["text"])
@@ -1855,22 +2048,43 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             is_act = True  # a deadline counts only with an obligation ("needs to be filed by Friday"), never a status
         elif not s["q"] and _IMP_BARE.match(n) and _deadline_stated(n) and _due(s["text"], today):
             is_act = True  # "Call the printer before Friday": an instruction with a deadline but no addressee has no owner
-        if is_act and (re.search(r"\b(?:imagine|what if|suppose|joking|kidding|mazaak)\b", u_text[s["u"]], re.I)):
+        return owner, is_act, ev
+
+    act_memo: dict = {}  # per (sentence, speaker): repeated lines ("Okay, I'll do it.") are detected once
+    for s in sents:
+        n, spk = s["n"], s["spk"]
+        k = (s["text"], spk)
+        if k not in act_memo:
+            act_memo[k] = detect(s)
+        owner, is_act, ev = act_memo[k]
+        if is_act and s["u"] not in u_hypo:
+            u_hypo[s["u"]] = _HYPO_JOKE.search(u_text[s["u"]]) is not None
+        if is_act and u_hypo[s["u"]]:
             is_act = False  # a hypothetical or a joke is nobody's task ("Imagine if we got Sana to do it", "We'll freeze. Joking")
         if is_act and s["nwords"] >= 3:
             s["act"], s["act_addressed"] = True, ev == "addressed"
             s["act_we_only"] = owner is None and _WE.search(n) is not None and not (
                 _REQUEST.search(n) or _REQ_XL.search(n) or _OBLIGE.search(n) or _deadline_stated(n))
-            if not any(_key(a["text"]) == _key(s["text"]) and a["owner"] == owner for a in actions):
+            if (_key(s["text"]), owner) not in seen_actions:  # a set: the scan over all actions so far was quadratic
+                seen_actions.add((_key(s["text"]), owner))
                 actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev, "due": _due(s["text"], today),
                                 "utterance_id": s["uid"], "speaker": spk, "status": "open", "_s": s})
         if s["q"] and not s["act"] and s["nwords"] >= 3:
             questions.append(s)
 
     # ── decisions: stage 1 (act per sentence), stage 2 (lifecycle state machine) ──
+    kind_memo: dict = {}  # stage 1 is context-free: a function of the sentence and whether it is a task
     for s in sents:
-        s["act_kind"] = _classify(s)
-        s["wd"] = _withdraw_kind(s) if s["act_kind"] not in ("injected", "reported") else None
+        k = (s["text"], s["act"], s["act_addressed"])
+        if k not in kind_memo:
+            ak = _classify(s)
+            kind_memo[k] = (ak, _withdraw_kind(s) if ak not in ("injected", "reported") else None)
+        s["act_kind"], s["wd"] = kind_memo[k]
+    model_on = _model_on()
+    unresolved = _model_acts(sents) if model_on else []  # rules-only mode: the sentences are untouched
+    if model_on:
+        from . import meeting_classifier as MC
+        _model_actions(sents, actions, seen_actions, today, MC.thresholds())
     tr = _Tracker(sents)
     tr.run()
     cands = tr.cands
@@ -1908,6 +2122,11 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
 
     open_q = []
     addressed_u = {x["u"] for x in sents if x["act_addressed"]}  # computed once: the per-turn scan below was quadratic
+    acc_by_u: dict[int, list[dict]] = {}  # accepted decisions by the utterances of their lines (was a scan of all per question)
+    for c in cands:
+        if c["status"] == "accepted":
+            for x in c["sents"]:
+                acc_by_u.setdefault(x["u"], []).append(c)
     for q in questions:
         qw = set(q["toks"])
         # "Should we ...?" -> "I agree." is settled, not open; so is a question a decision answers within the next turns
@@ -1917,9 +2136,9 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         # ("banner pe kya daalein?": a non-initial "kya" asks what; an initial one marks a yes / no question)
         qty = re.search(r"\b(?:what|which|how much|how many|kitna|kitne|kitni|kaun sa|kaunsa|enta|entha|enni|enti|emiti)\b|"
                         r"(?<=\w )\bkya\b", q["n"], re.I) is not None
+        near = {id(c): c for k in range(q["u"] + 1, q["u"] + 1 + ANSWER_WINDOW) for c in acc_by_u.get(k, ())}
         answered = bool(q["cand"] is not None and q["cand"]["status"] in ("accepted", "superseded", "withdrawn", "rejected")) or any(
-            c["status"] == "accepted" and any(q["u"] < x["u"] <= q["u"] + ANSWER_WINDOW for x in c["sents"])
-            and (any(set(q["topic"]) & x["topic"] for x in c["sents"]) or (qty and c["values"])) for c in cands)
+            (any(set(q["topic"]) & x["topic"] for x in c["sents"]) or (qty and c["values"])) for c in near.values())
         for k in ([] if answered else range(q["u"] + 1, min(len(utts), q["u"] + 1 + ANSWER_WINDOW))):
             v = utts[k]
             if v["speaker"] == q["spk"] or v["text"].strip().endswith("?"):
@@ -1988,17 +2207,32 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             ws = set(c[1]["toks"])
             new = ws - covered
             return (sum(freq[w] for w in new) + 0.25 * sum(freq[w] for w in ws & covered)) / (len(ws) ** 0.5) if ws else 0.0
-        best = max(rest, key=lambda c: (gain(c), -c[0]))
-        rest.remove(best)
-        before = len(picked)
-        take([best], 1)
-        if len(picked) == before:
-            continue
+        # the gains change only when a bullet is taken: rank once per taken bullet, in the order repeated max() would give
+        # (was a max over all remaining sentences per near-duplicate skipped: quadratic on long, repetitive meetings)
+        ranked = sorted(rest, key=lambda c: (-gain(c), c[0]))
+        rest = []
+        for k, best in enumerate(ranked):
+            before = len(picked)
+            take([best], 1)
+            if len(picked) > before:
+                rest = ranked[k + 1:]
+                break
     picked.sort(key=lambda s: (not s["dec"], not s["act"]))  # decisions, then actions, then context (stable: meeting order)
     summary_items = [{"text": f"{s['text'].rstrip(' .!;:,')}.", "speaker": s["spk"], "utterance_id": s["uid"]} for s in picked]
     summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
-    return _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external)
+    out = _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external)
+    if model_on:
+        # classifier-proposed sentences that the validators did not let become decisions: for a person to resolve
+        seen_u, un = set(), []
+        for x in sorted(unresolved + tr.unresolved, key=lambda x: x["i"]):
+            if x["i"] in seen_u or (x.get("cand") is not None and x["cand"]["status"] == "accepted"):
+                continue
+            seen_u.add(x["i"])
+            un.append({**_ref(x), "reason": x["unresolved"], "scores": x.get("model", {}), "status": "unresolved"})
+        out["unresolved_candidates"] = un
+        out["proposer"] = "meeting-acts:" + MC_VERSION
+    return out
 
 
 def _ref(s: dict | None) -> dict | None:
@@ -2032,7 +2266,7 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -
 
     order = sorted(cands, key=lambda c: c["primary"]["i"])
     history = [hist(c) for c in order]
-    decisions = []
+    decisions, seen = [], set()
     for c in order:
         if c["status"] != "accepted":
             continue
@@ -2042,7 +2276,8 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -
             d["ratified_by"] = _ref(c["ratified_by"])
         if c["supersedes"] is not None:
             d["supersedes"] = {**_ref(c["supersedes"]["primary"]), "status": c["supersedes"]["status"]}
-        if not any(_key(x["text"]) == _key(d["text"]) and x["speaker"] == d["speaker"] for x in decisions):
+        if (_key(d["text"]), d["speaker"]) not in seen:  # a set: the scan over all decisions so far was quadratic
+            seen.add((_key(d["text"]), d["speaker"]))
             decisions.append(d)
     reversed_ = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
                   "status": c["status"], "evidence": _evidence(c), "reversed_by": _ref(c["ended_by"]),
