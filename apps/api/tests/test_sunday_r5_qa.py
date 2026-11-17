@@ -149,3 +149,49 @@ def test_qa_another_business_meeting_never_settles_a_conditional(app):
     _at(m, "now()")
     assert analyse(r, m, "kirana").get("condition_resolutions") in ([], None)
     assert _status(c, a) == (["conditional"], ["blocked"])
+
+
+# ───────────── Ask: another party's business is never answered with this business's figures ─────────────
+
+OTHER_PARTY_QS = ["How much did my neighbour's shop sell yesterday?", "What were Reliance Fresh sales last week?",
+                  "How much rice did DMart sell yesterday?", "padosi ki dukaan ki bikri kitni hai?", "pakka kottu sales enti?",
+                  "How are my competitor's sales doing?", "What did my brother sell at his shop yesterday?",
+                  "sugar ka international price kya hai?", "What did Modi decide in the cabinet meeting?",
+                  "Who is Ravi's supplier's wife?"]
+GENERAL_QS = ["What is the capital of France?", "Write me a poem about rice.", "kal ka mausam kaisa hai?", "repu weather ela untundi?",
+              "What is my bank balance?", "Translate hello to French", "Is it going to rain on Diwali?"]
+
+
+def _spy(monkeypatch):
+    from secondseat.sunday import reasoning as R
+    called = []
+    for name, f in list(R.HANDLERS.items()):
+        if name != "unknown":
+            monkeypatch.setitem(R.HANDLERS, name, (lambda f, name: lambda *a, **kw: (called.append(name), f(*a, **kw))[1])(f, name))
+    return called
+
+
+@seeded
+@pytest.mark.parametrize("biz,who", [("kirana", RAVI), ("wovenwhale", ANANYA)])
+def test_qa_other_party_questions_call_no_business_tool_through_the_route(app, monkeypatch, biz, who):
+    """Defect (QA r5): these were routed to sales / product / meeting tools and answered with THIS business's own figures
+    (e.g. "How much did my neighbour's shop sell yesterday?" -> "Yesterday: Rs 305 from 2 completed orders")."""
+    called = _spy(monkeypatch)
+    c = login(app, who)
+    for q in OTHER_PARTY_QS:
+        called.clear()
+        r = c.post(f"/api/sunday/b/{biz}/ask", json={"question": q})
+        assert r.status_code == 200, r.text
+        a = r.json()
+        assert (a["intent"], called, a["figures"], a["evidence"], a["memories"]) == ("unknown", [], [], [], []), (q, a["answer"])
+        assert not any(ch.isdigit() for ch in a["answer"]), (q, a["answer"])
+
+
+@seeded
+def test_qa_general_questions_call_no_business_tool_through_the_route(app, monkeypatch):
+    called = _spy(monkeypatch)
+    c = login(app, FOUNDER)
+    for q in GENERAL_QS:
+        called.clear()
+        a = c.post("/api/sunday/b/kirana/ask", json={"question": q}).json()
+        assert (a["intent"], called, a["figures"]) == ("unknown", [], []), (q, a["answer"])

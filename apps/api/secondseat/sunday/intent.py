@@ -247,7 +247,22 @@ _GENERAL = (r"stock market|share market|sensex|nifty|mutual funds?|credit card|s
             r"|poem|poetry|shayari|translate|translation|book (?:a |me a )?(?:cab|taxi|ticket|flight|train)|phone'?s? battery"
             r"|capital of|calculate|percent of|\d+ ?% of|what is \d+|joke|pan card|aadhaa?r|passport|driving licen[cs]e|voter id"
             r"|पैन कार्ड|आधार|पासपोर्ट|పాన్ కార్డ్|ఆధార్|పాస్‌పోర్ట్")
-_NON_BUSINESS = re.compile(rf"{_W0}(?:{_COOK}|{_GENERAL}){_W1}|{_W0}(?:{_PERSONAL}){_W1}")
+# Another business or a third party (QA round 5): this business's records never answer for a neighbour's / competitor's /
+# relative's shop, a retail chain, a market or "international" price, or a government body. Before this rule "How much did
+# my neighbour's shop sell yesterday?", "padosi ki dukaan ki bikri", "pakka kottu sales", "How much rice did DMart sell?" and
+# "sugar ka international price" were answered with THIS shop's own figures, as if they were the other party's.
+_OTHER_PARTY = (r"(?:neighbou?r(?:ing|'?s)?|competitor(?:'?s|s')?|rival(?:'?s|s')?|brother'?s|sister'?s|friend'?s|cousin'?s"
+                r"|uncle'?s|father'?s|relative'?s|someone else'?s|his|her|their)\s+(?:\w+\s+)?"
+                r"(?:shops?|stores?|business(?:es)?|dukaa?n\w*|kottu\w*|company|companies|outlets?)"
+                r"|competitor'?s|competitors'|competition'?s|(?:competitor|competitors|rival|rivals) (?:sales|prices?|rates?|revenue)"
+                r"|padosi\w*|pados ki|पड़ोसी|पडोसी|दूसरी दुकान|dusr\w* (?:ki |ka |ke )?dukaa?n\w*"
+                r"|pakka kottu|pakkana kottu|pakka (?:shop|store)|pakkinti|vere kottu|vere (?:shop|store)|పక్క కొట్టు|పక్క షాప\w*"
+                r"|reliance(?: fresh| smart| retail| mart)?|d-?mart|big ?bazaa?r|big ?basket|blinkit|zepto|instamart|jio ?mart"
+                r"|spencer'?s|walmart|more supermarket"
+                r"|(?:international|global|world|mandi|wholesale market) (?:price|prices|rate|rates|bhav|dhar)"
+                r"|cabinet|parliament|lok sabha|rajya sabha|supreme court|high court"
+                r"|\w+(?:'s|s') (?:wife|husband|girlfriend|boyfriend)")
+_NON_BUSINESS = re.compile(rf"{_W0}(?:{_COOK}|{_GENERAL}){_W1}|{_W0}(?:{_PERSONAL}){_W1}|{_W0}(?:{_OTHER_PARTY}){_W1}")
 _HOWTO_RX = re.compile(rf"{_W0}(?:{_HOWTO}){_W1}")
 _DISH_RX = re.compile(rf"{_W0}(?:{_DISH}){_W1}")
 # business words that keep a "how do I make ..." question in scope ("how do I make more sales", "order ela cheyali")
