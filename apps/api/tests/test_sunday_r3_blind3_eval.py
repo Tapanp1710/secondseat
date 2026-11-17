@@ -22,8 +22,10 @@ from conftest import requires_db
 FIXTURES = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtures"
 ME.SETS.setdefault("blind3", FIXTURES / "wovenwhale_meetings_blind3.json")
 
-MEETING_FLOORS = {"decisions": (0.9, 0.64), "actions": (0.95, 0.9), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
-                  "open_questions": (0.85, 0.8)}
+# R4 (blind3 used as development data): decisions 0.917/0.647 -> 1.000/1.000, actions 1.000/0.931 -> 1.000/1.000, open
+# questions 0.900/0.818 -> 1.000/1.000, withdrawn decisions kept 1 -> 0. Floors raised accordingly (with a small margin).
+MEETING_FLOORS = {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+                  "open_questions": (0.95, 0.95)}
 NEGOTIATIONS_KNOWN_FAILING = {"b3-cs-01", "b3-cs-02", "b3-en-02"}  # ids only; every other blind negotiation must pass
 QUESTION_FLOORS = {"en": 19, "hi-deva": 29, "hi-rom": 24, "mix": 20, "te-rom": 29, "te-tel": 29}
 MAX_WRONG_CONFIDENT = 4
@@ -35,7 +37,7 @@ def test_blind3_meetings_meet_their_floors_and_invent_nothing():
         s = t["scores"][cat]
         assert s["precision"] >= p and s["recall"] >= r, (cat, s)
     assert t["invented_owner"] == 0 and t["invented_due"] == 0 and t["wrong_owner"] == 0 and t["wrong_due"] == 0
-    assert t["reversed_kept"] <= 1
+    assert t["reversed_kept"] == 0
 
 
 def test_blind3_negotiations_no_new_failures():

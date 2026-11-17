@@ -33,7 +33,14 @@ SETS = {"dev": FIXTURES / "wovenwhale_meetings_eval.json",          # the rules 
         # are a check set scored only in aggregate (their per-item problems are never printed)
         "dev5": FIXTURES / "wovenwhale_meetings_dev5.json",
         "dev5-dev": FIXTURES / "wovenwhale_meetings_dev5.json",
-        "dev5-check": FIXTURES / "wovenwhale_meetings_dev5.json"}
+        "dev5-check": FIXTURES / "wovenwhale_meetings_dev5.json",
+        # R4: dev6 written before the R4 changes (one or more meetings per failure class plus hard negatives); dev7..dev9 each
+        # written by a separate independent author (an agent given only the schema and labelling rules) and scored once on
+        # the code of that moment before being used for development (see the R4 note below)
+        "dev6": FIXTURES / "wovenwhale_meetings_dev6.json",
+        "dev7": FIXTURES / "wovenwhale_meetings_dev7.json",
+        "dev8": FIXTURES / "wovenwhale_meetings_dev8.json",
+        "dev9": FIXTURES / "wovenwhale_meetings_dev9.json"}
 DEV5_DEV = {f"d5-{i:02d}" for i in range(1, 21)}
 CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 
@@ -63,10 +70,18 @@ CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 # inspected per item, scored only at the end): decisions 0.333/0.143 -> 0.500/0.286, actions 1.000/0.600 -> 1.000/0.667,
 # open questions 0.714 -> 0.833 precision, withdrawn kept 2 -> 2. dev..dev4 unchanged; holdout unchanged (strict 0.875).
 # The check-set thresholds below only guard against regression; they are far from the targets (see XFAIL_REVERSED).
+# R4 (announced plans of the group in English / Hindi / Telugu, revision by whoever took the decision, withdrawal with a return
+# to the status quo, short and anaphoric agreements, uncontested hortatives that resolve a discussion, terse settling, named
+# Hindi / Telugu imperatives, relative deadlines, deferral / non-answer open questions). Before -> after (decisions P/R):
+# dev6 0.600/0.146 -> 1.000/0.976 (6 withdrawn kept -> 0); blind3 0.917/0.647 -> 1.000/1.000 (1 kept -> 0); dev5 0.895/0.773
+# -> 1.000/1.000 (2 kept -> 0, so XFAIL_REVERSED is empty); dev7 0.833/0.109 -> first unseen score 0.857/0.391 -> 1.000/0.957;
+# dev8 0.833/0.111 -> first unseen 0.905/0.422 -> 0.944/0.756; dev9 1.000/0.067 -> first unseen 0.900/0.400 -> 0.966/0.622.
+# The first unseen scores (about 0.40 recall) are the honest generalisation estimate. dev..dev4 unchanged at their floors;
+# holdout (aggregates only) decisions unchanged 1.000/1.000, actions 1.000/0.857 -> 1.000/0.929, deadlines recall 0.909 -> 1.000.
 THRESHOLDS = {
     "dev": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
             "open_questions": (0.9, 0.9)},
-    "holdout": {"decisions": (0.95, 0.95), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.9),
+    "holdout": {"decisions": (0.95, 0.95), "actions": (0.95, 0.9), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
                 "open_questions": (0.9, 0.9)},
     "dev2": {"decisions": (0.95, 0.9), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
              "open_questions": (0.9, 0.9)},
@@ -76,15 +91,24 @@ THRESHOLDS = {
              "open_questions": (0.9, 0.9)},
     "dev5-dev": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
                  "open_questions": (0.9, 0.9)},
-    "dev5": {"decisions": (0.85, 0.75), "actions": (0.95, 0.85), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+    "dev5": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
              "open_questions": (0.9, 0.95)},
-    "dev5-check": {"decisions": (0.5, 0.28), "actions": (0.95, 0.65), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+    "dev5-check": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
                    "open_questions": (0.8, 0.95)},
+    "dev6": {"decisions": (0.95, 0.95), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.9, 0.95)},
+    "dev7": {"decisions": (0.95, 0.93), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.95, 0.8)},
+    # dev8 / dev9: open-question precision is low because their authors count a proposal-question that gets any reply as
+    # answered, which dev4 / dev5 label as open; the conventions conflict, so only regression is guarded
+    "dev8": {"decisions": (0.93, 0.74), "actions": (0.95, 0.93), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.28, 0.8)},
+    "dev9": {"decisions": (0.95, 0.6), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
+             "open_questions": (0.4, 0.95)},
 }
 # Withdrawn decisions still reported as current on the dev5 check set (measured once at the end, never inspected per item,
 # so not fixed): listed rather than weakening the check.
-XFAIL_REVERSED = {"dev5": "2 withdrawn decisions of the untuned check set (d5-21..d5-30) are still kept",
-                  "dev5-check": "2 withdrawn decisions of the untuned check set are still kept"}
+XFAIL_REVERSED: dict[str, str] = {}  # R4: the 2 withdrawn decisions of d5-21..d5-30 are no longer kept
 
 
 def meetings(which: str = "dev") -> list[dict]:
@@ -330,7 +354,7 @@ def test_dev3_and_dev4_cover_every_lifecycle_family_and_language():
 
 
 def test_every_decision_and_action_carries_source_evidence():
-    for m in meetings("dev") + meetings("holdout") + meetings("dev2") + meetings("dev5"):
+    for m in meetings("dev") + meetings("holdout") + meetings("dev2") + meetings("dev5") + sum((meetings(f"dev{k}") for k in range(6, 10)), []):
         out = run(m)
         texts = {i + 1: (spk, text) for i, (spk, text) in enumerate(m["utterances"])}
         for x in out["decisions"] + out["action_items"] + out["open_questions"]:
