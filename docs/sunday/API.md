@@ -208,7 +208,14 @@ an explicit `confirm`.
   ```
   { summary: [str], summary_items: [{text, speaker, utterance_id}], topics: [str], analysed: bool,
     decisions:           [{text, speaker, utterance_id, status: "accepted", current: true, ratified_by_utterance_id,
-                           supersedes: LineRef|null, evidence: [Evidence], related}],
+                           supersedes: LineRef|null, evidence: [Evidence], related,
+                           condition_met: {condition, condition_evidence: LineRef|null, confirmed_by: LineRef|null}|null}],
+    conditional_decisions: [{text, speaker, utterance_id, status: "conditional"|"accepted"|"condition_failed"|"withdrawn"|
+                           "needs_clarification", condition (verbatim), consequence|null, alternative|null, current: false,
+                           evidence: [Evidence], ratified_by_utterance_id, condition_evidence: LineRef|null,
+                           resolved_by: LineRef|null, by_later_meeting: bool, clarification|null, blocked_actions: [utterance_id]}],
+    condition_resolutions: [{text, speaker, utterance_id, status, settles: LineRef, condition_evidence: LineRef|null,
+                           clarification|null}],
     withdrawn_decisions: [{text, speaker, utterance_id, status: "withdrawn"|"superseded", withdrawn_by_utterance_id,
                            superseded_by: LineRef|null, by_later_meeting: bool, evidence: [Evidence]}],
     disputed_decisions:  [{text, speaker, utterance_id, status: "needs_clarification", disputed_by_utterance_id, evidence}],
@@ -216,8 +223,8 @@ an explicit `confirm`.
                            corrects_utterance_id, evidence}],
     withdrawals:         [{text, speaker, utterance_id, withdraws: LineRef}],
     decision_history:    [every decision / withdrawn / disputed / proposal item above + kind, in meeting order],
-    action_items:        [{text, owner, owner_evidence, speaker, due, utterance_id, status: "open"|"cancelled",
-                           cancelled_by_utterance_id, related}],
+    action_items:        [{text, owner, owner_evidence, speaker, due, utterance_id, status: "open"|"blocked"|"cancelled",
+                           cancelled_by_utterance_id, depends_on: (LineRef + {condition})|null, related}],
     open_questions:      [{text, speaker, utterance_id}],
     method, decisions_method: "rule-based-v2" }
   LineRef  = {utterance_id, conversation_id, meeting_title, meeting_at, same_meeting: bool, text, speaker|null}
@@ -237,16 +244,38 @@ an explicit `confirm`.
   both stay current. Action items that served a decision withdrawn in the same meeting are `cancelled` and are not listed
   as open. Proposals, withdrawn, superseded and disputed decisions are never memory facts, overdue actions or Ask answers
   (Ask lists them only when the question asks what changed, labelled as history).
+- Conditional decisions (migration 0038, owner-approved policy): "If the samples look good, we're going with Jaipur." is a
+  `conditional_decision` (kind `conditional_decision`, `condition_text` verbatim), never a current decision, memory fact or
+  overdue source. Detected in English ("if / unless / once / provided / as long as X, we ..."; "we'll ... if X" when that is
+  the main clause), Hindi ("agar / jab X toh Y", romanised or Devanagari, "-enge" / "-te hain") and Telugu ("-te / -ithe /
+  vasthe / unte / cheste ... cheddam / -stam", romanised or script). Hypotheticals ("what if", "suppose"), questions, vague
+  conditions ("if needed") and a conditional suggestion nobody commits to ("..., we should / could ...") are not; one another
+  identified speaker agrees to is a conditional decision with `ratified_by_utterance_id`. Lifecycle: `conditional` until a
+  later line states the condition met AND someone commits to the consequence (`accepted`; the confirming line is a current
+  decision carrying `condition_met`), the condition is stated not met (`condition_failed`), the proposal is withdrawn
+  (`withdrawn`), or the evidence is ambiguous (`needs_clarification` with a `clarification`: met but no go-ahead, the
+  consequence restated without the condition, a negated condition). Nothing is inferred: time passing, silence, "ok", good
+  news about another subject or another supplier, a future ("should come Thursday") or another conditional settle nothing.
+  Across meetings the same evidence rule as supersession applies (the deciding lines share at least two topic words with
+  the conditional line); the later meeting stores a `condition_resolution` row (`supersedes_utterance_id` = the conditional
+  line) and the earlier row is updated (`resolved_by`, `condition_evidence`, `by_later_meeting: true`), re-derived on every
+  analysis. Tasks that depend on a conditional decision (stated inside it, or right after it about its consequence) are
+  `blocked` with `depends_on`; they are excluded from `GET /actions/open`, overdue counts, memory and Ask's open tasks, become
+  `open` when it is accepted and `cancelled` when it fails or is withdrawn. Ask answers a conditional decision as
+  "[conditional decision] Decided to go with Jaipur only IF the samples look good; ... not in force". Redaction masks
+  `condition_text` with the other words.
 - Also: a decision agreed by someone else ("I agree, let's do it") carries `ratified_by_utterance_id` (migration 0031);
   `related` on decisions and action items (earlier meetings of the same business sharing the topic); `owner_evidence` on
   action items (`speaker` | `addressed` | `named`; no owner without evidence, never for "Unknown speaker"); `method`
   (`rule-based-v2` or `llm:<model>` for the summary only); `decisions_method` (always rule-based). Deadlines are resolved
   from the meeting's date.
 - `GET /b/{biz}/actions/open` → `{items: [{id, text, owner, owner_evidence, due, overdue, days_overdue, source: {conversation_id,
-   title, utterance_id, speaker, meeting_at}}]}` (cancelled actions excluded)
+   title, utterance_id, speaker, meeting_at}}]}` (only `open` actions: cancelled ones and ones `blocked` by a conditional
+   decision are excluded)
 - `GET /b/{biz}/memory?q=` (ranked; items carry `score`, `speaker`, `utterance_id`, `due`) → `{items: [{conversation_id, title,
-   kind: "utterance"|"decision"|"action_item"|"open_question"|"summary", text, at}]}` (current decisions only; cancelled actions
-   excluded)
+   kind: "utterance"|"decision"|"action_item"|"open_question"|"summary"|"conditional_decision", text, at, condition?,
+   conditional_status?}]}` (current decisions only; cancelled and blocked actions excluded; an open or unclear conditional
+   decision is listed as `conditional_decision` with its `condition`, never as a decision)
 
 ## Ask (`POST /b/{biz}/ask`, details in INTELLIGENCE_AND_REASONING.md)
 `{question (1–500)}` → `{question, answer, intent, subject: {product_id, name}|null, figures, evidence, memories, uncertainty,

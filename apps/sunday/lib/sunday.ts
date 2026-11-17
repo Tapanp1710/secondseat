@@ -304,7 +304,15 @@ const MEETING_STATUS: Record<string, StatusInfo> = {
   withdrawn: { label: 'Withdrawn', tone: 'slate', verified: false, hint: 'Decided, then withdrawn. No longer current.' },
   superseded: { label: 'Replaced', tone: 'slate', verified: false, hint: 'Replaced by a later decision. No longer current.' },
   needs_clarification: { label: 'Needs clarification', tone: 'amber', verified: false, hint: 'Corrected and not confirmed. Not current.' },
+  conditional: { label: 'Conditional', tone: 'amber', verified: false, hint: 'Decided only if the condition holds. Not in force until someone confirms it.' },
+  condition_failed: { label: 'Condition not met', tone: 'slate', verified: false, hint: 'The condition was reported not met, so this was not decided.' },
+  blocked: { label: 'Blocked', tone: 'amber', verified: false, hint: 'Waits on a conditional decision. Not open or overdue until its condition is confirmed.' },
 };
+/** "Conditional: <condition>" as shown on decision cards (the condition is verbatim from the transcript). */
+export function conditionLabel(condition: string | null | undefined): string {
+  const c = (condition ?? '').trim();
+  return c ? `Conditional: ${c}` : 'Conditional';
+}
 export function meetingStatusInfo(status: string | null | undefined): StatusInfo {
   return MEETING_STATUS[status ?? 'accepted'] ?? { label: status || 'Unknown', tone: 'slate', verified: false, hint: 'Status not recognised, so not treated as current.' };
 }

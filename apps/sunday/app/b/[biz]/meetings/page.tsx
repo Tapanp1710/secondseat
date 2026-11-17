@@ -7,9 +7,9 @@ import { useLiveCapture } from '@/components/useLiveCapture';
 import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
 import { canRedact, isRedacted } from '@/lib/privacy';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
-import { api, errorText, newKey, type ConversationDetail, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
+import { api, errorText, newKey, type ConversationDetail, type MeetingConditional, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
 import { evidenceTime, formatDateTime } from '@/lib/format';
-import { displaySpeaker, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
+import { conditionLabel, displaySpeaker, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
 
 /** The transcript line an insight was taken from: speaker, time and the words, so nothing is shown without its source.
  * The time is the offset into the recording when known, else the IST clock time the line was captured. */
@@ -49,6 +49,26 @@ function Related({ r, byId }: { r: MeetingLineRef | null | undefined; byId: Map<
   return here ? <Source u={here} /> : <OtherLine r={r} />;
 }
 
+/** A conditional decision card: the condition first ("Conditional: if the samples look good"), then what settled it, if anything. */
+function ConditionalCard({ k, byId }: { k: MeetingConditional; byId: Map<number, Utterance> }) {
+  const settled = k.resolved_by && k.status !== 'conditional';
+  return (
+    <li data-testid="conditional-decision" data-status={k.status}>
+      <span className="block font-medium text-amberx" data-testid="conditional-condition">{conditionLabel(k.condition)}</span>
+      <span data-testid="conditional-text">{k.text}</span> <span className="text-fog-500">({displaySpeaker(k.speaker)})</span> <StatusBadge status={k.status} />
+      <Source u={byId.get(k.utterance_id)} />
+      {k.alternative ? <span className="block text-xs text-fog-500">Otherwise: {k.alternative}</span> : null}
+      {k.ratified_by_utterance_id != null && k.ratified_by_utterance_id !== k.utterance_id ? <span className="block text-xs text-fog-500">Agreed: <Source u={byId.get(k.ratified_by_utterance_id)} /></span> : null}
+      {k.condition_evidence && settled ? <span className="block text-xs text-fog-500" data-testid="condition-evidence">{k.status === 'condition_failed' ? 'Condition not met' : 'Condition'}{k.by_later_meeting ? ' (a later meeting)' : ''}: <Related r={k.condition_evidence} byId={byId} /></span> : null}
+      {settled && k.resolved_by && k.resolved_by.utterance_id !== k.condition_evidence?.utterance_id
+        ? <span className="block text-xs text-fog-500" data-testid="condition-resolved-by">{k.status === 'accepted' ? 'Confirmed' : k.status === 'withdrawn' ? 'Withdrawn' : 'Settled'}{k.by_later_meeting ? ' in a later meeting' : ''}: <Related r={k.resolved_by} byId={byId} /></span> : null}
+      {k.clarification ? <span className="block text-xs text-amberx">{k.clarification}</span> : null}
+      {k.blocked_actions?.length ? <span className="block text-xs text-fog-500">{k.blocked_actions.length} task(s) wait on this.</span> : null}
+      <EvidenceLines ev={k.evidence} />
+    </li>
+  );
+}
+
 function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utterance[] }) {
   const byId = new Map(utterances.map((u) => [u.id, u]));
   return (
@@ -59,7 +79,13 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
         {ins.decisions.length ? <ul className="space-y-2 text-sm">{ins.decisions.map((s, i) => <li key={i}><span data-testid="decision-text">{s.text}</span> <span className="text-fog-500">({displaySpeaker(s.speaker)})</span> <StatusBadge status={s.status} /><Source u={byId.get(s.utterance_id)} />
           {s.ratified_by_utterance_id != null && s.ratified_by_utterance_id !== s.utterance_id ? <span className="block text-xs text-fog-500">Agreed: <Source u={byId.get(s.ratified_by_utterance_id)} /></span> : null}
           <EvidenceLines ev={s.evidence} />
-          {s.supersedes ? <span className="block text-xs text-fog-500" data-testid="decision-replaces">Replaces an earlier decision{s.supersedes.same_meeting === false ? ' from another meeting' : ''}: <Related r={s.supersedes} byId={byId} /></span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+          {s.supersedes ? <span className="block text-xs text-fog-500" data-testid="decision-replaces">Replaces an earlier decision{s.supersedes.same_meeting === false ? ' from another meeting' : ''}: <Related r={s.supersedes} byId={byId} /></span> : null}
+          {s.condition_met ? <span className="block text-xs text-fog-500" data-testid="decision-condition-met">Condition met ({s.condition_met.condition}){s.condition_met.condition_evidence ? <>: <Related r={s.condition_met.condition_evidence} byId={byId} /></> : null}</span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
+      {ins.conditional_decisions?.length ? (
+        <section aria-label="Conditional decisions"><h3 className="mb-1 text-sm text-fog-300">Conditional decisions</h3>
+          <p className="mb-1 text-xs text-fog-500">Decided only if the condition holds. Not in force until someone confirms the condition; tasks that depend on them wait.</p>
+          <ul className="space-y-2 text-sm">{ins.conditional_decisions.map((k, i) => <ConditionalCard key={i} k={k} byId={byId} />)}</ul></section>
+      ) : null}
       {ins.disputed_decisions?.length ? (
         <section aria-label="Needs clarification"><h3 className="mb-1 text-sm text-fog-300">Needs clarification</h3>
           <p className="mb-1 text-xs text-fog-500">Someone corrected these agreed terms and nobody confirmed the correction. They are not current.</p>
@@ -76,6 +102,7 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
               <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
               <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
               {a.status === 'cancelled' ? <Badge tone="slate">Cancelled with its decision</Badge> : null}
+              {a.status === 'blocked' ? <span data-testid="action-blocked"><Badge tone="amber" title="Not open or overdue until the condition is confirmed">Blocked: {conditionLabel(a.depends_on?.condition)}</Badge></span> : null}
               <Source u={byId.get(a.utterance_id)} />
             </li>))}</ul>
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>

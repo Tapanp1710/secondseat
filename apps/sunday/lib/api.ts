@@ -91,20 +91,39 @@ export type LiveEvent = { id: number; type: string; [k: string]: unknown };
 export type LiveChunkResult = { pending_jobs?: number; ack: number; expected_seq: number; state: string; events: LiveEvent[] };
 export type SpeakerProfile = { enrolled: boolean; samples: number; updated_at: string | null; method: string; thresholds?: unknown };
 // Decision lifecycle (migration 0034): only `accepted` decisions are current; the rest is history, never a fact.
-export type MeetingDecisionStatus = 'proposed' | 'accepted' | 'rejected' | 'withdrawn' | 'superseded' | 'needs_clarification';
+export type MeetingDecisionStatus = 'proposed' | 'accepted' | 'rejected' | 'withdrawn' | 'superseded' | 'needs_clarification'
+  | 'conditional' | 'condition_failed';
 export type MeetingEvidence = { utterance_id: number; start_ms: number | null; at: string | null; speaker: string | null };
 /** A related transcript line, possibly in another meeting of the same business (same_meeting false). */
 export type MeetingLineRef = {
   utterance_id: number; conversation_id: string | null; meeting_title?: string | null; meeting_at?: string;
   same_meeting: boolean | null; text?: string; speaker?: string | null;
 };
+/** A conditional decision (migration 0038): decided only IF the condition holds; never current on its own. */
+export type MeetingConditional = {
+  text: string; utterance_id: number; speaker: string; status: MeetingDecisionStatus;
+  /** verbatim from the line */
+  condition: string; consequence?: string | null; alternative?: string | null; current?: false;
+  evidence?: MeetingEvidence[]; ratified_by_utterance_id?: number | null;
+  /** the line stating the condition met / failed, and the line that settled it (possibly in a later meeting) */
+  condition_evidence?: MeetingLineRef | null; resolved_by?: MeetingLineRef | null; by_later_meeting?: boolean;
+  clarification?: string | null; blocked_actions?: number[];
+};
 export type MeetingInsights = {
   summary: string[];
   decisions: {
     text: string; utterance_id: number; speaker: string; ratified_by_utterance_id?: number | null;
     status?: MeetingDecisionStatus; current?: boolean; evidence?: MeetingEvidence[]; supersedes?: MeetingLineRef | null;
+    /** a conditional decision whose condition was confirmed */
+    condition_met?: { condition: string; condition_evidence: MeetingLineRef | null; confirmed_by: MeetingLineRef | null } | null;
   }[];
-  action_items: { text: string; owner: string | null; due: string | null; utterance_id: number; status: string; cancelled_by_utterance_id?: number | null }[];
+  action_items: {
+    text: string; owner: string | null; due: string | null; utterance_id: number; status: string; cancelled_by_utterance_id?: number | null;
+    /** status 'blocked': waits on this conditional decision (never open or overdue before its condition is confirmed) */
+    depends_on?: (MeetingLineRef & { condition: string | null }) | null;
+  }[];
+  conditional_decisions?: MeetingConditional[];
+  condition_resolutions?: { text: string; utterance_id: number; speaker: string; status: MeetingDecisionStatus; settles: MeetingLineRef | null; condition_evidence: MeetingLineRef | null; clarification: string | null }[];
   open_questions: { text: string; utterance_id: number }[]; method: string;
   // suggested but not agreed (open or rejected), withdrawn / superseded, and disputed: never shown as decisions
   proposals?: { text: string; utterance_id: number; speaker: string; status?: MeetingDecisionStatus; rejected_by_utterance_id?: number | null; corrects_utterance_id?: number | null }[];
@@ -115,7 +134,12 @@ export type MeetingInsights = {
   disputed_decisions?: { text: string; utterance_id: number; speaker: string; status: MeetingDecisionStatus; disputed_by_utterance_id: number | null; evidence?: MeetingEvidence[] }[];
   withdrawals?: { text: string; utterance_id: number; speaker: string; withdraws: MeetingLineRef | null }[];
 };
-export type MemoryItem = { conversation_id: string; title: string; kind: 'utterance' | 'decision' | 'action_item' | 'summary'; text: string; at: string };
+export type MemoryItem = {
+  conversation_id: string; title: string; kind: 'utterance' | 'decision' | 'action_item' | 'summary' | 'open_question' | 'conditional_decision';
+  text: string; at: string;
+  /** conditional_decision only: the verbatim condition and its status (never a fact) */
+  condition?: string | null; conditional_status?: string | null;
+};
 
 type InsightProduct = { product_id: number; name: string; unit: Unit; stock_milli: number; sold_milli?: number; revenue_paise?: number; days_of_cover?: number | null };
 export type BizInsights = {

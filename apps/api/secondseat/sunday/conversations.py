@@ -338,16 +338,22 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
     # links from the outputs just deleted to earlier meetings are undone first (the earlier decisions are current again
     # unless this analysis supersedes them again, below)
     _reconcile_across(conn, m.business_id)
+    _reconcile_conditionals(conn, m.business_id)
 
     def ins(kind, text_, speaker=None, owner=None, due=None, uid=None, method=L.RULE_METHOD, ev=None, ref=None, status=None,
-            evidence=None, supersedes=None, superseded_by=None):
+            evidence=None, supersedes=None, superseded_by=None, condition=None, cond_ev=None, resolved_by=None, depends_on=None,
+            clarification=None):
         conn.execute(text("""insert into sd.meeting_outputs(business_id, conversation_id, kind, text, speaker, owner, due_on, utterance_id, generation,
                                                             method, owner_evidence, ref_utterance_id, status, evidence_utterance_ids,
-                                                            supersedes_utterance_id, superseded_by_utterance_id)
-                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev, :ref, :st, cast(:evi as bigint[]), :sup, :supby)"""),
+                                                            supersedes_utterance_id, superseded_by_utterance_id, condition_text,
+                                                            condition_evidence_utterance_id, resolved_by_utterance_id,
+                                                            depends_on_utterance_id, clarification)
+                             values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev, :ref, :st, cast(:evi as bigint[]), :sup, :supby,
+                                     :cond, :cev, :rby, :dep, :clar)"""),
                      {"b": m.business_id, "c": c["id"], "k": kind, "t": text_[:2000], "s": speaker, "o": owner, "d": due, "u": uid, "g": gen,
                       "me": method, "ev": ev, "ref": ref, "st": status, "evi": list(evidence or ([uid] if uid else [])),
-                      "sup": supersedes, "supby": superseded_by})
+                      "sup": supersedes, "supby": superseded_by, "cond": condition[:2000] if condition else None, "cev": cond_ev,
+                      "rby": resolved_by, "dep": depends_on, "clar": clarification[:300] if clarification else None})
     rid = lambda x: (x or {}).get("utterance_id")
     if s_method == L.RULE_METHOD:
         for it in items:
@@ -357,11 +363,18 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
             ins("summary", ln, method=s_method)
     across = _link_across(conn, m, c, out)
     for d in out.get("decisions", []):  # accepted and current; a ratified decision keeps the agreeing line as ref_utterance_id
+        cm = d.get("condition_met") or {}  # a conditional decision whose condition was confirmed in this meeting
         ins("decision", d["text"], d.get("speaker"), uid=d.get("utterance_id"), ref=rid(d.get("ratified_by")), status="accepted",
-            evidence=d.get("evidence"), supersedes=rid(d.get("supersedes")) or across.get(d.get("utterance_id")))
-    for a in out.get("action_items", []):  # open, or cancelled with the decision it served (ref: the withdrawing line)
+            evidence=d.get("evidence"), supersedes=rid(d.get("supersedes")) or across.get(d.get("utterance_id")),
+            condition=cm.get("condition"), cond_ev=rid(cm.get("condition_evidence")), resolved_by=rid(cm.get("confirmed_by")))
+    for k in out.get("conditional_decisions", []):  # conditional: never a current decision on its own (migration 0038)
+        ins("conditional_decision", k["text"], k.get("speaker"), uid=k.get("utterance_id"), ref=rid(k.get("ratified_by")),
+            status=k["status"], evidence=k.get("evidence"), condition=k["condition"], cond_ev=rid(k.get("condition_evidence")),
+            resolved_by=rid(k.get("resolved_by")), clarification=k.get("clarification"))
+    for a in out.get("action_items", []):  # open, blocked by a conditional decision, or cancelled with the decision it served
         ins("action_item", a["text"], a.get("speaker"), owner=a.get("owner"), due=a.get("due"), uid=a.get("utterance_id"),
-            ev=a.get("owner_evidence") if a.get("owner") else None, status=a.get("status") or "open", ref=rid(a.get("cancelled_by")))
+            ev=a.get("owner_evidence") if a.get("owner") else None, status=a.get("status") or "open", ref=rid(a.get("cancelled_by")),
+            depends_on=rid(a.get("depends_on")), condition=(a.get("depends_on") or {}).get("condition"))
     for q in out.get("open_questions", []):
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
     for p in out.get("proposals", []):  # suggested (or a correction awaiting confirmation), not agreed: never a fact
@@ -376,9 +389,15 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
             status="needs_clarification", evidence=x.get("evidence"), superseded_by=rid(x.get("disputed_by")))
     for w in across.get("_withdrawals", []):  # this meeting's lines that withdraw an earlier meeting's decision
         ins("withdrawal", w["text"], w.get("speaker"), uid=w["utterance_id"], supersedes=w["target"], status="withdrawn")
+    taken = {w["utterance_id"] for w in across.get("_withdrawals", [])}
+    for r in _link_conditionals_across(conn, m, c, us, out, taken):  # lines settling an earlier meeting's conditional decision
+        ins("condition_resolution", r["text"], r.get("speaker"), uid=r["utterance_id"], supersedes=r["target"], status=r["status"],
+            evidence=r["evidence"], cond_ev=r.get("condition_evidence"), resolved_by=r["utterance_id"],
+            clarification=r.get("clarification"))
     for tp in out.get("topics", []):
         ins("topic", tp)
     _reconcile_across(conn, m.business_id)
+    _reconcile_conditionals(conn, m.business_id)
     _event_hook(conn, m.business_id, "meeting_analysed", c["id"], version=gen)  # each analysis generation is extracted again
     conn.commit()
     return insights(conn, m, cid)
@@ -456,6 +475,97 @@ def _reconcile_across(conn: Connection, business_id: str) -> None:
                      {"st": status, "src": src, "b": business_id, "t": tgt})
 
 
+def _link_conditionals_across(conn: Connection, m: Member, c: dict, us: list[dict], out: dict, taken: set) -> list[dict]:
+    """A later meeting settles an EARLIER meeting's conditional decision only with evidence, under the same rule as cross-meeting
+    supersession: the lines used (the condition stated met / failed, and the go-ahead) share at least CROSS_MIN_SHARED topic
+    words with the conditional line, and the condition's own subject (conditional.resolve_stored). A withdrawal line of this
+    meeting that withdraws no earlier decision may withdraw an earlier conditional decision sharing CROSS_MIN_SHARED topic words.
+    Time passing, silence or a bare "okay" never settle anything. Returns rows to store as kind 'condition_resolution'."""
+    from . import conditional as K
+    earlier = rows(conn, """select o.utterance_id, o.text, o.condition_text, o.speaker from sd.meeting_outputs o
+                            join sd.conversations k on k.business_id = o.business_id and k.id = o.conversation_id
+                            where o.business_id = :b and o.kind = 'conditional_decision' and o.utterance_id is not null
+                              and o.status in ('conditional', 'needs_clarification') and k.id <> :c and k.redacted_at is null
+                              and k.kind = 'meeting' and (k.started_at < :st or (k.started_at = :st and k.id < :c))
+                            order by k.started_at desc, o.id desc limit 200""", b=m.business_id, c=c["id"], st=c["started_at"])
+    if not earlier:
+        return []
+    sents = K.sentences([{"id": u["id"], "text": u["text"],
+                          "speaker": u["speaker_label"] if u["speaker_label"] and u["speaker_role"] == "participant" else UNKNOWN_SPEAKER}
+                         for u in us])
+    found, used = [], set()
+    for row in earlier:  # latest first
+        res = K.resolve_stored(row, sents)
+        if res is None:
+            continue
+        by, cev = res["resolved_by"], res["condition_evidence"]
+        if by["uid"] in used:
+            continue
+        used.add(by["uid"])
+        found.append({"text": by["text"], "speaker": by["spk"], "utterance_id": by["uid"], "target": row["utterance_id"],
+                      "status": res["status"], "condition_evidence": cev["uid"] if cev else None,
+                      "evidence": sorted({x["uid"] for x in (cev, by) if x}), "clarification": res.get("clarification")})
+    settled = {f["target"] for f in found}
+    for w in out.get("external_withdrawals", []):
+        if w["utterance_id"] in taken or w["utterance_id"] in used:
+            continue
+        wt = K.topic(w["text"])
+        for row in earlier:
+            if row["utterance_id"] not in settled and len(wt & K.topic(row["text"])) >= K.CROSS_MIN_SHARED:
+                found.append({"text": w["text"], "speaker": w.get("speaker"), "utterance_id": w["utterance_id"],
+                              "target": row["utterance_id"], "status": "withdrawn", "condition_evidence": None,
+                              "evidence": [w["utterance_id"]], "clarification": None})
+                settled.add(row["utterance_id"])
+                break
+    return found
+
+
+def _reconcile_conditionals(conn: Connection, business_id: str) -> None:
+    """Re-derive the cross-meeting lifecycle of conditional decisions from the stored 'condition_resolution' links (idempotent;
+    nothing is deleted): the latest link wins; a row whose cross-meeting link disappeared (the later meeting was re-analysed) is
+    conditional again. A meeting removed at the owner's request keeps the state it had. Then every blocked action follows its
+    conditional decision: open once confirmed, cancelled when the condition failed or it was withdrawn, blocked otherwise."""
+    links = rows(conn, """select o.status, o.utterance_id src, o.supersedes_utterance_id tgt, o.condition_evidence_utterance_id cev,
+                                 o.clarification
+                          from sd.meeting_outputs o
+                          join sd.utterances u on u.business_id = o.business_id and u.id = o.supersedes_utterance_id
+                          where o.business_id = :b and o.kind = 'condition_resolution' and u.conversation_id <> o.conversation_id
+                          order by o.utterance_id""", b=business_id)
+    want = {ln["tgt"]: ln for ln in links}
+    conds = rows(conn, """select o.id, o.utterance_id, o.status, o.resolved_by_utterance_id rby, u.conversation_id rconv,
+                                 o.conversation_id conv
+                          from sd.meeting_outputs o
+                          join sd.conversations k on k.business_id = o.business_id and k.id = o.conversation_id
+                          left join sd.utterances u on u.business_id = o.business_id and u.id = o.resolved_by_utterance_id
+                          where o.business_id = :b and o.kind = 'conditional_decision' and k.redacted_at is null""", b=business_id)
+    for r in conds:
+        ln = want.get(r["utterance_id"])
+        cross = r["rby"] is not None and str(r["rconv"]) != str(r["conv"])  # settled by another meeting's line
+        if ln is not None and (r["status"] in ("conditional", "needs_clarification") or cross):
+            if (r["status"], r["rby"]) != (ln["status"], ln["src"]):
+                conn.execute(text("""update sd.meeting_outputs set status = :st, resolved_by_utterance_id = :src,
+                                            condition_evidence_utterance_id = :cev, clarification = :cl
+                                     where id = :i and business_id = :b"""),
+                             {"st": ln["status"], "src": ln["src"], "cev": ln["cev"], "cl": ln["clarification"], "i": r["id"],
+                              "b": business_id})
+        elif ln is None and cross:
+            conn.execute(text("""update sd.meeting_outputs set status = 'conditional', resolved_by_utterance_id = null,
+                                        condition_evidence_utterance_id = null, clarification = null
+                                 where id = :i and business_id = :b"""), {"i": r["id"], "b": business_id})
+    # blocked actions follow their conditional decision (its meeting's latest analysis)
+    conn.execute(text("""update sd.meeting_outputs a set
+                            status = case k.status when 'accepted' then 'open' when 'condition_failed' then 'cancelled'
+                                                   when 'withdrawn' then 'cancelled' else 'blocked' end,
+                            ref_utterance_id = case when k.status in ('condition_failed', 'withdrawn') then k.resolved_by_utterance_id
+                                                    else null end
+                         from sd.meeting_outputs k
+                         join sd.conversations kc on kc.business_id = k.business_id and kc.id = k.conversation_id
+                         where a.business_id = :b and k.business_id = :b and a.kind = 'action_item' and k.kind = 'conditional_decision'
+                           and a.depends_on_utterance_id = k.utterance_id and kc.redacted_at is null
+                           and (a.status is distinct from case k.status when 'accepted' then 'open' when 'condition_failed' then 'cancelled'
+                                                      when 'withdrawn' then 'cancelled' else 'blocked' end)"""), {"b": business_id})
+
+
 def _related(conn: Connection, m: Member, c: dict, texts: list[str], own_names: set[str]) -> list[list[dict]]:
     """For each text, up to 3 utterances from EARLIER meetings of the SAME business that share topic words."""
     import math
@@ -529,13 +639,16 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
     import re
     c = _conv(conn, m, cid)
     rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation, method, owner_evidence, ref_utterance_id,
-                              status, evidence_utterance_ids, supersedes_utterance_id, superseded_by_utterance_id
+                              status, evidence_utterance_ids, supersedes_utterance_id, superseded_by_utterance_id, condition_text,
+                              condition_evidence_utterance_id, resolved_by_utterance_id, depends_on_utterance_id, clarification
                        from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid) order by id""",
               b=m.business_id, c=cid)
     pick = lambda k: [r for r in rs if r["kind"] == k]
     dec, act = pick("decision"), pick("action_item")
     lines = _lines(conn, m.business_id, [i for r in rs for i in [r["utterance_id"], r["ref_utterance_id"], r["supersedes_utterance_id"],
-                                                                    r["superseded_by_utterance_id"], *(r["evidence_utterance_ids"] or [])]])
+                                                                    r["superseded_by_utterance_id"], r["condition_evidence_utterance_id"],
+                                                                    r["resolved_by_utterance_id"], r["depends_on_utterance_id"],
+                                                                    *(r["evidence_utterance_ids"] or [])]])
     names = {t for r in rows(conn, "select distinct speaker_label from sd.utterances where conversation_id = cast(:c as uuid)", c=cid)
              for t in re.findall(r"[a-z0-9]+", (r["speaker_label"] or "").lower())}
     rel = _related(conn, m, c, [r["text"] for r in dec] + [r["text"] for r in act], names) if rs else []
@@ -552,7 +665,27 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
                 "evidence": ev(r)}
     decisions = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "related": rel_d[i],
                   "ratified_by_utterance_id": r["ref_utterance_id"], "status": r["status"] or "accepted", "current": True,
-                  "evidence": ev(r), "supersedes": ref(r["supersedes_utterance_id"])} for i, r in enumerate(dec)]
+                  "evidence": ev(r), "supersedes": ref(r["supersedes_utterance_id"]),
+                  # a conditional decision whose condition was confirmed (migration 0038): what it depended on, and the lines
+                  "condition_met": {"condition": r["condition_text"], "condition_evidence": ref(r["condition_evidence_utterance_id"]),
+                                    "confirmed_by": ref(r["resolved_by_utterance_id"])} if r["condition_text"] else None}
+                 for i, r in enumerate(dec)]
+    from .conditional import parse as _cparse
+
+    def conditional(r):
+        by = ref(r["resolved_by_utterance_id"])
+        parts = _cparse(r["text"]) or {}
+        return {"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "status": r["status"],
+                "condition": r["condition_text"], "consequence": parts.get("consequence"), "alternative": parts.get("alternative"),
+                "current": False, "evidence": ev(r), "ratified_by_utterance_id": r["ref_utterance_id"],
+                "condition_evidence": ref(r["condition_evidence_utterance_id"]), "resolved_by": by,
+                "by_later_meeting": by is not None and by.get("same_meeting") is False, "clarification": r["clarification"],
+                "blocked_actions": [a["utterance_id"] for a in act if a["depends_on_utterance_id"] == r["utterance_id"]]}
+    conds = [conditional(r) for r in pick("conditional_decision")]
+    cond_by_uid = {r["utterance_id"]: r["condition_text"] for r in pick("conditional_decision")}
+    resolutions = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "status": r["status"],
+                    "settles": ref(r["supersedes_utterance_id"]), "condition_evidence": ref(r["condition_evidence_utterance_id"]),
+                    "clarification": r["clarification"]} for r in pick("condition_resolution")]
     wd = [withdrawn(r) for r in pick("withdrawn_decision")]
     disputed = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "status": "needs_clarification",
                  "disputed_by_utterance_id": r["ref_utterance_id"], "evidence": ev(r)} for r in pick("disputed_decision")]
@@ -562,7 +695,8 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
     withdrawals = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"],
                     "withdraws": ref(r["supersedes_utterance_id"])} for r in pick("withdrawal")]
     history = sorted([{**d, "kind": "decision"} for d in decisions] + [{**w, "kind": "withdrawn_decision"} for w in wd]
-                     + [{**x, "kind": "disputed_decision"} for x in disputed] + [{**p, "kind": "proposal"} for p in props],
+                     + [{**x, "kind": "disputed_decision"} for x in disputed] + [{**p, "kind": "proposal"} for p in props]
+                     + [{**k, "kind": "conditional_decision"} for k in conds],
                      key=lambda h: h["utterance_id"] or 0)
     summ = pick("summary")
     return {"summary": [r["text"] for r in summ],
@@ -571,15 +705,20 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
             "action_items": [{"text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"], "speaker": r["speaker"],
                               "due": r["due_on"].isoformat() if r["due_on"] else None, "utterance_id": r["utterance_id"],
                               "status": r["status"] or "open", "cancelled_by_utterance_id": r["ref_utterance_id"] if r["status"] == "cancelled" else None,
+                              # blocked until the conditional decision it depends on is confirmed (never open or overdue before)
+                              "depends_on": {**(ref(r["depends_on_utterance_id"]) or {}),
+                                             "condition": cond_by_uid.get(r["depends_on_utterance_id"]) or r["condition_text"]}
+                              if r["depends_on_utterance_id"] else None,
                               "related": rel_a[i]} for i, r in enumerate(act)],
             "open_questions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("open_question")],
             "proposals": props, "withdrawn_decisions": wd, "disputed_decisions": disputed, "withdrawals": withdrawals,
+            "conditional_decisions": conds, "condition_resolutions": resolutions,
             "decision_history": history,
             "topics": [r["text"] for r in pick("topic")], "analysed": bool(rs),
             "method": summ[0]["method"] if summ else "rule-based-v2", "decisions_method": "rule-based-v2"}
 
 
-_KIND_WEIGHT = {"decision": 3.0, "action_item": 2.5, "open_question": 1.5, "summary": 1.2, "utterance": 1.0}
+_KIND_WEIGHT = {"decision": 3.0, "conditional_decision": 2.8, "action_item": 2.5, "open_question": 1.5, "summary": 1.2, "utterance": 1.0}
 
 
 def _esc(w: str) -> str:
@@ -612,20 +751,28 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
     if day:
         pr["day"] = day.isoformat()
     outs = rows(conn, f"""select o.conversation_id::text conversation_id, c.title, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id,
-                                 coalesce(u.created_at, c.started_at) at
+                                 coalesce(u.created_at, c.started_at) at, o.status, o.condition_text
                           from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                           left join sd.utterances u on u.id = o.utterance_id
-                          where o.business_id = :b and o.kind in ('summary', 'decision', 'action_item', 'open_question')
+                          where o.business_id = :b and o.kind in ('summary', 'decision', 'action_item', 'open_question', 'conditional_decision')
                             and c.redacted_at is null
-                            and coalesce(o.status, '') <> 'cancelled' and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
+                            and coalesce(o.status, '') not in ('cancelled', 'blocked')
+                            and not (o.kind = 'conditional_decision' and o.status in ('accepted', 'condition_failed', 'withdrawn'))
+                            and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
                           order by o.id desc limit 200""", b=m.business_id, **pr)
-    covered = {(o["conversation_id"], o["utterance_id"]) for o in outs if o["utterance_id"] and o["kind"] in ("decision", "action_item")}
+    for o in outs:  # a conditional decision is never a fact: it is labelled with its condition (migration 0038)
+        st, ct = o.pop("status"), o.pop("condition_text")
+        if o["kind"] == "conditional_decision":
+            o["condition"], o["conditional_status"] = ct, st
+    covered = {(o["conversation_id"], o["utterance_id"]) for o in outs
+               if o["utterance_id"] and o["kind"] in ("decision", "action_item", "conditional_decision")}
     uts = rows(conn, f"""select u.conversation_id::text conversation_id, c.title, 'utterance' as kind, u.speaker_label || ': ' || u.text as text,
                                 u.speaker_label as speaker, null::text as owner, null::date as due_on, u.id utterance_id, u.created_at at
                          from sd.utterances u join sd.conversations c on c.id = u.conversation_id
                          where u.business_id = :b and c.redacted_at is null and {cond('u.text', 'u.speaker_label')} {on_day}
                          order by u.id desc limit 200""", b=m.business_id, **pr)
-    items = [o for o in outs if o["kind"] in ("decision", "action_item") or (o["conversation_id"], o["utterance_id"]) not in covered]
+    items = [o for o in outs if o["kind"] in ("decision", "action_item", "conditional_decision")
+             or (o["conversation_id"], o["utterance_id"]) not in covered]
     taken = {(o["conversation_id"], o["utterance_id"]) for o in items if o["utterance_id"]}  # one hit per utterance
     items += [u for u in uts if (u["conversation_id"], u["utterance_id"]) not in taken]
     newest = max((i["at"] for i in items if i["at"]), default=None)
@@ -647,12 +794,13 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
 def open_actions(conn: Connection, m: Member, today: date | None = None) -> list[dict]:
     """Action items across this business's analysed meetings (always the latest analysis of each). Overdue first, then by
     due date, then undated. There is no completion tracking yet, so every listed item is open; an action cancelled with
-    the decision it served (withdrawn in the same meeting) is not listed."""
+    the decision it served (withdrawn in the same meeting) is not listed, and neither is one blocked by a conditional decision
+    whose condition has not been confirmed (migration 0038): it is not a current commitment and never overdue."""
     today = today or ist_date()
     rs = rows(conn, """select o.id, o.conversation_id::text conversation_id, c.title, c.started_at, o.text, o.owner, o.owner_evidence, o.due_on,
                               o.utterance_id, o.speaker
                        from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
-                       where o.business_id = :b and o.kind = 'action_item' and coalesce(o.status, 'open') <> 'cancelled'
+                       where o.business_id = :b and o.kind = 'action_item' and coalesce(o.status, 'open') = 'open'
                          and c.redacted_at is null  -- consent withdrawn: its items are no longer listed (like the follow-up detector)
                        order by o.id""", b=m.business_id)
     items = [{"id": r["id"], "text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"],

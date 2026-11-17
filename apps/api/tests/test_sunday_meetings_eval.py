@@ -41,8 +41,16 @@ SETS = {"dev": FIXTURES / "wovenwhale_meetings_eval.json",          # the rules 
         "dev7": FIXTURES / "wovenwhale_meetings_dev7.json",
         "dev8": FIXTURES / "wovenwhale_meetings_dev8.json",
         "dev9": FIXTURES / "wovenwhale_meetings_dev9.json"}
+# R5: dev10 (independent author, informal) and dev11 (independent author, formal) label conditional decisions. They are scored
+# here for the "conditional" category only (their other categories are the decision-act layer's development data).
+COND_SETS = {"dev10": FIXTURES / "wovenwhale_meetings_dev10.json",
+             "dev11": FIXTURES / "wovenwhale_meetings_dev11.json"}
 DEV5_DEV = {f"d5-{i:02d}" for i in range(1, 21)}
 CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
+# R5: conditional decisions ("If the samples look good, we're going with Jaipur") are scored in their own category against
+# truth["conditional"] (by utterance id; decision_alt applies) and never in "decisions". A set without a "conditional" key has
+# no conditional gold, so a conditional predicted there counts as a false positive.
+COND = "conditional"
 
 # Minimum precision / recall per category on this set. Set from the measured values (see the module docstring for how
 # to print them) with a small margin; a drop below means extraction regressed. Owners and deadlines must also never be
@@ -106,13 +114,20 @@ THRESHOLDS = {
     "dev9": {"decisions": (0.95, 0.6), "actions": (0.95, 0.95), "owners": (1.0, 0.95), "deadlines": (1.0, 0.95),
              "open_questions": (0.4, 0.95)},
 }
+# Conditional decisions: floors on the sets that label them (precision, recall). Measured (rule-based conditional detection,
+# conditional.py): dev10 1.000/1.000 (tp 10, fp 0, fn 0), dev11 1.000/1.000 (tp 11, fp 0, fn 0); decisions on the same sets
+# before -> after: dev10 0.478/0.216 -> 0.571/0.235, dev11 0.633/0.574 -> 0.696/0.593 (the conditional lines left the
+# decisions; two in-meeting confirmations, d10m08 and d11m14, are found). Sets without conditional labels: dev6 d6-12 ("Agar
+# rate 450 ho gaya toh hum cotton pe shift kar lenge") is a conditional decision the set does not label (counted as a false
+# positive there; dev6 has no conditional floor); d6-23 labels its conditional line decisions_optional.
+COND_THRESHOLDS = {"dev10": (0.95, 0.95), "dev11": (0.95, 0.95)}
 # Withdrawn decisions still reported as current on the dev5 check set (measured once at the end, never inspected per item,
 # so not fixed): listed rather than weakening the check.
 XFAIL_REVERSED: dict[str, str] = {}  # R4: the 2 withdrawn decisions of d5-21..d5-30 are no longer kept
 
 
 def meetings(which: str = "dev") -> list[dict]:
-    ms = json.loads(SETS[which].read_text(encoding="utf-8"))["meetings"]
+    ms = json.loads({**SETS, **COND_SETS}[which].read_text(encoding="utf-8"))["meetings"]
     if which == "dev5-dev":
         return [m for m in ms if m["id"] in DEV5_DEV]
     if which == "dev5-check":
@@ -130,7 +145,7 @@ def evaluate(m: dict) -> dict:
     out, t = run(m), m["truth"]
     texts = {i + 1: text for i, (_, text) in enumerate(m["utterances"])}
     speakers = {spk for spk, _ in m["utterances"] if spk}
-    c = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES}
+    c = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND,)}
     problems: list[str] = []
 
     def prf(cat, pred: set, gold: set, optional: set = frozenset()):
@@ -152,6 +167,8 @@ def evaluate(m: dict) -> dict:
     opt_d = set(t.get("decisions_optional", [])) - gold_d  # acceptable either way: neither a hit nor a false positive
     pred_d: dict[int, int | None] = {}
     for d in out["decisions"]:
+        if d.get("status", "accepted") != "accepted":
+            continue  # only accepted decisions are scored as decisions (conditional ones are scored below)
         ev = {d["utterance_id"], *(d.get("evidence") or []), (d.get("ratified_by") or {}).get("utterance_id")}
         g = next((g for g in sorted(gold_d) if d["utterance_id"] == g), None)
         g = g or next((g for g in sorted(gold_d) if d["utterance_id"] in alt.get(g, ()) or g in ev), None)
@@ -181,6 +198,22 @@ def evaluate(m: dict) -> dict:
             problems.append(f"lifecycle u{lc['u']}: want {lc['status']} by u{lc.get('by')}, got {(h or {}).get('status')} by u{by.get('utterance_id')}")
     unsupported = sum(1 for d in out["decisions"] if d["utterance_id"] not in texts or d["text"] not in texts[d["utterance_id"]]
                       or any(e not in texts for e in d.get("evidence") or []))
+    # conditional decisions: matched by utterance id, or by another line of the same chain (decision_alt) or its evidence
+    gold_c = {x["u"] if isinstance(x, dict) else int(x) for x in t.get("conditional", [])}
+    pred_c: dict[int, int | None] = {}
+    for k in out.get("conditional_decisions", []):
+        ev = {k["utterance_id"], *(k.get("evidence") or [])}
+        g = next((g for g in sorted(gold_c) if k["utterance_id"] == g), None)
+        g = g or next((g for g in sorted(gold_c) if k["utterance_id"] in alt.get(g, ()) or g in ev), None)
+        if g is None and (k["utterance_id"] in opt_d):
+            continue
+        pred_c[k["utterance_id"]] = g
+    hit_c = {g for g in pred_c.values() if g is not None}
+    c[COND]["tp"] += len(hit_c)
+    c[COND]["fp"] += sum(1 for g in pred_c.values() if g is None) + (sum(1 for g in pred_c.values() if g is not None) - len(hit_c))
+    c[COND]["fn"] += len(gold_c - hit_c)
+    problems.extend(f"conditional FP u{u}: {texts[u]}" for u, g in sorted(pred_c.items()) if g is None)
+    problems.extend(f"conditional FN u{u}: {texts[u]}" for u in sorted(gold_c - hit_c))
     gold_a = {a["u"]: a for a in t["actions"]}
     opt_a = {a["u"]: a for a in t.get("actions_optional", [])}
     pred_a: dict[int, list[dict]] = {}
@@ -236,7 +269,7 @@ def evaluate(m: dict) -> dict:
 
 @lru_cache(maxsize=16)
 def totals(which: str = "dev") -> dict:
-    tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES}
+    tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND,)}
     agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0, "false_active": 0,
            "evidence_ok": 0, "evidence_n": 0, "lifecycle_ok": 0, "lifecycle_n": 0, "unsupported": 0, "owner_ok": 0, "due_ok": 0,
            "matched_actions": 0, "strict_tp": 0, "pred_decisions": 0, "gold_decisions": 0}
@@ -244,7 +277,7 @@ def totals(which: str = "dev") -> dict:
     for m in meetings(which):
         e = evaluate(m)
         per[m["id"]] = e
-        for k in CATEGORIES:
+        for k in CATEGORIES + (COND,):
             for f in ("tp", "fp", "fn"):
                 tot[k][f] += e["counts"][k][f]
         for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "false_active", "evidence_ok", "evidence_n",
@@ -296,6 +329,14 @@ def test_fixture_set_shape():
 def test_precision_recall(which, category):
     s = totals(which)["scores"][category]
     p_min, r_min = THRESHOLDS[which][category]
+    assert s["precision"] >= p_min and s["recall"] >= r_min, s
+
+
+@pytest.mark.parametrize("which", list(COND_THRESHOLDS))
+def test_conditional_precision_recall(which):
+    s = totals(which)["scores"][COND]
+    p_min, r_min = COND_THRESHOLDS[which]
+    assert s["tp"] + s["fn"] >= 5, s  # the set labels conditional decisions
     assert s["precision"] >= p_min and s["recall"] >= r_min, s
 
 
@@ -383,7 +424,7 @@ def report(which: str) -> dict:
 
 
 if __name__ == "__main__":
-    for which in SETS:
+    for which in list(SETS) + list(COND_SETS):
         t = totals(which)
         print(f"== {which} ({len(meetings(which))} meetings)")
         for k, v in t["scores"].items():

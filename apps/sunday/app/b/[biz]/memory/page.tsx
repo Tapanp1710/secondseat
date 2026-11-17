@@ -6,7 +6,7 @@ import { MemoryBadge } from '@/components/MemoryBadge';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls } from '@/components/ui';
 import { api, apiV2, errorText, type BizMemory, type MemoryItem } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import { dataLabelText } from '@/lib/sunday';
+import { conditionLabel, dataLabelText } from '@/lib/sunday';
 
 // must match the API's memory kinds (routers/sunday_memory.py Kind)
 const KINDS = ['', 'note', 'customer_preference', 'negotiation_outcome', 'supplier', 'owner_decision', 'transaction', 'inventory_change',
@@ -48,6 +48,7 @@ function MeetingMemory() {
               <Badge tone="blue">{m.kind.replace('_', ' ')}</Badge>
               <span>{m.title}</span><span>{formatDateTime(m.at)}</span>
             </div>
+            {m.kind === 'conditional_decision' ? <p className="text-xs text-amberx" data-testid="memory-condition">{conditionLabel(m.condition)} (not in force until confirmed)</p> : null}
             <p className="text-sm">{m.text}</p>
           </li>
         ))}
