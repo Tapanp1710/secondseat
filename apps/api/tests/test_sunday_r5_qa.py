@@ -1,0 +1,151 @@
+"""Round-5 independent QA regressions (conditional decisions, Ask, Kirana). Each test here reproduces a defect found in review
+or pins a safeguard probed adversarially through the HTTP API."""
+from __future__ import annotations
+
+import datetime as dt
+
+import psycopg
+import pytest
+
+from secondseat.sunday.meeting_extract import analyse_meeting
+
+T = dt.date(2026, 11, 17)
+
+
+def run(*pairs):
+    return analyse_meeting([{"id": i + 1, "speaker": s, "text": t} for i, (s, t) in enumerate(pairs)], T)
+
+
+C = "If the samples look good, we're going with Jaipur."
+
+
+@pytest.mark.parametrize("pairs", [
+    [("A", C), ("B", "The samples will look good, I'm sure."), ("A", "Then we're going with Jaipur.")],       # forecast
+    [("A", C), ("B", "Did the samples look good?"), ("A", "Then we're going with Jaipur.")],                  # question
+    [("A", C), ("B", "I think the samples look good."), ("A", "Then we're going with Jaipur.")],              # hedge
+    [("A", "If Ravi's samples look good, we're going with Jaipur."), ("B", "Meera's samples look good."),
+     ("A", "Then we're going with Jaipur.")],                                                                  # someone else's
+    [("A", "agar samples achhe aaye toh Jaipur se order karenge"), ("B", "samples kal aayenge"),
+     ("A", "haan toh Jaipur se order karenge")],                                                               # hi forecast
+    [("A", "samples bagunte Jaipur tho veldam"), ("B", "samples repu vastayi"), ("A", "appudu Jaipur tho veldam")],  # te
+    [("A", "If orders cross 2000, we'll hire a temp helper."), ("B", "Orders by 25th November look good."),
+     ("A", "Then we'll hire a temp helper.")],                                                                 # vague threshold
+    [("A", "If orders cross 2000, we'll hire a temp helper."), ("B", "Orders are exactly 2000."),
+     ("A", "Then yes, we'll hire a temp helper.")],                                                            # not past it
+])
+def test_qa_then_restatement_without_the_condition_met_is_not_an_accepted_decision(pairs):
+    """Defect (QA r5): the conditional was needs_clarification, but the "then ..." restatement was ALSO listed as an accepted,
+    current decision, i.e. satisfaction inferred from a forecast / question / hedge / someone else's condition / a vague
+    "orders look good" for a numeric threshold."""
+    r = run(*pairs)
+    assert r["decisions"] == [], r["decisions"]
+    k, = r["conditional_decisions"]
+    assert k["status"] == "needs_clarification" and 3 in k["evidence"]
+
+
+@pytest.mark.parametrize("pairs", [
+    [("A", C), ("B", "The samples look good."), ("A", "Then we're going with Jaipur.")],
+    [("A", "agar samples achhe aaye toh Jaipur se order karenge"), ("B", "samples achhe aa gaye"), ("A", "toh Jaipur se order karenge")],
+    [("A", "samples bagunte Jaipur tho veldam"), ("B", "samples bagunnayi"), ("A", "appudu Jaipur tho veldam")],
+    [("A", "If orders cross 2000, we'll hire a temp helper."), ("B", "Orders are 2150 already."), ("A", "Then yes, we'll hire a temp helper.")],
+    [("A", "If orders cross 2000, we'll hire a temp helper."), ("B", "Orders crossed the mark."), ("A", "Then yes, we'll hire a temp helper.")],
+])
+def test_qa_explicit_confirmation_still_accepts(pairs):
+    r = run(*pairs)
+    k, = r["conditional_decisions"]
+    assert k["status"] == "accepted" and [d["utterance_id"] for d in r["decisions"]] == [3]
+
+
+# ───────────── DB / API probes ─────────────
+
+from test_sunday_api import ANANYA, FOUNDER, OWNER_URL, RAVI, k, login, seeded  # noqa: E402
+from test_sunday_meetings_intel import CREATED, make  # noqa: E402,F401
+from test_sunday_meetings_intel import _cleanup  # noqa: E402,F401
+
+B = "wovenwhale"
+COND = "If the axolotl samples look good, we're going with the quokka printer for the axolotl prints."
+EARLY = [("Ananya", COND), ("Ananya", "Kabir, send the axolotl purchase order to the quokka printer by tomorrow.")]
+
+
+def analyse(c, cid, biz=B):
+    r = c.post(f"/api/sunday/b/{biz}/conversations/{cid}/analyse")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def insights(c, cid, biz=B):
+    return c.get(f"/api/sunday/b/{biz}/conversations/{cid}/insights").json()
+
+
+def _at(cid, started):
+    with psycopg.connect(OWNER_URL) as o:
+        o.execute(f"update sd.conversations set started_at = {started} where id = %s", (cid,))
+
+
+def _early(c):
+    a = make(c, B, "Axolotl print sync", EARLY, "2025-03-04T05:00:00+00:00")
+    _at(a, "now() - interval '5 days'")
+    analyse(c, a)
+    return a
+
+
+def _status(c, a):
+    ia = insights(c, a)
+    return [x["status"] for x in ia["conditional_decisions"]], \
+        [x["status"] for x in ia["action_items"] if "purchase order" in x["text"]]
+
+
+@seeded
+def test_qa_redacting_the_confirming_meeting_does_not_leave_the_conditional_accepted(app):
+    """Defect (QA r5): a later meeting confirmed the conditional; redacting that meeting (consent withdrawn) left the earlier
+    conditional 'accepted' and its blocked task 'open' on evidence that no longer exists, even after re-analysis."""
+    c = login(app, ANANYA)
+    a = _early(c)
+    b = make(c, B, "Axolotl samples back", [("Meera", "The axolotl samples came in great."),
+                                             ("Ananya", "Then we're going with the quokka printer for the axolotl prints.")],
+             "2025-03-11T05:00:00+00:00")
+    _at(b, "now()")
+    analyse(c, b)
+    assert _status(c, a) == (["accepted"], ["open"])
+    r = c.post(f"/api/sunday/b/{B}/conversations/{b}/redact", json={"reason": "consent withdrawn", "idempotency_key": k(), "confirm": True})
+    assert r.status_code == 200, r.text
+    assert _status(c, a) == (["conditional"], ["blocked"])
+    k_, = insights(c, a)["conditional_decisions"]
+    assert k_["resolved_by"] is None and k_["condition_evidence"] is None
+    analyse(c, a)
+    assert _status(c, a) == (["conditional"], ["blocked"])
+    assert not any("purchase order" in i["text"] for i in c.get(f"/api/sunday/b/{B}/actions/open").json()["items"])
+
+
+@seeded
+def test_qa_unrelated_later_meeting_sharing_two_topic_words_does_not_confirm(app):
+    """Defect (QA r5): "The axolotl stickers for the quokka stall came in great." + "Then we're going with the quokka stall for
+    Diwali." in a later meeting confirmed "If the axolotl samples look good, we're going with the quokka printer ..." (the two
+    lines together shared 'axolotl' and 'quokka' with it): different subject, different consequence."""
+    c = login(app, ANANYA)
+    a = _early(c)
+    b = make(c, B, "Stall plans", [("Meera", "The axolotl stickers for the quokka stall came in great."),
+                                   ("Ananya", "Then we're going with the quokka stall for Diwali.")], "2025-03-11T05:00:00+00:00")
+    _at(b, "now()")
+    assert analyse(c, b)["condition_resolutions"] == []
+    assert _status(c, a) == (["conditional"], ["blocked"])
+    # the real confirmation still works afterwards
+    g = make(c, B, "Axolotl samples back", [("Meera", "The axolotl samples came in great."),
+                                             ("Ananya", "Then we're going with the quokka printer for the axolotl prints.")],
+             "2025-03-12T05:00:00+00:00")
+    _at(g, "now() + interval '1 minute'")
+    analyse(c, g)
+    assert _status(c, a) == (["accepted"], ["open"])
+
+
+@seeded
+def test_qa_another_business_meeting_never_settles_a_conditional(app):
+    c = login(app, ANANYA)
+    a = _early(c)
+    r = login(app, RAVI)
+    m = make(r, "kirana", "Kirana axolotl", [("Ravi", "The axolotl samples came in great."),
+                                               ("Ravi", "Then we're going with the quokka printer for the axolotl prints.")],
+             "2025-03-11T05:00:00+00:00")
+    _at(m, "now()")
+    assert analyse(r, m, "kirana").get("condition_resolutions") in ([], None)
+    assert _status(c, a) == (["conditional"], ["blocked"])

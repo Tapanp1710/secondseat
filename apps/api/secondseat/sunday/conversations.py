@@ -523,13 +523,17 @@ def _link_conditionals_across(conn: Connection, m: Member, c: dict, us: list[dic
 def _reconcile_conditionals(conn: Connection, business_id: str) -> None:
     """Re-derive the cross-meeting lifecycle of conditional decisions from the stored 'condition_resolution' links (idempotent;
     nothing is deleted): the latest link wins; a row whose cross-meeting link disappeared (the later meeting was re-analysed) is
-    conditional again. A meeting removed at the owner's request keeps the state it had. Then every blocked action follows its
+    conditional again. A meeting removed at the owner's request keeps the state it had. A link from a meeting removed at the
+    owner's request is no evidence any more (its words are gone): the conditional decision it settled is conditional again
+    (QA round 5: a redacted confirming meeting must not leave the decision accepted). Then every blocked action follows its
     conditional decision: open once confirmed, cancelled when the condition failed or it was withdrawn, blocked otherwise."""
     links = rows(conn, """select o.status, o.utterance_id src, o.supersedes_utterance_id tgt, o.condition_evidence_utterance_id cev,
                                  o.clarification
                           from sd.meeting_outputs o
                           join sd.utterances u on u.business_id = o.business_id and u.id = o.supersedes_utterance_id
+                          join sd.conversations sc on sc.business_id = o.business_id and sc.id = o.conversation_id
                           where o.business_id = :b and o.kind = 'condition_resolution' and u.conversation_id <> o.conversation_id
+                            and sc.redacted_at is null
                           order by o.utterance_id""", b=business_id)
     want = {ln["tgt"]: ln for ln in links}
     conds = rows(conn, """select o.id, o.utterance_id, o.status, o.resolved_by_utterance_id rby, u.conversation_id rconv,
