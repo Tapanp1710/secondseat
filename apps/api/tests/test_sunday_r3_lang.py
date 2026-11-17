@@ -135,15 +135,27 @@ def test_english_is_identified_and_left_untouched(q):
     assert n.text == " ".join(q.lower().split()) and n.kal is None and n.parso is None
 
 
+# Round 5: deliberate English changes, each with its new intent. Decisions across meetings over a period are the owner's past
+# decisions (the round-5 question spec: "past_decisions: decisions made or rejected (counter decisions, meeting decisions) in a
+# period"; "meeting_question: what a meeting decided"); the past_decisions answer lists the meeting decisions of that window.
+ROUND5_ENGLISH_CHANGES = {"what did we decide in meetings last month": "past_decisions"}
+
+
 def test_english_routing_is_the_old_routing():
+    """The RULES layer routes English exactly like the pre-round-3 cue router. Round 5: this is checked on the rules layer
+    (intent.rules_route, which is also the whole router when the encoder is off). With the encoder on, the learned layer may
+    deliberately route an English question differently; that layer is held to the labelled development sets instead
+    (test_sunday_r5_ask.py, test_sunday_h2_multilingual.py, test_sunday_reasoning.py, ...)."""
     from secondseat.db import get_engine, set_business
     with get_engine().connect() as cx:
         for biz in ("kirana", "wovenwhale"):
             set_business(cx, biz)
+            cat = RZ.catalogue(cx, biz)
             for q in ENGLISH_ALL:
                 n = L.normalise(q)
                 product = RZ._match_product(cx, biz, n.original)
-                assert RZ.route(cx, biz, n).intent == _old_english_intent(n.text, bool(product)), (biz, q)
+                want = ROUND5_ENGLISH_CHANGES.get(q) or _old_english_intent(n.text, bool(product))
+                assert RZ.rules_route(n, cat, biz).intent == want, (biz, q)
             cx.rollback()
 
 
