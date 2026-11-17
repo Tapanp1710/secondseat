@@ -404,8 +404,9 @@ def test_later_meeting_failure_cancels_and_unrelated_news_or_time_changes_nothin
 def test_later_meeting_withdrawal_withdraws_the_conditional_decision_and_cancels_its_task(app):
     c = login(app, ANANYA)
     a, _ = _early(c, "now() - interval '3 days'")
-    w = make(c, B, "Pangolin plan dropped", [("Ananya", "Printing costs doubled."),
-                                             ("Ananya", "We're dropping the narwhal printer plan for the pangolin prints.")],
+    # words of no other meeting: a withdrawal that also matches an earlier current decision withdraws that decision first
+    w = make(c, B, "Pangolin plan dropped", [("Ananya", "Narwhal costs doubled."),
+                                             ("Ananya", "We're dropping the narwhal pangolin plan.")],
              "2025-03-11T05:00:00+00:00")
     with psycopg.connect(OWNER_URL) as o:
         o.execute("update sd.conversations set started_at = now() where id = %s", (w,))
