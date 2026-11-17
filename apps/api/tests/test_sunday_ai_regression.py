@@ -69,8 +69,12 @@ def open_decision_ids(biz):
 
 
 def overdue_actions(biz):
-    return sql("""select id, text from sd.meeting_outputs where business_id = %s and kind = 'action_item' and due_on is not null
-                  and due_on < (now() at time zone 'Asia/Kolkata')::date""", biz)
+    # documented contract (API.md): only open actions of meetings not removed at the owner's request; cancelled ones and
+    # ones blocked by a conditional decision (migration 0038) are never overdue
+    return sql("""select o.id, o.text from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
+                  where o.business_id = %s and o.kind = 'action_item' and o.due_on is not null and c.redacted_at is null
+                  and coalesce(o.status, 'open') = 'open'
+                  and o.due_on < (now() at time zone 'Asia/Kolkata')::date""", biz)
 
 
 def latest_meeting(biz):
