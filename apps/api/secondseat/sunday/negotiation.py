@@ -393,6 +393,9 @@ _TIME_WORDS = {unicodedata.normalize("NFC", w).replace("़", "").replace("ँ",
 _DO_TAIL = {"na", "naa", "bhai", "bhaiya", "ji", "please", "jaldi", "yaar", "?", ","}
 # Hindi "do" right after a verb stem is the imperative "give / let" ("rehne do", "taul do", "chhod do", "jaane do",
 # "pack kar do"), never the number 2.
+# after a unit-less repeated count ("rendu rendu ivvandi", "do do de do"); "ek ek karke", "do do baar" are not counts
+_DIST_NEXT = {"ivvandi", "ivvu", "ivvandee", "de", "do", "dena", "dedo", "dijiye", "give", "please", "kavali", "kaavali",
+              "chahiye", "chahie", ",", "each", "packet", "pack"}
 _DO_PRICE_POST = {"mein", "me", "men", "mai", "ka", "ki", "ke", "main"}
 _DO_VERB_PREV = {"rehne", "rahne", "chhod", "chod", "jaane", "jane", "hone", "taul", "tol", "dikha", "bata", "pack",
                  "bandh", "baandh", "nikal", "nikaal", "rakh", "bhej", "laga"}
@@ -854,7 +857,7 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
     while k + 1 < len(out):
         a, b = out[k], out[k + 1]
         if (a.val is not None and b.val is not None and a.text == b.text and a.val == b.val and a.val.denominator == 1
-                and 0 < a.val <= 25 and not (k + 2 < len(out) and (out[k + 2].val is not None or out[k + 2].text in _UNITS))):
+                and 0 < a.val <= 25 and (k + 2 >= len(out) or out[k + 2].text in _DIST_NEXT)):
             out[k:k + 2] = [_Tok(b.text, b.val, True, True)]
         k += 1
     # a number followed by a time word is a duration / clock time: neither price nor quantity
@@ -1155,6 +1158,7 @@ class _Info:
     oos_any: bool = False  # any generic stock phrase (a customer turn with one is ignored, as before)
     dist: bool = False  # the quantity is "each" (distributive): it applies to every product of the turn without one
     bare: bool = False  # the price is a leftover bare number (no price word, no unit, no per-unit cue)
+    unmarked: bool = False  # the chosen price has no price word / marker ("52", not "for 50 rupees")
 
 
 def _is_unit(toks: list[_Tok], k: int) -> bool:
@@ -1349,6 +1353,7 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         info.price, info.per_unit = v, per
         price_at = len(" ".join(t.text for t in toks[:pos]))
         info.bare = pos in bare_at and len(prices) == 1
+        info.unmarked = pos in bare_at
 
     s = " ".join(t.text for t in toks)
     info.corr = bool(_CORR_RE.search(s))
@@ -1823,7 +1828,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if info.per_unit:
                 basis = "per_unit"
             elif info.qty is not None:
-                basis = _qty_price_basis(price, t.qty, _ref_unit_price(t))
+                basis = _qty_price_basis(price, t.qty, _ref_unit_price(t)) if info.unmarked else "total"
             else:  # a bare price: per unit or the total, whichever fits the agreed unit price ("2 kg ... 80 ok ... 45 now")
                 basis = _bare_basis(price, t.qty, _ref_unit_price(t), cur.basis)
             if not _same_price(cur, price, basis, t.qty):
@@ -2387,7 +2392,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     # A quantity said with a bare price is the total for that quantity ("2 kilo 88") unless that reading
                     # is implausible and the per-unit one is not: "paanch kilo le rahe ho toh 52 laga dunga", "give 2
                     # kilo. 38 na", "दस किलो ले रहा हूँ, 43 लगाओ" are Rs 52 / 38 / 43 a kilo (the quantity is a condition).
-                    basis = _qty_price_basis(price, t.qty, _ref_unit_price(t))
+                    # (only for an unmarked number: "1 gram ... for 50 rupees" keeps the said terms, flagged downstream)
+                    basis = _qty_price_basis(price, t.qty, _ref_unit_price(t)) if info.unmarked else "total"
                 elif t.offers:
                     basis = _bare_basis(price, t.qty, _ref_unit_price(t), t.offers[-1].basis)
                 else:
