@@ -1,6 +1,58 @@
 # Sunday: final test report
 
-## R3. Round 3: final product completion (2026-11-17, latest)
+## R4. Round 4: acceptance gap closure (2026-11-17, latest)
+
+### Final clean regression (commit a42272d, fresh throwaway Postgres 17, migrated and seeded from scratch)
+| Suite | Result |
+|---|---|
+| Backend `pytest apps/api/tests` | **2982 passed, 0 failed**, 46 skipped, 1 xfailed |
+| Skips | all 46 in the four files pinned to port 54330 (Windows reserves it here): seed_integrity 16 lines, ledger 10, forecasting, sim_clock |
+| Pinned files run against the test DB | forecasting + ledger + sim_clock 33 passed; seed_integrity (as `ss_seeder`) 33 passed |
+| xfail | 1: dev2 meeting d13 (strict, documented). The two round-3 dev5 withdrawn-kept xfails now pass and were removed |
+| Migrations | `check_migrations.py --against origin/main`: 33 OK; 33 applied |
+| Sunday web | lint clean, `tsc` clean, vitest 155 passed, production build OK |
+| SecondSeat web | lint clean, `tsc` clean, vitest 73 passed, production build OK |
+| Browser (Playwright, production build, real local STT) | **38 passed** |
+
+An earlier full run on 6f1153d failed one browser test: the live-voice negotiation. The local speech model heard "one
+kilogram" as "kill a gram", so the engine read 1 g of potatoes for ₹55. The round-3 engine gives the identical result on
+that transcript, so this is not a regression. The price-sanity safeguard flagged the decision ("far from the list price …
+may have been misheard"), capped its confidence at 0.5, and nothing executed. Run alone, the test passed 3 of 3. This is
+the known speech flake under load (FINAL_EXECUTION_REPORT.md §R4.3).
+
+### Evaluation (synthetic)
+blind4 is held-out (aggregate only). blind3 is development data since round 4. Full table: FINAL_PRODUCT_STATUS.md §3.
+
+| Set | Measure | Before (30b8f7c) | After (a42272d) |
+|---|---|---|---|
+| blind4 | decisions P / R | 0.833 / 0.147 | 0.895 / 0.500 |
+| blind4 | actions P / R | 0.895 / 0.607 | 0.900 / 0.643 |
+| blind4 | open questions P / R | 0.778 / 0.778 | 0.833 / 0.556 |
+| blind4 | withdrawn current; invented owners/deadlines | 1; 0 / 0 | 0; 0 / 0 |
+| blind4 | negotiations | 19/25 | 19/25 |
+| blind4 | questions; confidently wrong | 138/160; 11 | 147/160; 8 |
+| blind3 (dev) | decisions; negotiations; questions | 0.917 / 0.647; 22/25; 150/160 | 1.0 / 1.0; 25/25; 160/160 |
+
+### Tests added this round
+- `test_sunday_r4_kirana.py`: dev6 has 55 negotiations. 17 targeted tests fail on 30b8f7c.
+- `test_sunday_r4_ask.py`: dev6 has 319 questions. 74 tests fail on 30b8f7c.
+- `test_sunday_r4_meetings.py`: 31 cases, 22 of which fail on 30b8f7c. dev6–dev9 meeting sets are registered in
+  `test_sunday_meetings_eval.py` with floors.
+- `test_sunday_r4_qa.py`: independent QA. 14 defect tests fail on 6f1153d. It also has controls and API tests for
+  safeguards: exact-terms confirm, idempotent confirm, completed sales never overwritten, tenant isolation, and a
+  withdrawn plan absent from Insights, memory, Ask and the overdue list.
+- `test_sunday_r4_blind4_eval.py`: blind4 floors, count-based, with no case ids.
+- Floors were raised in `test_sunday_r3_blind3_eval.py`; none were lowered.
+
+### Security and secrets
+- Secret scan: the round-4 diff and the whole tracked tree were checked for credential patterns (provider keys, private
+  keys, tokens, URLs with passwords). Nothing was found.
+- Only the four documented `.env` templates are tracked, and none changed this round. No new dependencies.
+- New regexes were timed on 10–50 kB adversarial input by QA. Field limits bound them (4,000 characters per utterance,
+  500 per question). The worst case is a six-turn Kirana conversation of 4,000-character "1,1,…" turns: 8.6 s (8.4 s
+  before round 4). Nothing crashed.
+
+## R3. Round 3: final product completion (2026-11-17)
 
 ### Final clean regression
 
