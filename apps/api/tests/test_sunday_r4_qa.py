@@ -209,3 +209,186 @@ def test_api_defect_question_lead_creates_no_agreed_decision(app):
     sug = pid(c, "Sugar")
     assert not [d for d in open_decisions(c, cid)
                 if d["proposal"]["product_id"] == sug["id"] and d["agreement"] == "agreed"]
+
+
+# =========================================================================== meetings (round-4 decision acts)
+import datetime as _dt  # noqa: E402
+
+from secondseat.sunday.meeting_extract import analyse_meeting  # noqa: E402
+
+DAY = _dt.date(2026, 12, 2)  # a Wednesday
+
+
+def meet(*utts):
+    return analyse_meeting([{"id": i + 1, "speaker": s, "text": t} for i, (s, t) in enumerate(utts)], DAY)
+
+
+@pytest.mark.parametrize("utts", [
+    # reported speech carrying a plan: someone else's words, not this meeting's decision
+    (("Ananya", "Rohan said we're moving the launch to January."), ("Kabir", "Interesting.")),
+    (("Ananya", "Priya ne kaha ki hum Diwali sale band kar denge."), ("Kabir", "Achha.")),
+    # a joke / a hope
+    (("Ananya", "Ha, we'll just sell everything at 50% off and retire to Goa!"), ("Kabir", "Haha, sure.")),
+    (("Ananya", "Hopefully we'll introduce gift cards next year."), ("Kabir", "Fingers crossed.")),
+    # the meeting's own logistics
+    (("Ananya", "Let's take a five minute break."), ("Kabir", "Sure, and let's meet again Thursday at 3.")),
+    (("Ananya", "We'll continue this discussion next week."), ("Kabir", "Agreed.")),
+])
+def test_defect_reported_joke_hope_and_logistics_are_not_decisions(utts):
+    r = meet(*utts)
+    assert r["decisions"] == [], [d["text"] for d in r["decisions"]]
+
+
+@pytest.mark.parametrize("utts,expect", [
+    ((("Ananya", "Maybe we should raise the saree price to 4,500."), ("Kabir", "Let me think about the margins first.")), []),
+    ((("Ananya", "If the supplier delays again, we'll switch to Surat mills."), ("Kabir", "Makes sense.")), []),
+    ((("Ananya", "Unless sales pick up, we'll cut the ad spend next month."), ("Kabir", "Okay.")), []),
+    ((("Ananya", "FabIndia is launching a gift card next month."), ("Kabir", "Hmm.")), []),
+    ((("Ananya", "Are we introducing a gift card before Christmas?"), ("Kabir", "Not sure.")), []),
+    ((("Ananya", "We'll introduce a gift card at 2,000 rupees before Christmas."), ("Kabir", "Good.")), [1]),
+])
+def test_meeting_precision_probes_hold(utts, expect):
+    assert sorted(d["utterance_id"] for d in meet(*utts)["decisions"]) == expect
+
+
+def test_no_owner_is_invented_from_an_unknown_capitalised_word():
+    for text_ in ("Zorblax will send the lookbook by Friday.", "Myntra will send the payout by Monday.",
+                  "Diwali will need extra packers by Friday."):
+        assert all(a["owner"] is None for a in meet(("Ananya", text_), ("Kabir", "ok"))["action_items"]), text_
+    assert all(a["due"] is None for a in meet(("Ananya", "Kabir will send the invoice by the 45th."))["action_items"])
+
+
+# --------------------------------------------------------------------------- meetings through the API
+def _make_meeting(c, biz, title, lines, started):
+    import psycopg
+    from test_sunday_api import OWNER_URL
+    m = c.post(f"/api/sunday/b/{biz}/conversations", json={"kind": "meeting", "title": title, "consent": True}).json()
+    for spk, text_ in lines:
+        assert c.post(f"/api/sunday/b/{biz}/conversations/{m['id']}/utterances",
+                      json={"text": text_, "speaker_role": "participant", "client_key": k(),
+                            "speaker_label": spk}).status_code == 200
+    with psycopg.connect(OWNER_URL) as o:
+        o.execute("update sd.conversations set started_at = %s where id = %s", (started, m["id"]))
+    r = c.post(f"/api/sunday/b/{biz}/conversations/{m['id']}/analyse")
+    assert r.status_code == 200, r.text
+    return m["id"], r.json()
+
+
+def _ask(c, q, biz="wovenwhale"):
+    r = c.post(f"/api/sunday/b/{biz}/ask", json={"question": q})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@seeded
+def test_api_withdrawn_plan_is_not_current_in_insights_memory_ask_or_overdue(app):
+    from conftest import scoped
+    from secondseat.db import get_engine
+    from secondseat.sunday import memory_engine as ME
+    from test_sunday_api import ANANYA
+    c = login(app, ANANYA)
+    tag = "qz" + k()[:6].lower()
+    lines = [("Ananya", f"We'll introduce a {tag} gift card at 2,000 rupees before Christmas."),
+             ("Kabir", f"I'll print the {tag} gift cards by 1 November."),
+             ("Ananya", f"Actually, scrap the {tag} gift card, we keep things as they are.")]
+    cid, ins = _make_meeting(c, "wovenwhale", f"QA {tag}", lines, "2026-10-20T05:00:00+00:00")
+    assert not any("2,000" in d["text"] for d in ins["decisions"]), ins["decisions"]
+    with get_engine().connect() as conn:
+        scoped(ME).extract_from_meeting(conn, "wovenwhale", cid)
+        conn.commit()
+    # transcript search may show the spoken line (kind "utterance"); no decision or memory item may present it as current
+    mem = c.get("/api/sunday/b/wovenwhale/memory", params={"q": tag}).json()["items"]
+    assert not [m for m in mem if "2,000" in (m.get("text") or "") and m.get("kind") != "utterance"
+                and m.get("status") not in ("outdated", "withdrawn", "superseded")], mem
+    import psycopg
+    from test_sunday_api import OWNER_URL
+    with psycopg.connect(OWNER_URL) as o:
+        rows_ = o.execute("select status, content from sd.memories where business_id = 'wovenwhale' and source_type = 'meeting' "
+                          "and source_id like %s", (f"{cid}:%",)).fetchall()
+    assert not [r for r in rows_ if r[0] == "active" and "2,000" in str(r[1])], rows_
+    acts = c.get("/api/sunday/b/wovenwhale/actions/open").json()
+    acts = acts.get("items", acts) if isinstance(acts, dict) else acts
+    assert not [a for a in acts if tag in (a.get("text") or "")], "a task of a withdrawn plan is never open or overdue"
+    ans = _ask(c, f"What did we decide about the {tag} gift card?")["answer"]
+    assert not any(ln.lstrip("• ").lower().startswith(("decision", "decided")) and "2,000" in ln for ln in ans.splitlines()), ans
+
+
+@seeded
+def test_api_reported_plan_creates_no_decision_and_unknown_name_answer_invents_nothing(app):
+    from test_sunday_api import ANANYA
+    c = login(app, ANANYA)
+    tag = "qz" + k()[:6].lower()
+    _cid, ins = _make_meeting(c, "wovenwhale", f"QA rep {tag}",
+                              [("Ananya", f"Rohan said we're moving the {tag} launch to January."), ("Kabir", "Interesting.")],
+                              "2026-11-10T05:00:00+00:00")
+    assert ins["decisions"] == []
+    out = _ask(c, "What was Zorblax asked to send by Friday?")
+    assert "zorblax" not in out["answer"].lower() or out["evidence"], out["answer"]
+    assert out["intent"] in ("meeting_question", "clarify", "unknown")
+
+
+@seeded
+def test_api_meeting_ask_and_memory_never_cross_businesses(app):
+    from test_sunday_api import ANANYA
+    ww = login(app, ANANYA)
+    tag = "qz" + k()[:6].lower()
+    _make_meeting(ww, "wovenwhale", f"QA iso {tag}",
+                  [("Ananya", f"We'll introduce the {tag} gift card before Christmas."), ("Kabir", "Good, agreed.")],
+                  "2026-11-12T05:00:00+00:00")
+    kc = login(app, RAVI)
+    for q in (f"What did we decide about the {tag} gift card?", "What was decided in the last meeting?",
+              "Which action items are overdue?"):
+        r = kc.post("/api/sunday/b/kirana/ask", json={"question": q})
+        assert r.status_code == 200 and tag not in r.json()["answer"], r.json()["answer"]
+    assert kc.post("/api/sunday/b/wovenwhale/ask", json={"question": "What was decided?"}).status_code in (403, 404)
+    mem = kc.get("/api/sunday/b/kirana/memory", params={"q": tag})
+    assert mem.status_code == 200 and not [m for m in mem.json()["items"] if tag in (m.get("text") or "")]
+
+
+# =========================================================================== Ask: unrelated questions
+@pytest.mark.parametrize("q", [
+    "How much cash do I have in my bank account?", "How busy is the traffic on MG road?", "How quiet is the library?",
+    "Which deals are on Amazon today?", "Who is responsible for global warming?",
+])
+def test_defect_everyday_words_without_business_context_route_nowhere(q):
+    from test_sunday_ai_regression import ReadOnly
+    for biz in ("kirana", "wovenwhale"):
+        out = ReadOnly(biz).ask(q, None)
+        assert out["intent"] in ("unknown", "clarify") and out["figures"] == [] and "₹" not in out["answer"], (biz, q, out)
+
+
+@pytest.mark.parametrize("q,intent", [
+    ("Has the shop been busier or quieter lately?", "sales_change"), ("Why was Saturday so quiet?", "sales_change"),
+    ("How much cash came in yesterday?", "sales_change"), ("Which counter deals are waiting on me?", "past_decisions"),
+    ("Who is responsible for the vendor follow-up?", "meeting_question"),
+])
+def test_everyday_words_with_business_context_still_route(q, intent):
+    from secondseat.db import get_engine, set_business
+    from secondseat.sunday import lang as L
+    from secondseat.sunday import reasoning as RZ
+    with get_engine().connect() as cx:
+        set_business(cx, "kirana")
+        r = RZ.route(cx, "kirana", L.normalise(q))
+        cx.rollback()
+    assert r.intent == intent, (q, r.intent, r.scores)
+
+
+@pytest.mark.parametrize("q", ["Who won the cricket match yesterday?", "Will it rain today?", "What is 17 times 23?",
+                               "kal match kaun jeeta?", "aaj baarish hogi kya?", "How do I file my GST return?",
+                               "Who is the prime minister of India?", "woh wala kitne ka hai?", "How much is that one?"])
+def test_unrelated_and_unresolved_questions_answer_with_no_figures(q):
+    from test_sunday_ai_regression import ReadOnly
+    for biz in ("kirana", "wovenwhale"):
+        out = ReadOnly(biz).ask(q, None)
+        assert out["intent"] in ("unknown", "clarify") and out["figures"] == [] and out["evidence"] == [], (biz, q, out)
+        assert "₹" not in out["answer"], out["answer"]
+
+
+def test_defect_task_of_a_plan_reverted_to_the_status_quo_is_cancelled():
+    r = analyse_meeting([{"id": i + 1, "speaker": s, "text": t} for i, (s, t) in enumerate([
+        ("Ananya", "We'll introduce a gift card at 2,000 rupees before Christmas."),
+        ("Kabir", "I'll print the gift cards by 1 November."),
+        ("Ananya", "Actually, scrap the gift card, we keep things as they are.")])], _dt.date(2026, 10, 20))
+    assert not any("2,000" in d["text"] for d in r["decisions"])
+    task = next(a for a in r["action_items"] if a["utterance_id"] == 2)
+    assert task["status"] == "cancelled", task

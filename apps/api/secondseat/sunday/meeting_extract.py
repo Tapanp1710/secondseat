@@ -791,7 +791,23 @@ _PLAN_WE_NOW = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|then|fine|right|alright|good)
                           r"|issue|reissue|re-invoice|put)\b", re.I)
 # meeting talk, not a plan: "We're switching to the next topic", "Today we are discussing ..."
 _MEETING_META = re.compile(r"\b(?:next|another|other|last) (?:topic|item|point|agenda)|\bagenda\b|\bmoving on\b|\bmove on\b|"
-                           r"\b(?:discussing|covering|talking about)\b", re.I)
+                           r"\b(?:discussing|covering|talking about)\b|"
+                           # the meeting's own logistics: "let's meet again Thursday at 3", "we'll continue this discussion
+                           # next week", "let's take a five minute break", "phir milte hain"
+                           r"\bmeet (?:again|up|next|tomorrow|later|on)\b|\breconvene\b|\bregroup\b|"
+                           r"\bcontinue (?:this|the|our) (?:discussion|conversation|meeting|call|talk)\b|"
+                           r"\btake (?:a|an)\s+(?:[\w-]+\s+){0,2}break\b|\bcall it a day\b|\bwrap (?:up|this up|it up)\b|"
+                           r"\b(?:next|follow-up|follow up) (?:meeting|call|sync)\b|\bphir milte\b|\bmalli kaludam\b", re.I)
+# a return to the status quo: "we keep things as they are", "back to the old way", "pehle jaisa hi"
+_STATUS_QUO = re.compile(r"\b(?:as (?:they|it) (?:are|is|was|were)|as (?:before|usual)|like (?:before|it was)|status quo|"
+                         r"the way (?:it|they) (?:is|are|was|were)|(?:current|existing|old|usual) (?:pricing|prices?|rates?|plan|setup|"
+                         r"way|process|system|arrangement)|nothing changes|no change|pehle (?:jaisa|jaisi|jaise|ki tarah)|"
+                         r"jaisa hai|jaise hai|mundu (?:laage|lage|laga))\b", re.I)
+# a hope, a wish or a joke announces nothing: "Hopefully we'll introduce gift cards next year", "Ha, we'll just sell
+# everything at 50% off and retire to Goa!"
+_HOPE_JOKE = re.compile(r"\b(?:hopefully|i hope|we hope|hoping|i wish|we wish|fingers crossed|ummeed|umeed|someday|one day|"
+                        r"haha\w*|hehe\w*|lol|lmao|just kidding|kidding|joking|mazaak|mazak)\b|^\W*ha\b|\U0001F602|\U0001F923",
+                        re.I)
 # status quo kept: "the wool shawls stay at 2,499", "alterations continue", "COD pehle jaisa free hi rahega", "10 percent ne
 # untundi"
 _PLAN_STAY = re.compile(r"\b(?:stays?|remains?)\s+(?:capped|fixed|at|with|free|the same|as|open|closed|unchanged|on|off|₹|\d)|"
@@ -822,7 +838,7 @@ _TE_1PL = re.compile(r"\b(?!(?:anukuntunnam|chustunnam|choostunnam|alochistunnam
 
 def _plan(n: str):
     """An announced plan of the group (see _PLAN_EN and the Hindi / Telugu forms): the cue match, else None."""
-    if _HEDGE.search(n) or _DEFER.search(n) or _TENTATIVE.search(n) or _MEETING_META.search(n):
+    if _HEDGE.search(n) or _DEFER.search(n) or _TENTATIVE.search(n) or _MEETING_META.search(n) or _HOPE_JOKE.search(n):
         return None
     if re.match(r"^\W*(?:[\w₹%.,'-]+\s+){0,3}[\w₹%.,'-]+\s+then\b", n, re.I):
         return None  # "Three fifty then, and we keep the rest for the stoles.": a counter-offer, not an announcement
@@ -1634,6 +1650,7 @@ class _Tracker:
             n = p["n"]
             if p["q"] or is_unknown(p["spk"]) or not _HORTATIVE.search(n) or _HEDGE.search(n) or _TENTATIVE.search(n) \
                     or _WEAK_PROPOSAL.search(n) or _DEFER.search(n) or _CONDITION_OPEN.match(n) or len(_topic(n)) < 1 \
+                    or _MEETING_META.search(n) or _HOPE_JOKE.search(n) \
                     or re.search(r"\b(?:should|could|shall|might|maybe|sakte|cheyochu|try|bol rah[ai] h(?:oo|u)n|main toh)\b",
                                  n, re.I):
                 continue
@@ -1731,7 +1748,7 @@ def _classify(s: dict) -> str:
     rep = re.search(_REPORTED, n, re.I)
     rest = n[rep.end():] if rep else ""
     if rep and (_DECIDE.search(rest) or _DECIDE_XL.search(rest) or _WD_ANA.search(rest) or _it_is(rest.strip())
-                or _TRAIL_FINAL.search(rest) or re.search(r"\b(?:is|are) off\b", rest)
+                or _TRAIL_FINAL.search(rest) or re.search(r"\b(?:is|are) off\b", rest) or _plan(rest.strip())
                 or re.search(r"\b(?:chhod|drop|cancel|scrap|withdraw)", n[rep.end():], re.I)):
         return "reported"  # "Rohit ne kaha woh plan chhod do", "The vendor said it's final": someone else's words
     tp = _THIRD_PARTY_DECIDE.search(n)
@@ -1877,6 +1894,11 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         # only an action about what is specific to the withdrawn option ("Razorpay" when Cashfree replaces it); "email the
         # weaver" stays open when the replacement is about the same stoles. Without a replacement it must share two words.
         repl = c["superseded_by"]["topic"] if c["superseded_by"] else None
+        if (repl is not None and c["superseded_by"]["primary"]["u"] == c["ended_by"]["u"]
+                and _STATUS_QUO.search(c["superseded_by"]["primary"]["n"])):
+            # a return to the status quo in the withdrawing turn ("Actually, scrap the gift card, we keep things as they
+            # are") replaces nothing: it names the old subject, and that subject's tasks go with the withdrawn decision
+            repl = repl - c["topic"]
         specific = c["topic"] - (repl or set())
         for a in actions:
             ai, at = a["_s"]["i"], a["_s"]["topic"]

@@ -111,6 +111,17 @@ _CUES: dict[str, list[str]] = {
                          r"responsible for", r"agreed? on", r"agreed to", r"promised", r"volunteer\w*", r"took on", r"discuss\w*", r"asked to (?:send|do|share|prepare|finish|draft|call|check)"],
 }
 _CUE_RX = {k: [re.compile(rf"\b{p}\b") for p in v] for k, v in _CUES.items()}
+# Everyday words that are business cues only when the question is about the business ("was the shop busy?", "why was
+# Saturday so quiet?", "which counter deals are waiting?"), never on their own ("my phone is slow", "how busy is the
+# traffic", "how much cash is in my bank account", "deals on Amazon", "who is responsible for global warming").
+_CONTEXT_CUES = {r"cash", r"quiet\w*", r"slow(?:er)?", r"busy", r"busier|quieter", r"profits?", r"earn(?:ed|t)?", r"deals",
+                 r"troubles?", r"headaches?", r"hassles?", r"responsible for", r"looking for", r"finishing", r"go(?:es)? wrong"}
+_BUSINESS_ANCHOR = re.compile(
+    r"\b(?:shop|shops|store|business|dukaan|dukan|kottu|angadi|till|counter|customers?|sales?|stock|items?|products?|orders?"
+    r"|suppliers?|vendors?|meetings?|follow[- ]?ups?|clients?|we|our|ours|us|week|weeks|weekend|month|months|year|yesterday"
+    r"|lately|recently|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mondays|tuesdays|wednesdays|thursdays|fridays"
+    r"|saturdays|sundays|kal|hafte|mahine|vaaram|nela)\b")
+_CTX_IDX = {k: [p in _CONTEXT_CUES for p in v] for k, v in _CUES.items()}
 _PRIORITY = ["meeting_question", "unavailable_demand", "reorder", "negotiators", "past_decisions", "recurring_problems",
              "sales_change", "attention_today", "product_question"]
 
@@ -236,7 +247,7 @@ _OUT_OF_SCOPE = re.compile(
     # the owner's personal finances and general knowledge: no business record answers them ("mera income tax kitna banega",
     # "gold rate today", "India ka GDP")
     r"|tax|taxes|income tax|gst|itr|salary|salaries|tankhwah|jeetham|loan|loans|interest rate|insurance|bima|pension|mutual funds?"
-    r"|invest\w*|shares?|sensex|nifty|stock market|share market|bank balance|petrol|diesel|gold|silver|sona|sone|chandi|bangaram"
+    r"|invest\w*|shares?|sensex|nifty|stock market|share market|bank balance|bank accounts?|amazon|flipkart|petrol|diesel|gold|silver|sona|sone|chandi|bangaram"
     r"|vendi|exchange rate|dollar|gdp|capital|prime minister|pradhan ?mantri|chief minister|mukhya ?mantri|president|electrician"
     r"|plumber|टैक्स|सैलरी|तनख्वाह|लोन|पेट्रोल|डीज़ल|डीजल|सोना|सोने|चांदी|चाँदी|प्रधानमंत्री|मुख्यमंत्री|राष्ट्रपति|राजधानी"
     r"|టాక్స్|ట్యాక్స్|పన్ను|జీతం|లోన్|పెట్రోల్|డీజిల్|బంగారం|వెండి|ప్రధానమంత్రి|ముఖ్యమంత్రి|రాజధాని|ఇన్‌కమ్"
@@ -302,7 +313,9 @@ class Route:
 
 
 def _scores(q: str, product: dict | None, indic: bool) -> dict[str, float]:
-    scores: dict[str, float] = {k: sum(1 for rx in v if rx.search(q)) for k, v in _CUE_RX.items()}
+    anchored = bool(_BUSINESS_ANCHOR.search(q))
+    scores: dict[str, float] = {k: sum(1 for rx, ctx in zip(v, _CTX_IDX[k]) if rx.search(q) and (anchored or not ctx))
+                                for k, v in _CUE_RX.items()}
     if product:
         scores["product_question"] += 1
     if indic:
