@@ -16,8 +16,9 @@ mid-confidence sentences as `unresolved_candidates`, and (4) add a task the rule
 or deadline. Owners come only from the explicit-name / first-person rules and
 deadlines only from the date parser.
 
-When the encoder is unavailable (SUNDAY_EMBED=off, files missing) or the weights are missing, `available()` is False and
-meeting extraction is exactly the rules (rules-only mode). Inference is deterministic: each sentence is embedded on its
+The proposer is opt-in (SUNDAY_MEETING_ACTS=on; see enabled()). When it is off, the encoder is unavailable (SUNDAY_EMBED=off,
+files missing) or the weights are missing, `available()` is False and meeting extraction is exactly the rules (rules-only
+mode). Inference is deterministic: each sentence is embedded on its
 own (the int8 model's dynamic quantisation makes a vector depend on what it is batched with), features are fixed hashes
 (crc32), and the head is a fixed matrix product.
 """
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 import zlib
@@ -64,10 +66,30 @@ def _load() -> None:
         _state["loaded"] = True
 
 
-def available() -> bool:
-    """True only when both the weights and the sentence encoder are usable."""
+def enabled() -> bool:
+    """Opt-in: SUNDAY_MEETING_ACTS=on. Off by default because, although the development / validation numbers improve, two
+    previously passing held-out aggregate floors (holdout decision precision, blind4 open-question precision; run in
+    aggregate only, never inspected) fall in model mode; see docs/sunday/MEETING_CLASSIFIER.md."""
+    return os.environ.get("SUNDAY_MEETING_ACTS", "off").lower() in ("on", "1", "true", "yes")
+
+
+def ready() -> bool:
+    """The weights and the sentence encoder are usable (whether or not the proposer is switched on)."""
     if _override:
         return True
+    _load()
+    if _state["W"] is None:
+        return False
+    from . import encoder
+    return encoder.available()
+
+
+def available() -> bool:
+    """True only when the proposer is switched on and both the weights and the sentence encoder are usable."""
+    if _override:
+        return True
+    if not enabled():
+        return False
     _load()
     if _state["W"] is None:
         return False

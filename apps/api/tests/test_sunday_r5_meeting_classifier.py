@@ -5,7 +5,8 @@ Three groups:
 - validator tests with a FAKE classifier (fixed probabilities, monkeypatched): they run in both modes and pin the rules
   "the classifier proposes, deterministic code validates" (questions, conditions, reported speech, unknown speakers and
   same-speaker agreements never become decisions; owners and deadlines only from the explicit rules);
-- model-mode tests with the committed weights (skipped when encoder.available() is False, e.g. SUNDAY_EMBED=off);
+- model-mode tests with the committed weights, switched on per test (model mode is opt-in: SUNDAY_MEETING_ACTS=on;
+  skipped when the encoder or weights are unavailable, e.g. SUNDAY_EMBED=off);
 - rules-only tests (the classifier switched off) that hold in either mode.
 dev10 (fixtures/wovenwhale_meetings_dev10.json) was the model-selection validation set; its floors are the measured values
 (development data, synthetic; not a held-out estimate)."""
@@ -27,8 +28,15 @@ from secondseat.sunday import meeting_extract as MX
 
 TODAY = dt.date(2026, 11, 16)  # a Monday
 FIXTURES = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtures"
-MODEL = MC.available()
+MODEL = MC.ready()
 needs_model = pytest.mark.skipif(not MODEL, reason="sentence encoder or classifier weights unavailable (rules-only mode)")
+
+
+@pytest.fixture
+def acts_on(monkeypatch):
+    """Model mode is opt-in (SUNDAY_MEETING_ACTS=on): these tests switch it on."""
+    monkeypatch.setenv("SUNDAY_MEETING_ACTS", "on")
+    assert MC.available()
 
 
 def U(*pairs):
@@ -135,14 +143,14 @@ def test_fake_conditional_keeps_a_rule_decision_out(fake):
 
 
 def test_fake_action_owner_and_deadline_only_from_the_rules(fake):
-    a1 = "Sandeep reworks the margin sheet with the new number by Wednesday."   # no stated owner form: no owner
+    a1 = "Sandeep reworks the margin sheet with the new number by Wednesday."   # no stated owner form: left to the rules
     a2 = "I'm going to get the price note to the website team."              # first person: the speaker
     a3 = "Somebody sorts the courier labels at some point."                  # neither owner nor deadline: not added
     for t in (a1, a2, a3):
         fake[t] = _probs(action=0.9)
     r = MX.analyse_meeting(U(("Ananya", a1), ("Priyanka", a2), ("Kabir", a3)), TODAY)
     got = {a["text"]: (a["owner"], a["due"]) for a in r["action_items"]}
-    assert got.get(a1) == (None, "2026-11-18")
+    assert a1 not in got  # an ownerless task is added only by the rules (an obligation plus a stated deadline)
     assert got.get(a2) == ("Priyanka", None)
     assert a3 not in got
 
@@ -165,6 +173,13 @@ def _run(m):
                               dt.date.fromisoformat(m["date"]))
 
 
+def test_model_mode_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("SUNDAY_MEETING_ACTS", raising=False)
+    assert MC.enabled() is False and MC.available() is False
+    r = MX.analyse_meeting(U(("Ananya", "We're going with Shiprocket for Pune from Monday.")), TODAY)
+    assert "unresolved_candidates" not in r
+
+
 def test_rules_only_output_has_no_model_keys(monkeypatch):
     _rules_only(monkeypatch)
     r = MX.analyse_meeting(U(("Ananya", "We're going with Shiprocket for Pune from Monday.")), TODAY)
@@ -182,7 +197,7 @@ def test_classifier_failure_falls_back_to_rules(monkeypatch):
 # ───────────── model mode (committed weights) ─────────────
 
 @needs_model
-def test_model_mode_is_deterministic_on_a_dev_meeting():
+def test_model_mode_is_deterministic_on_a_dev_meeting(acts_on):
     m = _dev("dev11")[0]
     encoder._cache.clear()
     a = _run(m)
@@ -205,7 +220,7 @@ def test_encoder_vectors_do_not_depend_on_the_batch():
 
 
 @needs_model
-def test_model_mode_question_and_conditional_are_never_decisions():
+def test_model_mode_question_and_conditional_are_never_decisions(acts_on):
     r = MX.analyse_meeting(U(("Ananya", "Should we take the linen kurta to 1999 from the next drop?"),
                              ("Kabir", "If the mill rate holds, we'll take the linen kurta to 1999."),
                              ("Meera", "Teal tabhi lenge agar Jaipur wale dye-lot ki guarantee dein; warna olive.")), TODAY)
@@ -213,13 +228,16 @@ def test_model_mode_question_and_conditional_are_never_decisions():
 
 
 # ───────────── performance budgets ─────────────
-# Workloads are built from varied development meetings (not one meeting repeated). Measured on an i5-1135G7 (4 cores, 8
-# threads) while other jobs ran: rules-only mix1000 was 1.53 s median before the round-5 fixes (quadratic action / decision
-# de-duplication, support and turn scans, open-question linking and the summary loop) and about 0.4 s after; see
-# docs/sunday/MEETING_CLASSIFIER.md for the full table. Budgets leave room for a loaded CI machine; each is the median of 3.
+# Workloads are built from varied development meetings (not one meeting repeated), plus the repetitive workload of
+# test_sunday_meeting_extract.test_performance_1000_utterances. Measured on an i5-1135G7 (4 cores, 8 threads) with other
+# jobs running, interleaved base (de898ca) vs this change, rules-only, cold caches, 20 runs: mix1000 median 1.25 s -> 0.86 s,
+# repetitive 1000 0.89 s -> 0.22 s (on a quieter machine 1.53 s -> 0.41 s and 1.05 s -> 0.61 s -> 0.19 s). The quadratic parts
+# were the action / decision de-duplication, the support and turn scans, open-question linking and the summary loop.
+# Budgets leave room for a loaded machine; each is the median of 3.
 PERF_FILES = ["eval"] + [f"dev{k}" for k in range(2, 10)] + ["blind3", "dev11"]
-RULES_BUDGET_S = {50: 0.25, 200: 0.5, 1000: 1.0}
-MODEL_BUDGET_S = {50: 2.0, 200: 4.0, 1000: 12.0}
+RULES_BUDGET_S = {50: 0.4, 200: 0.8, 1000: 2.0}  # ceilings for a loaded CI box (measured 0.03 / 0.15 / 0.86 s)
+REPETITIVE_BUDGET_S = 0.5  # was 0.89-1.05 s before the fixes (the reported 1.0 s violations)
+MODEL_BUDGET_S = {50: 2.0, 200: 4.0, 1000: 6.0}  # measured 0.25 / 0.84 / 2.15 s median under load
 
 
 def _workload(n: int, seed: int = 7) -> list[dict]:
@@ -255,9 +273,16 @@ def test_rules_only_latency_budget(monkeypatch, n):
     assert _median_s(w) < RULES_BUDGET_S[n]
 
 
+def test_rules_only_repetitive_meeting_is_not_quadratic(monkeypatch):
+    import test_sunday_meeting_extract as T
+    _rules_only(monkeypatch)
+    base = T.parse(T.FIXTURE.read_text(encoding="utf-8"))
+    assert _median_s([dict(base[i % len(base)], id=i) for i in range(1000)]) < REPETITIVE_BUDGET_S
+
+
 @needs_model
 @pytest.mark.parametrize("n", sorted(MODEL_BUDGET_S))
-def test_model_mode_latency_budget(n):
+def test_model_mode_latency_budget(acts_on, n):
     w = _workload(n, seed=11)
     encoder._cache.clear()
     assert _median_s(w, runs=1) < MODEL_BUDGET_S[n]  # cold encoder cache: every candidate sentence is embedded
@@ -266,14 +291,14 @@ def test_model_mode_latency_budget(n):
 # ───────────── dev10 (model-selection validation) and dev11 (training) floors ─────────────
 # Measured values (development data; dev10 was used to choose the option and thresholds, so it is not a held-out estimate).
 # Rules-only: dev10 decisions 0.478/0.216, actions 0.952/0.678, withdrawn kept 4; dev11 0.633/0.574, 0.860/0.845, kept 7.
-# Model mode: dev10 decisions 0.606/0.392, actions 0.958/0.780, kept 5; dev11 0.742/0.852, 0.862/0.862, kept 8.
+# Model mode: dev10 decisions 0.594/0.373, actions 0.952/0.678, kept 5; dev11 0.738/0.833, 0.860/0.845, kept 8.
 # The withdrawn-kept counts are known failures of the "withdrawn decisions are never current" target, guarded only against
-# getting worse. dev11 has 2 (rules) / 3 (model) deadlines its author labels as not specific ("agle hafte tak", "next week").
+# getting worse. dev11 has 2 deadlines its author labels as not specific ("agle hafte tak", "next week"; both modes).
 FLOORS = {
     ("rules", "dev10"): {"decisions": (0.47, 0.21), "actions": (0.95, 0.67), "kept": 4, "invented": (0, 0)},
     ("rules", "dev11"): {"decisions": (0.63, 0.57), "actions": (0.86, 0.84), "kept": 7, "invented": (0, 2)},
-    ("model", "dev10"): {"decisions": (0.60, 0.39), "actions": (0.95, 0.77), "kept": 5, "invented": (0, 0)},
-    ("model", "dev11"): {"decisions": (0.74, 0.85), "actions": (0.86, 0.86), "kept": 8, "invented": (0, 3)},
+    ("model", "dev10"): {"decisions": (0.59, 0.37), "actions": (0.95, 0.67), "kept": 5, "invented": (0, 0)},
+    ("model", "dev11"): {"decisions": (0.73, 0.83), "actions": (0.86, 0.84), "kept": 8, "invented": (0, 2)},
 }
 
 
@@ -303,5 +328,5 @@ def test_rules_only_floors_on_the_round5_sets(monkeypatch, which):
 
 @needs_model
 @pytest.mark.parametrize("which", ["dev10", "dev11"])
-def test_model_mode_floors_on_the_round5_sets(which):
+def test_model_mode_floors_on_the_round5_sets(acts_on, which):
     _check(_totals(which), FLOORS[("model", which)])

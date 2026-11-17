@@ -1913,8 +1913,8 @@ def _model_acts(sents: list[dict]) -> list[dict]:
             # straight to a decision skipped the counter / revision links ("Let's order 200." - "Make it 300?" - "Fine, 300.")
             if pd < th.get("settle", 0.0):
                 s["no_settle"] = True  # an uncontested hortative the classifier does not read as a decision needs an agreement
-        elif pd >= th["decision"] and _REVISION_CUE.search(s["n"]):
-            pass  # a change, correction or revision is the rules' to link to what it changes (change / correction handlers)
+        elif pd >= th["decision"] and (_REVISION_CUE.search(s["n"]) or _REJECT.match(s["n"])):
+            pass  # a change, correction, revision or rejection ("No, not this season.") is the rules' to link to what it answers
         elif pd >= th["decision"] and (s["u"] in ruled_u or best_u.get(s["u"], (0, -1))[1] != s["i"]):
             pass  # the utterance already has its decision act
         elif pd >= th["decision"]:
@@ -1937,8 +1937,9 @@ _FIRST_SG = re.compile(r"(?:i'll|i will|i shall|i'm going to|i am going to|i ca
 
 def _model_actions(sents: list[dict], actions: list[dict], seen: set, today: _dt.date, th: dict) -> None:
     """Model mode: a sentence the classifier reads as a task that the rules missed becomes an action item only with a stated
-    owner (a person addressed by name, or the identified speaker of a first person singular commitment) or a deadline the
-    date parser finds; otherwise it is left alone. Owners and deadlines come only from those rules."""
+    owner (a person addressed by name, or the identified speaker of a first person singular commitment); its deadline is
+    the date parser's (with a deadline word), else none; otherwise it is left alone. Owners and deadlines come only from
+    those rules."""
     t = th.get("action", 2.0)
     for s in sents:
         sc = s.get("model")
@@ -1950,8 +1951,8 @@ def _model_actions(sents: list[dict], actions: list[dict], seen: set, today: _dt
         if owner is None and not is_unknown(s["spk"]) and _FIRST_SG.search(s["n"]) and not _WE.search(s["n"]):
             owner, ev = s["spk"], "speaker"
         due = _due(s["text"], today) if _deadline_stated(s["n"]) else None
-        if owner is None and due is None:
-            continue
+        if owner is None:
+            continue  # an ownerless task stays with the rules (they add one only with an obligation and a stated deadline)
         s["act"], s["act_addressed"], s["model_act"] = True, ev == "addressed" and owner is not None, True
         if (_key(s["text"]), owner) not in seen:
             seen.add((_key(s["text"]), owner))
