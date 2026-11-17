@@ -31,6 +31,7 @@ def test_switched_off_is_unavailable_and_embed_refuses(monkeypatch):
 
 
 def test_missing_model_dir_is_unavailable_without_download(monkeypatch, tmp_path):
+    monkeypatch.delenv("SUNDAY_EMBED", raising=False)  # round 5: independent of the caller's SUNDAY_EMBED=off (rules-only runs)
     mod = _fresh(monkeypatch, SUNDAY_EMBED_MODEL_DIR=str(tmp_path))
     assert mod.available() is False
     assert "not found" in mod.status()["error"]
