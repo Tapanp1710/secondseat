@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displaySpeaker, meetingStatusInfo, transcriptWindow } from '../lib/sunday';
+import { conditionLabel, displaySpeaker, meetingStatusInfo, transcriptWindow } from '../lib/sunday';
 
 describe('meeting decision lifecycle labels', () => {
   it('only accepted is current', () => {
@@ -26,5 +26,18 @@ describe('long transcripts are capped', () => {
     expect(transcriptWindow(1000, 200, false)).toEqual({ start: 800, hidden: 800 });
     expect(transcriptWindow(1000, 200, true)).toEqual({ start: 0, hidden: 0 });
     expect(transcriptWindow(50, 200, false)).toEqual({ start: 0, hidden: 0 });
+  });
+});
+
+describe('conditional decisions (migration 0038)', () => {
+  it('a conditional decision, a failed condition and a blocked task are never current', () => {
+    for (const s of ['conditional', 'condition_failed', 'blocked']) expect(meetingStatusInfo(s).verified).toBe(false);
+    expect(meetingStatusInfo('conditional').label).toBe('Conditional');
+    expect(meetingStatusInfo('condition_failed').label).toBe('Condition not met');
+  });
+  it('the card shows the verbatim condition', () => {
+    expect(conditionLabel('If the samples look good')).toBe('Conditional: If the samples look good');
+    expect(conditionLabel('  ')).toBe('Conditional');
+    expect(conditionLabel(null)).toBe('Conditional');
   });
 });

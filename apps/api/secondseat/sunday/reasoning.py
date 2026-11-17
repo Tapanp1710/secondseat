@@ -810,10 +810,11 @@ def _meeting(conn, m, q, product, r: R):
     b = m.business_id
     from .conversations import memory, open_actions
     outs = rows(conn, f"""select o.id, o.kind, o.text, o.owner, o.due_on, o.conversation_id::text conversation_id, c.title,
-                                 to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
+                                 to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day, o.status, o.condition_text
                           from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
-                          where o.business_id = :b and o.kind in ('decision', 'action_item', 'open_question')
-                            and c.redacted_at is null and coalesce(o.status, '') <> 'cancelled'
+                          where o.business_id = :b and o.kind in ('decision', 'action_item', 'open_question', 'conditional_decision')
+                            and c.redacted_at is null and coalesce(o.status, '') not in ('cancelled', 'blocked')
+                            and not (o.kind = 'conditional_decision' and o.status in ('accepted', 'condition_failed', 'withdrawn'))
                           order by c.started_at desc, o.id limit 60""", b=b)
     if not outs:
         r.lines.append("I don't have any analysed meetings for this business yet.")
@@ -858,6 +859,9 @@ def _meeting(conn, m, q, product, r: R):
         acts = open_actions(conn, m, today)
         overdue = [a for a in acts if a["overdue"]]
         r.fig("overdue action items", len(overdue), "items")
+        blocked = scalar(conn, """select count(*) from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id
+                                  and c.id = o.conversation_id where o.business_id = :b and o.kind = 'action_item'
+                                  and o.status = 'blocked' and c.redacted_at is null""", b=b) or 0
         if overdue:
             r.lines.append(f"{len(overdue)} meeting action item(s) are overdue as of {today:%Y-%m-%d} IST:")
             for a in overdue[:8]:
@@ -868,6 +872,9 @@ def _meeting(conn, m, q, product, r: R):
             undated = sum(1 for a in acts if not a["due"])
             r.lines.append(f"No meeting action item is overdue as of {today:%Y-%m-%d} IST ({len(acts)} open action item(s), "
                            f"{undated} without a stated deadline).")
+        if blocked:  # waiting on a conditional decision: neither open nor overdue (migration 0038)
+            r.lines.append(f"{blocked} more action item(s) wait on a conditional decision whose condition is not confirmed; "
+                           "they are not counted as open or overdue.")
         return
     stop = {"what", "which", "who", "when", "the", "meeting", "meetings", "did", "we", "in", "about", "and", "are", "is", "of", "for", "our",
             "last", "open", "action", "items", "item", "questions", "question", "decisions", "decision", "decide", "decided", "owns", "a",
@@ -880,10 +887,16 @@ def _meeting(conn, m, q, product, r: R):
         stop = stop | NL.FUNCTION_WORDS | NL.GLOSS_FUNCTION_WORDS
     words = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) >= 3 and w not in stop]
     if words:
-        hits = [h for h in memory(conn, m, " ".join(words[:6])) if h["kind"] in ("decision", "action_item", "open_question", "summary")][:5]
+        hits = [h for h in memory(conn, m, " ".join(words[:6]))
+                if h["kind"] in ("decision", "action_item", "open_question", "summary", "conditional_decision")][:5]
         if hits:
             r.lines.append("From your meetings:")
             for h in hits:
+                if h["kind"] == "conditional_decision":
+                    r.lines.append(_conditional_line(h["text"], h.get("condition"), h.get("conditional_status"), h["title"]))
+                    r.ev([ev("conversation", h["conversation_id"], h["title"] or "meeting")]
+                         + ([ev("utterance", h["utterance_id"], "transcript line")] if h.get("utterance_id") else []))
+                    continue
                 r.lines.append(f"• [{h['kind'].replace('_', ' ')}] {h['text'][:200]} ({h['title'] or 'meeting'})")
                 r.ev([ev("conversation", h["conversation_id"], h["title"] or "meeting")]
                      + ([ev("utterance", h["utterance_id"], "transcript line")] if h.get("utterance_id") else []))
@@ -899,6 +912,13 @@ def _meeting(conn, m, q, product, r: R):
                 o["text"][:140] + (f" (owner {o['owner']}" + (f", due {o['due_on'].isoformat()}" if o["due_on"] else "") + ")" if o["owner"] else "")
                 for o in xs[:5]))
             r.ev([ev("meeting_output", o["id"], f"{kind.replace('_', ' ')}: {o['text'][:60]}") for o in xs[:5]])
+    conds = [o for o in cur if o["kind"] == "conditional_decision"]
+    if conds:  # decided only IF a condition holds: never listed as a decision
+        r.fig("conditional decisions", len(conds), "items")
+        r.lines.append("Conditional (not in force until the condition is confirmed):")
+        for o in conds[:5]:
+            r.lines.append(_conditional_line(o["text"], o["condition_text"], o["status"], None))
+        r.ev([ev("meeting_output", o["id"], f"conditional decision: {o['text'][:60]}") for o in conds[:5]])
     gone = scalar(conn, """select count(*) from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid)
                            and kind = 'withdrawn_decision'""", b=b, c=latest) or 0
     if gone:  # history, never listed as a decision
@@ -908,6 +928,26 @@ def _meeting(conn, m, q, product, r: R):
     if overdue:
         r.lines.append(f"{len(overdue)} action item(s) across meetings are overdue.")
         r.fig("overdue action items", len(overdue), "items")
+
+
+def _conditional_line(text_: str, condition: str | None, status: str | None, title: str | None) -> str:
+    """ "Decided to go with Jaipur IF the samples look good": a conditional decision is answered with its condition, never as a
+    decision in force. The words are the meeting's own (the evidence line and the verbatim condition)."""
+    from .conditional import parse as _cparse
+    parts = _cparse(text_) or {}
+    what = (parts.get("consequence") or "").strip()
+    cond = (condition or parts.get("condition") or "").strip()
+    cond = re.sub(r"^(?:if|agar|agara|unless|once|provided|assuming|jab)\s+", "", cond, flags=re.I)
+    # "we're going with Jaipur" -> "go with Jaipur"; a Hindi / Telugu consequence is quoted as said
+    verb = re.sub(r"^(?:we(?:'re| are) going to|we(?:'ll| will| shall)|let(?:'s| us)|we(?:'re| are)|we)\s+", "", what, flags=re.I)
+    verb = re.sub(r"^going\b", "go", verb, flags=re.I)
+    english = verb != what
+    state = ("the condition's outcome is unclear and needs clarification" if status == "needs_clarification"
+             else "the condition has not been confirmed")
+    where = f" ({title or 'meeting'})" if title is not None else ""
+    head = f"Decided to {verb[:160]} only IF {cond[:160]}" if english and verb else \
+        f"Decided \"{(what or text_)[:160]}\" only IF \"{cond[:160]}\""
+    return f"• [conditional decision] {head}; {state}, so it is not in force{where}. Said: \"{text_[:200]}\""
 
 
 def _unknown(conn, m, q, product, r: R):

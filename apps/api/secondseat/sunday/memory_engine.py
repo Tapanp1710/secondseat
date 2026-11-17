@@ -536,7 +536,7 @@ def extract_from_meeting(conn: Connection, business_id: str, conversation_id) ->
     outs = rows(conn, """select o.id, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id, o.owner_evidence, u.text utt
                          from sd.meeting_outputs o left join sd.utterances u on u.id = o.utterance_id
                          where o.business_id = :b and o.conversation_id = cast(:c as uuid) and o.generation = :g
-                           and o.kind in ('decision', 'action_item') and coalesce(o.status, '') not in ('cancelled')
+                           and o.kind in ('decision', 'action_item') and coalesce(o.status, '') not in ('cancelled', 'blocked')
                          order by o.id limit 100""", b=business_id, c=c["id"], g=gen)
     title = (c["title"] or "Meeting")[:80]
     n, keep = 0, []

@@ -60,6 +60,9 @@ R4 (decision acts across languages; see tests/test_sunday_r4_meetings.py):
   one turn ("Ten. Actually no, make it 6."), and a hortative that answers the discussion before it and is not contested, or
   that someone acts on, are decisions; a hortative that opens a topic is still a proposal ("Let's ..." - "Okay." is not).
 Conditional commitments ("If the batch fails, we'll stay with Tiruppur") remain non-decisions, as the R3c tests require.
+R5: they are conditional decisions (conditional.py, owner-approved policy): detected in English / Hindi / Telugu, kept with
+the verbatim condition under `conditional_decisions`, never accepted on their own; a later line that confirms the condition and
+the commitment makes them accepted (the tasks that depend on them are blocked until then).
 
 Output kinds are kept apart: proposals, open_questions, action_items
 (commitments and requests), decisions, reversed_decisions (withdrawn).
@@ -1117,7 +1120,7 @@ class _Tracker:
                 p["cand"] = c
                 p["support"] = True
 
-    def live(self, s, statuses=("accepted", "proposed", "needs_clarification"), window=REVERSAL_WINDOW):
+    def live(self, s, statuses=("accepted", "proposed", "needs_clarification", "conditional"), window=REVERSAL_WINDOW):
         return [c for c in self.cands if c["status"] in statuses and c is not s.get("cand")
                 and s["u"] - self.sents[c["last_i"]]["u"] <= window and c["sents"][0]["i"] < s["i"]]
 
@@ -1166,7 +1169,7 @@ class _Tracker:
             target = self.latest([c for c in live if s["topic"] & c["topic"] or sv & c["values"]])
         else:
             mine = set(s["toks"]) - _CUE_WORDS - _GENERIC  # "karenge" / "mahine" alone link nothing
-            target = self.latest([c for c in live if c["status"] == "accepted"
+            target = self.latest([c for c in live if c["status"] in ("accepted", "conditional")
                                   and mine & (set(t for x in c["sents"] if not x.get("support") for t in x["toks"]) - _CUE_WORDS)])
         # an announced plan is a replacement only after the withdrawal ("Aa plan vaddu, manam Vijayawada lo open chestunnam");
         # "Then we're dropping the Pune pop-up" is the withdrawal itself, not a new decision
@@ -1680,11 +1683,27 @@ class _Tracker:
             c["kind"] = "decision"
             self.accept(c, None)
 
+    def conditional(self, s):
+        """A conditional decision ("If the samples look good, we're going with Jaipur"; see conditional.py): its own candidate,
+        never accepted here. The same condition restated in the meeting is more evidence for it, not a second one."""
+        from .conditional import topic as _ctopic
+        info = s["cond"]
+        ct = _ctopic(info["condition"])
+        for c in reversed(self.live(s, ("conditional",), window=REVERSAL_WINDOW)):
+            shared_condition = len(ct & _ctopic(c["primary"]["cond"]["condition"])) >= 2
+            if c["kind"] == "conditional" and shared_condition and len(s["topic"] & c["topic"]) >= 2:
+                self.add(c, s)
+                return True
+        self.new(s, "conditional", "conditional")
+        return True
+
     def run(self):
         self.pending_wd = None
         for s in self.sents:
             k = s["act_kind"]
             if k in ("injected", "reported", "question_plain"):
+                continue
+            if (s.get("cond") or {}).get("kind") == "group" and self.conditional(s):
                 continue
             if self.withdrawal_followup(s):
                 continue
@@ -1868,12 +1887,16 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             questions.append(s)
 
     # ── decisions: stage 1 (act per sentence), stage 2 (lifecycle state machine) ──
+    from . import conditional as _cond  # conditional decisions (owner-approved policy, round 5)
+    for s in sents:
+        s["cond"] = _cond.detect(s)
     for s in sents:
         s["act_kind"] = _classify(s)
         s["wd"] = _withdraw_kind(s) if s["act_kind"] not in ("injected", "reported") else None
     tr = _Tracker(sents)
     tr.run()
     cands = tr.cands
+    conditionals = _cond.finish(tr, sents, actions)
     for c in cands:
         if c["status"] == "accepted":
             c["primary"]["dec"] = True
@@ -1884,6 +1907,8 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     # "We'll pay 25 percent advance this cycle", "If the batch fails, we'll stay with Tiruppur": a plan of the group (current,
     # superseded or contingent) is not an ownerless task
     actions = [a for a in actions if not (a["_s"].get("act_we_only") and _PLAN_EN.search(a["_s"]["n"]))]
+    # "If the samples pass, we'll place the order": the group's conditional decision, not an ownerless task
+    actions = [a for a in actions if not (a["_s"].get("act_we_only") and (a["_s"].get("cond") or {}).get("kind") == "group")]
 
     # an action said between a decision and its withdrawal, about the withdrawn decision and not about its replacement, is
     # cancelled with it ("We're going with Razorpay. I'll set up the Razorpay account." ... "Forget that, Cashfree.")
@@ -1980,7 +2005,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             n += 1
 
     take([c for c in cand if c[1]["dec"]], 3)
-    take([c for c in cand if c[1]["act"]], 2)
+    take([c for c in cand if c[1]["act"] and not c[1].get("blocked")], 2)  # a task blocked by a condition is not a commitment yet
     # topic grouping: each further bullet must add the most not-yet-covered topic words (diverse, not repetitive)
     rest = [c for c in cand if not c[1]["dec"] and not c[1]["act"]]
     while len(picked) < 5 and rest:
@@ -1998,7 +2023,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     summary_items = [{"text": f"{s['text'].rstrip(' .!;:,')}.", "speaker": s["spk"], "utterance_id": s["uid"]} for s in picked]
     summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
-    return _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external)
+    return _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external, conditionals)
 
 
 def _ref(s: dict | None) -> dict | None:
@@ -2014,7 +2039,7 @@ def _evidence(c: dict) -> list:
     return out
 
 
-def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -> dict:
+def _outputs(cands, actions, open_q, summary, summary_items, topics, external, conditionals=()) -> dict:
     """Six kinds, never merged: decisions (accepted and current), proposals (suggested, not agreed: open or rejected),
     disputed_decisions (agreed terms corrected by someone else and not confirmed: needs_clarification), reversed_decisions
     (accepted, then withdrawn or superseded in the same meeting), action items, open questions. decision_history lists
@@ -2042,6 +2067,10 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -
             d["ratified_by"] = _ref(c["ratified_by"])
         if c["supersedes"] is not None:
             d["supersedes"] = {**_ref(c["supersedes"]["primary"]), "status": c["supersedes"]["status"]}
+        if c.get("confirms") is not None:  # a conditional decision whose condition a later line confirmed
+            k = c["confirms"]
+            d["condition_met"] = {"condition": k["condition"], "conditional": {"text": k["text"], "utterance_id": k["utterance_id"],
+                                  "speaker": k["speaker"]}, "condition_evidence": k["condition_evidence"], "confirmed_by": k["resolved_by"]}
         if not any(_key(x["text"]) == _key(d["text"]) and x["speaker"] == d["speaker"] for x in decisions):
             decisions.append(d)
     reversed_ = [{"text": c["primary"]["text"], "utterance_id": c["primary"]["uid"], "speaker": c["primary"]["spk"],
@@ -2058,7 +2087,9 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external) -
                  "status": "needs_clarification", "evidence": _evidence(c), "disputed_by": _ref(c["ended_by"])}
                 for c in order if c["status"] == "needs_clarification"]
     acts = [{k: v for k, v in a.items() if k != "_s"} for a in actions]
+    from .conditional import public as _cpublic
     return {"summary": summary, "summary_items": summary_items, "decisions": decisions, "action_items": acts,
             "open_questions": open_q, "proposals": props, "topics": topics, "reversed_decisions": reversed_,
             "disputed_decisions": disputed, "decision_history": history,
+            "conditional_decisions": [_cpublic(k) for k in conditionals],
             "external_withdrawals": [_ref(s) for s in external], "method": METHOD}
