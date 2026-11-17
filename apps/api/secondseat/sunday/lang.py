@@ -218,7 +218,9 @@ VOCAB: dict[str, list[str]] = {
                       "లేనిది", "andubatulo ledu", "andubaatulo ledu", "andubatulo levu", "అందుబాటులో లేదు", "అందుబాటులో లేవు", "leka", "లేక",
                       "lekapovadam", "lekapovadam valla", "లేకపోవడం", "లేకపోవడం వల్ల", "lenanduvalla", "lenanduna", "లేనందువల్ల",
                       "లేనందున", "leni", "లేని", "dorakaka", "దొరకక", "na hone", "na hone se", "न होने", "न होने से",
-                      "nahi hone", "नहीं होने", "mila nahi", "mili nahi", "मिला नहीं", "मिली नहीं", "nahin thin", "नहीं थीं"],
+                      "nahi hone", "नहीं होने", "mila nahi", "mili nahi", "मिला नहीं", "मिली नहीं", "nahin thin", "नहीं थीं",
+                      "nahi mili", "nahin mili", "नहीं मिली", "नहीं मिलीं", "nahin mile", "ledani", "ledhani", "లేదని", "levani", "లేవని",
+                      "fulfil nahi", "fulfill nahi"],
     "missed": ["chhooti", "chhuti", "chhute", "chhooti", "छूटी", "छूटे", "miss ayyam", "miss ayyamu", "miss ayina", "miss ayyayi", "miss aindi", "మిస్ అయ్యాం", "మిస్ అయ్యాము", "మిస్ అయిన",
                "మిస్ అయ్యాయి", "miss hue", "miss hua", "miss ho gaye", "मिस हुए", "मिस हो गए", "chhoot gaye", "chhut gaye",
                "chhoot gaya", "छूट गए", "छूट गया", "chhoot gayi", "छूट गई"],
@@ -239,12 +241,13 @@ VOCAB: dict[str, list[str]] = {
                 "malli order", "మళ్ళీ ఆర్డర్", "మళ్లీ ఆర్డర్", "రీఆర్డర్", "రీ ఆర్డర్"],
     "run out": ["kitne din chalega", "kitne din chalegi", "कितने दिन चलेगा", "कितने दिन चलेगी", "stock kitne din chalega",
                 "स्टॉक कितने दिन चलेगा", "enni rojulu vastundi", "ఎన్ని రోజులు వస్తుంది", "stock enni rojulu", "స్టాక్ ఎన్ని రోజులు"],
-    "order more": ["teppinchalsina", "teppinchaalsina", "తెప్పించాల్సిన", "teppinchalsinavi", "తెప్పించాల్సినవి", "mangwana padega", "मंगवाना पड़ेगा", "order dena hai", "ऑर्डर देना है", "order cheyala", "order cheyyala", "ఆర్డర్ చేయాలా", "ఆర్డర్ చెయ్యాలా", "teppinchala", "తెప్పించాలా", "mangana", "mangaana", "mangwana", "mangvana", "mangwaana", "mangau", "mangaun", "mangaoon", "mangwau", "mangwaun",
+    "order more": ["order bhejna", "order bhejni", "ऑर्डर भेजना", "order pampali", "order pampaali", "teppinchalsina", "teppinchaalsina", "తెప్పించాల్సిన", "teppinchalsinavi", "తెప్పించాల్సినవి", "mangwana padega", "मंगवाना पड़ेगा", "order dena hai", "ऑर्डर देना है", "order cheyala", "order cheyyala", "ఆర్డర్ చేయాలా", "ఆర్డర్ చెయ్యాలా", "teppinchala", "తెప్పించాలా", "mangana", "mangaana", "mangwana", "mangvana", "mangwaana", "mangau", "mangaun", "mangaoon", "mangwau", "mangwaun",
                    "mangwaoon", "mangwa", "mangwaye", "मंगाना", "मँगाना", "मंगवाना", "मँगवाना", "मंगाऊं", "मंगाऊँ", "मंगवाऊं",
                    "मंगवाऊँ", "मंगवा", "मंगाएं", "मंगवाएं", "order karna", "order karun", "order karu", "order karoon", "order dena",
                    "order doon", "order du", "ऑर्डर करना", "ऑर्डर करूं", "ऑर्डर करूँ", "ऑर्डर दूं", "ऑर्डर देना", "teppinchali",
                    "teppinchaali", "తెప్పించాలి", "teppinchu", "తెప్పించు", "order cheyali", "order cheyyali", "ఆర్డర్ చేయాలి",
                    "ఆర్డర్ చెయ్యాలి", "order ivvali", "ఆర్డర్ ఇవ్వాలి"],
+    "wholesaler": ["thok wale", "thok wala", "thok vale", "थोक वाले", "थोक वाला", "थोक विक्रेता", "wholesale vadiki", "wholesale vaadiki"],
     "buy more": ["kharidari", "khareedari", "ख़रीदारी", "खरीदारी", "konugolu", "కొనుగోలు", "techukovali", "తెచ్చుకోవాలి", "tevali", "తేవాలి", "le aana", "ले आना", "laana padega", "लाना पड़ेगा", "lana hai", "लाना है", "konala", "konaala", "కొనాలా", "kharidna", "kharidun", "kharidoon", "kharidu", "kharide", "kharid", "khareedna", "khareedun", "खरीदना", "खरीदूं",
                  "खरीदूँ", "ख़रीदना", "ख़रीदूं", "खरीदें", "konali", "konaali", "కొనాలి", "konalsinavi", "కొనాల్సినవి", "konukovali",
                  "కొనుక్కోవాలి", "konalsindi", "కొనాల్సింది"],
@@ -286,7 +289,7 @@ VOCAB: dict[str, list[str]] = {
                 "nirnayincharu", "nirnayinchaaru", "నిర్ణయించాం", "నిర్ణయించాము", "నిర్ణయించింది", "నిర్ణయించారు", "decide chesam",
                 "decide chesamu", "decide chesaamu", "decide chesaru", "decide chesindi", "తీర్మానించాం", "తీర్మానించారు",
                 "nirnayam teesukunnam", "nirnayam tisukunnam", "నిర్ణయం తీసుకున్నాం", "నిర్ణయాలు తీసుకున్నాం"],
-    "approved": ["pakka kiya", "pakka kiye", "पक्का किया", "पक्के किए", "kharaaru chesina", "ఖరారు చేసిన", "sammatinchanu", "సమ్మతించాను", "ok ayina", "ఓకే అయిన", "hari jhandi", "हरी झंडी", "okay kiye", "okay kiya", "ok kiye", "ok kiya", "okay ki", "ok ki", "ओके किया", "ओके किए", "ओके की", "haan bola", "हाँ बोला", "हां बोला", "ok chesina", "okay chesina", "ok chesanu", "okay chesanu", "ఓకే చేసిన", "ఓకే చేశాను", "ఓకే చేసాను", "sweekar kiya", "स्वीकार किया", "sammati", "सहमति", "manzoori", "manjuri", "मंज़ूरी", "मंजूरी", "manzooriyan", "मंज़ूरियाँ", "मंजूरियां", "मंज़ूरियां", "amodam", "ఆమోదం", "approve kiye", "approve kiya", "approve ki", "manzoor", "manjoor", "मंज़ूर", "मंजूर", "manzoor kiya",
+    "approved": ["पास किए", "पास किया", "pakka kiya", "pakka kiye", "पक्का किया", "पक्के किए", "kharaaru chesina", "ఖరారు చేసిన", "sammatinchanu", "సమ్మతించాను", "ok ayina", "ఓకే అయిన", "hari jhandi", "हरी झंडी", "okay kiye", "okay kiya", "ok kiye", "ok kiya", "okay ki", "ok ki", "ओके किया", "ओके किए", "ओके की", "haan bola", "हाँ बोला", "हां बोला", "ok chesina", "okay chesina", "ok chesanu", "okay chesanu", "ఓకే చేసిన", "ఓకే చేశాను", "ఓకే చేసాను", "sweekar kiya", "स्वीकार किया", "sammati", "सहमति", "manzoori", "manjuri", "मंज़ूरी", "मंजूरी", "manzooriyan", "मंज़ूरियाँ", "मंजूरियां", "मंज़ूरियां", "amodam", "ఆమోదం", "approve kiye", "approve kiya", "approve ki", "manzoor", "manjoor", "मंज़ूर", "मंजूर", "manzoor kiya",
                  "manzoor kiye", "मंज़ूर किया", "मंज़ूर किए", "मंज़ूर की", "मंजूर की", "oppukunnanu", "oppukunna", "oppukunnam", "ఒప్పుకున్నాను",
                  "ఒప్పుకున్నా", "ఒప్పుకున్న", "ఒప్పుకున్నాం", "okay cheppanu", "ok cheppanu", "okay chepanu", "okay chesanu", "ఓకే చెప్పాను",
                  "amodinchanu", "aamodinchanu", "ఆమోదించాను", "amodinchina", "ఆమోదించిన", "haan kaha", "हाँ कहा", "हां कहा",
@@ -306,8 +309,20 @@ VOCAB: dict[str, list[str]] = {
     "again and again": ["roz roz", "रोज़ रोज़", "रोज रोज", "phir se wahi", "फिर से वही", "roju roju", "రోజు రోజు", "prati roju", "ప్రతి రోజు", "eppudu choosina", "ఎప్పుడు చూసినా", "tarachuga", "taruchuga", "తరచుగా", "tarachu", "తరచు", "aksar", "अक्सर", "prathi saari", "prati saari", "ప్రతి సారి", "ప్రతిసారి", "har dafa", "हर दफा", "हर दफ़ा", "baar baar", "bar bar", "बार बार", "har baar", "हर बार", "baarambaar", "barambar", "बारंबार", "hamesha",
                         "हमेशा", "malli malli", "మళ్ళీ మళ్ళీ", "మళ్లీ మళ్లీ", "pade pade", "పదే పదే", "tirigi tirigi", "marala marala",
                         "మరల మరల"],
+    # a recurrence marker on its own is not a problem ("har hafte kitna becha" is sales); with a problem it is recurring
+    "every week": ["har hafte", "har hafta", "har haftay", "har week", "हर हफ्ते", "हर हफ़्ते", "हर सप्ताह", "prathi vaaram", "prati vaaram",
+                   "prathi varam", "prati varam", "prathi week", "prati week", "ప్రతి వారం", "ప్రతివారం"],
+    "every day": ["har din", "har roz", "har roj", "हर दिन", "हर रोज़", "हर रोज", "prathi dinam", "ప్రతి దినం"],
+    "every month": ["har mahine", "har mahina", "har month", "हर महीने", "हर महीना", "prathi nela", "prati nela", "ప్రతి నెల", "prathi month"],
+    # a decision put off / postponed (taal-na, vaayida)
+    "postponed": ["taal diye", "taal diya", "taal di", "taal dete", "taal rahe", "taal raha", "taal rahi", "taalte", "taalna", "taal dena",
+                  "taale gaye", "taala gaya", "taali gayi", "टाल दिए", "टाल दिया", "टाल दी", "टाल देते", "टाल रहे", "टाल रहा", "टालते",
+                  "टालना", "टाले गए", "टाला गया", "टाली गई", "taal matol", "taalmatol", "टालमटोल", "aage khisak", "aage khiska",
+                  "aage khisakte", "aage khiske", "आगे खिसक", "आगे खिसका", "आगे खिसके", "aage badha diye", "aage badha diya",
+                  "आगे बढ़ा दिए", "आगे बढ़ा दिया", "vaayida", "vayida", "vaaida", "vaayidaa", "వాయిదా", "vayida vesam", "vaayida vesina",
+                  "వాయిదా వేసిన"],
     "recurring": ["punaravrutam", "punaravritam", "పునరావృతం", "punaravriti", "पुनरावृत्ति"],
-    "problems": ["thappu", "tappu", "తప్పు", "tappulu", "thappulu", "తప్పులు", "galti", "galati", "गलती", "ग़लती", "galtiyan", "गलतियाँ", "गलतियां", "shikayat", "shikaayat", "शिकायत", "शिकायतें", "phiryadu", "ఫిర్యాదు", "ఫిర్యాదులు", "lafda", "लफड़ा", "jhanjhat", "झंझट", "jhamela", "झमेला", "dikkat", "dikkatein", "dikkaten", "दिक्कत", "दिक्कतें", "samasya", "samasyayen", "samasyaen", "समस्या", "समस्याएं",
+    "problems": ["masla", "masle", "maslaa", "मसला", "मसले", "thappu", "tappu", "తప్పు", "tappulu", "thappulu", "తప్పులు", "galti", "galati", "गलती", "ग़लती", "galtiyan", "गलतियाँ", "गलतियां", "shikayat", "shikaayat", "शिकायत", "शिकायतें", "phiryadu", "ఫిర్యాదు", "ఫిర్యాదులు", "lafda", "लफड़ा", "jhanjhat", "झंझट", "jhamela", "झमेला", "dikkat", "dikkatein", "dikkaten", "दिक्कत", "दिक्कतें", "samasya", "samasyayen", "samasyaen", "समस्या", "समस्याएं",
                  "समस्याएँ", "pareshani", "pareshaani", "परेशानी", "परेशानियां", "mushkil", "मुश्किल", "gadbad", "garbad", "गड़बड़",
                  "प्रॉब्लम", "प्रॉब्लम्स", "इश्यू", "samasyalu", "సమస్యలు", "సమస్య", "ibbandi", "ibbandulu", "ఇబ్బంది", "ఇబ్బందులు",
                  "problemlu", "ప్రాబ్లమ్స్", "ప్రాబ్లమ్", "ప్రాబ్లంలు", "issuelu", "ఇష్యూలు"],
@@ -319,7 +334,14 @@ VOCAB: dict[str, list[str]] = {
                "atyavasaram", "అత్యవసరం", "urgentga"],
     "priority": ["mukhyamaina", "ముఖ్యమైన", "mukhyam", "ముఖ్యం", "pradhanyata", "प्राथमिकता", "prathamikta", "प्राथमिकताएँ",
                  "प्राथमिकताएं", "prathamiktayen", "pradhanyatalu", "ప్రాధాన్యతలు", "ప్రాధాన్యత"],
-    "what should i": ["chudalsindi", "choodalsindi", "చూడాల్సింది", "chudalsinavi", "చూడాల్సినవి", "cheyalsindi", "cheyyalsindi", "చేయాల్సింది", "చెయ్యాల్సింది", "dekhna hai", "देखना है", "kya dekhna hai", "क्या देखना है", "karna chahiye", "करना चाहिए", "kya karun", "kya karu", "kya karoon", "kya karna chahiye", "kya karna hai", "क्या करूं", "क्या करूँ",
+    "before opening": ["dukaan kholne se pehle", "dukan kholne se pehle", "dukaan kholne se pahle", "kholne se pehle", "kholne se pahle",
+                       "खोलने से पहले", "dukaan kholte hi", "kholte hi", "खोलते ही", "shuru karne se pehle", "शुरू करने से पहले",
+                       "open karne se pehle", "terichey mundu", "teriche mundu", "terache mundu", "terichemundu", "తెరిచే ముందు",
+                       "teravadaniki mundu", "తెరవడానికి ముందు", "modalupettadaniki mundu", "మొదలుపెట్టడానికి ముందు"],
+    "first thing in the morning": ["subah subah", "सुबह सुबह", "subah sabse pehle", "सुबह सबसे पहले", "poddunne", "poddhune", "పొద్దున్నే"],
+    "deal with": ["sambhalna", "sambhaalna", "संभालना", "सँभालना"],
+    "what should i": ["dekh lena chahiye", "देख लेना चाहिए", "dekh loon", "dekh lun", "देख लूं", "देख लूँ", "check karun", "check karu",
+                      "check karoon", "check karna hai", "check karna chahiye", "चेक करूं", "चेक करना है", "chudalsindi", "choodalsindi", "చూడాల్సింది", "chudalsinavi", "చూడాల్సినవి", "cheyalsindi", "cheyyalsindi", "చేయాల్సింది", "చెయ్యాల్సింది", "dekhna hai", "देखना है", "kya dekhna hai", "क्या देखना है", "karna chahiye", "करना चाहिए", "kya karun", "kya karu", "kya karoon", "kya karna chahiye", "kya karna hai", "क्या करूं", "क्या करूँ",
                       "क्या करना चाहिए", "क्या करना है", "emi cheyali", "em cheyali", "enti cheyali", "emi cheyyali", "em cheyyali",
                       "ఏమి చేయాలి", "ఏం చేయాలి", "ఏమి చెయ్యాలి", "ఏం చెయ్యాలి", "emi chudali", "em chudali", "ఏమి చూడాలి", "ఏం చూడాలి", "kya dekhna chahiye", "क्या देखना चाहिए", "dekhna chahiye",
                       "देखना चाहिए", "kya dekhun", "क्या देखूं", "chudali", "choodali", "చూడాలి"],
@@ -345,6 +367,14 @@ VOCAB: dict[str, list[str]] = {
     "deadline": ["डेडलाइन क्रॉस", "samay seema", "समय सीमा", "समयसीमा", "डेडलाइन", "gaduvu", "గడువు", "డెడ్‌లైన్"],
     "discussed": ["charcha", "चर्चा", "baat hui", "बात हुई", "charchinchamu", "charchinchaam", "చర్చించాం", "చర్చించాము", "charcha",
                   "చర్చ", "matladukunnam", "మాట్లాడుకున్నాం", "matladam", "మాట్లాడాం"],
+    # a deadline day: "Meera ko शुक्रवार tak", "మీరా శుక్రవారం లోపు" (who has to do what by when is a meeting question)
+    "monday": ["somvar", "somvaar", "सोमवार", "somavaram", "somavaaram", "సోమవారం"],
+    "tuesday": ["mangalvar", "mangalvaar", "मंगलवार", "mangalavaram", "mangalavaaram", "మంగళవారం"],
+    "wednesday": ["budhvar", "budhvaar", "बुधवार", "budhavaram", "budhavaaram", "బుధవారం"],
+    "thursday": ["guruvar", "guruvaar", "गुरुवार", "brihaspativar", "बृहस्पतिवार", "guruvaram", "guruvaaram", "గురువారం"],
+    "friday": ["shukravar", "shukravaar", "sukravar", "शुक्रवार", "sukravaram", "shukravaram", "sukravaaram", "శుక్రవారం"],
+    "saturday": ["shanivar", "shanivaar", "शनिवार", "shanivaram", "sanivaram", "sanivaaram", "శనివారం"],
+    "sunday": ["ravivar", "ravivaar", "रविवार", "itvaar", "itwar", "इतवार", "aadivaram", "adivaram", "aadivaaram", "ఆదివారం"],
     "owner": ["zimmedar", "zimmedaar", "ज़िम्मेदार", "जिम्मेदार", "baadhyata", "badhyata", "బాధ్యత"],
     # topics Sunday keeps no records of (answered as such, never guessed)
     "credit": ["udhaar", "udhar", "udhaari", "udhari", "उधार", "उधारी", "appu", "అప్పు", "appulu", "అప్పులు"],
@@ -452,13 +482,14 @@ ji wala wale wali waale gaya gaye gayi apna apni apne mera meri mere hamara hama
 ab toh bas sirf wahi yahi kaam batana batao bataiye dikhao aaya aayi aaye jaata jaati jaate aati aata aate chal chalo dena
 lena leke dekhna dekho karte karta karti hota hoti hote bahut zyada jyada kam kitna
 ktna ktne ktni kia kyu kb kese nhi nai hy hn mko mujhko humko hamko hum pada padega padta chahie chaiye
-zara jara thoda thodi bata batado dikha dikhado wo vo jo jis jiske jinke jinki""".split())
+zara jara thoda thodi bata batado dikha dikhado wo vo jo jis jiske jinke jinki log logon logo""".split())
 TE_WORDS = set("""enti emiti emi em ela elaa enni entha enta evaru evari evariki evarini eppudu ekkada edi evi ee aa lo ki ku
 nenu naaku naku na meeru mee manam mana memu maaku undi unnayi unnadi unna unnai unnaya unnara unnaru ayindi ayina ayyindi
 jarigindi jarigayi chesam chesamu chesaru chesina chesanu cheppandi cheppu cheppanu gurinchi kosam kuda kooda inka inkaa ippudu
 anni emaina emanna kaani kani ledu levu leni valla daggara meeda mundu ade adi idi prathi prati andi garu cheyali cheyyali
 cheyalsina cheyalsinavi vachayi vacchayi vastundi vastunnayi vastondi ivala ninna monna repu ellundi deni dheeni dhaniki
-emo kada kadaa avunu ledha leda undha unda anna migili migilayi migilindi migilina migilunnayi migilipoyayi""".split())
+emo kada kadaa avunu ledha leda undha unda anna migili migilayi migilindi migilina migilunnayi migilipoyayi
+daani dani dhaani daaniki daniki deeniki dheeniki danni daanni deenni vaadi vaadu vaadiki aame aameki aayana""".split())
 # Romanised Hindi / Telugu function words: never meaningful as a meeting-search topic.
 FUNCTION_WORDS = set("""kya kaun kaunsa kaunse kaunsi kitna kitne kitni kab kahan kaise kaisa kaisi hai hain tha thi the hua hui
 hue mein main mai mujhe hume humne hamne maine aap aapne please kripya zara batao bataiye bataye bataen dikhao par aur bhi abhi
@@ -498,6 +529,7 @@ class Normalised:
     parso: str | None = None        # "day before yesterday" / "day after tomorrow" when the question said "parso" (Hindi)
     parso_ambiguous: bool = False
     unsupported: list[str] = field(default_factory=list)  # topics Sunday keeps no records of ("credit", "expenses")
+    names: list[str] = field(default_factory=list)  # words that look like a person's name (see person_names)
 
 
 def _light(tok: str) -> str:
@@ -529,6 +561,7 @@ def _build():
 
 
 _PHRASES, _EXACT, _NUMBER_KEYS, _MAXLEN = _build()
+_PHRASE_WORD_KEYS = {k for key in _PHRASES for k in key}
 _SET = lambda words: {_key(w) for w in words}
 _PAST_KEYS, _FUTURE_KEYS = map(_SET, (_PAST, _FUTURE))
 
@@ -751,8 +784,9 @@ def normalise(question: str) -> Normalised:
     outstanding)."""
     text = " ".join((question or "").lower().split())
     lid = identify(text)
+    names = person_names(question or "")
     if lid.english:
-        return Normalised(text=text, original=text, script=lid.script, lang=lid)
+        return Normalised(text=text, original=text, script=lid.script, lang=lid, names=names)
     toks = _tokens(text)
     raws = [_light(t) for _, _, t in toks]
     keys = [skeleton(translit(r)) for r in raws]
@@ -792,7 +826,7 @@ def normalise(question: str) -> Normalised:
             i += 1
     glosses = [r[2] for r in reps]
     gset = set(glosses)
-    out = Normalised(text=text, original=text, script=script, glosses=glosses, lang=lid, indic=True)
+    out = Normalised(text=text, original=text, script=script, glosses=glosses, lang=lid, indic=True, names=names)
     # context words: kal / parso (yesterday / tomorrow by tense), kam / takkuva (declined / running low / discount),
     # baaki / migil- (pending / left / outstanding)
     taken = {j for j, (s, e, _) in enumerate(toks) if any(r[0] <= s and e <= r[1] for r in reps)}
@@ -832,12 +866,58 @@ def normalise(question: str) -> Normalised:
     return out
 
 
+_CASE_MARKERS = {"ko", "ne", "ka", "ki", "ke", "se", "garu", "gaaru", "ku", "ni", "tho", "को", "ने", "का", "की", "के", "से", "గారు", "కి",
+                 "కు", "ని", "తో"}
+_NAME_TOKEN = re.compile(r"[A-Za-z0-9'ऀ-ॣ०-ॿఀ-౿‌‍]+")
+
+
+def _known_word(low: str) -> bool:
+    """A word some lexicon knows: English, romanised Hindi / Telugu, a vocabulary spelling (any script, alone or inside a
+    phrase), or a Hindi / Telugu word recognised by its ending or stem."""
+    if low.isdigit() or _english_like(low) or low in _LEX or translit(low) in _FUNCTION_LEX:
+        return True
+    k = _key(low)
+    if (k,) in _PHRASES or k in _FUZZY_KEYS or k in _PHRASE_WORD_KEYS:
+        return True
+    return bool(_suffix_match(low) or _stem_match(low) or _inflection_match(low))
+
+
+def unknown_words(question: str) -> list[str]:
+    """Words (3+ letters) no lexicon knows: a product, person or topic name Sunday did not recognise."""
+    return [w for w in (_light(m.group(0).replace("'", "")) for m in _NAME_TOKEN.finditer(question)) if len(w) >= 3 and not _known_word(w)]
+
+
+def person_names(question: str) -> list[str]:
+    """Words that look like a person's name: in no lexicon, and capitalised (Latin script), or followed by a Hindi / Telugu
+    case marker ("rohit ne", "मीरा को"), or the first word of a Devanagari / Telugu question. Routing uses them only together
+    with other evidence (a deadline and a task: "Meera ko Friday tak kya karna tha?"); they are never answered as facts."""
+    toks = [m.group(0).replace("'", "") for m in _NAME_TOKEN.finditer(" ".join(question.split()))]
+    out = []
+    for i, t in enumerate(toks):
+        low = _light(t)
+        if len(low) < 3 or _known_word(low):
+            continue
+        nxt = _light(toks[i + 1]) if i + 1 < len(toks) else ""
+        if t.isascii():
+            if (t[0].isupper() and not t.isupper()) or nxt in _CASE_MARKERS:
+                out.append(low)
+        elif nxt in _CASE_MARKERS or i == 0:
+            out.append(low)
+    return out
+
+
 def word_keys(text: str, skip_function_words: bool = False) -> list[str]:
     """Skeleton of every word of `text` (any script), for transliteration-insensitive name matching. With
     `skip_function_words`, a Hindi / Telugu function word ("అదే" = "ade", the same) gets an empty key, so it can never match a
     product name by skeleton ("ande" = eggs)."""
     toks = [t for _, _, t in _tokens(" ".join(text.lower().split()))]
-    return ["" if skip_function_words and translit(_light(t)) in _FUNCTION_LEX else _key(t) for t in toks]
+    # the romanised function words are dental: a script word with a retroflex ट / ఠ is not one of them, although it
+    # transliterates the same ("आटे" atta, oblique, is not "आते" come)
+    return ["" if skip_function_words and translit(_light(t)) in _FUNCTION_LEX and not _RETROFLEX_T.search(t) else _key(t)
+            for t in toks]
+
+
+_RETROFLEX_T = re.compile("[टठటఠ]")
 
 
 # Gloss words that are time / question / function words, not meeting topics (a Hindi / Telugu question's meeting search

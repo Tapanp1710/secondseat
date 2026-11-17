@@ -51,35 +51,64 @@ CONFLICT_KINDS = ("supplier", "customer_preference", "approved_recommendation", 
 _CUES: dict[str, list[str]] = {
     "sales_change": [r"sales?", r"sell", r"sold", r"revenue", r"income", r"earning", r"turnover", r"declin\w*", r"drop\w*", r"fell", r"fall\w*", r"down",
                      r"increas\w*", r"grow\w*", r"bikri", r"bikree", r"becha", r"kamai", r"dhanda", r"dhandha", r"kam kyun", r"kam kyu",
-                     r"ghat\w*", r"badh\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa",
+                     r"ghat\w*", r"badh(?!iya)\w*", r"ammakalu", r"ammakam", r"vyaparam", r"taggindi", r"perigindi", r"business kaisa",
                      r"chang(?:e|ed|es)", r"compar\w*", r"vs\.? last week", r"top[- ]selling", r"best[- ]sell\w*",
                      r"sell(?:s|ing)? (?:the )?best", r"best sellers?", r"earn\w* (?:the )?most", r"most (?:revenue|money|sales)",
-                     r"how did (?:we|i|the (?:shop|store|business)) do", r"versus"],
+                     r"how did (?:we|i|the (?:shop|store|business)) do", r"versus",
+                     # plain-English ways of asking about money coming in
+                     r"(?:making|made|make|bring(?:ing)? in|brought in) (?:\w+ ){0,2}(?:money|cash)", r"takings", r"profits?", r"cash", r"quiet\w*", r"slow(?:er)?", r"busy",
+                     r"(?:biggest|top|best|fastest|slowest|worst) sell\w*",
+                     r"(?:at|in) the till", r"slow day", r"how (?:the |our )?(?:shop|store|business) (?:did|is doing|was doing|has done)",
+                     r"how much (?:did|have) (?:we|i) (?:make|made|earn|take)", r"earn(?:ed|t)?",
+                     r"how(?:'s| is| has| was)? (?:the |our )?business", r"business (?:been|going|doing)", r"busier|quieter"],
     "unavailable_demand": [r"not available", r"unavailable", r"out of stock", r"stock ?out", r"didn'?t have", r"did not have",
                            # "asked for a discount" is bargaining, not demand for an item we did not have
                            r"asked for(?! (?:a |any |more |the )?discounts?)", r"requested",
-                           r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"demand", r"nahi tha",
+                           r"couldn'?t (?:sell|serve)", r"lost (?:sale|demand)", r"lost (?:\w+ ){1,2}(?:sales?|demand|customers)|lost (?:sales|customers)", r"demand", r"nahi tha",
                            r"nahi mila", r"nahin mila", r"khatam", r"stock nahi", r"maang", r"ledu", r"dorakaledu", r"adigaru",
                            r"asking for(?! (?:a |any |more |the )?discounts?)", r"(?:didn'?t|did not|don'?t|do not) (?:stock|carry)",
-                           r"turn(?:ed)? (?:\w+ ){0,2}away", r"went away"],
+                           r"turn(?:ed)? (?:\w+ ){0,2}away", r"went away",
+                           r"(?:people|customers|anyone|shoppers|they|buyers) ask(?:ed)? for(?! (?:a |any |more |the )?discounts?)",
+                           r"walk(?:ed)? out", r"(?:un|not )fulfil\w*", r"sold out", r"(?:had to )?(?:say|said) no",
+                           r"(?:not|n'?t) on the shel(?:f|ves)", r"looking for", r"empty shel\w*", r"(?:we were|we are|we're) out",
+                           r"(?:could ?n'?t|could not|can'?t|cannot|did ?n'?t|unable to) (?:\w+ ){0,2}(?:fill|meet|fulfil\w*)",
+                           r"(?:could ?n'?t|could not|can'?t|cannot|did ?n'?t|did not|were unable to|was unable to) "
+                           r"(?:give|supply|provide|serve|offer)"],
     "reorder": [r"re-?order", r"restock", r"order more", r"buy more", r"run(?:ning)? out", r"replenish", r"how much (?:to|should i) (?:buy|order)",
                 r"stock up", r"mangana", r"mangwa\w*", r"mangau", r"kharid\w*", r"stock la\w*", r"konali", r"teppinchali", r"order cheyali",
-                r"running low", r"low stock", r"low on", r"stock kam", r"kam stock", r"stock takkuva", r"takkuva stock"],
+                r"running low", r"low stock", r"low on(?! (?:mon|tues|wednes|thurs|fri|satur|sun)days?| weekends?)", r"stock kam", r"kam stock", r"stock takkuva", r"takkuva stock",
+                r"wholesaler", r"top(?:ping)? up", r"run(?:s|ning)? short", r"going to run (?:out|short)", r"should i (?:order|buy)",
+                r"(?:need|have) to (?:buy|order)", r"refill\w*", r"below (?:\w+ ){0,2}(?:minimum|min|threshold|reorder level)",
+                r"minimum (?:level|stock)", r"purchase list", r"shopping list", r"buy(?:ing)? list", r"finishing",
+                r"(?:nearly|almost|about to be) (?:finished|gone|over|empty|out)"],
     "negotiators": [r"negotiat\w*", r"bargain\w*", r"haggl\w*", r"discount\w*", r"mol ?bhav", r"bhav", r"kam karo", r"kam kar",
-                    r"beram\w*", r"tagginchu\w*", r"who asks? for less", r"(?:lower|cheaper|better) (?:rates?|prices?)"],
+                    r"beram\w*", r"tagginchu\w*", r"who asks? for less", r"(?:lower|cheaper|better) (?:rates?|prices?)",
+                    r"knock\w* (?:the )?(?:price|rate)", r"beat (?:me |us )?down", r"rate cut",
+                    r"argu\w* (?:over|about|on) (?:the )?(?:price|rate)s?", r"money off",
+                    r"(?:\d+%?|some|a bit|something|rupees) off", r"(?:want\w*|ask\w*) (?:for )?a deal", r"push\w* (?:\w+ ){0,2}(?:on|for) (?:the )?(?:price|rate)"],
     "past_decisions": [r"decisions?", r"decided", r"approv\w*", r"confirm\w*", r"reject\w*", r"what did i (?:do|decide)", r"faisl[ae]",
                        r"nirnay\w*", r"nirnayam\w*", r"tirmanam", r"pending",
                        # approving or rejecting a discount is a decision the owner took, not a question about who bargains
                        r"(?:approv\w*|reject\w*|accept(?:ed)?|allow(?:ed)?|sign(?:ed)? off on|okay(?:ed)?) (?:\w+ ){0,3}discounts?",
-                       r"discounts? (?:\w+ ){0,3}(?:approv\w*|reject\w*|accepted|allowed|signed off|okayed)", r"sign(?:ed)? off"],
+                       r"discounts? (?:\w+ ){0,3}(?:approv\w*|reject\w*|accepted|allowed|signed off|okayed|passed|pass ki\w*)", r"sign(?:ed)? off",
+                       r"pass ki(?:ye|ya|e|a)",
+                       r"turn(?:ed)? down", r"deals", r"(?:did|have) i (?:ok|okay)\w*", r"i (?:ok|okay)(?:ed|'d)", r"wait\w* on me"],
     "recurring_problems": [r"recurring", r"repeat\w*", r"again and again", r"keeps? happening", r"problems?", r"issues?", r"pattern",
-                           r"baar baar", r"har baar", r"dikkat", r"samasya", r"pareshani", r"malli malli", r"marala", r"ibbandi", r"complaints?"],
+                           r"baar baar", r"har baar", r"dikkat", r"samasya", r"pareshani", r"malli malli", r"marala", r"ibbandi", r"complaints?",
+                           # put off again and again; something that keeps going wrong
+                           r"defer\w*", r"postpon\w*", r"put off", r"pushed back", r"keeps? (?:on )?(?:getting|being|running|going|cropping)",
+                           r"(?:week|day|month|time) after (?:week|day|month|time)", r"time and again", r"over and over", r"crop\w* up",
+                           r"go(?:es)? wrong", r"headaches?", r"hassles?", r"troubles?"],
     "attention_today": [r"today", r"attention", r"focus", r"priorit\w*", r"urgent", r"what should i", r"to ?do", r"aaj", r"abhi kya",
-                        r"kya karna", r"ivala", r"ee roju", r"eeroju", r"emi cheyali", r"morning brief", r"right away", r"deal with"],
+                        r"kya karna", r"ivala", r"ee roju", r"eeroju", r"emi cheyali", r"morning brief", r"right away", r"deal with",
+                        r"before opening", r"before (?:i |we )?open\w*", r"first thing", r"on my plate", r"pressing",
+                        r"where (?:should|do) i (?:start|begin)", r"needs? doing", r"top of my list",
+                        r"before (?:lunch|noon|closing)"],
     "product_question": [r"price of", r"how much is", r"stock of", r"how is .* selling", r"kitne ka", r"kitna hai", r"daam", r"dhara",
-                         r"enta"],
+                         r"enta", r"selling price", r"how much \w+(?: \w+)? do we have"],
     "meeting_question": [r"meetings?", r"action items?", r"follow[- ]?ups?", r"open questions?", r"who owns", r"owner", r"deadline",
-                         r"assigned", r"discussed", r"baithak", r"charcha", r"samavesham", r"meeting lo", r"tasks?", r"overdue"],
+                         r"assigned", r"discussed", r"baithak", r"charcha", r"samavesham", r"meeting lo", r"tasks?", r"overdue",
+                         r"responsible for", r"agreed? on", r"agreed to", r"promised", r"volunteer\w*", r"took on", r"discuss\w*", r"asked to (?:send|do|share|prepare|finish|draft|call|check)"],
 }
 _CUE_RX = {k: [re.compile(rf"\b{p}\b") for p in v] for k, v in _CUES.items()}
 _PRIORITY = ["meeting_question", "unavailable_demand", "reorder", "negotiators", "past_decisions", "recurring_problems",
@@ -121,6 +150,13 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
     if best or not fuzzy:
         return best[1] if best else None
     keys, words = NL.word_keys(q, skip_function_words=True), NL.words(q)
+    # an English word is never a spelling variant of a product name ("shop" is not "soap", "daily" is not "dal"): only the
+    # exact name / alias matches above count for it
+    keys = ["" if w.isascii() and w in NL.EN_LEX else k for k, w in zip(keys, words)]
+    # oblique forms of a one-word name: Telugu -lu -> -la (పాల ప్యాకెట్లు "paala" = పాలు, గుడ్ల ట్రే "gudla" = గుడ్లు) and Hindi
+    # -aa -> -e (आटे का भाव = आटा, कुर्ते = कुर्ता)
+    oblique = {k for k, w in zip(keys, words) if k and NL.translit(w).endswith("la")}
+    oblique_e = {k for k, w in zip(keys, words) if k and len(k) >= 3 and NL.translit(w).endswith("e")}
     for p in prods:
         for name in [p["name"], *(p["aliases"] or [])]:
             nk, nw = NL.word_keys(name), NL.words(name)
@@ -131,6 +167,11 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
             for i in range(len(hay) - len(needle) + 1):
                 if hay[i:i + len(needle)] == needle and (best is None or sum(map(len, nk)) > best[0]):
                     best = (sum(map(len, nk)), p)
+            tl = NL.translit(nw[0]) if len(nw) == 1 else ""
+            if tl and (tl.endswith("lu") and nk[0][:-1] in oblique or tl.endswith("aa") and nk[0] + "e" in oblique_e
+                       or len(nk[0]) >= 3 and nk[0] + "lu" in keys) \
+                    and len(nk[0]) >= 2 and (best is None or len(nk[0]) > best[0]):
+                best = (len(nk[0]), p)  # the -lu form is the Telugu plural: ullipayalu = ullipaya
             # a two-word name written as one compound word ("కందిపప్పు" = "kandi pappu")
             joined = NL.skeleton(NL.translit("".join(nw))) if len(nw) > 1 else ""
             if len(joined) >= 4 and joined in keys and (best is None or len(joined) > best[0]):
@@ -191,7 +232,59 @@ _OUT_OF_SCOPE = re.compile(
     r"|jokes?|news|politics|elections?|school|college|fees?|exams?|homework|doctor|hospital|medicine|train|flight|bus|recipe"
     r"|horoscope|electricity|bijli|mausam|baarish|barish|varsham|vaana|vatavaranam|vaatavaranam|khabar|samachar|vartalu|sinima"
     r"|gaana|paata|मौसम|बारिश|क्रिकेट|मैच|फ़िल्म|फिल्म|स्कूल|फीस|फ़ीस|ख़बर|खबर|बिजली|चुनाव"
-    r"|వర్షం|వాతావరణం|క్రికెట్|మ్యాచ్|సినిమా|పాట|స్కూల్|ఫీజు|వార్తలు|కరెంట్|ఎన్నికలు)(?![\w\u0900-\u097f\u0c00-\u0c7f])")
+    r"|వర్షం|వాతావరణం|క్రికెట్|మ్యాచ్|సినిమా|పాట|స్కూల్|ఫీజు|వార్తలు|కరెంట్|ఎన్నికలు"
+    # the owner's personal finances and general knowledge: no business record answers them ("mera income tax kitna banega",
+    # "gold rate today", "India ka GDP")
+    r"|tax|taxes|income tax|gst|itr|salary|salaries|tankhwah|jeetham|loan|loans|interest rate|insurance|bima|pension|mutual funds?"
+    r"|invest\w*|shares?|sensex|nifty|stock market|share market|bank balance|petrol|diesel|gold|silver|sona|sone|chandi|bangaram"
+    r"|vendi|exchange rate|dollar|gdp|capital|prime minister|pradhan ?mantri|chief minister|mukhya ?mantri|president|electrician"
+    r"|plumber|टैक्स|सैलरी|तनख्वाह|लोन|पेट्रोल|डीज़ल|डीजल|सोना|सोने|चांदी|चाँदी|प्रधानमंत्री|मुख्यमंत्री|राष्ट्रपति|राजधानी"
+    r"|టాక్స్|ట్యాక్స్|పన్ను|జీతం|లోన్|పెట్రోల్|డీజిల్|బంగారం|వెండి|ప్రధానమంత్రి|ముఖ్యమంత్రి|రాజధాని|ఇన్‌కమ్"
+    r")(?![\w\u0900-\u097f\u0c00-\u0c7f])")
+
+
+_B = r"(?<![\wऀ-ॿఀ-౿])"  # word boundaries that also hold for Devanagari / Telugu letters
+_E = r"(?![\wऀ-ॿఀ-౿])"
+# A reference with nothing to refer to: Ask has no conversation history, so "that one", "woh wala", "iska", "అది", "daani" name
+# no product, person or record. With no product named and no clear topic of its own, the question gets a clarification.
+_ANAPHOR = re.compile(
+    _B + r"(?:"
+    r"(?:that|this|those|these|the other|the same) (?:one|ones|thing|things|item|items|stuff|guy|lady|person|product)"
+    r"|(?:of|about|with|to|for|on|is|sell|order|buy|check) it(?=[?.!]*$)|him|her|he|she"
+    r"|(?:woh|wo|vo|voh|yeh|is|us) (?:wala|wali|wale|waala|waali|waale|cheez|chiz|cheezein|item|items|saamaan|saman|samaan|maal"
+    r"|product|baat|din wali|din wala)"
+    r"|iska|iski|iske|isko|uska|uski|uske|usko|unka|unki|unke|unko"
+    r"|adi|idi|daani|dani|dhaani|daaniki|danni|vaadi|vaadu|aame|aayana"
+    r"|aa (?:vastuvu|item|saruku|product|order|vishayam|pani|manishi|customer)"
+    r"|(?:वो|वह|यह|ये|उस|इस) (?:वाला|वाली|वाले|चीज़|चीज|सामान|माल|बात|आइटम)|इसका|इसकी|इसके|इसको|उसका|उसकी|उसके|उसको|उनका|उनकी|उनके"
+    r"|అది|ఇది|దాని|దీని|దానికి|దీనికి|దాన్ని|దీన్ని|వాడి|వాడు|ఆమె|ఆయన|ఆ (?:వస్తువు|సరుకు|ఐటమ్|ఆర్డర్|విషయం|పని|కస్టమర్)"
+    r")" + _E)
+# a relative clause gives the pronoun its antecedent in the same question ("jin cheezon ka stock khatam hai unka order")
+_RELATIVE = re.compile(_B + r"(?:jo|jis|jin|jinka|jinki|jinke|jiska|jiski|jiske|जो|जिस|जिन|जिनका|जिसका)" + _E)
+# Rules scored for every language (English included), on the glossed text:
+#  * recurrence + a problem: "har hafte ... out of stock", "keep getting deferred", "prathi vaaram ... aipotundi" is a
+#    recurring problem, not unavailable demand / reorder / a past decision ("every week" alone is not: "har hafte kitna becha");
+#  * a deadline + a task + a person (or "who"): "Meera ko Friday tak kya karna tha?", "What was Kabir asked to send by
+#    Wednesday?" asks about an assigned meeting action, not today's attention.
+_RECUR_MARK = (r"(?:again and again|every (?:single )?(?:week|day|days|month|time|morning|evening)|each (?:week|day|month|time)|keeps?|kept"
+               r"|repeatedly|always|often|frequently|regularly|time and again|over and over|(?:week|day|month) after (?:week|day|month))")
+_RECUR_EVENT = (r"(?:postpon\w*|defer\w*|put off|pushed back|out of stock|run(?:s|ning)? (?:out|short)|ran out|running low|short(?:age)?"
+                r"|late|delay\w*|missing|not available|unavailable|complain\w*|problems?|issues?|overdue|stock ?outs?|went away|missed"
+                r"|goes wrong|go wrong)")
+_RECURRENCE = re.compile(rf"\b{_RECUR_MARK}\b.*\b{_RECUR_EVENT}\b|\b{_RECUR_EVENT}\b.*\b{_RECUR_MARK}\b")
+_DAY = (r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|day after tomorrow|next week|month end"
+        r"|end of (?:the )?(?:day|week|month)|\d{1,2}(?:st|nd|rd|th)?)")
+_DEADLINE = re.compile(
+    rf"\b(?:by|before|till|until|due(?: on| by| this| next)?|tak|lopala|lopu|lopa|loga|logaa|varaku) (?:this |next )?{_DAY}\b"
+    rf"|\b{_DAY}(?:'s)? (?:tak|lopala|lopu|lopa|loga|logaa|varaku|deadline|ki deadline|ka deadline|wala|wali)\b"
+    rf"|\b{_DAY} ?(?:तक|లోపల|లోపు|లోగా|వరకు)|\bby when\b|\bkab tak\b|कब तक|\beppati ?lo(?:pu|ga)\b|ఎప్పటిలోపు|ఎప్పటిలోగా"
+    rf"|\b(?:which|what) date\b"
+    rf"|\b(?:due|deadline)\b")
+_TASK = re.compile(
+    r"\b(?:do|send|submit|finish|complete|share|prepare|deliver|draft|call|check|follow up|supposed to|has to|had to|have to|needs? to"
+    r"|asked to|due|deadline|tasks?|karna|karni|karne|bhejna|bhejni|bhejne|dena|deni|pura|poora|pampali|pampaali|pampinchali"
+    r"|cheyali|cheyyali|ivvali|ivvaali|pampu|what should i)\b|भेज|करना|करनी|देना|पूरा|సబ్మిట్|పంపాలి|చేయాలి|ఇవ్వాలి|పంపించాలి")
+_WHO = re.compile(r"\b(?:who|whom)\b")
 
 
 class Route:
@@ -227,19 +320,51 @@ def _scores(q: str, product: dict | None, indic: bool) -> dict[str, float]:
     return scores
 
 
+def _all_language_rules(n: NL.Normalised, scores: dict[str, float]) -> None:
+    """The rules every question gets, English included (see _RECURRENCE / _DEADLINE above)."""
+    q = n.text
+    if _RECURRENCE.search(q):
+        scores["recurring_problems"] += 2
+    if _DEADLINE.search(q) and _TASK.search(q) and (n.names or _WHO.search(q)):
+        scores["meeting_question"] += 2
+
+
+def _unresolved_reference(n: NL.Normalised) -> bool:
+    """The question points at something ("that one", "woh wala", "అది") it never names, with no relative clause naming it."""
+    return bool(_ANAPHOR.search(n.original) or _ANAPHOR.search(n.text)) and not _RELATIVE.search(n.original)
+
+
 def route(conn: Connection, b: str, n: NL.Normalised) -> Route:
+    r = _route(conn, b, n)
+    if r.intent == "product_question" and not r.product and n.indic and not NL.unknown_words(n.original):
+        # a Hindi / Telugu price / stock question that names nothing at all ("kitne ka hai bhai?", "ఎంత?"): ask which product.
+        # A question with an unrecognised word may name a product in a spelling the catalogue lacks, and an English one keeps
+        # its cue routing: their answer says plainly that no catalogue product matched (never a price or stock).
+        return Route("clarify", None, r.scores, n, [], "no product named")
+    return r
+
+
+def _route(conn: Connection, b: str, n: NL.Normalised) -> Route:
     q = n.text  # the question with recognised Hindi / Telugu words glossed into English (unchanged for English questions)
     product = _match_product(conn, b, n.original, fuzzy=n.indic)
     scores = _scores(q, product, n.indic)
+    _all_language_rules(n, scores)
     top = max(scores.values())
     if top <= 1 and not product and (_OUT_OF_SCOPE.search(q) or _OUT_OF_SCOPE.search(n.original)):
         return Route("unknown", None, scores, n, reason="outside the business")
-    if not n.indic:  # English: exactly the routing it always had
+    tied = [k for k in _PRIORITY if scores[k] == top and top > 0]
+    if not product and _unresolved_reference(n) and (top <= 1 or tied[0] == "product_question"):
+        # "woh wala kitne ka hai?", "daani sangathi enti?", "how much is that one?": which one? Ask, never guess a product
+        return Route("clarify", None, scores, n, [k for k in tied if k != "product_question"][:3], "reference without antecedent")
+    joined = _JOINED.search(q)
+    if not n.indic:  # English: cue routing (ties by _PRIORITY), plus the rules above and two joined topics
         if top == 0:
             return Route("unknown", None, scores, n)
-        return Route(next(k for k in _PRIORITY if scores[k] == top), product, scores, n)
-    tied = [k for k in _PRIORITY if scores[k] == top and top > 0]
-    joined = _JOINED.search(q)
+        if joined and joined.group(1) != joined.group(2):
+            opts = list(dict.fromkeys(_BROAD[joined.group(1)][:2] + _BROAD[joined.group(2)][:2]))
+            if len(opts) > 1 and top <= 1:
+                return Route("clarify", product, scores, n, opts[:3], "two topics joined")
+        return Route(tied[0], product, scores, n)
     if joined and joined.group(1) != joined.group(2):
         opts = list(dict.fromkeys(_BROAD[joined.group(1)][:2] + _BROAD[joined.group(2)][:2]))
         # two topics joined ("stock and sales") are two questions, unless one clear head outside them wins by 2+
@@ -1049,6 +1174,24 @@ _PRODUCT_OPTION = {"en": ("{n}: price, stock and sales", "what is the stock of {
                    "te-rom": ("{n}: dhara, stock, ammakalu", "{n} stock entha undi?")}
 
 
+_NAME_IT_REASONS = ("reference without antecedent", "no product named")
+_NAME_IT = {
+    "en": "I can't tell which product, person or record you mean, so I haven't guessed. Please ask again with its name "
+          "(for example: “what is the price of sugar?”).",
+    "hi-deva": "मुझे समझ नहीं आया कि आप किस सामान, व्यक्ति या रिकॉर्ड की बात कर रहे हैं, इसलिए मैंने अंदाज़ा नहीं लगाया। कृपया उसका नाम लेकर "
+               "दोबारा पूछिए (जैसे: “चीनी का दाम क्या है?”)।",
+    "hi-rom": "Mujhe samajh nahi aaya ki aap kis saamaan, vyakti ya record ki baat kar rahe hain, isliye maine andaaza nahi lagaya. "
+              "Kripya uska naam lekar dobara poochhiye (jaise: “cheeni ka daam kya hai?”).",
+    "te-tel": "మీరు ఏ వస్తువు, వ్యక్తి లేదా రికార్డు గురించి అడుగుతున్నారో నాకు తెలియలేదు, అందుకే ఊహించలేదు. దయచేసి దాని పేరుతో మళ్ళీ "
+              "అడగండి (ఉదా: “చక్కెర ధర ఎంత?”).",
+    "te-rom": "Meeru e vastuvu, vyakti leda record gurinchi adugutunnaro naaku teliyaledu, anduke oohinchaledu. Dayachesi daani "
+              "perutho malli adagandi (udaa: “chakkera dhara entha?”).",
+}
+_NAME_IT_TOPICS = {"en": "Or, if you meant one of these:", "hi-deva": "या, अगर आपका मतलब इनमें से कुछ था:",
+                   "hi-rom": "Ya, agar aapka matlab inmein se kuch tha:", "te-tel": "లేదా, మీ ఉద్దేశం వీటిలో ఒకటి అయితే:",
+                   "te-rom": "Leda, mee uddesham veetilo okati aite:"}
+
+
 def _reply_family(n: NL.Normalised) -> str:
     """Language family for a reply: en, hi-deva, hi-rom, te-tel, te-rom (script questions get script replies)."""
     lid = n.lang
@@ -1083,6 +1226,18 @@ def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: di
         else:
             label, ex = _CLARIFY_OPTIONS[o][fam]
         opts.append({"intent": o, "label": label, "question": ex})
+    if rt.reason in _NAME_IT_REASONS:
+        # "woh wala kitne ka hai?", "daani sangathi enti?": Sunday cannot tell what "that" is, so it asks for the name
+        lines = [_NAME_IT[fam]] + ([_NAME_IT_TOPICS[fam]] + [f"{i}. {o['label']} — “{o['question']}”" for i, o in enumerate(opts, 1)]
+                                   if opts else [])
+        if fam != "en":
+            lines.append("(" + _NAME_IT["en"] + ")")
+        readings = ", ".join(o["intent"].replace("_", " ") for o in opts) or "a product, person or record it does not name"
+        return {"question": q, "answer": "\n".join(lines), "intent": "clarify", "subject": None,
+                "figures": [], "evidence": [], "memories": [],
+                "uncertainty": f"The question refers to {readings}; Sunday did not guess ({rt.reason}).",
+                "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
+                "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}
     lines = [_CLARIFY_HEADER[fam]] + [f"{i}. {o['label']} — “{o['question']}”" for i, o in enumerate(opts, 1)]
     if fam != "en":
         lines.append("(" + _CLARIFY_HEADER["en"] + " " + "; ".join(_CLARIFY_OPTIONS[o["intent"]]["en"][0] if o["intent"] in _CLARIFY_OPTIONS
