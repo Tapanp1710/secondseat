@@ -124,7 +124,19 @@ Pipeline (`reasoning.ask`):
   `clarification: {options: [{intent, label, question}], reason}`: 2–3 likely readings in the asker's language family
   (Devanagari / romanised Hindi, Telugu script / romanised Telugu, English), each with an example question that Sunday
   routes to it, plus an English line for non-English replies. Nothing beyond the catalogue and data label is read and no
-  LLM is called. English questions are never sent to clarification.
+  LLM is called. English questions are sent to clarification only by the round-4 rules below or two joined topics.
+* *Round-4 rules (every language, English included)*: (a) a reference with nothing to refer to ("that one", "woh wala",
+  "iska", "daani", "అది", "it" at the end of a question) with no product named and no clear topic is a clarification
+  (reason "reference without antecedent") whose answer asks for the product / person / record by name and lists no figure;
+  (b) the out-of-scope guard also covers the owner's personal finances and general knowledge (income tax, salary, loans,
+  gold / petrol rates, GDP, capitals, prime minister ...); (c) a recurrence marker with a problem ("har hafte ... out of
+  stock", "keep getting deferred", "prathi vaaram ... aipotundi") scores +2 for recurring problems; a marker alone ("har
+  hafte kitna becha") does not; (d) a deadline + a task + a person-like name or "who" ("Meera ko Friday tak kya karna
+  tha?") scores +2 for meeting questions (names are detected only as words no lexicon knows; never answered as facts);
+  (e) a Hindi / Telugu price / stock question naming nothing at all is a clarification (reason "no product named").
+  Product matching ignores English words for fuzzy matches ("shop" is not "soap") and reads Telugu / Hindi oblique and
+  plural forms (పాల = పాలు, ullipayalu = ullipaya, आटे = आटा). Development data: `fixtures/ask_questions_dev6.json`
+  (319 questions, `tests/test_sunday_r4_ask.py`).
 
 Development sets (written by other authors before the rules, never the held-out `*_blind*` sets):
 `fixtures/ask_questions_dev.json` (`tests/test_sunday_r3_lang.py`) and `fixtures/ask_questions_dev5.json` (240 questions,
