@@ -1,0 +1,10 @@
+-r requirements.txt
+# Optional (round 5): local sentence encoder for Sunday's meeting and question classifiers (secondseat/sunday/encoder.py).
+# CPU only, no API key, no per-use cost. Without these packages, or without the model files, Sunday falls back to its
+# deterministic rules. Model: intfloat/multilingual-e5-small (MIT), int8 ONNX, revision 614241f; fetch once with
+#   python -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3', allow_patterns=['onnx/model_qint8_avx512_vnni.onnx','onnx/tokenizer.json'])"
+# (136 MB) or set SUNDAY_EMBED_MODEL_DIR. Measured locally (i5-1135G7, 2 threads): load 2.5 s, ~430-470 MB extra RSS
+# (the 250k-entry tokenizer is ~260 MB of it), 6.8-8.4 ms per sentence. NOT installed in production.
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface_hub==2.4.0
