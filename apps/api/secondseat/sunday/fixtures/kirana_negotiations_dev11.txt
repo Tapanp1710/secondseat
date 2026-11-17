@@ -1,0 +1,293 @@
+# dev11 negotiations: synthetic Kirana counter conversations written by an independent evaluation author.
+# Persona: older, traditional customers (C) at Sharma Kirana Store; S = shopkeeper; U@p = unidentified speaker.
+# 30 cases, 5 per language (en, hi, hi-rom, te, te-rom, mix); 15 ordinary, 15 tricky (marked "tricky" in the title).
+# qty in thousandths of the catalogue unit; unit in paise per catalogue unit; total in paise. Everything is fictional.
+
+## d11-en-01 ordinary: rice at a regular's price | en | ended=true
+C: Good morning, son. I have been buying rice here since your father's time, you know. Five kilo Sona Masoori; what are you charging these days?
+S: Namaste aunty. Fifty-five a kilo.
+C: Fifty-five! In my days it was... never mind. Make it fifty-two, I am a regular customer.
+S: For you aunty, fifty-two, okay.
+C: Alright, fifty-two then. Pack it properly, the bag tore last time.
+C: God bless you, I will go now.
+expect: GRN-RIC AGREED qty=5000 unit=5200 total=26000 decision=yes
+unresolved: 0
+
+## d11-en-02 ordinary: ghee quote never accepted | en | ended=true
+C: Is the desi ghee fresh, son? I want one litre, for the pooja.
+S: Very fresh, uncle. Six twenty for the litre.
+C: Six hundred, I will take it right now.
+S: Six twenty is final, uncle, the cost price itself has gone up.
+C: Hmm. Let me ask my wife first. I will come back in the evening.
+expect: OIL-GHE NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d11-en-03 tricky: "forty now" with two products open | en | ended=true
+C: Two kilo potatoes and one kilo onions. How much are they today?
+S: Potatoes forty-two today, onions forty-five.
+C: That is too much, my husband will scold me for spending so much.
+S: Wait, wait, forty now, madam.
+C: Forty for which one, son? Ah, I will think about it and come back after my walk.
+expect: VEG-POT NEGOTIATING qty=2000 decision=yes
+expect: VEG-ONI NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## d11-en-04 tricky: toor dal price revised after agreement, then accepted | en | ended=false
+C: Two kilos of toor dal. And don't give me the old stock.
+S: One fifty a kilo, uncle.
+C: One forty-five. I have been coming for twenty years.
+S: Okay, one forty-five.
+C: Good, good.
+S: Oh sorry uncle, this is the new lot, I can only do one forty-eight for this one.
+C: Arre, these young people. Fine, one forty-eight, but weigh it properly.
+expect: PUL-TOO AGREED qty=2000 unit=14800 total=29600 decision=yes
+unresolved: 0
+
+## d11-en-05 tricky: paneer dropped, bread accepted by unidentified voice | en | ended=false
+C: Paneer, half kilo. Is it fresh?
+S: Fresh from this morning. Three eighty a kilo, so one ninety for half.
+C: One ninety for half a kilo paneer! Leave it, my daughter-in-law will make it at home from milk.
+S: As you wish, aunty. Anything else?
+C: Two packets of bread.
+S: Forty-five each, ninety for two.
+U@0.42: Yes, ninety is fine, pack the bread.
+S: Done, two bread.
+expect: DAI-PAN CANCELLED qty=500 decision=no
+expect: BAK-BRD AGREED qty=2000 unit=4500 total=9000 decision=yes
+unresolved: 0
+
+## d11-hi-01 ordinary: चीनी पुराने ग्राहक के भाव पर | hi | ended=false
+C: भैया, दो किलो चीनी देना। आजकल क्या भाव चल रहा है?
+S: चवालीस रुपये किलो, माताजी।
+C: अरे, बयालीस लगा दो, हम तो बरसों से यहीं से लेते हैं।
+S: ठीक है माताजी, आपके लिए बयालीस।
+C: ठीक है, बयालीस में दे दो।
+expect: SPC-SUG AGREED qty=2000 unit=4200 total=8400 decision=yes
+unresolved: 0
+
+## d11-hi-02 ordinary: तेल और नमक सूची भाव पर | hi | ended=true
+C: बेटा, एक लीटर रिफाइंड तेल और एक किलो नमक देना।
+S: तेल एक सौ चालीस, नमक पच्चीस।
+C: ठीक है बेटा, दोनों दे दो। एक सौ पैंसठ हुए ना?
+S: जी हाँ, एक सौ पैंसठ।
+C: लो, गिन लो। चलो, राम राम।
+expect: OIL-SUN AGREED qty=1000 unit=14000 total=14000 decision=yes
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+unresolved: 0
+
+## d11-hi-03 tricky: अदरक-लहसुन बंडल भाव | hi | ended=false
+C: पाव भर अदरक और पाव भर लहसुन चाहिए।
+S: अदरक चालीस का पाव, लहसुन पचपन का पाव।
+C: इतना महंगा! हमारे ज़माने में तो... खैर, दोनों का सौ रुपये लगाओ।
+S: चलिए माताजी, दोनों सौ में।
+C: ठीक है, सौ में दोनों।
+expect: VEG-GIN NEGOTIATING qty=250 decision=yes
+expect: VEG-GAR NEGOTIATING qty=250 decision=yes
+unresolved: 0
+
+## d11-hi-04 tricky: मूंग दाल का भाव तय होने के बाद बदला, ग्राहक ने नहीं माना | hi | ended=true
+C: एक किलो मूंग दाल, एक सौ पच्चीस में दोगे?
+S: ठीक है, एक सौ पच्चीस।
+C: अच्छा, तौल दो।
+S: माफ़ कीजिए बाबूजी, यह नया माल है, एक सौ तीस ही लगेगा।
+C: अभी तो एक सौ पच्चीस बोले थे! सोचते हैं, बाद में आते हैं।
+expect: PUL-MOO NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d11-hi-05 ordinary: सिर्फ़ बातचीत, कोई सामान नहीं | hi | ended=true
+C: राम राम बेटा। तुम्हारे पिताजी की तबीयत अब कैसी है?
+S: राम राम दादी, अब ठीक हैं, आपका आशीर्वाद है।
+C: बहुत अच्छा। रविवार को दुकान खुली रहेगी ना? पोते की छुट्टी है, उसे लेकर आऊंगी।
+S: जी दादी, सुबह दस बजे तक खुली रहेगी।
+C: ठीक है, चलती हूँ।
+expect: none
+unresolved: 0
+
+## d11-hr-01 ordinary: aata regular rate pe | hi-rom | ended=false
+C: Beta, paanch kilo aata dena, chakki wala.
+S: Paintalis rupaye kilo hai amma.
+C: Chawalis laga do, har mahine yahin se leti hoon.
+S: Theek hai amma, chawalis.
+C: Haan, chawalis mein de do.
+expect: GRN-ATT AGREED qty=5000 unit=4400 total=22000 decision=yes
+unresolved: 0
+
+## d11-hr-02 ordinary: ande aur doodh list rate pe | hi-rom | ended=true
+C: Do tray ande aur do packet doodh dena, beta.
+S: Ande artalis ki tray, doodh atthais ka packet. Kul ek sau baavan.
+C: Theek hai, ek sau baavan, le lo.
+C: Chalo, jeete raho.
+expect: BAK-EGG AGREED qty=2000 unit=4800 total=9600 decision=yes
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+unresolved: 0
+
+## d11-hr-03 tricky: "chalis kar diya" with tamatar and pyaaz both open | hi-rom | ended=false
+C: Ek kilo tamatar aur ek kilo pyaaz. Kya bhaav hai?
+S: Tamatar paintees, pyaaz paintalis.
+C: Bahut mehenga hai beta, kuch kam karo.
+S: Achha chalo, chalis kar diya.
+C: Kiska chalis? Pyaaz ka? Tamatar toh battees mein do.
+S: Tamatar battees, theek hai.
+C: Theek hai, tamatar battees mein.
+expect: VEG-TOM AGREED qty=1000 unit=3200 total=3200 decision=yes
+expect: VEG-ONI NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## d11-hr-04 tricky: basmati chhoda, sona masoori liya | hi-rom | ended=false
+C: Ek kilo basmati kitne ka hai?
+S: Ek sau bees, maaji.
+C: Itna! Rehne do basmati. Sona masoori hi do, do kilo.
+S: Sona masoori pachpan kilo.
+C: Theek hai, pachpan mein do kilo de do.
+expect: GRN-BAS CANCELLED qty=1000 decision=no
+expect: GRN-RIC AGREED qty=2000 unit=5500 total=11000 decision=yes
+unresolved: 0
+
+## d11-hr-05 ordinary: chai patti ka bhaav tay nahi hua | hi-rom | ended=false
+C: Do packet chai patti chahiye, wahi purani wali.
+S: Ek sau bees ka packet hai, dadaji.
+C: Ek sau das mein doge?
+S: Ek sau pandrah, isse kam nahi hoga.
+C: Hmm, sochta hoon.
+expect: BEV-TEA NEGOTIATING qty=2000 decision=yes
+unresolved: 0
+
+## d11-te-01 ordinary: కందిపప్పు పాత కస్టమర్ ధరకు | te | ended=false
+C: బాబూ, ఒక కిలో కందిపప్పు ఇవ్వు. ఎంత?
+S: నూట యాభై అమ్మా.
+C: నూట నలభై ఐదు చెయ్యి, ఎప్పటినుంచో ఇక్కడే తీసుకుంటున్నాను.
+S: సరే అమ్మా, నూట నలభై ఐదు.
+C: సరే, ఇవ్వు.
+expect: PUL-TOO AGREED qty=1000 unit=14500 total=14500 decision=yes
+unresolved: 0
+
+## d11-te-02 ordinary: పాలు పెరుగు లిస్ట్ ధరకు | te | ended=true
+C: మూడు పాల ప్యాకెట్లు, ఒక పెరుగు ప్యాకెట్ ఇవ్వు నాయనా.
+S: పాలు ఇరవై ఎనిమిది, పెరుగు నలభై. మొత్తం నూట ఇరవై నాలుగు.
+C: సరే, నూట ఇరవై నాలుగు, తీసుకో.
+C: వెళ్ళొస్తాను, జాగ్రత్త.
+expect: DAI-MLK AGREED qty=3000 unit=2800 total=8400 decision=yes
+expect: DAI-CUR AGREED qty=1000 unit=4000 total=4000 decision=yes
+unresolved: 0
+
+## d11-te-03 tricky: ఉల్లిపాయ ధర మారింది, కస్టమర్ ఒప్పుకుంది | te | ended=false
+C: రెండు కిలోల ఉల్లిపాయలు కావాలి. నలభై రెండుకి ఇస్తావా?
+S: సరే అమ్మా, నలభై రెండు.
+C: సరే, తూకం వెయ్యి.
+S: క్షమించండి అమ్మా, ఈ రోజు కొత్త సరుకు, నలభై నాలుగు అవుతుంది.
+C: అయ్యో, సరే నలభై నాలుగే ఇవ్వు.
+expect: VEG-ONI AGREED qty=2000 unit=4400 total=8800 decision=yes
+unresolved: 0
+
+## d11-te-04 tricky: బంగాళాదుంప టమాటా కలిపి ధర | te | ended=false
+C: ఒక కిలో బంగాళాదుంపలు, ఒక కిలో టమాటాలు.
+S: బంగాళాదుంప నలభై, టమాటా ముప్పై ఐదు.
+C: రెండూ కలిపి డెబ్బై చెయ్యి బాబూ.
+S: సరే, రెండూ కలిపి డెబ్బై.
+C: సరే, కట్టు.
+expect: VEG-POT NEGOTIATING qty=1000 decision=yes
+expect: VEG-TOM NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d11-te-05 tricky: నెయ్యి వద్దు, సబ్బులు గుర్తుతెలియని స్వరం ఒప్పుకుంది | te | ended=false
+C: అర లీటరు నెయ్యి ఎంత?
+S: మూడు వందల పది అమ్మా.
+C: అంత ఖరీదా? వద్దు నాయనా, నెయ్యి వద్దు.
+C: సబ్బులు ఎంత?
+S: సబ్బు ముప్పై ఐదు ఒక్కటి.
+C: మూడు తీసుకుంటే ముప్పై మూడు చెయ్యి.
+S: సరే, ముప్పై మూడు చొప్పున, మూడు సబ్బులు తొంభై తొమ్మిది.
+U@0.38: సరే సరే, తొంభై తొమ్మిది ఇచ్చేస్తాం.
+expect: OIL-GHE CANCELLED qty=500 decision=no
+expect: HOU-SOP AGREED qty=3000 unit=3300 total=9900 decision=yes
+unresolved: 0
+
+## d11-tr-01 ordinary: biyyam bulk lo | te-rom | ended=true
+C: Babu, padi kilolu Sona Masoori biyyam kavali. Entha?
+S: Kilo yabhai aidu amma.
+C: Padi kilolu teesukuntunna kada, yabhai moodu cheyyi.
+S: Sare amma, yabhai moodu.
+C: Sare, ade ivvu. Vellostha.
+expect: GRN-RIC AGREED qty=10000 unit=5300 total=53000 decision=yes
+unresolved: 0
+
+## d11-tr-02 ordinary: pasupu karam list rate | te-rom | ended=false
+C: Rendu packet pasupu, oka packet karam ivvu.
+S: Pasupu muppai aidu, karam nalabhai aidu. Motham nuta padihenu.
+C: Sare, nuta padihenu, teesko.
+expect: SPC-TUR AGREED qty=2000 unit=3500 total=7000 decision=yes
+expect: SPC-CHL AGREED qty=1000 unit=4500 total=4500 decision=yes
+unresolved: 0
+
+## d11-tr-03 ordinary: apples ki dhara kudaraledu | te-rom | ended=true
+C: Oka kilo apple entha babu?
+S: Nuta enabhai amma.
+C: Nuta aravai ki isthava?
+S: Nuta debbai last amma.
+C: Sare, repu chustanu.
+expect: FRU-APP NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d11-tr-04 tricky: "ippudu yabhai" rendu items unnappudu | te-rom | ended=false
+C: Oka kilo aratipandlu, oka kilo tamata.
+S: Aratipandlu aravai, tamata muppai aidu.
+C: Konchem thagginchu nayana.
+S: Sare, ippudu yabhai.
+C: Aratipandlu vaddule. Tamata muppai moodu ki isthe teesukunta.
+S: Sare, muppai moodu.
+expect: VEG-TOM AGREED qty=1000 unit=3300 total=3300 decision=yes
+expect: FRU-BAN CANCELLED qty=1000 decision=no
+unresolved: 1
+
+## d11-tr-05 tricky: surf dhara marchadu, customer vaddu annadu | te-rom | ended=true
+C: Oka kilo surf, nuta aidu ki isthava?
+S: Sare, nuta aidu.
+S: Ayyo, sorry amma, kotha stock, nuta padi ey avuthundi.
+C: Ippude nuta aidu annav kada. Detergent vaddu le babu, inkoka shop lo chusukunta.
+expect: HOU-DET CANCELLED qty=1000 decision=no
+unresolved: 0
+
+## d11-mx-01 ordinary: dhaniya and pachimirchi | mix | ended=false
+C: Beta, do packet dhaniya aur pav kilo pachimirchi ivvu.
+S: Dhaniya das ka packet, pachimirchi pav bees rupaye. Total nalabhai.
+C: Sare sare, forty theek hai.
+expect: VEG-COR AGREED qty=2000 unit=1000 total=2000 decision=yes
+expect: VEG-CHI AGREED qty=250 unit=8000 total=2000 decision=yes
+unresolved: 0
+
+## d11-mx-02 ordinary: chana dal old customer rate | mix | ended=true
+C: Two kilo chana dal kavali, beta. Kya rate hai?
+S: Pachaanve per kilo, uncle.
+C: Baanve karo, I have been coming since the shop opened.
+S: Okay uncle, baanve.
+C: Done, baanve. Chalo, bye.
+expect: PUL-CHA AGREED qty=2000 unit=9200 total=18400 decision=yes
+unresolved: 0
+
+## d11-mx-03 tricky: sarson tel accepted by unidentified voice | mix | ended=false
+C: Ek litre sarson ka tel, kitna?
+S: Ek sau sattar, aunty.
+C: One sixty-five chesthava? Pakka customer hoon.
+S: Okay, one sixty-five.
+U@0.5: Haan haan, one sixty-five fine, pack karo.
+expect: OIL-MUS AGREED qty=1000 unit=16500 total=16500 decision=yes
+unresolved: 0
+
+## d11-mx-04 tricky: bundle broken, tea dropped, sugar agreed | mix | ended=false
+C: Ek kilo cheeni aur ek packet chai patti, dono kitne?
+S: Dono milake one sixty, aunty.
+C: Chai patti rehne do, ghar mein hai abhi.
+S: Toh cheeni chawalis rupaye.
+C: Theek hai, cheeni chawalis mein, ivvu.
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+expect: BEV-TEA CANCELLED qty=1000 decision=no
+unresolved: 0
+
+## d11-mx-05 tricky: paneer price revised, not yet accepted | mix | ended=false
+C: Pav kilo paneer, ninety mein ivvu beta.
+S: Okay aunty, ninety.
+C: Good, pack karo.
+S: Sorry aunty, actually three eighty ka rate hai, pav ka ninety-five padega.
+C: Ayyo, abhi ninety bola tha... hmm.
+expect: DAI-PAN NEGOTIATING qty=250 decision=yes
+unresolved: 0

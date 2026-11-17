@@ -7,7 +7,28 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
-## R4. Round 4: acceptance gap closure (latest)
+## R5. Round 5: negotiation failure categories (latest)
+
+- Data: with the owner's approval the blind4 **negotiations** became development data (blind4 meetings and questions stay
+  held-out). Two new independently written sets: dev10 (informal; 30 cases) and dev11 (formal, older customers; 30).
+- First-sight scores (the honest generalisation estimate, typed transcripts only): **dev10 16/30** on the round-4 code
+  (de898ca); **dev11 12/30** on the code after the dev10 fixes (9/30 on de898ca); blind4 negotiations 19/25 (round 4).
+- Fixed by category (engine `negotiation.py`; tests `test_sunday_r5_kirana.py`, each failing on de898ca): price read as
+  a total when the quantity was a condition; order totals and repeated bill totals; Hindi "do" = give after a price or a
+  Devanagari verb/particle; Telugu emphatic numbers and oblique nouns; durations; "paav"/"pav" (quarter vs bread);
+  short forms of a product already named; repeated counts without a unit ("rendu rendu"); implausible small numbers as
+  counts; leading product-less sentences; "leave the X" and choosing one product while declining another; "both"/
+  "together" totals after separate quotes; declining one bundle member; taking back a withdrawn product (same sale, only
+  at the agreed terms); customer deferral ("sochta hoon") → "Not agreed" decision; an unidentified voice never displaces a
+  known party's offer; a product-less price with several open products is unresolved. `decisions.withdraw` now applies a
+  second withdrawal after the customer took the product back (an agreed card is never left after a withdrawal).
+- Results after: blind4 negotiations (development now) 24/25, dev10 30/30, dev11 29/30, blind3 25/25, dev5 40/40,
+  dev6 55/55, main fixtures 121/121. These are development numbers; no held-out improvement is claimed.
+- Not changed (reported): b4-cs-02 expects "Ok done" about one product to accept another product's earlier, unaddressed
+  quote (documented rule: a bare acceptance covers only the offers of the turn it answers); d11-hr-03 expects a live,
+  unagreed product to ask for a decision before the conversation ends (owner decision 1 applies at conversation end).
+
+## R4. Round 4: acceptance gap closure
 
 - The three failing blind3 negotiations were fixed by cause (none came from transcription, normalisation or product
   resolution):
