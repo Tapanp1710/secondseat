@@ -195,3 +195,58 @@ def test_qa_general_questions_call_no_business_tool_through_the_route(app, monke
         called.clear()
         a = c.post("/api/sunday/b/kirana/ask", json={"question": q}).json()
         assert (a["intent"], called, a["figures"]) == ("unknown", [], []), (q, a["answer"])
+
+
+# ───────────── Kirana: a request for a lower price is never an acceptance ─────────────
+
+from secondseat.sunday.negotiation import Utt, analyse as negotiate  # noqa: E402
+from test_sunday_kirana_fixtures import CAT  # noqa: E402
+
+CU, SK = "customer", "shopkeeper"
+
+
+def neg(*turns, ended=False):
+    return negotiate([Utt(i + 1, t[0], t[1], 1.0) for i, t in enumerate(turns)], CAT, ended=ended).transactions
+
+
+@pytest.mark.parametrize("ask", ["konchem tagginchi ivvandi", "tagginchi ivvu", "takkuva ki ivvandi", "discount ivvandi",
+                                 "konchem taggistara? ivvandi", "thoda kam karke de do", "kam karke dedo bhaiya",
+                                 "kam karo na, de do"])
+def test_qa_discount_request_with_a_give_verb_is_not_an_acceptance(ask):
+    """Defect (QA r5): "konchem tagginchi ivvandi" ("reduce it a little and give") became an AGREED sale at the quoted 55 once
+    "ivvandi" was made an acceptance word (new in r5); the Hindi "thoda kam karke de do" had the same flaw before (6eb066b)."""
+    t, = neg((CU, "aidu kilolu biyyam"), (SK, "kilo 55"), (CU, ask))
+    assert t.state != "AGREED" and t.agreed_price_paise is None and t.agreement != "agreed"
+
+
+@pytest.mark.parametrize("turns, price", [
+    ([(CU, "aidu kilolu biyyam"), (SK, "kilo 55"), (CU, "sare ivvandi")], 5500),
+    ([(CU, "aidu kilolu biyyam"), (SK, "kilo 55"), (CU, "konchem tagginchi ivvandi"), (SK, "ledu, 55 final"), (CU, "sare")], 5500),
+    ([(CU, "aloo ek kilo"), (SK, "40 rupaye kilo"), (CU, "thoda kam karo"), (SK, "usse kam nahi milega"), (CU, "theek hai")], 4000),
+])
+def test_qa_control_acceptance_after_a_discount_request_still_counts(turns, price):
+    t, = neg(*turns)
+    assert (t.state, t.agreed_price_paise) == ("AGREED", price)
+
+
+@seeded
+def test_qa_completed_sale_is_never_reopened_by_later_speech(app):
+    from test_sunday_api import revenue, open_decisions, pid, stock
+    from test_sunday_r4_qa import _confirm, _new, _orders, _say
+    c = login(app, RAVI)
+    cid = _new(c)
+    for role, line in [(CU, "2 kg onions"), (SK, "45"), (CU, "ok")]:
+        _say(c, cid, role, line)
+    oni = pid(c, "Onions")
+    s0, r0 = stock(oni["id"]), revenue()
+    assert _orders(cid) == 0
+    [d] = [x for x in open_decisions(c, cid) if x["proposal"]["product_id"] == oni["id"]]
+    assert _confirm(c, d, expected_unit_price_paise=4500, expected_qty_milli=2000, expected_total_paise=9000).status_code == 200
+    assert _orders(cid) == 1 and revenue() == r0 + 9000 and stock(oni["id"]) == s0 - 2000
+    for role, line in [(CU, "no, leave it"), (CU, "actually give the onions, 45 ok"), (SK, "sorry, 50 for onions"),
+                       (CU, "konchem tagginchi ivvandi")]:
+        _say(c, cid, role, line)
+    assert _orders(cid) == 1 and revenue() == r0 + 9000 and stock(oni["id"]) == s0 - 2000
+    assert not [x for x in open_decisions(c, cid) if x["proposal"]["product_id"] == oni["id"] and x["agreement"] == "agreed"]
+    assert _confirm(c, d, expected_unit_price_paise=4500, expected_qty_milli=2000, expected_total_paise=9000).status_code in (200, 409)
+    assert _orders(cid) == 1 and revenue() == r0 + 9000
