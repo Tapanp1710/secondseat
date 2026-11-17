@@ -259,6 +259,27 @@ def test_no_owner_is_invented_from_an_unknown_capitalised_word():
 
 
 # --------------------------------------------------------------------------- meetings through the API
+_CREATED: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_meetings():
+    """Meetings made here are removed afterwards so their (overdue) tasks never leak into other tests' expectations."""
+    yield
+    if not _CREATED:
+        return
+    import psycopg
+    from test_sunday_api import OWNER_URL
+    with psycopg.connect(OWNER_URL) as o:
+        o.execute("set session_replication_role = replica")  # utterances are append-only by trigger: test-database cleanup
+        for cid in _CREATED:
+            for t in ("meeting_outputs", "utterances"):
+                o.execute(f"delete from sd.{t} where conversation_id = %s", (cid,))
+            o.execute("delete from sd.memories where source_type = 'meeting' and source_id like %s", (f"{cid}:%",))
+            o.execute("delete from sd.conversations where id = %s", (cid,))
+    _CREATED.clear()
+
+
 def _make_meeting(c, biz, title, lines, started):
     import psycopg
     from test_sunday_api import OWNER_URL
@@ -269,6 +290,7 @@ def _make_meeting(c, biz, title, lines, started):
                             "speaker_label": spk}).status_code == 200
     with psycopg.connect(OWNER_URL) as o:
         o.execute("update sd.conversations set started_at = %s where id = %s", (started, m["id"]))
+    _CREATED.append(m["id"])
     r = c.post(f"/api/sunday/b/{biz}/conversations/{m['id']}/analyse")
     assert r.status_code == 200, r.text
     return m["id"], r.json()

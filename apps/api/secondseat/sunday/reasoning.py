@@ -118,7 +118,7 @@ _CONTEXT_CUES = {r"cash", r"quiet\w*", r"slow(?:er)?", r"busy", r"busier|quieter
                  r"troubles?", r"headaches?", r"hassles?", r"responsible for", r"looking for", r"finishing", r"go(?:es)? wrong"}
 _BUSINESS_ANCHOR = re.compile(
     r"\b(?:shop|shops|store|business|dukaan|dukan|kottu|angadi|till|counter|customers?|sales?|stock|items?|products?|orders?"
-    r"|suppliers?|vendors?|meetings?|follow[- ]?ups?|clients?|we|our|ours|us|week|weeks|weekend|month|months|year|yesterday"
+    r"|suppliers?|vendors?|meetings?|follow[- ]?ups?|clients?|team|staff|we|our|ours|us|week|weeks|weekend|month|months|year|yesterday"
     r"|lately|recently|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mondays|tuesdays|wednesdays|thursdays|fridays"
     r"|saturdays|sundays|kal|hafte|mahine|vaaram|nela)\b")
 _CTX_IDX = {k: [p in _CONTEXT_CUES for p in v] for k, v in _CUES.items()}
