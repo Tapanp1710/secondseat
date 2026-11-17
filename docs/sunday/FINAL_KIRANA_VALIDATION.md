@@ -7,7 +7,24 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
-## R3. Round 3: final product completion (latest)
+## R4. Round 4: acceptance gap closure (latest)
+
+- The three failing blind3 negotiations were fixed by cause (none came from transcription, normalisation or product
+  resolution):
+  - **b3-en-02** "Both 45 a kilo": a per-unit price with both/each/dono/rendu kuda/రెండూ now applies to every product
+    named together; "both" over three products is unresolved; a total "for both" stays a bundle.
+  - **b3-cs-01**: a bundle inside a multi-price turn is recognised; a bare acceptance covers every standing offer of
+    that turn; bundles stay NEGOTIATING with a decision and no invented split.
+  - **b3-cs-02**: a known party's refusal plus a new price after agreement reopens the sale through owner rule 2
+    (`revised_unaccepted`); an unidentified voice never reopens a sale; the price must be within ½×–2× of the agreed one.
+  - Also: an acceptance said before the products in a turn accepts that turn's standing offers, but never when it is a
+    question, negated ("not ok"), followed by a price complaint, or the turn asks about products (QA fixes).
+- Results: blind3 (now development data) 22 → 25/25; dev5 40/40; main fixtures 121/121; new dev6 26 → 55/55.
+  **Held-out blind4: 19/25 before and after**, so these fixes do not raise the held-out score.
+- Safeguards re-verified through the API (QA): exact-terms confirm, `revised_unaccepted` not confirmable, idempotent
+  confirm, completed sales never overwritten, withdrawals cancel, no stock or revenue change before completion.
+
+## R3. Round 3: final product completion
 
 Owner decisions 1 and 2 are implemented (FINAL_PRODUCT_STATUS.md §2):
 - **Unagreed quote:** `agreement = "not_agreed"`, labelled "Not agreed", and confirming needs the exact terms.

@@ -1,0 +1,232 @@
+# Kirana counter negotiations, blind4: SYNTHETIC multilingual evaluation fixtures (written by hand without reading the
+# negotiation engine or its tests, not recorded speech). Same format as blind3_negotiations.txt; seeded Kirana catalogue
+# (scripts/seed_sunday.py, incl. LOCAL_ALIASES). Expectations follow the owner-approved rules:
+#   * unagreed quoted price at conversation end -> pending decision marked "not agreed": NEGOTIATING decision=yes, no unit
+#   * price revised after agreement -> reopened (NEGOTIATING, no second transaction) until the customer explicitly accepts
+#     the new price, then AGREED at the new price
+#   * "wait, 40 now" without a product -> applies to the single product in context; with several plausible products
+#     nothing is applied (earlier terms stand) and the mention is unresolved
+# Bundles with only a combined price stay NEGOTIATING decision=yes (no per-product price stated). A product the customer
+# declines ("leave it", "rehne do", "vaddu") is CANCELLED. See blind4_notes.md.
+#
+# Format
+#   ## <id> | <lang> | ended=<true|false>
+#   C: / S: / U@<conf>: <text>
+#   expect: <SKU> <STATE> [qty=<milli>] [unit=<paise per catalogue unit>] [total=<paise>] [decision=yes|no] [maxconf=<x>]
+#   expect: none
+#   unresolved: <n>
+
+# ───────────────────────────── English ─────────────────────────────
+
+## b4-en-01 plain list price accepted | en | ended=false
+C: Two kilos of onions please
+S: 45 a kilo, so 90
+C: Okay, pack it
+expect: VEG-ONI AGREED qty=2000 unit=4500 total=9000 decision=yes
+
+## b4-en-02 counter, meet in the middle | en | ended=false
+C: How much is a litre of sunflower oil?
+S: 140
+C: Give it for 130
+S: 135, that's my last price
+C: Fine, 135
+expect: OIL-SUN AGREED qty=1000 unit=13500 total=13500 decision=yes
+
+## b4-en-03 two products, one declined | en | ended=true
+C: One kilo toor dal and half a litre of ghee
+S: Dal is 150, ghee 310 for the half litre
+C: Dal is fine. Ghee is too costly, leave the ghee
+S: Okay, just the dal then
+expect: PUL-TOO AGREED qty=1000 unit=15000 total=15000 decision=yes
+expect: OIL-GHE CANCELLED
+
+## b4-en-04 counter never accepted, conversation ends | en | ended=true
+C: Paneer, quarter kilo
+S: 95 for 250 grams
+C: Last week it was 90 no?
+S: Prices went up, 95 only
+expect: DAI-PAN NEGOTIATING decision=yes
+
+## b4-en-05 bare revision with two products in context | en | ended=false
+C: One kilo onions and one kilo potatoes
+S: Onions 45, potatoes 40
+C: Okay
+S: wait, 50 now
+C: hmm
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+unresolved: 1
+
+## b4-en-06 bundle total countered and accepted, low-confidence bystander | en | ended=false
+C: One bread and two milk packets, all three for 100?
+S: Make it 105 for all three
+U@0.5: okay fine
+C: Okay, 105
+expect: BAK-BRD NEGOTIATING decision=yes
+expect: DAI-MLK NEGOTIATING decision=yes
+
+# ───────────────────────────── Hindi (romanised) ─────────────────────────────
+
+## b4-hi-01 per-kilo counter on a 2 kg order | hi-rom | ended=false
+C: Bhaiya do kilo aata dena
+S: 45 kilo hai, 90 ho gaye
+C: 85 kar do na dono ka
+S: Chalo 85
+C: Theek hai
+expect: GRN-ATT AGREED qty=2000 unit=4250 total=8500 decision=yes
+
+## b4-hi-02 counter refused, customer walks away | hi-rom | ended=true
+C: Ek kilo seb kitne ka?
+S: 180
+C: 150 mein doge?
+S: Nahi, 170 se kam nahi hoga
+C: Rehne do phir
+expect: FRU-APP CANCELLED
+
+## b4-hi-03 named product re-priced after agreement, no re-acceptance | hi-rom | ended=true
+C: Haldi ka ek packet aur lal mirch ka ek packet
+S: Haldi 35, mirch 45
+C: Theek hai dono
+S: Arre ruko, lal mirch 50 ka ho gaya hai
+expect: SPC-TUR AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: SPC-CHL NEGOTIATING decision=yes
+
+## b4-hi-04 two products, one dropped, bulk counter on the other | hi-rom | ended=false
+C: Paanch kilo chawal aur ek kilo basmati
+S: Chawal 55 kilo, basmati 120
+C: Chawal 50 mein do, basmati rehne do
+S: Paanch kilo le rahe ho toh 52 laga dunga
+C: Done, 52
+expect: GRN-RIC AGREED qty=5000 unit=5200 total=26000 decision=yes
+expect: GRN-BAS CANCELLED
+
+# ───────────────────────────── Hindi (Devanagari) ─────────────────────────────
+
+## b4-hd-01 half kilo at list price | hi | ended=false
+C: भैया आधा किलो अदरक कितने का?
+S: 80 रुपये
+C: ठीक है दे दो
+expect: VEG-GIN AGREED qty=500 unit=16000 total=8000 decision=yes
+
+## b4-hd-02 bare revision, single product, customer re-accepts | hi | ended=false
+C: दो पैकेट दही देना
+S: 40 का एक
+C: ठीक है
+S: रुको, अब 42 हो गया, नया रेट आया है
+C: अच्छा चलो 42 ही दे दो
+expect: DAI-CUR AGREED qty=2000 unit=4200 total=8400 decision=yes
+
+## b4-hd-03 counter-offer gap, customer will think about it | hi | ended=true
+C: एक लीटर घी कितने का है?
+S: 620
+C: 580 में दो
+S: 600 से कम नहीं होगा
+C: सोचता हूँ, बाद में आता हूँ
+expect: OIL-GHE NEGOTIATING decision=yes
+
+## b4-hd-04 two products, unknown speaker counters, customer accepts shop prices | hi | ended=false
+C: एक किलो टमाटर और आधा किलो हरी मिर्च
+S: टमाटर 35, मिर्च आधा किलो 40
+U@0.3: 30 में दो
+C: ठीक है, दोनों दे दो
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-CHI AGREED qty=500 unit=8000 total=4000 decision=yes
+
+# ───────────────────────────── Telugu (romanised) ─────────────────────────────
+
+## b4-tr-01 counter on a 2 kg order | te-rom | ended=false
+C: Anna, rendu kilolu kandi pappu entha?
+S: Kilo 150, rendu kilolu 300
+C: 280 ki ivvandi
+S: Sare, 290 teeskondi
+C: Sare
+expect: PUL-TOO AGREED qty=2000 unit=14500 total=29000 decision=yes
+
+## b4-tr-02 two products, one refused after failed counter | te-rom | ended=false
+C: Oka litre nune, oka kilo panchadara
+S: Nune 140, panchadara 44
+C: Nune 130 ki istara?
+S: Ledu, 140 ye
+C: Aithe nune vaddu, panchadara matram ivvandi
+expect: OIL-SUN CANCELLED
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+
+## b4-tr-03 price raised after agreement, customer silent, ends | te-rom | ended=true
+C: Ara kilo vellulli
+S: 110
+C: Sare
+S: Sorry andi, 120, kotha stock
+expect: VEG-GAR NEGOTIATING decision=yes
+
+## b4-tr-04 bare revision with bread and eggs in context | te-rom | ended=false
+C: Oka bread, oka tray gudlu
+S: Bread 45, gudlu 48
+C: Sare
+S: Aagandi, ippudu 50
+C: Deniki 50?
+expect: BAK-BRD AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: BAK-EGG AGREED qty=1000 unit=4800 total=4800 decision=yes
+unresolved: 1
+
+# ───────────────────────────── Telugu (script) ─────────────────────────────
+
+## b4-ts-01 counter on bananas | te | ended=false
+C: రెండు కిలోలు అరటిపండ్లు కావాలి
+S: కిలో 60, రెండు కిలోలు 120
+C: 100 కి ఇవ్వండి
+S: 110 చివరి ధర
+C: సరే 110
+expect: FRU-BAN AGREED qty=2000 unit=5500 total=11000 decision=yes
+
+## b4-ts-02 bundle soap and detergent | te | ended=false
+C: ఒక సబ్బు, ఒక కిలో సర్ఫ్ కలిపి 130 కి ఇస్తారా?
+S: రెండూ కలిపి 140 కి తీసుకోండి
+C: సరే
+expect: HOU-SOP NEGOTIATING decision=yes
+expect: HOU-DET NEGOTIATING decision=yes
+
+## b4-ts-03 counter refused, customer declines | te | ended=true
+C: అర కిలో పనీర్ ఎంత?
+S: 190
+C: 170 కి ఇవ్వండి
+S: కుదరదు అండి
+C: అయితే వద్దు
+expect: DAI-PAN CANCELLED
+
+## b4-ts-04 unknown speaker asks for one too, customer settles | te | ended=false
+C: ఒక ప్యాకెట్ టీ పొడి
+U@0.3: నాకు కూడా ఒకటి
+S: 120
+C: 110 కి ఇవ్వండి
+S: 115 చేస్తా
+C: సరే, 115
+expect: BEV-TEA AGREED qty=1000 unit=11500 total=11500 decision=yes
+
+# ───────────────────────────── Code-switching ─────────────────────────────
+
+## b4-cs-01 Hindi-English counter on 3 kg potatoes | mix | ended=false
+C: Bhaiya 3 kg aloo, rate thoda kam karo
+S: 40 hai, 38 laga dunga
+C: 35 final?
+S: Nahi yaar, 37 last
+C: Ok 37, pack kar do
+expect: VEG-POT AGREED qty=3000 unit=3700 total=11100 decision=yes
+
+## b4-cs-02 Telugu-English, two products, re-priced after agreement and re-accepted, cricket chatter | mix | ended=false
+C: One kg sugar, one litre mustard oil ivvandi
+S: Sugar 44, mustard oil 170
+C: Mustard oil 160 ki ivvandi
+S: Sare, 165
+C: Ok done
+U@0.5: India 3 wickets down ra
+S: Sorry, mustard oil 175 ippudu, rate perigindi
+C: Sare, 175 ye ivvandi
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+expect: OIL-MUS AGREED qty=1000 unit=17500 total=17500 decision=yes
+
+## b4-cs-03 Hindi-English counter left hanging | mix | ended=true
+C: Ek kilo moong dal, kitna hua?
+S: 130
+C: Too much bhai, 115 do
+S: 125 kar sakta hoon
+expect: PUL-MOO NEGOTIATING decision=yes

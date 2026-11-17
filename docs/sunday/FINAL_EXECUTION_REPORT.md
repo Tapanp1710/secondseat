@@ -1,6 +1,45 @@
 # Sunday: execution report
 
-# Part R3. Round 3: final product completion (2026-11-17, latest)
+# Part R4. Round 4: acceptance gap closure (2026-11-17, latest)
+
+Start `30b8f7c` (equal to the remote, clean tree). Scope: meeting decision recall, multilingual question routing, the
+three failing blind negotiations. None of the following happened: cloud services, deployment, a merge into `main`,
+spending, real credentials, real recordings or real people's data.
+
+## R4.1 How the work was done
+1. **Baseline reproduced** on a fresh local database: blind3 exactly as reported in round 3 (decisions 0.917 / 0.647,
+   negotiations 22/25, questions 150/160). Failing examples recorded.
+2. **Evaluation integrity.** The brief asked for the blind3 failures to be analysed, which makes blind3 development
+   data. So a separate author agent wrote a new held-out set, **blind4**, reading only format headers, conventions and
+   the catalogue (no code, tests or other fixtures). The coordinator scored it in aggregate only, once before any
+   change (30b8f7c) and on the merged/final code. Its aggregate baseline (decision recall 0.147, questions 86.3%,
+   negotiations 19/25) was shared with the engineering agents as numbers only, to push for generalisation over
+   blind3 sentences. No blind4 case was seen by anyone tuning the code.
+3. **Three engineering agents in isolated worktrees and throwaway databases** (meetings, questions, Kirana). Each wrote
+   a new development set (dev6) before changing code, fixed causes by class, and added regression tests that fail on
+   30b8f7c. The meetings agent also had three more independent authors write dev7–dev9 and recorded each one's first,
+   untuned score.
+4. **Independent adversarial QA** on the merged code found 8 defects, 5 introduced this round (false Kirana agreements
+   from a questioning/negated "ok", a bare "skip" and "no, here is 500" after a sale; false meeting decisions from
+   reported speech, jokes, hopes and logistics; tasks of a reverted plan left overdue; everyday words routed to sales
+   with figures). All fixed with tests. The QA agent disclosed one slip: a grep glob printed 3 lines of the older
+   held-out negotiation set 1; they were not used.
+5. **Coordinator**: merged with `--no-ff`, resolved two floor-file conflicts by keeping every raised floor, removed two
+   quadratic scans in meeting extraction, added blind4 as a floor test (count-based, no case ids), ran the full
+   regression, updated the documents.
+
+## R4.2 Outcome
+Targets on the held-out blind4 set: decision recall 0.500 and precision 0.895 (not met), action recall 0.643 (not met),
+questions 91.9% (not met), withdrawn decisions current 0 (met), invented owners/deadlines 0 (met), negotiations 19/25
+(unchanged). blind3 (now development data) is 100% everywhere. Details: FINAL_PRODUCT_STATUS.md §3.
+
+## R4.3 Live-voice browser test
+In the full regression the live-voice test failed once: the local speech model heard "one kilogram" as "kill a gram",
+so the engine read 1 g of potatoes for ₹55. The round-3 engine gives the same result on that transcript, so this is
+the known speech flake, not a regression. The safeguard held: the pending decision carried the warning "far from the
+list price … may have been misheard", its confidence was capped at 0.5, and nothing executed. Rerun alone: 3 of 3 passed.
+
+# Part R3. Round 3: final product completion (2026-11-17)
 
 Branch `hackathon/sunday-autonomous-build`. The start commit `c90a90e` was verified equal to the remote, with a clean
 tree. Scope: every locally achievable defect, the four owner decisions, independent QA, and real-world acceptance

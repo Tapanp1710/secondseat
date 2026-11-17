@@ -1,0 +1,1351 @@
+{
+ "_comment": "SYNTHETIC WovenWhale meeting evaluation set (blind4): not real people or data. Written blind (no extraction code, tests or rule docs read). Same schema and conventions as blind3_meetings.json: date (IST meeting date), utterances [[speaker|null, text]] numbered from 1, hand-labelled truth. decisions/reversed: utterance numbers. actions: {u, owner, due}, owner/due null unless STATED (an owner-less action with a stated deadline has owner null). *_optional: acceptable either way. Agreement to another speaker's proposal is labelled at the AGREEMENT utterance; meeting-level decision_alt {\"<labelled u>\": <alternative u>} gives the utterance an extractor may reasonably point to instead (applies wherever the label appears, decisions or reversed). A scorer that ignores it is strict. Conditional agreements that the decision-maker states as a commitment ('yes, if X then Y') ARE decisions. Pure withdrawals without a replacement reverse the earlier decision but are not decisions themselves; withdrawals/corrections that state the replacement are decisions. See blind4_notes.md.",
+ "meetings": [
+  {
+   "id": "b4m01",
+   "lang": "en",
+   "date": "2026-11-23",
+   "title": "Autumn shoot booking",
+   "utterances": [
+    [
+     "Ananya",
+     "The autumn linen kurta shoot keeps slipping, we need to lock it this week."
+    ],
+    [
+     "Kabir",
+     "The Bandra studio has Saturday free, or we could do it outdoors at the farmhouse."
+    ],
+    [
+     "Ananya",
+     "Let's book the Bandra studio for Saturday, outdoor light is too unpredictable this month."
+    ],
+    [
+     "Meera",
+     "Rohit was saying we should shoot the Nehru jackets on the same day."
+    ],
+    [
+     "Ananya",
+     "Fine, add the Nehru jackets to the same shoot."
+    ],
+    [
+     "Kabir",
+     "I'll confirm the studio booking by tomorrow evening."
+    ],
+    [
+     "Meera",
+     "Who's handling the models' travel?"
+    ],
+    [
+     "Ananya",
+     "Meera, please send the shot list to the photographer by Thursday."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     5
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Kabir",
+      "due": "2026-11-24"
+     },
+     {
+      "u": 8,
+      "owner": "Meera",
+      "due": "2026-11-26"
+     }
+    ],
+    "open_questions": [
+     7
+    ]
+   },
+   "decision_alt": {
+    "5": 4
+   },
+   "hard_negatives": [
+    "2 two options laid out, no choice",
+    "4 reported speech ('Rohit was saying we should')",
+    "7 question never answered"
+   ]
+  },
+  {
+   "id": "b4m02",
+   "lang": "en",
+   "date": "2026-11-24",
+   "title": "Returns policy review",
+   "utterances": [
+    [
+     "Rohit",
+     "Palazzo returns hit eleven percent last month, mostly because of sizing."
+    ],
+    [
+     "Priya",
+     "Should we drop free returns altogether?"
+    ],
+    [
+     "Ananya",
+     "No, free returns stay. But we'll add a size chart pop-up on every palazzo page."
+    ],
+    [
+     "Rohit",
+     "Imagine if we charged ninety-nine rupees per return, people would riot."
+    ],
+    [
+     "Priya",
+     "Ha, true."
+    ],
+    [
+     "Priya",
+     "I'll get the size chart designed by Friday."
+    ],
+    [
+     "Rohit",
+     "And exchanges, do we keep those unlimited?"
+    ],
+    [
+     "Ananya",
+     "Let's park exchanges for the next review."
+    ],
+    [
+     "Ananya",
+     "One more thing, starting Monday every returned piece gets photographed before it goes back on the shelf."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     9
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Priya",
+      "due": "2026-11-27"
+     }
+    ],
+    "open_questions": [
+     7
+    ],
+    "questions_optional": [
+     2
+    ]
+   },
+   "hard_negatives": [
+    "2 proposal phrased as a question, rejected",
+    "4 hypothetical / joke ('Imagine if')",
+    "8 deferral ('park')"
+   ]
+  },
+  {
+   "id": "b4m03",
+   "lang": "en",
+   "date": "2026-11-25",
+   "title": "Saree batch launch date",
+   "utterances": [
+    [
+     "Ananya",
+     "Varanasi Silk House says the new saree batch lands on the 3rd."
+    ],
+    [
+     "Kabir",
+     "So we launch on the 5th, that gives us two days for photos."
+    ],
+    [
+     "Ananya",
+     "Okay, let's go with the 5th."
+    ],
+    [
+     "Priya",
+     "Hang on, the 5th is a Saturday and our campaign emails don't go out on weekends."
+    ],
+    [
+     "Ananya",
+     "Right, then make it Friday the 4th instead of the 5th."
+    ],
+    [
+     "Kabir",
+     "Friday works. I'll tell the photographer to deliver the edits by the night of the 3rd."
+    ],
+    [
+     "Priya",
+     "I'll schedule the launch email for the morning of the 4th."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5
+    ],
+    "reversed": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Kabir",
+      "due": "2026-12-03"
+     },
+     {
+      "u": 7,
+      "owner": "Priya",
+      "due": "2026-12-04"
+     }
+    ],
+    "open_questions": []
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 proposal ('So we launch on the 5th')",
+    "3 agreement superseded by u5",
+    "4 objection, not a decision"
+   ]
+  },
+  {
+   "id": "b4m04",
+   "lang": "en",
+   "date": "2026-11-26",
+   "title": "Tote overstock",
+   "utterances": [
+    [
+     "Meera",
+     "Canvas totes are overstocked, we have ninety just sitting in the warehouse."
+    ],
+    [
+     "Rohit",
+     "We could give a tote free with every order above two thousand."
+    ],
+    [
+     "Kabir",
+     "Or bundle it with the dupatta at a small discount."
+    ],
+    [
+     "Ananya",
+     "Let's do the free tote above ₹2,000, but only till stock lasts."
+    ],
+    [
+     "Rohit",
+     "Great. Should we announce it on Instagram?"
+    ],
+    [
+     "Ananya",
+     "Yes, one story and one post, nothing paid."
+    ],
+    [
+     "Meera",
+     "Okay, so I'll update the checkout banner tonight."
+    ],
+    [
+     "Ananya",
+     "Actually hold on, scrap the Instagram post, the story alone is enough."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8
+    ],
+    "reversed": [
+     6
+    ],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-11-26"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     5
+    ]
+   },
+   "decision_alt": {
+    "4": 2,
+    "6": 5
+   },
+   "hard_negatives": [
+    "3 alternative proposal never taken up",
+    "5 question answered in u6",
+    "6 partially withdrawn by u8"
+   ]
+  },
+  {
+   "id": "b4m05",
+   "lang": "en",
+   "date": "2026-11-27",
+   "title": "Linen Mills payment terms",
+   "utterances": [
+    [
+     "Ananya",
+     "Linen Mills wants us to cut their credit period from forty-five days to thirty."
+    ],
+    [
+     "Rohit",
+     "If they hold the per-metre price for six months, I'm fine with thirty days."
+    ],
+    [
+     "Ananya",
+     "Agreed, thirty days, but only if they lock the price till May."
+    ],
+    [
+     "Kabir",
+     "And what if they refuse?"
+    ],
+    [
+     "Ananya",
+     "Then we'll talk again, I don't want to decide that today."
+    ],
+    [
+     "Rohit",
+     "I'll call their sales head on Monday."
+    ],
+    [
+     "Kabir",
+     "Rohit, also ask them about the dye lot mismatch from the last order."
+    ],
+    [
+     "Rohit",
+     "Sure."
+    ],
+    [
+     "Ananya",
+     "And going forward all our linen comes from Linen Mills alone, we stop splitting orders."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     9
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Rohit",
+      "due": "2026-11-30"
+     },
+     {
+      "u": 7,
+      "owner": "Rohit",
+      "due": null
+     }
+    ],
+    "actions_optional": [
+     {
+      "u": 8,
+      "owner": "Rohit",
+      "due": null
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     4
+    ]
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 conditional proposal ('If they hold ... I'm fine')",
+    "3 conditional agreement IS labelled a decision (see notes)",
+    "5 deferral"
+   ]
+  },
+  {
+   "id": "b4m06",
+   "lang": "hi-en",
+   "date": "2026-11-30",
+   "title": "End of season sale",
+   "utterances": [
+    [
+     "Ananya",
+     "Diwali khatam, ab end of season sale ka plan banana hai."
+    ],
+    [
+     "Priya",
+     "Mera suggestion hai flat 30 percent sab pe."
+    ],
+    [
+     "Kabir",
+     "Sab pe nahi, sarees pe margin already bahut kam hai."
+    ],
+    [
+     "Ananya",
+     "Theek hai, sarees ko chhod ke baaki sab pe 30 percent."
+    ],
+    [
+     "Priya",
+     "Sale kab se shuru karein?"
+    ],
+    [
+     "Ananya",
+     "Agle Friday se, das din ke liye."
+    ],
+    [
+     "Kabir",
+     "Main kal tak website ki price list update kar dunga."
+    ],
+    [
+     "Priya",
+     "Aur influencers ko bhi bolna hai kya?"
+    ],
+    [
+     "Ananya",
+     "Aur homepage banner Thursday tak live hona chahiye."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     6
+    ],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Kabir",
+      "due": "2026-12-01"
+     },
+     {
+      "u": 9,
+      "owner": null,
+      "due": "2026-12-03"
+     }
+    ],
+    "open_questions": [
+     8
+    ],
+    "questions_optional": [
+     5
+    ]
+   },
+   "decision_alt": {
+    "4": 2
+   },
+   "hard_negatives": [
+    "2 proposal ('mera suggestion hai')",
+    "3 objection",
+    "8 question left open"
+   ]
+  },
+  {
+   "id": "b4m07",
+   "lang": "hi-en",
+   "date": "2026-12-01",
+   "title": "Packaging upgrade",
+   "utterances": [
+    [
+     "Meera",
+     "Customers complain kar rahe hain ki plastic packaging cheap lagti hai."
+    ],
+    [
+     "Rohit",
+     "Kraft paper boxes pe shift karte hain, per box aath rupaye extra padega."
+    ],
+    [
+     "Ananya",
+     "Haan, chalo kraft boxes pe shift karte hain, January se."
+    ],
+    [
+     "Meera",
+     "Rohit ne pichle hafte bola tha ki cloth pouch aur accha rahega."
+    ],
+    [
+     "Rohit",
+     "Woh toh mazaak tha yaar, pouch ka cost teen guna hai."
+    ],
+    [
+     "Ananya",
+     "Rohit, vendor se teen quotes le aao is Friday tak."
+    ],
+    [
+     "Rohit",
+     "Ji, le aaunga."
+    ],
+    [
+     "Ananya",
+     "Aur haan, har box mein ek handwritten thank-you card bhi daalenge."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     8
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Rohit",
+      "due": "2026-12-04"
+     }
+    ],
+    "actions_optional": [
+     {
+      "u": 7,
+      "owner": "Rohit",
+      "due": null
+     }
+    ],
+    "open_questions": []
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 proposal",
+    "4 reported speech",
+    "5 joke disclaimer"
+   ]
+  },
+  {
+   "id": "b4m08",
+   "lang": "hi-en",
+   "date": "2026-12-02",
+   "title": "Block-print kurta reorder",
+   "utterances": [
+    [
+     "Kabir",
+     "Cotton block-print kurta ke 300 pieces ka order Jaipur ko bhej dete hain."
+    ],
+    [
+     "Ananya",
+     "Haan theek hai, 300 bhej do."
+    ],
+    [
+     "Priya",
+     "Ruko, return rate dekho, medium size mein bahut returns aa rahe hain."
+    ],
+    [
+     "Ananya",
+     "Achha, toh woh 300 wala order abhi cancel, mat bhejo."
+    ],
+    [
+     "Priya",
+     "Main Friday tak medium size ka naya pattern Jaipur se mangwa leti hoon."
+    ],
+    [
+     "Kabir",
+     "Agar naya pattern sahi nikla toh 250 ka order denge, theek?"
+    ],
+    [
+     "Ananya",
+     "Haan, pattern pass hua toh 250."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     7
+    ],
+    "reversed": [
+     2
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Priya",
+      "due": "2026-12-04"
+     }
+    ],
+    "open_questions": []
+   },
+   "decision_alt": {
+    "2": 1,
+    "7": 6
+   },
+   "hard_negatives": [
+    "1 proposal",
+    "4 pure withdrawal (not itself a decision, reverses u2)",
+    "6 conditional proposal phrased as a question"
+   ]
+  },
+  {
+   "id": "b4m09",
+   "lang": "hi-en",
+   "date": "2026-12-03",
+   "title": "COD fee",
+   "utterances": [
+    [
+     "Rohit",
+     "COD orders mein RTO bahut badh gaya hai, 22 percent ho gaya."
+    ],
+    [
+     "Meera",
+     "Kya COD band kar dein?"
+    ],
+    [
+     "Ananya",
+     "Band nahi karenge, lekin COD pe ₹49 fee lagayenge."
+    ],
+    [
+     "Meera",
+     "Yeh kitne din mein live ho sakta hai?"
+    ],
+    [
+     "Rohit",
+     "Developer bol raha tha do din lagenge."
+    ],
+    [
+     "Ananya",
+     "Rohit, Monday tak live karwa do."
+    ],
+    [
+     "Meera",
+     "Main kal subah customers ko email kar dungi ki fee aa rahi hai."
+    ],
+    [
+     "Ananya",
+     "Prepaid pe 5 percent off ka kya karein? Agli meeting mein dekhte hain."
+    ],
+    [
+     "Ananya",
+     "Aur yeh fee sirf ₹1,000 se kam wale orders pe lagegi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     9
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Rohit",
+      "due": "2026-12-07"
+     },
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-12-04"
+     }
+    ],
+    "open_questions": [
+     8
+    ],
+    "questions_optional": [
+     2,
+     4
+    ]
+   },
+   "hard_negatives": [
+    "2 question-proposal rejected in u3",
+    "5 reported speech",
+    "8 question deferred"
+   ]
+  },
+  {
+   "id": "b4m10",
+   "lang": "hi-en",
+   "date": "2026-12-04",
+   "title": "Support hiring",
+   "utterances": [
+    [
+     "Ananya",
+     "Customer support ke liye ek aur banda chahiye, tickets pile ho rahe hain."
+    ],
+    [
+     "Priya",
+     "Pehle part-time le lete hain, teen mahine ke liye."
+    ],
+    [
+     "Kabir",
+     "Part-time se kaam nahi chalega, full-time chahiye."
+    ],
+    [
+     "Ananya",
+     "Chalo full-time hi lete hain, lekin probation teen mahine ka."
+    ],
+    [
+     "Priya",
+     "Main JD aaj shaam tak bana dungi."
+    ],
+    [
+     "Kabir",
+     "Salary range kya rakhein?"
+    ],
+    [
+     "Ananya",
+     "Woh baad mein dekhenge, pehle candidates aane do."
+    ],
+    [
+     "Kabir",
+     "Waise ek AI bot rakh lein toh banda hi nahi chahiye, haha."
+    ],
+    [
+     "Ananya",
+     "Ek aur baat, kal se support ka time subah 10 se shaam 7 rahega."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     9
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Priya",
+      "due": "2026-12-04"
+     }
+    ],
+    "open_questions": [
+     6
+    ]
+   },
+   "decision_alt": {
+    "4": 3
+   },
+   "hard_negatives": [
+    "2 proposal rejected",
+    "7 deferral",
+    "8 joke"
+   ]
+  },
+  {
+   "id": "b4m11",
+   "lang": "hi-en",
+   "date": "2026-12-07",
+   "title": "शादी सीज़न दुपट्टे",
+   "utterances": [
+    [
+     "Ananya",
+     "शादी के सीज़न के लिए नया दुपट्टा कलेक्शन लाना है।"
+    ],
+    [
+     "Priya",
+     "मुझे लगता है हमें बनारसी बॉर्डर वाले मलमल दुपट्टे बनाने चाहिए।"
+    ],
+    [
+     "Ananya",
+     "ठीक है, बनारसी बॉर्डर वाले ही बनाएँगे, पहले 200 पीस।"
+    ],
+    [
+     "Kabir",
+     "कीमत क्या रखेंगे, 699 ही या उससे ज़्यादा?"
+    ],
+    [
+     "Ananya",
+     "899 रखेंगे।"
+    ],
+    [
+     "Kabir",
+     "मैं बुधवार तक वाराणसी वालों से सैंपल मँगवा लूँगा।"
+    ],
+    [
+     "Priya",
+     "अगर रोहित यहाँ होता तो बोलता 999 रखो।"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     5
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Kabir",
+      "due": "2026-12-09"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     4
+    ]
+   },
+   "decision_alt": {
+    "3": 2,
+    "5": 4
+   },
+   "hard_negatives": [
+    "2 proposal ('मुझे लगता है')",
+    "7 hypothetical about an absent person"
+   ]
+  },
+  {
+   "id": "b4m12",
+   "lang": "hi-en",
+   "date": "2026-12-08",
+   "title": "गोदाम का किराया",
+   "utterances": [
+    [
+     "Rohit",
+     "गोदाम का किराया अगले महीने से बीस प्रतिशत बढ़ रहा है।"
+    ],
+    [
+     "Meera",
+     "क्या हम भिवंडी वाले गोदाम में चले जाएँ?"
+    ],
+    [
+     "Ananya",
+     "हाँ, भिवंडी ठीक रहेगा, जनवरी के पहले हफ्ते में शिफ्ट करेंगे।"
+    ],
+    [
+     "Rohit",
+     "मैं कल वहाँ जाकर जगह देख आऊँगा।"
+    ],
+    [
+     "Ananya",
+     "नहीं रुको, भिवंडी नहीं, पहले पुराने मालिक से ही किराए पर बात करेंगे।"
+    ],
+    [
+     "Rohit",
+     "ठीक है, तो मैं शुक्रवार तक मालिक से बात कर लूँगा।"
+    ],
+    [
+     "Meera",
+     "और अगर वो नहीं माने तो?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5
+    ],
+    "reversed": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Rohit",
+      "due": "2026-12-11"
+     }
+    ],
+    "actions_optional": [
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-12-09"
+     }
+    ],
+    "open_questions": [
+     7
+    ]
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 question-proposal",
+    "3 agreement reversed by u5",
+    "4 task made moot by u5 (optional)"
+   ]
+  },
+  {
+   "id": "b4m13",
+   "lang": "hi-en",
+   "date": "2026-12-09",
+   "title": "दिसंबर विज्ञापन बजट",
+   "utterances": [
+    [
+     "Ananya",
+     "इस महीने का विज्ञापन बजट तय करना है।"
+    ],
+    [
+     "Kabir",
+     "पिछले महीने हमने डेढ़ लाख खर्च किया था, ROAS तीन आया।"
+    ],
+    [
+     "Priya",
+     "दो लाख कर देते हैं, दिसंबर में बिक्री अच्छी होती है।"
+    ],
+    [
+     "Ananya",
+     "दो लाख नहीं, पौने दो लाख। और आधा पैसा रील्स पर जाएगा।"
+    ],
+    [
+     "Kabir",
+     "मीरा कह रही थी कि गूगल ऐड्स बंद कर देने चाहिए।"
+    ],
+    [
+     "Ananya",
+     "उस पर अभी कुछ तय नहीं करेंगे।"
+    ],
+    [
+     "Priya",
+     "मैं सोमवार तक रील्स का कैलेंडर भेज दूँगी।"
+    ],
+    [
+     "Ananya",
+     "और दिवाली वाले इन्फ्लुएंसर का कॉन्ट्रैक्ट हम रिन्यू नहीं करेंगे।"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8
+    ],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Priya",
+      "due": "2026-12-14"
+     }
+    ],
+    "open_questions": []
+   },
+   "decision_alt": {
+    "4": 3
+   },
+   "hard_negatives": [
+    "3 proposal",
+    "5 reported speech",
+    "6 explicit deferral"
+   ]
+  },
+  {
+   "id": "b4m14",
+   "lang": "te-en",
+   "date": "2026-12-10",
+   "title": "Hyderabad pop-up",
+   "utterances": [
+    [
+     "Lakshmi",
+     "Hyderabad lo oka pop-up store pettali ani anukuntunnam, Inorbit mall lo space undi."
+    ],
+    [
+     "Ananya",
+     "Rent entha?"
+    ],
+    [
+     "Lakshmi",
+     "Nelaki oka lakh adugutunnaru, minimum rendu nelalu."
+    ],
+    [
+     "Ananya",
+     "Sare, rendu nelalaki teesukundam, January nunchi."
+    ],
+    [
+     "Kabir",
+     "Staff ni ekkada nunchi testam?"
+    ],
+    [
+     "Lakshmi",
+     "Nenu Monday lopala agreement draft pampistanu."
+    ],
+    [
+     "Rohit",
+     "Pop-up lo kurtas maatrame pedadam, sarees vaddu."
+    ],
+    [
+     "Ananya",
+     "Ledu, sarees kuda pettali, Hyderabad lo sarees baaga ammudu avutayi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Lakshmi",
+      "due": "2026-12-14"
+     }
+    ],
+    "open_questions": [
+     5
+    ],
+    "questions_optional": [
+     2
+    ]
+   },
+   "decision_alt": {
+    "4": 1
+   },
+   "hard_negatives": [
+    "1 intention ('anukuntunnam')",
+    "7 proposal rejected in u8"
+   ]
+  },
+  {
+   "id": "b4m15",
+   "lang": "te-en",
+   "date": "2026-12-11",
+   "title": "Courier change",
+   "utterances": [
+    [
+     "Rohit",
+     "Ippudu unna courier valla delivery late avutondi, complaints perigayi."
+    ],
+    [
+     "Meera",
+     "Vere courier ki maaripodama?"
+    ],
+    [
+     "Ananya",
+     "Sare, south orders ki matrame kotha courier vadadam, north lo paatade."
+    ],
+    [
+     "Rohit",
+     "Nenu repu rendu courier companies tho maatladatanu."
+    ],
+    [
+     "Meera",
+     "Kabir annadu Shiprocket better ani."
+    ],
+    [
+     "Ananya",
+     "Chuddam, Rohit report vachaka decide cheddam."
+    ],
+    [
+     "Ananya",
+     "Meera, complaints list ni Wednesday lopala share cheyyi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Rohit",
+      "due": "2026-12-12"
+     },
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-12-16"
+     }
+    ],
+    "open_questions": []
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 question-proposal",
+    "5 reported speech",
+    "6 deferral"
+   ]
+  },
+  {
+   "id": "b4m16",
+   "lang": "te-en",
+   "date": "2026-12-14",
+   "title": "Stole price",
+   "utterances": [
+    [
+     "Priya",
+     "Wool-blend stole ni 1199 nunchi 999 ki tagginchudam ani anukuntunna."
+    ],
+    [
+     "Ananya",
+     "Ok, 999 ki pettu."
+    ],
+    [
+     "Kabir",
+     "999 ante margin chala takkuva, 1099 pedithe better."
+    ],
+    [
+     "Ananya",
+     "Sare, 999 kaadu, 1099 cheyyi."
+    ],
+    [
+     "Priya",
+     "Inko vishayam, stole tho free tote isthe?"
+    ],
+    [
+     "Ananya",
+     "Adi vaddu, tote offer already nadustondi."
+    ],
+    [
+     "Priya",
+     "Nenu ee roju sayantram website lo price change chestanu."
+    ],
+    [
+     "Kabir",
+     "Stole free ga isthe inka fast ga ammudu avutundi, kada?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4
+    ],
+    "reversed": [
+     2
+    ],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Priya",
+      "due": "2026-12-14"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     5
+    ]
+   },
+   "decision_alt": {
+    "2": 1,
+    "4": 3
+   },
+   "hard_negatives": [
+    "2 agreement corrected by u4",
+    "6 rejection without replacement is not a decision",
+    "8 joke"
+   ]
+  },
+  {
+   "id": "b4m17",
+   "lang": "te-en",
+   "date": "2026-12-15",
+   "title": "Spring linen fabric",
+   "utterances": [
+    [
+     "Kabir",
+     "Linen fabric stock 300 metres undi, kani spring collection ki 800 kavali."
+    ],
+    [
+     "Rohit",
+     "Linen Mills ki 500 metres order isdama?"
+    ],
+    [
+     "Ananya",
+     "Isdam, kani sample lo shrinkage 3 percent kante takkuva unte ne."
+    ],
+    [
+     "Kabir",
+     "Sample test nenu Thursday lopala chestanu."
+    ],
+    [
+     "Rohit",
+     "Rate per metre 449 ne na, leka tagginchara?"
+    ],
+    [
+     "Meera",
+     "Last time vallu delivery rendu vaaralu late chesaru."
+    ],
+    [
+     "Ananya",
+     "Anduke, payment delivery ayina tarvata ne isdam."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     7
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Kabir",
+      "due": "2026-12-17"
+     }
+    ],
+    "open_questions": [
+     5
+    ]
+   },
+   "decision_alt": {
+    "3": 2
+   },
+   "hard_negatives": [
+    "2 question-proposal",
+    "3 conditional agreement IS labelled a decision",
+    "6 observation"
+   ]
+  },
+  {
+   "id": "b4m18",
+   "lang": "te-en",
+   "date": "2026-12-16",
+   "title": "క్రిస్మస్ ఆఫర్",
+   "utterances": [
+    [
+     "Ananya",
+     "క్రిస్మస్ కి ఏదైనా ఆఫర్ పెడదామా?"
+    ],
+    [
+     "Priya",
+     "లినెన్ షర్ట్ మీద ఇరవై శాతం తగ్గింపు పెడదాం."
+    ],
+    [
+     "Ananya",
+     "సరే, లినెన్ షర్ట్ మీద ఇరవై శాతం, ఇరవై నాలుగు నుంచి ముప్పై ఒకటి వరకు."
+    ],
+    [
+     "Kabir",
+     "నెహ్రూ జాకెట్ మీద కూడా పెడితే?"
+    ],
+    [
+     "Ananya",
+     "వద్దు, జాకెట్ స్టాక్ తక్కువ ఉంది."
+    ],
+    [
+     "Priya",
+     "నేను శుక్రవారం లోపల బ్యానర్లు రెడీ చేస్తాను."
+    ],
+    [
+     "Kabir",
+     "రోహిత్ అన్నాడు ఈమెయిల్ కూడా పంపాలని."
+    ],
+    [
+     "Ananya",
+     "సరే, ఈమెయిల్ కూడా పంపుదాం. కబీర్, నువ్వు అది చూసుకో."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     8
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Priya",
+      "due": "2026-12-18"
+     },
+     {
+      "u": 8,
+      "owner": "Kabir",
+      "due": null
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     1,
+     4
+    ]
+   },
+   "decision_alt": {
+    "3": 2,
+    "8": 7
+   },
+   "hard_negatives": [
+    "1 open invitation",
+    "2 proposal",
+    "5 rejection, not a decision",
+    "7 reported speech"
+   ]
+  },
+  {
+   "id": "b4m19",
+   "lang": "te-en",
+   "date": "2026-12-17",
+   "title": "ఫోటోగ్రాఫర్ మార్పు",
+   "utterances": [
+    [
+     "Meera",
+     "ఇప్పటి ఫోటోగ్రాఫర్ ఫోటోలు ఎప్పుడూ లేట్ గా ఇస్తున్నాడు."
+    ],
+    [
+     "Ananya",
+     "జనవరి నుంచి కొత్త ఫోటోగ్రాఫర్ ని తీసుకుందాం."
+    ],
+    [
+     "Kabir",
+     "కానీ జనవరి షూట్ కి ఆయన అడ్వాన్స్ ఇప్పటికే తీసుకున్నాడు."
+    ],
+    [
+     "Ananya",
+     "అలా అయితే ఆ నిర్ణయం వెనక్కి, ఇంకో నెల ఆయనతోనే కొనసాగిద్దాం."
+    ],
+    [
+     "Meera",
+     "నేను ఈ రోజే ఆయనకి డెడ్‌లైన్ గురించి మెయిల్ చేస్తాను."
+    ],
+    [
+     "Kabir",
+     "ఆయన మళ్ళీ లేట్ చేస్తే ఏం చేద్దాం?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4
+    ],
+    "reversed": [
+     2
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Meera",
+      "due": "2026-12-17"
+     }
+    ],
+    "open_questions": [
+     6
+    ]
+   },
+   "hard_negatives": [
+    "2 decision later withdrawn",
+    "3 objection"
+   ]
+  },
+  {
+   "id": "b4m20",
+   "lang": "te-en",
+   "date": "2026-12-18",
+   "title": "ఇయర్-ఎండ్ స్టాక్ ఆడిట్",
+   "utterances": [
+    [
+     "Rohit",
+     "సంవత్సరం చివర్లో stock audit చేయాలి."
+    ],
+    [
+     "Ananya",
+     "డిసెంబర్ ఇరవై ఎనిమిది న audit చేద్దాం."
+    ],
+    [
+     "Rohit",
+     "ఆ రోజు orders ఆపేద్దామా?"
+    ],
+    [
+     "Meera",
+     "ఆపడం వద్దు, website లో dispatch delayed అని బ్యానర్ పెడితే చాలు."
+    ],
+    [
+     "Ananya",
+     "మీరా చెప్పింది కరెక్ట్, బ్యానర్ పెడదాం, orders ఆపము."
+    ],
+    [
+     "Rohit",
+     "నేను audit కి ఇద్దరు temp staff ని ఇరవై ఐదు లోపల arrange చేస్తాను."
+    ],
+    [
+     "Meera",
+     "బ్యానర్ నేను ఇరవై ఏడు రాత్రి పెడతాను."
+    ],
+    [
+     "Kabir",
+     "audit తర్వాత పార్టీ ఉందా లేదా?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     2,
+     5
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Rohit",
+      "due": "2026-12-25"
+     },
+     {
+      "u": 7,
+      "owner": "Meera",
+      "due": "2026-12-27"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": [
+     3,
+     8
+    ]
+   },
+   "decision_alt": {
+    "5": 4
+   },
+   "hard_negatives": [
+    "3 question-proposal, rejected",
+    "4 counter-proposal (agreed at u5)",
+    "8 joke question"
+   ]
+  }
+ ]
+}

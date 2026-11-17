@@ -11,7 +11,13 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 3, final product completion, 2026-11-17 (latest):**
+**Round 4, acceptance gap closure, 2026-11-17 (latest):** blind set 3 became development data (all 100% now); a new
+held-out set, blind4, is the honest measure: meeting decisions P 0.895 / R 0.500, actions R 0.643, questions 91.9%,
+negotiations 19/25, withdrawn decisions current 0, invented owners/deadlines 0. Targets for decision recall/precision,
+action recall and question routing are **not met** on blind4. See FINAL_PRODUCT_STATUS.md §3–§4 and the Part R4 /
+§R4 sections of the other FINAL_* documents. Still not production-ready; no real-world validation.
+
+**Round 3, final product completion, 2026-11-17:**
 - **Start with:** docs/sunday/FINAL_PRODUCT_STATUS.md (readiness, owner decisions, targets and gaps), then
   FINAL_ACCEPTANCE_MATRIX.md, FINAL_TEST_REPORT.md (Part R3), FINAL_EXECUTION_REPORT.md (Part R3),
   FINAL_KIRANA_VALIDATION.md and FINAL_WOVENWHALE_VALIDATION.md (§R3).

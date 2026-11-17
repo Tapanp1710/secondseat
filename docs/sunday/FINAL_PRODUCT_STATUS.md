@@ -1,6 +1,6 @@
 # Sunday: final product status
 
-Date 2026-11-17, after round 3 (final product completion). Branch `hackathon/sunday-autonomous-build`.
+Date 2026-11-17, after round 4 (acceptance gap closure); round 3 was the final product completion. Branch `hackathon/sunday-autonomous-build`.
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
@@ -14,14 +14,15 @@ What is true:
     (with the exact terms), edit, clarify, defer or reject it. A sale changes stock and revenue exactly once.
   - **WovenWhale:** record, upload or type a meeting. Get decisions with a lifecycle, action items, owners, deadlines
     and evidence. These go into memory and answer questions with sources.
-- Every round-3 change has regression tests, and an independent QA pass reviewed the integrated branch.
+- Every round-3 and round-4 change has regression tests, and an independent QA pass reviewed each integrated branch.
 
 What is not true yet:
 - No real shop, meeting or participant has been used.
 - Sarvam (transcription and diarisation) and any real LLM have only been exercised with mocks.
 - Nothing is deployed. DEPLOYMENT_APPROVAL_CHECKLIST.md is unchanged and not approved.
-- Two engineering targets are not met on the independent blind set: meeting decision recall, and Hindi/Telugu
-  question routing (§3).
+- On a new held-out set written during round 4 (blind4), three targets are still not met: meeting decision recall and
+  precision, action recall, and question routing. Blind set 3 now scores 100%, but it was used for development in
+  round 4, so that is not evidence of generalisation (§3).
 
 ## 2. Owner-approved product decisions (implemented)
 
@@ -34,46 +35,62 @@ What is not true yet:
 
 ## 3. Engineering targets and measured results
 
-All figures are **synthetic**. The honest measure is the round-3 **blind set**: 20 meetings, 25 negotiations and 160
-questions, written by a separate author who never read the code, before any round-3 change was merged. It was
-scored three times, in aggregate only: before, after wave 1, and final. It was never used for tuning.
+All figures are **synthetic**. Two sets matter:
+- **blind3** (round-3 blind set, 20 meetings / 25 negotiations / 160 questions). At the start of round 4 its failures
+  were analysed in the open and fixed by class, so it became **development data**. Its scores below show the
+  specific failures are fixed, not that the fixes generalise.
+- **blind4** (new held-out set: 20 meetings with 34 gold decisions, 25 negotiations, 160 questions). A separate author
+  wrote it during round 4 without reading any code, test or other fixture. It was scored in aggregate only: once
+  before round 4 (30b8f7c) and on the merged and final code. Nothing was changed in response to its numbers. **This is
+  the honest measure.**
 
-| Measure | Before (c90a90e) | Final | Target | Met |
+| Measure | Target | blind3 before → after (dev) | **blind4 before → after (held-out)** | Met on blind4 |
 |---|---|---|---|---|
-| Meeting decisions: precision | 0.333 | **0.917** | ≥ 0.90 | yes |
-| Meeting decisions: recall | 0.176 | **0.647** | ≥ 0.80 | **no** |
-| Action items: precision / recall | 0.929 / 0.897 | **1.000 / 0.931** | ≥ 0.90 / 0.90 | yes |
-| Withdrawn decisions still current | 5 | **1** | 0 | **no** |
-| Invented owners / deadlines | 0 / 0 | **0 / 0** | 0 | yes |
-| Negotiations | 18/25 | **22/25** | — | — |
-| Hindi/Telugu/English questions | 126/160 (78.8%) | **150/160 (93.75%)** | ≥ 95% | **no** |
-| Questions routed confidently to the wrong function | 21 | **4** | as low as possible | — |
+| Meeting decisions: precision | ≥ 0.90 | 0.917 → 1.000 | 0.833 → **0.895** | **no** (17 of 19) |
+| Meeting decisions: recall | ≥ 0.80 | 0.647 → 1.000 | 0.147 → **0.500** | **no** (17 of 34) |
+| Action items: precision / recall | ≥ 0.90 / 0.90 | 1.000 / 0.931 → 1.000 / 1.000 | 0.895 / 0.607 → **0.900 / 0.643** | precision yes, **recall no** |
+| Withdrawn decisions still current | 0 | 1 → 0 | 1 → **0** | yes |
+| Invented owners / deadlines | 0 | 0 / 0 → 0 / 0 | 0 / 0 → **0 / 0** | yes |
+| Deadlines recall | — | 1.0 → 1.0 | 0.75 → 0.882 | — |
+| Open questions: precision / recall | — | 0.90 / 0.818 → 1.0 / 1.0 | 0.778 / 0.778 → 0.833 / **0.556** | recall fell |
+| Negotiations | 25/25 if achievable | 22/25 → **25/25** | 19/25 → **19/25** | — |
+| Questions (6 language families) | ≥ 95% | 150/160 → 160/160 | 138/160 (86.3%) → **147/160 (91.9%)** | **no** |
+| Questions routed confidently wrong | as low as possible | 4 → 0 | 11 → 8 | — |
 
-**Independent development data.** A second outside author wrote 30 meetings, 240 questions and 40 negotiations. The
-improvement agents first measured the existing code on it:
-- meeting decisions P 0.70 / R 0.32;
-- questions 83.8%;
-- negotiations 72.5%.
+blind4 questions by family, before → after: en 14 → 18/20, hi-deva 27 → 29/30, hi-rom 25 → 26/30, mix 17 → 18/20,
+te-rom 27 → 28/30, te-tel 28 → 28/30. No family regressed.
 
-They then held back a third of it as a check set:
-- meeting decisions on the check set rose only from P 0.33 / R 0.14 to P 0.50 / R 0.29;
-- questions on the check set rose from 85% to 87.5%.
-
-Development sets now score near 100%, but that reflects tuning, not generalisation.
+**Generalisation evidence from development data (first score of each new set, before it was used for tuning):**
+- Meetings: three further independently written sets (dev7–dev9) each scored decision recall of about 0.40 at first
+  sight (P 0.86–0.90), against about 0.10 on the round-3 code. blind4 (0.50) agrees.
+- Questions: dev6 parts written after earlier fixes scored 54/67 and 34/53 at first sight; fresh plain-English
+  phrasing generalises least.
+- Negotiations: the Kirana fixes target classes (shared "both" prices, bundles inside multi-price turns, retraction
+  after agreement, acceptance before products) that blind4 evidently exercises little: 19/25 before and after.
 
 ## 4. Remaining engineering work (local; no owner input needed; not done)
 
-1. **Meeting decisions on unseen phrasing.** This is the weakest area: blind recall is 0.647, and one withdrawn
-   decision is still current. The extractor is rule-based (dialogue acts plus a lifecycle state machine). Closing the
-   gap probably needs a learned classifier trained on reviewed real meetings, or many more independently written
-   examples.
-2. **Hindi/Telugu question routing.** It reaches 93.75% on the blind set (romanised Hindi 24/30 is the weakest), with
-   4 questions confidently routed to the wrong function. It relies on a curated vocabulary, not translation.
-3. **Negotiations.** 3 of the 25 blind negotiations fail. The case IDs are recorded in
-   `test_sunday_r3_blind3_eval.py` and were not examined, to keep the set clean.
-4. Insights and Ask list products using a 5-day horizon; the proactive alert uses `low_stock_days_cover` (default 3).
+1. **Meeting decisions on unseen phrasing** (blind4 R 0.50, P 0.895; actions R 0.643; open-question recall 0.556).
+   The extractor is rule-based (dialogue acts plus a lifecycle state machine). Each new author brings phrasings the
+   rules have not seen, and three independent sets show first-sight recall levelling off around 0.40–0.50. Reaching
+   0.80 probably needs a learned or local-model decision classifier, with the rules kept as a precision guard and
+   trained or checked on reviewed real meetings. That is a design change and was not made this round.
+2. **Question routing** (blind4 91.9%, 8 confidently wrong). Routing is cue-based over a curated vocabulary; plain
+   English paraphrases are the weakest. Known older misroutes: "Recipe for dal makhani?" (a catalogue product match
+   overrides the out-of-scope check), "What time does the bank close today?" and "What should I cook for dinner
+   today?" (today's-attention answer).
+3. **Negotiations** (blind4 19/25). Known open cases, all older than round 4: a price before a "do you want salt
+   also?" offer attaches to the next product named; "ok 90 for milk and bread" (price before products) is not
+   recognised as a bundle; "ok 55" after two products were priced in one turn is matched to the last-touched product;
+   "rehne do" with several open items cancels only the latest.
+4. **Meeting extraction speed.** Round 4 added about 30 patterns: a 1000-utterance meeting now takes about 0.4 s
+   (0.22 s before) on the development machine. The 1.0 s performance test passed in every full run, but the QA agent
+   saw it exceed 1.0 s in 3 of 4 isolated runs on a loaded machine. An optimisation pass (keyword prefilters) is needed.
+5. Older meeting precision cases: "Agreed, totally." after a plain statement becomes a decision; a third person's
+   "Wait, no, I disagree" after "Sounds good" leaves the decision accepted; "I'll probably look at…" becomes a task.
+6. Insights and Ask list products using a 5-day horizon; the proactive alert uses `low_stock_days_cover` (default 3).
    The quantities are identical, but which products are listed can differ.
-5. The demo seed has no staff account, so the browser checks the owner-only redaction action with a simulated role.
+7. The demo seed has no staff account, so the browser checks the owner-only redaction action with a simulated role.
    The API's 403 for staff is covered by backend tests.
 
 ## 5. Decisions still open for the owner (new, not covered by the four approved decisions)
@@ -82,6 +99,8 @@ Development sets now score near 100%, but that reflects tuning, not generalisati
   Should it be?
 - Bundles: an accepted bundle is labelled agreed, although its per-product split is only proposed. Should bundles also
   require explicit terms?
+- Conditional commitments in meetings ("If the samples look good, we're going with Jaipur"): today they are not
+  decisions (an existing rule). The blind4 author counted 3 conditional commitments as decisions. Which should it be?
 - The Insights/Ask listing horizon (5 days) and the proactive alert threshold (3 days of cover): unify them or keep both?
 - Confirm the proposed real-world acceptance thresholds (KIRANA_REAL_WORLD_VALIDATION.md §4a,
   WOVENWHALE_REAL_WORLD_VALIDATION.md) and choose a retention period (`SUNDAY_TRANSCRIPT_RETENTION_DAYS`).

@@ -1,5 +1,9 @@
 """Round-3 blind evaluation sets (fixtures/*_blind3.*): written by a separate author who never read the engine code, before
-any round-3 change was merged. HELD-OUT: never tune against them. Synthetic text only; no real-world accuracy implied.
+any round-3 change was merged. Synthetic text only; no real-world accuracy implied.
+
+ROUND 4: these sets are now DEVELOPMENT data. Their failures were analysed in the open and fixed at the start of round 4,
+so their scores (all 1.0 / 25 of 25 / 160 of 160) no longer measure generalisation. The held-out measure is blind4
+(test_sunday_r4_blind4_eval.py). The round-3 history below is kept for the record.
 
 Scored three times by the coordinator only (aggregate numbers): on c90a90e (before), after the first round-3 merge, and
 after the round-3c generalisation round (final). The floors below are the final measured values, so a drop is a regression.

@@ -1,6 +1,6 @@
 # Sunday: final acceptance matrix
 
-Date 2026-11-17, after round 3. Every feature has exactly one classification:
+Date 2026-11-17, after round 4 (acceptance gap closure). Every feature has exactly one classification:
 
 | Classification | Meaning |
 |---|---|
@@ -12,7 +12,9 @@ Date 2026-11-17, after round 3. Every feature has exactly one classification:
 | **Blocked by owner** | Blocked by owner input: cannot proceed without an account, a key, consent or approval |
 
 Synthetic and real-world validation are never combined: **no feature has real-world evidence**. Accuracy figures below
-come from the round-3 blind set (written by an outside author who never read the code) unless stated otherwise.
+come from the round-4 held-out set **blind4** (written by an outside author who never read the code, tests or other
+fixtures) unless stated otherwise. Blind set 3 became development data in round 4 and now scores 100%; it is quoted only
+as "blind3 (dev)".
 
 ## Platform and security
 
@@ -45,7 +47,9 @@ come from the round-3 blind set (written by an outside author who never read the
 | Sarvam Saaras v4 transcription and diarisation | Externally unverified (mocks only); live testing Blocked by owner (key) |
 | Speaker identification (enrolled shopkeeper) | Synthetically validated (synthetic voices only) |
 | Unknown speakers never guessed | Locally verified |
-| Product, quantity, price, counteroffer, bundle, distributive and multilingual negotiation | Partial: blind 22/25; development fixtures 121/121 |
+| Product, quantity, price, counteroffer, bundle, distributive and multilingual negotiation | Partial: blind4 19/25; blind3 (dev) 25/25; development fixtures 121/121, dev5 40/40, dev6 55/55 |
+| Shared per-unit price over several products ("both 45 a kilo", dono, rendu kuda); bundle inside a multi-price turn; one acceptance covering a turn's offers; acceptance before products in a turn | Synthetically validated (dev6, QA adversarial tests); never agrees on a questioning, negated or complaining "ok" |
+| Refusal plus new price after agreement reopens the sale through owner rule 2 (only a known party, price within ½×–2× of the agreed one) | Synthetically validated |
 | Not agreed decisions (owner decision 1) | Locally verified |
 | Revised price → needs clarification → customer acceptance → confirm (owner decision 2) | Locally verified |
 | Product-less revision ("wait, 40 now") only with one product in context | Locally verified |
@@ -62,10 +66,12 @@ come from the round-3 blind set (written by an outside author who never read the
 | Upload, live chunks, typed lines; audio validation; failed transcription creates nothing | Locally verified |
 | Speaker attribution never invented ("Unknown speaker" without verified separation) | Locally verified |
 | Decision lifecycle (proposed/accepted/rejected/withdrawn/superseded/needs clarification), evidence, relationships, cross-meeting supersession | Locally verified (storage, API, UI) |
-| Decision extraction accuracy | Partial: blind P 0.917 / R 0.647 (target R 0.80 not met); 1 withdrawn decision still current |
-| Action items | Synthetically validated: blind P 1.000 / R 0.931 |
-| Owners and deadlines never invented | Synthetically validated: 0 on every set |
-| Open questions vs commitments | Synthetically validated: blind P 0.90 / R 0.818 |
+| Decision extraction accuracy | Partial: blind4 P 0.895 / R 0.500 (targets P 0.90 and R 0.80 not met); blind3 (dev) 1.0 / 1.0; first-sight recall on three other independent sets about 0.40 |
+| Withdrawn or superseded decisions never current (status-quo reverts, "rehne do", "vaddu"; their tasks cancelled) | Synthetically validated: 0 kept on blind4 and every development set; storage and retrieval Locally verified |
+| Reported speech, jokes, hopes, hypotheticals, conditionals and meeting logistics are not decisions | Synthetically validated (QA adversarial tests) |
+| Action items | Partial: blind4 P 0.900 / R 0.643 (recall target 0.90 not met); blind3 (dev) 1.0 / 1.0 |
+| Owners and deadlines never invented | Synthetically validated: 0 on every set, including blind4 |
+| Open questions vs commitments | Partial: blind4 P 0.833 / R 0.556 (recall fell from 0.778 in round 4) |
 | Current-only retrieval in Ask, memory, overdue actions and reports | Locally verified |
 | Meeting search isolated across businesses and meetings | Locally verified |
 | Real meeting accuracy | Blocked by owner (consenting participants) |
@@ -75,8 +81,9 @@ come from the round-3 blind set (written by an outside author who never read the
 | Feature | Classification |
 |---|---|
 | The nine owner questions answered from SQL with IST windows and same-business sources | Locally verified |
-| Hindi/Telugu/English/code-mixed routing with language identification, confidence and clarification | Partial: blind 150/160 (93.75%; target 95% not met); 4 confidently wrong |
-| Out-of-scope questions get unknown or clarify, not a business intent | Locally verified (curated list) |
+| Hindi/Telugu/English/code-mixed routing with language identification, confidence and clarification | Partial: blind4 147/160 (91.9%; target 95% not met), 8 confidently wrong; blind3 (dev) 160/160 |
+| A reference with nothing to refer to ("woh wala kitne ka hai?", "daani sangathi enti?") gets a clarification asking for the name, with no figures | Locally verified (answer path) |
+| Out-of-scope questions get unknown or clarify, not a business intent (incl. personal finance, general knowledge, everyday words like cash/busy/deals without business context) | Locally verified (curated list); known older misroutes listed in FINAL_PRODUCT_STATUS.md §4 |
 | Ask is read-only; clarification never mutates or calls an LLM | Locally verified |
 | Contradictory memories surfaced; history vs current with dates and sources; tenant-isolated retrieval | Locally verified |
 | Malformed or ungrounded LLM output rejected (invented numbers, ids, names, action claims, JSON/tool-call text, oversize) | Locally verified (stub LLM) |

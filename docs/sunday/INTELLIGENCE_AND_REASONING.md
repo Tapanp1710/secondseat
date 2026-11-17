@@ -136,7 +136,10 @@ Pipeline (`reasoning.ask`):
   (e) a Hindi / Telugu price / stock question naming nothing at all is a clarification (reason "no product named").
   Product matching ignores English words for fuzzy matches ("shop" is not "soap") and reads Telugu / Hindi oblique and
   plural forms (పాల = పాలు, ullipayalu = ullipaya, आटे = आटा). Development data: `fixtures/ask_questions_dev6.json`
-  (319 questions, `tests/test_sunday_r4_ask.py`).
+  (319 questions, `tests/test_sunday_r4_ask.py`). (f) QA: everyday cue words (cash, busy, quiet, slow, profit, earn,
+  deals, trouble, responsible for, looking for ...) count only when the question also mentions the business (shop,
+  store, customers, we / our, team, staff, a day or week); "bank account", "amazon", "flipkart" are out of scope.
+  Measured on the held-out blind4 set (aggregate only): 138/160 → 147/160 (91.9%), confidently wrong 11 → 8.
 
 Development sets (written by other authors before the rules, never the held-out `*_blind*` sets):
 `fixtures/ask_questions_dev.json` (`tests/test_sunday_r3_lang.py`) and `fixtures/ask_questions_dev5.json` (240 questions,

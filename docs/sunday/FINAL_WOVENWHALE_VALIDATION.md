@@ -7,7 +7,32 @@ Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence
 - **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
   mocked; live Sarvam accuracy is **not verified**.
 
-## R3. Round 3: final product completion (latest)
+## R4. Round 4: acceptance gap closure (latest)
+
+- New decision acts in `meeting_extract.py`, in English, Hindi and Telugu:
+  - announced plans (first-person-plural future with a business verb, Hindi "-enge", Telugu "-stunnam/-stam");
+  - revisions by whoever stated or accepted the decision ("21 days instead of 30", "₹80,000 nahi", "80 kaadu");
+  - status-quo reverts ("phir rehne do … pehle ki tarah"), which withdraw the earlier decision and cancel its tasks;
+  - short and anaphoric agreements ("let's do that", "ade cheddam");
+  - named Hindi/Telugu imperatives as actions, and more relative deadlines.
+- QA removed false decisions from reported speech, jokes, hopes and meeting logistics.
+- Results (decision P / R):
+
+  | Set | Before | After |
+  |---|---|---|
+  | blind3 (now development data) | 0.917 / 0.647 | 1.0 / 1.0 |
+  | dev5 | 0.895 / 0.773 | 1.0 / 1.0 |
+  | dev6–dev9, first unseen score | — | recall about 0.40 |
+  | **blind4 (held-out)** | **0.833 / 0.147** | **0.895 / 0.500** |
+
+  - blind4 actions: 0.895 / 0.607 → 0.900 / 0.643.
+  - blind4 open questions: 0.778 / 0.778 → 0.833 / 0.556 (recall fell).
+  - Withdrawn decisions current: 1 → 0. Invented owners and deadlines: 0.
+- **Targets not met:** decision recall 0.80, decision precision 0.90 and action recall 0.90 on held-out text.
+  Rule-based extraction levels off around 0.40–0.50 recall on new authors' phrasing (FINAL_PRODUCT_STATUS.md §4).
+- Meeting extraction is about 1.8× slower: 0.4 s per 1000 utterances.
+
+## R3. Round 3: final product completion
 
 **Architecture.** Decision extraction now has two stages:
 1. Each sentence gets a dialogue act: question, reported speech, injected command, withdrawal, correction, decision,
