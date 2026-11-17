@@ -1,0 +1,274 @@
+# dev10 negotiations: development validation set. SYNTHETIC counter conversations, fictional customers.
+# Authored independently per AUTHOR_SPEC round 5. Catalogue = Sharma Kirana Store demo list (SKU, unit, list price).
+# qty in thousandths of the catalogue unit; unit in paise per catalogue unit; total in paise.
+# 30 cases: 5 per lang (en, hi, hi-rom, te, te-rom, mix); 15 ordinary, 15 tricky (tricky ones say so in the description).
+
+## d10-en-01 ordinary potatoes small haggle | en | ended=true
+C: aloo how much today bhaiya
+S: 40 a kilo
+C: give 2 kilo. 38 na, regular customer
+S: ok ok 38, fine
+C: done, pack it. bye
+expect: VEG-POT AGREED qty=2000 unit=3800 total=7600 decision=yes
+unresolved: 0
+
+## d10-en-02 ordinary sugar and salt | en | ended=false
+C: sugar 5 kilo and 1 kilo salt
+S: sugar 44, salt 25
+C: 5 kilo sugar I'm taking, make it 42?
+S: fine 42 for you. salt 25 only, no less
+C: ok fine, both
+expect: SPC-SUG AGREED qty=5000 unit=4200 total=21000 decision=yes
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+unresolved: 0
+
+## d10-en-03 tricky shopkeeper raises ghee after agreement, customer leaves | en | ended=true
+C: one litre ghee
+S: 620
+C: 600 and I'll take it
+S: ok 600
+S: arre sorry sorry, this is new stock, 640 now
+C: hmm. let me think, I'll come back
+expect: OIL-GHE NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d10-en-04 tricky wait-40 with two products agreed | en | ended=true
+C: onion and tomato rate?
+S: onion 45, tomato 35
+C: ok 1 kg each then
+S: wait, 40 now
+C: achha ok bye
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+unresolved: 1
+
+## d10-en-05 ordinary paneer too costly, dropped | en | ended=true
+C: half kilo paneer, how much
+S: 380 a kilo, so 190
+C: too much yaar. leave it
+expect: DAI-PAN CANCELLED qty=500 decision=no
+unresolved: 0
+
+## d10-hi-01 ordinary atta 10 kilo | hi | ended=true
+C: भैया आटा दस किलो देना, क्या भाव है
+S: पैंतालीस रुपये किलो
+C: दस किलो ले रहा हूँ, 43 लगाओ
+S: चलो 43 ले लो
+C: ठीक है, चलता हूँ
+expect: GRN-ATT AGREED qty=10000 unit=4300 total=43000 decision=yes
+unresolved: 0
+
+## d10-hi-02 tricky bundle price for dal and sugar | hi | ended=false
+C: एक किलो दाल और एक किलो चीनी
+S: दाल 150, चीनी 44
+C: दोनों का 190 कर दो
+S: ठीक है, दोनों 190
+expect: PUL-TOO NEGOTIATING qty=1000 decision=yes
+expect: SPC-SUG NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d10-hi-03 ordinary milk and curd at list | hi | ended=true
+C: दो दूध और एक दही
+S: दूध 28 का, दही 40 का, कुल 96
+C: हाँ ठीक है दे दो
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+expect: DAI-CUR AGREED qty=1000 unit=4000 total=4000 decision=yes
+unresolved: 0
+
+## d10-hi-04 tricky unidentified voice accepts banana price | hi | ended=false
+C: केले दो किलो, कितने के
+S: 60 किलो
+C: 55 दो ना
+S: 56 से कम नहीं
+U@0.4: हाँ 56 ठीक है, दे दो
+expect: FRU-BAN AGREED qty=2000 unit=5600 total=11200 decision=yes
+unresolved: 0
+
+## d10-hi-05 tricky mustard oil agreed then withdrawn | hi | ended=true
+C: सरसों का तेल एक लीटर
+S: 170
+C: 165 में दो
+S: ठीक है 165
+C: अरे रहने दो, घर पे अभी है. बाद में लूँगा
+expect: OIL-MUS CANCELLED qty=1000 decision=no
+unresolved: 0
+
+## d10-hirom-01 ordinary sona masoori 5 kilo | hi-rom | ended=true
+C: chawal sona masoori 5 kilo, kya rate
+S: 55
+C: 52 laga do bhai
+S: chalo 52
+C: theek, de do. chalta hoon
+expect: GRN-RIC AGREED qty=5000 unit=5200 total=26000 decision=yes
+unresolved: 0
+
+## d10-hirom-02 tricky two quotes, onions agreed, potatoes dropped | hi-rom | ended=false
+C: pyaaz aur aloo ka bhav?
+S: pyaaz 45, aloo 40
+C: pyaaz 2 kilo lunga, 42 karo
+S: 42 nahi, 43
+C: chalo 43. aloo rehne do
+expect: VEG-ONI AGREED qty=2000 unit=4300 total=8600 decision=yes
+expect: VEG-POT CANCELLED decision=no
+unresolved: 0
+
+## d10-hirom-03 ordinary tea powder at list | hi-rom | ended=true
+C: chai patti ek packet
+S: 120
+C: theek hai, de do. bye
+expect: BEV-TEA AGREED qty=1000 unit=12000 total=12000 decision=yes
+unresolved: 0
+
+## d10-hirom-04 tricky egg price corrected, customer re-accepts | hi-rom | ended=false
+C: ande do tray
+S: 48 ka tray
+C: theek hai do de do
+S: arre sorry, anda 52 ho gaya kal se
+C: uff. chalo 52 hi sahi
+expect: BAK-EGG AGREED qty=2000 unit=5200 total=10400 decision=yes
+unresolved: 0
+
+## d10-hirom-05 tricky ginger quote left open | hi-rom | ended=false
+C: adrak paav kilo
+S: 160 kilo hai
+C: 150 karo na
+S: 155 last
+C: sochta hoon... aur kuch dekhta hoon pehle
+expect: VEG-GIN NEGOTIATING qty=250 decision=yes
+unresolved: 0
+
+## d10-te-01 ordinary rice 10 kg | te | ended=true
+C: బియ్యం పది కిలోలు, రేటు ఎంత
+S: కిలో 55
+C: పది తీసుకుంటున్నా, 53 చేయండి
+S: సరే 53
+C: సరే, వెళ్తా
+expect: GRN-RIC AGREED qty=10000 unit=5300 total=53000 decision=yes
+unresolved: 0
+
+## d10-te-02 ordinary three milk packets | te | ended=true
+C: మూడు పాలు ప్యాకెట్లు
+S: ఒక్కటి 28, మొత్తం 84
+C: సరే ఇవ్వండి
+expect: DAI-MLK AGREED qty=3000 unit=2800 total=8400 decision=yes
+unresolved: 0
+
+## d10-te-03 tricky wait-48 with one product, customer accepts | te | ended=false
+C: ఉల్లిపాయ రెండు కిలోలు
+S: కిలో 45
+C: సరే ఇవ్వండి
+S: ఆగండి, ఇప్పుడు 48
+C: సరే 48 ఇవ్వండి
+expect: VEG-ONI AGREED qty=2000 unit=4800 total=9600 decision=yes
+unresolved: 0
+
+## d10-te-04 tricky unidentified price during two spice packets | te | ended=false
+C: పసుపు, కారం ప్యాకెట్లు ఎంత
+S: పసుపు 35, కారం 45
+C: రెండు రెండు ఇవ్వండి
+S: సరే
+U@0.35: 50 అయితే ఇస్తా
+expect: SPC-TUR AGREED qty=2000 unit=3500 total=7000 decision=yes
+expect: SPC-CHL AGREED qty=2000 unit=4500 total=9000 decision=yes
+unresolved: 1
+
+## d10-te-05 ordinary ghee too costly | te | ended=true
+C: నెయ్యి ఒక లీటర్ ఎంత
+S: 620
+C: చాలా ఎక్కువ. వద్దు
+expect: OIL-GHE CANCELLED qty=1000 decision=no
+unresolved: 0
+
+## d10-terom-01 ordinary toor dal 2 kg | te-rom | ended=true
+C: kandi pappu rendu kilolu
+S: kilo 150
+C: 145 ivvandi anna
+S: sare 145
+C: ok, vastanu
+expect: PUL-TOO AGREED qty=2000 unit=14500 total=29000 decision=yes
+unresolved: 0
+
+## d10-terom-02 tricky bundle ginger and garlic | te-rom | ended=false
+C: allam pavu kilo, vellulli pavu kilo
+S: allam 160, vellulli 220 kilo ki
+C: rendu kalipi 90 ivvandi
+S: sare 90 rendu ki
+expect: VEG-GIN NEGOTIATING qty=250 decision=yes
+expect: VEG-GAR NEGOTIATING qty=250 decision=yes
+unresolved: 0
+
+## d10-terom-03 ordinary four soaps for a round price | te-rom | ended=true
+C: sabbu nalugu
+S: okkati 35
+C: nalugu ki 130 cheyyandi
+S: sare 130
+C: ok thanks, bye
+expect: HOU-SOP AGREED qty=4000 unit=3250 total=13000 decision=yes
+unresolved: 0
+
+## d10-terom-04 tricky detergent price taken back, customer leaves | te-rom | ended=true
+C: surf oka kilo
+S: 110
+C: 105 ivvandi
+S: sare 105
+S: sorry, 105 kadu, MRP 110 ne, takkuva ivvalenu
+C: ayite tarvata vasta
+expect: HOU-DET NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## d10-terom-05 ordinary small talk, no product | te-rom | ended=true
+C: anna, bank ki daari idhena?
+S: avunu, straight velli left
+C: thanks anna
+expect: none
+unresolved: 0
+
+## d10-mix-01 ordinary bread and eggs | mix | ended=true
+C: bhaiya two bread and one tray eggs
+S: bread 45 each, eggs 48. total 138
+C: ok done, Paytm karta hoon
+expect: BAK-BRD AGREED qty=2000 unit=4500 total=9000 decision=yes
+expect: BAK-EGG AGREED qty=1000 unit=4800 total=4800 decision=yes
+unresolved: 0
+
+## d10-mix-02 tricky two dals countered in one turn | mix | ended=false
+C: moong and chana dal, 1 kg each. rate?
+S: moong 130, chana 95
+C: 125 and 90 karo
+S: moong 125 ok, chana 90 nahi, 92
+C: done
+expect: PUL-MOO AGREED qty=1000 unit=12500 total=12500 decision=yes
+expect: PUL-CHA AGREED qty=1000 unit=9200 total=9200 decision=yes
+unresolved: 0
+
+## d10-mix-03 tricky wait-40 with two products unagreed | mix | ended=true
+C: aloo 1 kilo, pyaaz 1 kilo. rate?
+S: aloo 40, pyaaz 45
+C: 38 and 42 karo na
+S: ruko, abhi 40
+C: achha phir aata hoon
+expect: VEG-POT NEGOTIATING qty=1000 decision=yes
+expect: VEG-ONI NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## d10-mix-04 ordinary apples Telugu-English | mix | ended=true
+C: apples one kilo ivvandi, rate entha
+S: 180 sir
+C: 170 cheyyandi please
+S: ok 170
+C: thanks, bye
+expect: FRU-APP AGREED qty=1000 unit=17000 total=17000 decision=yes
+unresolved: 0
+
+## d10-mix-05 tricky basmati dropped then taken again | mix | ended=true
+C: basmati 2 kilo aur dhaniya do packet
+S: basmati 120, dhaniya 10
+C: basmati 115 karo
+S: ok 115
+C: basmati vaddu actually, sirf dhaniya
+C: no wait, basmati kuda ivvandi, 115 ok
+S: ok both
+C: thanks bye
+expect: GRN-BAS AGREED qty=2000 unit=11500 total=23000 decision=yes
+expect: VEG-COR AGREED qty=2000 unit=1000 total=2000 decision=yes
+unresolved: 0

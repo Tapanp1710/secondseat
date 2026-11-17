@@ -227,9 +227,13 @@ def withdraw(conn: Connection, business_id: str, transaction_id: int, reason: st
             b=business_id, t=transaction_id, s=list(OPEN))
     if not d:
         return False
-    # a cancelled negotiation stays cancelled, so this happens at most once per decision (an owner edit made afterwards
-    # is never undone by later speech)
-    done = scalar(conn, """select 1 from sd.decision_events where decision_id = :d and (detail->>'withdrawn')::boolean""", d=d["id"])
+    # a cancelled negotiation stays cancelled, so this happens at most once per withdrawal (an owner edit made afterwards
+    # is never undone by later speech). If the customer took the product back afterwards (the conversation made the
+    # decision "agreed" again), a second withdrawal applies again: an agreed card is never left after a withdrawal.
+    done = scalar(conn, """select 1 from sd.decision_events w where w.decision_id = :d and (w.detail->>'withdrawn')::boolean
+                           and not exists (select 1 from sd.decision_events r where r.decision_id = :d and r.id > w.id
+                                           and r.action in ('updated_by_conversation', 'revision_accepted')
+                                           and r.detail->'to'->>'agreement' = 'agreed')""", d=d["id"])
     if done:
         return False
     label = f"Not agreed: {reason}; nothing is recorded unless you confirm the exact terms"

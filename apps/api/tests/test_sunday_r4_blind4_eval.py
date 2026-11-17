@@ -10,7 +10,14 @@ then the final code after the QA fixes, identical numbers). Nothing was changed 
              withdrawn decisions still current 1 -> 0; invented owners/deadlines 0 -> 0
   negotiations 19/25 -> 19/25
   questions  138/160 (86.25%) -> 147/160 (91.9%; target 95%: NOT met); confidently wrong 11 -> 8
-The floors are the final measured values, so any drop is a regression. Same scoring rules as blind3."""
+The floors are the final measured values, so any drop is a regression. Same scoring rules as blind3.
+
+Round 5: with the owner's approval the blind4 NEGOTIATIONS (kirana_negotiations_blind4.txt only) are DEVELOPMENT data: the six
+failing cases were inspected and their failure categories fixed generally (tests/test_sunday_r5_kirana.py), so the
+negotiation number no longer measures held-out accuracy. Negotiations 19/25 -> 24/25. The remaining case expects a bare
+"Ok done" about one product to accept another product's earlier, unaddressed quote; the documented rule (a bare acceptance
+covers only the offers of the turn it answers) does not, so it is reported, not changed. The blind4 meetings and questions
+stay held-out."""
 from __future__ import annotations
 
 import json
@@ -25,7 +32,7 @@ ME.SETS.setdefault("blind4", FIXTURES / "wovenwhale_meetings_blind4.json")
 
 MEETING_FLOORS = {"decisions": (0.89, 0.5), "actions": (0.9, 0.64), "owners": (1.0, 1.0), "deadlines": (1.0, 0.88),
                   "open_questions": (0.83, 0.55)}
-MAX_NEGOTIATION_FAILURES = 6
+MAX_NEGOTIATION_FAILURES = 1  # count-based; raised in round 5 (development data since then)
 QUESTION_FLOORS = {"en": 18, "hi-deva": 29, "hi-rom": 26, "mix": 18, "te-rom": 28, "te-tel": 28}
 MAX_WRONG_CONFIDENT = 8
 
