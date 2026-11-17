@@ -246,6 +246,28 @@ local speech recognition:
    `e2e/demo-recording.spec.ts` and the upload step in `e2e/workflows.spec.ts` use the same WAVs (`NEGOTIATION_WAV`
    overrides the latter).
 
+### 6b. Optional local encoder (round 5)
+The Ask model layer and the opt-in meeting proposer use a local sentence encoder: multilingual-e5-small (MIT), int8
+ONNX, 136 MB. It is optional. Without it, Sunday uses its rules, and every test passes in both modes.
+
+1. Install the packages: `pip install -r apps/api/requirements-intel.txt` (onnxruntime, tokenizers, huggingface_hub).
+2. Fetch the model once, using the command in that file (pinned revision 614241f). It lands in the Hugging Face cache.
+   You can instead put the files in a folder and set `SUNDAY_EMBED_MODEL_DIR`.
+3. Nothing is ever downloaded at run time.
+
+Settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUNDAY_EMBED` | `on` | `off` forces rules-only mode |
+| `SUNDAY_EMBED_THREADS` | `2` | CPU threads for the encoder |
+| `SUNDAY_EMBED_MODEL_DIR` | — | folder holding `onnx/model_qint8_avx512_vnni.onnx` and `onnx/tokenizer.json` |
+| `SUNDAY_MEETING_ACTS` | `off` | `on` enables the learned meeting proposer; it lowered held-out precision, so it is off by default |
+
+Cost: about 450 MB of extra memory per process, 2.5 s to load, and 4–8 ms per sentence.
+
+Run the rules-only test pass with `SUNDAY_EMBED=off python -m pytest ...`.
+
 ### 7. Sarvam probe (owner only; billed; needs a real key and consented or self-recorded clips)
 Never part of the automated suite (every Sarvam test uses a mocked transport). Procedure: SARVAM.md "Live verification
 procedure": set the key for one PowerShell window only (`$env:SARVAM_API_KEY = Read-Host "Sarvam key"`), then

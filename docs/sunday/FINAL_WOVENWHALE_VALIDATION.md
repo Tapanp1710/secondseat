@@ -7,7 +7,28 @@ Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence
 - **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
   mocked; live Sarvam accuracy is **not verified**.
 
-## R4. Round 4: acceptance gap closure (latest)
+## R5. Round 5: conditional decisions, learned proposer, held-out blind5 (latest)
+
+- **Conditional decisions** (`conditional.py`, migration 0038), owner policy:
+  - recorded with the condition verbatim, the consequence and the speaker; never accepted;
+  - dependent tasks are blocked;
+  - accepted only when a line states the condition is met **and** commits, with that evidence, in the same meeting or a
+    later one;
+  - failure and withdrawal are recorded;
+  - ambiguous confirmation → needs clarification; satisfaction is never inferred;
+  - redaction reverts a confirmation.
+  - English, Hindi, Telugu and code-switched tests, plus a browser test.
+  - blind5: P 1.000 (8/8), R 0.889 (8/9).
+- **Learned dialogue-act proposer** (`meeting_classifier.py`, `MEETING_CLASSIFIER.md`): evaluated and opt-in (off by
+  default), because it lowered held-out precision.
+- **Extraction performance:** six quadratic passes removed, with byte-identical output (299 comparisons).
+  - 1,000-utterance meetings: median 864 ms (mixed) and 220 ms (repetitive), down from 1,250 and 890 ms.
+- **blind5 (held-out, scored once):**
+  - decisions P 0.783 / R 0.429; actions 0.850 / 0.654;
+  - withdrawn current 0; invented owners 0, deadlines 1; open questions P 0.296 / R 0.615.
+  - **Targets not met.**
+
+## R4. Round 4: acceptance gap closure
 
 - New decision acts in `meeting_extract.py`, in English, Hindi and Telugu:
   - announced plans (first-person-plural future with a business verb, Hindi "-enge", Telugu "-stunnam/-stam");

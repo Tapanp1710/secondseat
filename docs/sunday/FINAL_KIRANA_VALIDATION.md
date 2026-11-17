@@ -7,6 +7,11 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
+## R5 held-out result (blind5, scored once after code freeze)
+
+**14/25** (95% CI 0.37–0.73): en 1/5, hi 3/4, hi-rom 2/4, mix 3/4, te 3/4, te-rom 2/4. The development-set gains below did
+not transfer to a new author's conversations; the 25/25 target is not met. Cases were not inspected (held-out).
+
 ## R5. Round 5: negotiation failure categories (latest)
 
 - Data: with the owner's approval the blind4 **negotiations** became development data (blind4 meetings and questions stay

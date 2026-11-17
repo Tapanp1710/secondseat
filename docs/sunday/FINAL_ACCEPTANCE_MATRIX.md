@@ -1,6 +1,6 @@
 # Sunday: final acceptance matrix
 
-Date 2026-11-17, after round 4 (acceptance gap closure). Every feature has exactly one classification:
+Date 2026-11-18, after round 5 (intelligence architecture and acceptance). Every feature has exactly one classification:
 
 | Classification | Meaning |
 |---|---|
@@ -12,9 +12,10 @@ Date 2026-11-17, after round 4 (acceptance gap closure). Every feature has exact
 | **Blocked by owner** | Blocked by owner input: cannot proceed without an account, a key, consent or approval |
 
 Synthetic and real-world validation are never combined: **no feature has real-world evidence**. Accuracy figures below
-come from the round-4 held-out set **blind4** (written by an outside author who never read the code, tests or other
-fixtures) unless stated otherwise. Blind set 3 became development data in round 4 and now scores 100%; it is quoted only
-as "blind3 (dev)".
+come from the round-5 held-out set **blind5**. An outside author wrote it from a format specification alone. It was
+scored once, after the code was frozen at c401835, and nothing was changed afterwards. Other sets are named where quoted:
+- **blind4:** its negotiations became development data in round 5;
+- **blind3:** development data since round 4.
 
 ## Platform and security
 
@@ -47,7 +48,8 @@ as "blind3 (dev)".
 | Sarvam Saaras v4 transcription and diarisation | Externally unverified (mocks only); live testing Blocked by owner (key) |
 | Speaker identification (enrolled shopkeeper) | Synthetically validated (synthetic voices only) |
 | Unknown speakers never guessed | Locally verified |
-| Product, quantity, price, counteroffer, bundle, distributive and multilingual negotiation | Partial: blind4 19/25; blind3 (dev) 25/25; development fixtures 121/121, dev5 40/40, dev6 55/55 |
+| Product, quantity, price, counteroffer, bundle, distributive and multilingual negotiation | Partial: **blind5 14/25** (95% CI 0.37–0.73; English 1/5); blind4 (dev since R5) 24/25; dev10 30/30 and dev11 29/30 after fixes (first sight 16/30 and 9/30) |
+| Round-5 category fixes (unmarked bulk price per unit, item-total sums, short product forms, one product declined while another chosen, retake after withdrawal, unidentified voices never displace a known party's offer, discount requests never acceptances) | Synthetically validated |
 | Shared per-unit price over several products ("both 45 a kilo", dono, rendu kuda); bundle inside a multi-price turn; one acceptance covering a turn's offers; acceptance before products in a turn | Synthetically validated (dev6, QA adversarial tests); never agrees on a questioning, negated or complaining "ok" |
 | Refusal plus new price after agreement reopens the sale through owner rule 2 (only a known party, price within ½×–2× of the agreed one) | Synthetically validated |
 | Not agreed decisions (owner decision 1) | Locally verified |
@@ -66,12 +68,14 @@ as "blind3 (dev)".
 | Upload, live chunks, typed lines; audio validation; failed transcription creates nothing | Locally verified |
 | Speaker attribution never invented ("Unknown speaker" without verified separation) | Locally verified |
 | Decision lifecycle (proposed/accepted/rejected/withdrawn/superseded/needs clarification), evidence, relationships, cross-meeting supersession | Locally verified (storage, API, UI) |
-| Decision extraction accuracy | Partial: blind4 P 0.895 / R 0.500 (targets P 0.90 and R 0.80 not met); blind3 (dev) 1.0 / 1.0; first-sight recall on three other independent sets about 0.40 |
+| Decision extraction accuracy | Partial: **blind5 P 0.783 (0.63–0.93) / R 0.429 (0.29–0.60)**; targets P 0.90 / R 0.80 not met; blind4 0.895 / 0.500 |
+| Conditional decisions (owner policy, round 5): recorded with condition, never accepted without explicit confirmation of condition and commitment, dependent tasks blocked, failure/withdrawal recorded, cross-meeting resolution, redaction reverts | Locally verified (storage, API, UI, browser); accuracy Synthetically validated: blind5 P 1.000 (8/8) / R 0.889 (8/9) |
+| Learned meeting dialogue-act proposer (local encoder + n-gram heads; classifier proposes, rules validate; unresolved candidates) | Implemented, **off by default** (`SUNDAY_MEETING_ACTS=on`): lowered held-out precision; dev10 validation 0.594 / 0.373 vs rules 0.478 / 0.216 |
 | Withdrawn or superseded decisions never current (status-quo reverts, "rehne do", "vaddu"; their tasks cancelled) | Synthetically validated: 0 kept on blind4 and every development set; storage and retrieval Locally verified |
 | Reported speech, jokes, hopes, hypotheticals, conditionals and meeting logistics are not decisions | Synthetically validated (QA adversarial tests) |
-| Action items | Partial: blind4 P 0.900 / R 0.643 (recall target 0.90 not met); blind3 (dev) 1.0 / 1.0 |
-| Owners and deadlines never invented | Synthetically validated: 0 on every set, including blind4 |
-| Open questions vs commitments | Partial: blind4 P 0.833 / R 0.556 (recall fell from 0.778 in round 4) |
+| Action items | Partial: **blind5 P 0.850 / R 0.654** (target 0.90 / 0.90 not met) |
+| Owners and deadlines never invented | Partial: owners 0 invented on every set; **blind5 has 1 invented deadline** (target 0 not met) |
+| Open questions vs commitments | Partial: blind5 P 0.296 / R 0.615 |
 | Current-only retrieval in Ask, memory, overdue actions and reports | Locally verified |
 | Meeting search isolated across businesses and meetings | Locally verified |
 | Real meeting accuracy | Blocked by owner (consenting participants) |
@@ -81,7 +85,9 @@ as "blind3 (dev)".
 | Feature | Classification |
 |---|---|
 | The nine owner questions answered from SQL with IST windows and same-business sources | Locally verified |
-| Hindi/Telugu/English/code-mixed routing with language identification, confidence and clarification | Partial: blind4 147/160 (91.9%; target 95% not met), 8 confidently wrong; blind3 (dev) 160/160 |
+| Hindi/Telugu/English/code-mixed routing with language identification, confidence and clarification | Partial: **blind5 185/200 = 92.5% (0.88–0.95)**, rules-only 184/200, 12 confidently wrong (target 95% not met) |
+| Intent classification separated from data retrieval (`intent.py`: no DB/tools; retrieval only for business scope; out-of-scope, other-party and ambiguous questions never call a business tool) | Locally verified (spy tests through the HTTP route, both encoder modes); blind5 clarify 32/32 |
+| Local sentence encoder (multilingual-e5-small int8 ONNX, offline, deterministic, rules fallback) | Locally verified (failure modes, no network); optional, not in production requirements (~450 MB RSS) |
 | A reference with nothing to refer to ("woh wala kitne ka hai?", "daani sangathi enti?") gets a clarification asking for the name, with no figures | Locally verified (answer path) |
 | Out-of-scope questions get unknown or clarify, not a business intent (incl. personal finance, general knowledge, everyday words like cash/busy/deals without business context) | Locally verified (curated list); known older misroutes listed in FINAL_PRODUCT_STATUS.md §4 |
 | Ask is read-only; clarification never mutates or calls an LLM | Locally verified |

@@ -1,6 +1,44 @@
 # Sunday: final test report
 
-## R4. Round 4: acceptance gap closure (2026-11-17, latest)
+## R5. Round 5: intelligence architecture and acceptance (2026-11-18, latest)
+
+### Final clean regression (frozen code c401835, fresh throwaway Postgres 17, migrated and seeded from scratch)
+| Suite | Result |
+|---|---|
+| Backend `pytest apps/api/tests` (default: local encoder available) | **3304 passed, 0 failed**, 49 skipped, 2 xfailed |
+| Skips | 46 in the four files pinned to port 54330; 3 rules-only floor tests that skip when the encoder is available |
+| Rules-only (`SUNDAY_EMBED=off`): every meeting, round-4/5, blind-floor, lang and reasoning test | **1242 passed, 0 failed**, 21 skipped (model-only tests), 2 xfailed |
+| Pinned files run against the test DB | forecasting + ledger + sim_clock 33 passed; seed_integrity (as `ss_seeder`) 33 passed |
+| Migrations | `check_migrations.py --against origin/main`: 34 OK (new: 0038 conditional decisions); 34 applied |
+| Sunday web | lint clean, `tsc` clean, vitest 157 passed, production build OK |
+| SecondSeat web | lint clean, `tsc` clean, vitest 73 passed, production build OK |
+| Browser (Playwright, production build, real local STT) | **40 passed** (incl. the new conditional-decision spec) |
+| Performance | rules-only meeting extraction (i5-1135G7, 4C/8T, loaded machine, 15–20 cold runs, median / p95): 50 utterances 34 / 44 ms; 200: 147 / 200 ms; mixed 1000: 864 / 936 ms (before 1250 / 1433); repetitive 1000: 220 / 256 ms (before 890 / 995). With the opt-in proposer: 246 / 289, 841 / 1025, 2155 / 2342 ms. Regression tests: `test_rules_only_repetitive_meeting_is_not_quadratic` (0.5 s), `test_performance_1000_utterances` (1.0 s) |
+| Security | secret scan of the round-5 diff clean; encoder makes 0 network connections (sockets blocked in a test); no transcript text in logs; new regexes timed on 10–50 kB inputs (one hyphen-only 4 kB meeting line takes 1.25 s, listed as open) |
+
+### Held-out evaluation: blind5, scored once after freeze (aggregate only; full table FINAL_PRODUCT_STATUS.md §3.1)
+Meetings (identical in both configurations): decisions P 0.783 [0.63, 0.93] / R 0.429 [0.29, 0.60]; actions
+0.850 / 0.654; conditional 1.000 / 0.889; withdrawn current 0; invented owners 0, deadlines 1. Negotiations 14/25
+[0.37, 0.73]. Questions 185/200 = 92.5% [0.880, 0.954] (rules-only 184/200), 12 confidently wrong.
+
+### Tests added this round
+- `test_sunday_r5_encoder.py`: the encoder.
+- `test_sunday_r5_meeting_classifier.py`: the proposer, determinism, performance budgets, and dev10/dev11 floors in
+  both modes.
+- `test_sunday_r5_conditional.py`: 59 tests across English, Hindi, Telugu and code-switched text: detection,
+  lifecycle, blocked tasks, cross-meeting resolution, Ask, memory, overdue and API.
+- `apps/sunday/e2e/r5-conditional.spec.ts`: the conditional-decision browser test.
+- `test_sunday_r5_ask.py`: the classification/retrieval split, spies proving no tool call, recipes, personal finance,
+  floors in both modes.
+- `test_sunday_r5_kirana.py`: one test per failure category, in all six languages.
+- `test_sunday_r5_qa.py`: 32 independent-QA regressions.
+- `test_sunday_r5_blind5_eval.py`: count-based floors with no case ids.
+- Floors were raised on several development sets; none was lowered.
+- Corrected tests:
+  - the `workflows.spec` timestamp regex. Typed lines show the IST clock time; the old regex fails on 6eb066b too.
+  - the AI-regression overdue oracle, which now follows the documented contract.
+
+## R4. Round 4: acceptance gap closure (2026-11-17)
 
 ### Final clean regression (commit a42272d, fresh throwaway Postgres 17, migrated and seeded from scratch)
 | Suite | Result |

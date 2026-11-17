@@ -11,7 +11,22 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 4, acceptance gap closure, 2026-11-17 (latest):** blind set 3 became development data (all 100% now); a new
+**Round 5, intelligence architecture and acceptance, 2026-11-18 (latest):**
+- Shipped:
+  - conditional decisions (owner policy; migration 0038);
+  - Ask intent classification separated from data retrieval;
+  - an optional local encoder (multilingual-e5-small, offline, rules fallback);
+  - Kirana failure-category fixes;
+  - meeting extraction speed-ups.
+- The learned meeting proposer is evaluated and off by default.
+- New held-out set **blind5**, scored once after freeze:
+  - meeting decisions P 0.783 / R 0.429, actions 0.850 / 0.654;
+  - negotiations 14/25;
+  - questions 92.5%;
+  - withdrawn current 0; invented owners 0, deadlines 1.
+- **Targets not met.** See FINAL_PRODUCT_STATUS.md §3–§5. Still not production-ready; no real-world validation.
+
+**Round 4, acceptance gap closure, 2026-11-17:** blind set 3 became development data (all 100% now); a new
 held-out set, blind4, is the honest measure: meeting decisions P 0.895 / R 0.500, actions R 0.643, questions 91.9%,
 negotiations 19/25, withdrawn decisions current 0, invented owners/deadlines 0. Targets for decision recall/precision,
 action recall and question routing are **not met** on blind4. See FINAL_PRODUCT_STATUS.md §3–§4 and the Part R4 /

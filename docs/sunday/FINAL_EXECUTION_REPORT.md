@@ -1,6 +1,51 @@
 # Sunday: execution report
 
-# Part R4. Round 4: acceptance gap closure (2026-11-17, latest)
+# Part R5. Round 5: intelligence architecture and acceptance (2026-11-18, latest)
+
+Start `6eb066b`; frozen code `c401835`. None of the following happened: deployment, a merge into `main`, production
+changes, paid services or external AI APIs, real recordings or personal data.
+
+## R5.1 Decisions taken with the owner
+- **Model download:** approved for one multilingual sentence-embedding model.
+  - Chosen: intfloat/multilingual-e5-small, because its vocabulary covers Telugu; paraphrase-multilingual-MiniLM's
+    training languages do not.
+  - Downloaded: the int8 ONNX and tokenizer only (136 MB), into the local Hugging Face cache and never into git.
+  - Evaluated before use: licence, size, load time, latency, memory, determinism, failure behaviour.
+- **Blind set 4:** the owner chose to have the six failed blind4 negotiations inspected. Blind4 negotiations are
+  therefore development data; blind4 meetings and questions stayed unopened.
+
+## R5.2 How the work was done
+1. Independent authors worked from a written format specification, with no prior examples:
+   - blind5 (held-out);
+   - dev10 (informal style; the validation set for choosing between models);
+   - dev11 (formal style; extra training data).
+2. Four engineering agents worked in isolated worktrees and throwaway databases:
+   - meeting proposer and performance;
+   - conditional decisions (migration 0038, lifecycle, API, UI);
+   - Ask architecture and classifier;
+   - Kirana failure categories.
+   The coordinator wrote the shared encoder first, so that both classifiers used one interface.
+3. Independent QA found and fixed 7 defects:
+   - conditional decisions accepted on inferred or vanished evidence, or on a cross-meeting topic overlap;
+   - redaction not reverting a confirmed conditional;
+   - Ask answering about another party's business with this business's figures;
+   - discount requests read as acceptances;
+   - the model layer dropping the rules' clarification options.
+4. A meeting-rules follow-up (`r5/meetfix`) was **not merged**. It raised recall on untouched development halves but
+   failed the blind4 decision-precision floor. Finding the cause would have meant tuning against blind4, which was
+   refused. The branch is kept locally.
+5. The code was frozen at c401835, and a scoring protocol was written. Then came the full regression and a single
+   blind5 scoring, in two configurations.
+
+## R5.3 Integrity notes (disclosed)
+- The Ask agent ran the blind4 floor test several times while choosing between two designs (pass/fail only; no case
+  opened). Its blind4 question score is therefore weaker evidence.
+- The meetfix agent printed one dev5 check-set meeting and used check-set aggregates. Its branch was not merged.
+- No agent opened blind5. The coordinator never opened any blind5 case.
+- Machine load: four agents ran concurrently. One full backend run took about 10 h under load and 12 min on a fresh
+  machine.
+
+# Part R4. Round 4: acceptance gap closure (2026-11-17)
 
 Start `30b8f7c` (equal to the remote, clean tree). Scope: meeting decision recall, multilingual question routing, the
 three failing blind negotiations. None of the following happened: cloud services, deployment, a merge into `main`,

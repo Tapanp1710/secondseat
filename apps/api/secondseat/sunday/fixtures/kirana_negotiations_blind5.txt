@@ -1,0 +1,248 @@
+# blind5 held-out counter negotiations (Kirana). SYNTHETIC, fictional customers and shop talk.
+# Written by an independent evaluation author from the round-5 author spec only.
+# qty = thousandths of the catalogue unit; unit = paise per catalogue unit; total = round(qty * unit / 1000) paise.
+# Conventions and judgement calls: blind5_notes.md.
+
+## b5-en-01 onions, simple haggle | en | ended=true
+C: Bhaiya, two kilo onions. How much?
+S: Forty-five a kilo.
+C: Forty-two? I come here every day.
+S: Okay okay, forty-two for you.
+C: Fine, pack it. Thanks, bye.
+expect: VEG-ONI AGREED qty=2000 unit=4200 total=8400 decision=yes
+unresolved: 0
+
+## b5-en-02 one shared price for potatoes and onions | en | ended=false
+C: Potatoes and onions, one kilo each. Rate?
+S: Both same today, forty a kilo.
+C: Onions also forty? Good. Okay, give me both.
+S: Done, one kilo each at forty.
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4000 total=4000 decision=yes
+unresolved: 0
+
+## b5-en-03 toor dal price corrected after agreement, customer re-accepts | en | ended=true
+C: One kilo toor dal, 140 is okay?
+S: Yes, 140, take it.
+C: Okay.
+S: Oh sorry sir, this is the new stock, it's 150. Old rate was 140.
+C: Hmm. Fine, 150. Nothing to do. Give.
+S: Thank you sir.
+expect: PUL-TOO AGREED qty=1000 unit=15000 total=15000 decision=yes
+unresolved: 0
+
+## b5-en-04 sugar and salt bundle, then "wait, 60 now" | en | ended=false
+C: One kilo sugar and one kilo salt.
+S: Both together, sixty-five.
+C: Sixty-five for both? Little less, no.
+S: Wait, sixty now.
+C: Hmm, let me get my wallet.
+expect: SPC-SUG NEGOTIATING qty=1000 decision=yes
+expect: SPC-SAL NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## b5-en-05 ghee quoted, never agreed | en | ended=true
+C: Ghee, one litre, what's the price now?
+S: Six twenty.
+C: Six twenty! It was much less last year.
+S: Everything has gone up, madam.
+C: I'll check at the supermarket and come back. Bye.
+expect: OIL-GHE NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## b5-hr-01 atta 5 kilo | hi-rom | ended=true
+C: Bhaiya paanch kilo aata dena.
+S: Pantaalis ka bhav hai.
+C: Arre teintaalis lagao na, paanch kilo le rahi hoon.
+S: Chavaalis final, isse kam nahi.
+C: Chalo theek hai, chavaalis. Bag mein daal do.
+expect: GRN-ATT AGREED qty=5000 unit=4400 total=22000 decision=yes
+unresolved: 0
+
+## b5-hr-02 paneer withdrawn, dahi agreed | hi-rom | ended=true
+C: Paneer dhai sau gram kitne ka?
+S: Teen sau assi kilo, toh dhai sau gram pachaanve.
+C: Bahut mehenga hai yaar. Rehne do paneer.
+C: Dahi do packet de do.
+S: Chaalis ka ek, assi ho gaye.
+C: Haan theek, assi. Chalta hoon.
+expect: DAI-PAN CANCELLED qty=250 decision=no
+expect: DAI-CUR AGREED qty=2000 unit=4000 total=8000 decision=yes
+unresolved: 0
+
+## b5-hr-03 kele, "ruko, ab 52" with one product | hi-rom | ended=false
+C: Do kilo kele kitne ke?
+S: Saath rupaye kilo.
+C: Pachaas karo.
+S: Pachpan.
+C: Nahi bhaiya, pachaas.
+S: Achha ruko ruko, baawan ab. Bas.
+C: Theek hai, baawan.
+expect: FRU-BAN AGREED qty=2000 unit=5200 total=10400 decision=yes
+unresolved: 0
+
+## b5-hr-04 two prices in one turn, aloo bargained | hi-rom | ended=true
+C: Ek kilo pyaaz aur do kilo aloo.
+S: Pyaaz pantaalis, aloo chaalis.
+C: Aloo adtees lagao.
+S: Chalo adtees.
+C: Theek, dono de do. Namaste.
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-POT AGREED qty=2000 unit=3800 total=7600 decision=yes
+unresolved: 0
+
+## b5-hd-01 चीनी दो किलो | hi | ended=true
+C: भैया, दो किलो चीनी।
+S: चवालीस रुपये किलो।
+C: बयालीस कर दो ना।
+S: ठीक है, बयालीस।
+C: पैक कर दो, चलती हूँ।
+expect: SPC-SUG AGREED qty=2000 unit=4200 total=8400 decision=yes
+unresolved: 0
+
+## b5-hd-02 सरसों का तेल, दाम बदला, ग्राहक ने नहीं माना | hi | ended=false
+C: एक लीटर सरसों का तेल, एक सौ पैंसठ में दे दो।
+S: ठीक है, एक सौ पैंसठ।
+C: हाँ।
+S: अरे रुकिए, माफ़ करना, नया रेट आ गया है, एक सौ सत्तर है।
+C: अभी तो एक सौ पैंसठ बोला था... सोचता हूँ।
+expect: OIL-MUS NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## b5-hd-03 अंडे, अनजान आवाज़ ने हाँ कहा | hi | ended=true
+C: दो ट्रे अंडे।
+S: अड़तालीस की एक ट्रे।
+C: पैंतालीस कर दो।
+S: छियालीस, आख़िरी।
+U@0.4: हाँ ठीक है, छियालीस, दे दो।
+S: ये लीजिए।
+expect: BAK-EGG AGREED qty=2000 unit=4600 total=9200 decision=yes
+unresolved: 0
+
+## b5-hd-04 चाय पत्ती और चीनी साथ में | hi | ended=true
+C: एक पैकेट चाय पत्ती और एक किलो चीनी।
+S: दोनों मिलाकर एक सौ साठ।
+C: ठीक है, एक सौ साठ, दे दो।
+S: धन्यवाद।
+expect: BEV-TEA NEGOTIATING qty=1000 decision=yes
+expect: SPC-SUG NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## b5-tr-01 biyyam 10 kilo | te-rom | ended=true
+C: Anna, padi kilolu biyyam kavali. Rate entha?
+S: Kilo yabhai ayidu.
+C: Yabhai rendu ki ivvandi, padi kilolu teesukuntunna.
+S: Yabhai moodu final andi.
+C: Sare, yabhai moodu. Bag lo veyyandi.
+expect: GRN-RIC AGREED qty=10000 unit=5300 total=53000 decision=yes
+unresolved: 0
+
+## b5-tr-02 kandi pappu vaddu, pesara pappu ok | te-rom | ended=true
+C: Kandi pappu kilo entha?
+S: Nuta yabhai.
+C: Chala ekkuva anna. Kandi pappu vaddu.
+C: Pesara pappu ara kilo ivvandi.
+S: Nuta muppai kilo.
+C: Nuta irave ki ivvandi.
+S: Sare, nuta irave.
+C: Ok, thanks anna.
+expect: PUL-TOO CANCELLED decision=no
+expect: PUL-MOO AGREED qty=500 unit=12500 total=6250 decision=yes
+unresolved: 0
+
+## b5-tr-03 tamata and ullipaya, "aagandi, 40 ippudu" with two products | te-rom | ended=true
+C: Rendu kilolu tamata, rendu kilolu ullipaya.
+S: Tamata muppai ayidu, ullipaya nalabhai ayidu.
+C: Konchem takkuva cheyandi anna.
+S: Aagandi, nalabhai ippudu.
+C: Sare, ivvandi.
+expect: VEG-TOM NEGOTIATING qty=2000 decision=yes
+expect: VEG-ONI NEGOTIATING qty=2000 decision=yes
+unresolved: 1
+
+## b5-tr-04 neyyi quoted, customer leaves | te-rom | ended=true
+C: Ara litre neyyi entha?
+S: Litre aaru vandala iravai, ara litre moodu vandala padi.
+C: Abba, chala ekkuva. Alochistanu, repu vasta.
+expect: OIL-GHE NEGOTIATING qty=500 decision=yes
+unresolved: 0
+
+## b5-te-01 పాలు, బ్రెడ్ | te | ended=true
+C: నాలుగు పాల ప్యాకెట్లు ఇవ్వండి.
+S: ఒక్కొక్కటి ఇరవై ఎనిమిది.
+C: సరే.
+C: బ్రెడ్ ఒకటి కూడా, నలభైకి ఇవ్వండి.
+S: కుదరదమ్మా, నలభై ఐదే.
+C: సరే, నలభై ఐదు. వెళ్తాను.
+expect: DAI-MLK AGREED qty=4000 unit=2800 total=11200 decision=yes
+expect: BAK-BRD AGREED qty=1000 unit=4500 total=4500 decision=yes
+unresolved: 0
+
+## b5-te-02 ఉల్లిపాయలు, ధర సరిచేసి మళ్లీ ఒప్పుకున్నారు | te | ended=false
+C: మూడు కిలోలు ఉల్లిపాయలు, నలభై రెండుకి ఇస్తారా?
+S: సరే, నలభై రెండు.
+C: సరే.
+S: సారీ అండి, పొరపాటు, నలభై ఐదు అండి, కొత్త స్టాక్.
+C: సరే, నలభై ఐదే ఇవ్వండి.
+expect: VEG-ONI AGREED qty=3000 unit=4500 total=13500 decision=yes
+unresolved: 0
+
+## b5-te-03 అల్లం, వెల్లుల్లి ఒకే ధర | te | ended=false
+C: అల్లం పావు కిలో, వెల్లుల్లి పావు కిలో.
+S: రెండూ పావు కిలో యాభై చొప్పున.
+C: ఒక్కొక్కటి యాభై నా? సరే, ఇవ్వండి.
+expect: VEG-GIN AGREED qty=250 unit=20000 total=5000 decision=yes
+expect: VEG-GAR AGREED qty=250 unit=20000 total=5000 decision=yes
+unresolved: 0
+
+## b5-te-04 సబ్బు ఒప్పుకుని వద్దన్నారు, డిటర్జెంట్ ఓకే | te | ended=true
+C: మూడు సబ్బులు, ముప్పై ఐదు చొప్పున కదా?
+S: అవును, ముప్పై ఐదు.
+C: సరే. ఒక కిలో సర్ఫ్ కూడా.
+S: నూట పది.
+C: సరే నూట పది.
+C: అయ్యో, సబ్బులు వద్దు, ఇంట్లో ఉన్నాయి. సర్ఫ్ మాత్రమే.
+expect: HOU-SOP CANCELLED qty=3000 decision=no
+expect: HOU-DET AGREED qty=1000 unit=11000 total=11000 decision=yes
+unresolved: 0
+
+## b5-mx-01 basmati, Hinglish | mix | ended=true
+C: Bhaiya two kilo basmati, kitna?
+S: One twenty per kilo, madam.
+C: Last time you gave for one ten, yaad hai?
+S: Okay okay, one fifteen final, bas.
+C: Done. Pack kar do.
+expect: GRN-BAS AGREED qty=2000 unit=11500 total=23000 decision=yes
+unresolved: 0
+
+## b5-mx-02 apples and bananas in one turn, unidentified accept | mix | ended=true
+C: Apple aur banana ka rate kya hai today?
+S: Apple one eighty, banana sixty, kilo ka.
+C: Ek kilo apple one seventy mein?
+S: One seventy-five, last.
+U@0.5: Theek hai, de do.
+C: Aur half kilo banana bhi, sixty wala.
+S: Okay, half kilo banana.
+C: Thank you, bye.
+expect: FRU-APP AGREED qty=1000 unit=17500 total=17500 decision=yes
+expect: FRU-BAN AGREED qty=500 unit=6000 total=3000 decision=yes
+unresolved: 0
+
+## b5-mx-03 bundle quote then split prices agreed | mix | ended=false
+C: Anna, kilo toor dal and kilo rice, rendu kalipi entha?
+S: Dono milake do sau.
+C: Separately cheppandi, I want to know.
+S: Toor dal one fifty, rice fifty.
+C: Rice fifty aa? Ok fine, both teesukunta.
+expect: PUL-TOO AGREED qty=1000 unit=15000 total=15000 decision=yes
+expect: GRN-RIC AGREED qty=1000 unit=5000 total=5000 decision=yes
+unresolved: 0
+
+## b5-mx-04 small talk only | mix | ended=true
+C: Namaste uncle, aaj bahut garmi hai na, ee vaatavaranam entandi.
+S: Haan beta, baarish bhi nahi ho rahi.
+C: Paanch sau ka chhutta milega? Auto waale ko dena hai.
+S: Haan ye lo, do do sau aur ek sau.
+C: Thanks uncle, bye.
+expect: none
+unresolved: 0
