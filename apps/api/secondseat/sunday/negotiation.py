@@ -344,6 +344,11 @@ _SHARED_ANY = _SHARED_TWO | {"each", "all", "sab", "sabhi", "saare", "teeno", "t
 # Where the leading acceptance of a turn ends ("ok, but no potatoes", "sare, kani ...", "ok and 1 kg salt")
 _LEAD_STOP = {",", "?", "but", "kani", "kaani", "kaanee", "lekin", "par", "magar", "and", "aur", "also", "plus", "inka"}
 _SHARED_EACH = {"each", "choppuna", "chopuna"}
+_LEAD_NEG_RE = re.compile(r"\b(not|no|nahi|nahin|is|are|kya)\b")
+_PRICE_COMPLAINT_RE = re.compile(
+    r"\b(too much|too high|too expensive|too costly|bahut zyada|zyada|mehnga|mahanga|costly|expensive|itna nahi|"
+    r"not possible|nahi hoga|nahin hoga|ekkuva|kudaradu|kudharadu|avvadu|avvadhu)\b")
+_ASKING_RE = re.compile(r"\b(what about|how much|how many|kitna|kitne|kitni|kya rate|rate kya|entha|enta|enti|evvala)\b")
 _RENDU = {"rendu", "rendo"}
 _RENDU_BOTH_NEXT = {"kuda", "kooda", "kudaa"}
 # A number directly followed by one of these is a duration / clock time, never a price or quantity
@@ -376,7 +381,7 @@ def _vowel_fold(w: str) -> str:
 _CANCEL_RE = re.compile(
     r"\b(nahi chahiye|nahin chahiye|nahi chahie|leave it|rehne do|rahne do|rehnedo|rehne dijiye|rehne dijie|"
     r"rahne dijiye|rehne de|rahne de|chhod dijiye|chod dijiye|jaane do|jane do|nahi lena|nahin lena|nahi lunga|"
-    r"nahi lungi|nahi lenge|let it be|skip it|skip|"
+    r"nahi lungi|nahi lenge|let it be|skip it|"
     r"cancel|forget it|chhod do|chod do|chhodo|no thanks|never mind|nevermind|mat do|"
     r"not buying|don t want|dont want|do not want|don t need|"
     # Telugu: "vaddu" (don't want), "akkarledu" / "avasaram ledu" (not needed)
@@ -396,6 +401,7 @@ _WEAK_RE = re.compile(
     r"avunu|teesukunta|teesukuntanu|tiskunta|tiskuntanu|thisukunta|istanu|isthanu|istha|ista|"
     # "pack it", "de dijiye", Telugu "kattandi" (pack it)
     r"pack it|pack kar do|de dijiye|de dijie|kattandi|kattu)\b")
+_NOT_ACCEPT_RE = re.compile(r"\bnot (okay|ok|okey|fine|done|agreed|alright|all right|acceptable)\b")
 _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|abhi nahin)\b")
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
@@ -1129,11 +1135,17 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         # generic "nahi hai" / "nahi milega" / "khatam": decided in analyse (stock-out only before any offer)
         info.oos_soft = bool(_OOS_RE.search(s)) and not price_ctx
         info.oos_any = bool(_OOS_RE.search(s))
-    if _CANCEL_RE.search(s):
+    # "skip" alone declines only a product it names ("skip the potatoes"), never "skip the bag" / "skip the receipt"
+    if _CANCEL_RE.search(s) or any(
+            toks[i].text == "skip" and ((i + 1) in prod_starts or (
+                i + 2 < n and toks[i + 1].text in ("the", "those", "these") and (i + 2) in prod_starts))
+            for i in range(n)):
         info.cancel = True
         return info
     info.oos_weak = bool(_OOS_WEAK_RE.search(s) and not re.search(r"[0-9]", s) and info.price is None
                          and info.qty is None)
+    # "not ok" / "not fine" / "not done" is a refusal, never an acceptance
+    s = _NOT_ACCEPT_RE.sub("no", s)
     strong, weak = _last_pos(_STRONG_RE, s), _last_pos(_WEAK_RE, s)
     acc_pos = max(strong, weak)
     rej_pos = _last_pos(_REJECT_RE, s)
@@ -1632,14 +1644,24 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         # A short acceptance said BEFORE any product is named ("ok, and 1 kg salt", "sare, kani potatoes vaddu", "theek hai,
         # lekin pyaaz nahi chahiye", "okay, but no potatoes") accepts the standing offers of products NOT named in the
         # turn; a named product with a bare "no" and no number is declined.
+        # Never an acceptance: a lead that is itself a question ("is that ok? and 1 kg salt"), a negated one ("not ok, and
+        # salt"), a price complaint before the products ("ok but too costly, 1 kg salt"), or a turn that asks about the
+        # products rather than ordering them ("okay, and what about rice?", "ok, and rice?").
+        pre = toks[:mentions[0][0]] if mentions else []
         lead_toks = []
-        for x in (toks[:mentions[0][0]] if mentions else []):
+        for x in pre:
             if x.val is None and x.text in _LEAD_STOP:
                 break
             lead_toks.append(x)
         lead = " ".join(x.text for x in lead_toks)
+        after_lead = " ".join(x.text for x in pre[len(lead_toks):])
         lead_accept = (0 < len(lead_toks) <= 4 and all(x.val is None for x in lead_toks)
-                       and max(_last_pos(_STRONG_RE, lead), _last_pos(_WEAK_RE, lead)) > _last_pos(_REJECT_RE, lead))
+                       and max(_last_pos(_STRONG_RE, lead), _last_pos(_WEAK_RE, lead)) > _last_pos(_REJECT_RE, lead)
+                       and not (len(pre) > len(lead_toks) and pre[len(lead_toks)].text == "?")
+                       and not _LEAD_NEG_RE.search(lead) and not _PRICE_COMPLAINT_RE.search(after_lead)
+                       and not _ASKING_RE.search(joined)
+                       and not (joined.rstrip().endswith("?") and all(
+                           i.qty is None and i.price is None for c, i in zip(clauses, infos) if c.item is not None)))
         if lead_accept:
             for k, c in enumerate(clauses):
                 i = infos[k]
@@ -1817,7 +1839,12 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 # 140 ey", "nahi bhai, 44 hi lagega" after an "ok") takes back the agreement: the same revision rule
                 # applies (one product in context -> reopened; several -> unresolved). An unidentified voice saying
                 # "no, 20" is not enough to reopen a sale.
-                retract = info.reject and info.price is not None and t is None and eff != "unknown"
+                # The new price must be a plausible restatement of an agreed price (within half to double of it): "no,
+                # here is 500" after agreeing 45 is cash offered, not a revision.
+                retract = (info.reject and info.price is not None and t is None and eff != "unknown" and any(
+                    x.state == "AGREED" and x.agreed_idx is not None
+                    and x.offers[x.agreed_idx].price <= 2 * _paise(info.price) <= 4 * x.offers[x.agreed_idx].price
+                    for x in txns))
                 if has_num and (info.earlier or info.corr or info.revise or retract) and not (
                         info.cancel or info.oos or info.unclear or info.demo or _unknown_product(clause.toks)):
                     # A correction or revision that names no product ("wait, 40 now", "ruko, ab 40", "aagandi, ippudu
