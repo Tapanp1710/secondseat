@@ -7,6 +7,43 @@ Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence
 - **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
   mocked; live Sarvam accuracy is **not verified**.
 
+## R3. Round 3: final product completion (latest)
+
+**Architecture.** Decision extraction now has two stages:
+1. Each sentence gets a dialogue act: question, reported speech, injected command, withdrawal, correction, decision,
+   agreement (with or without new content), acknowledgement, rejection, counter-proposal, proposal or statement.
+2. A state machine links these acts to decision candidates by adjacency, topic and value overlap.
+
+Each decision has a lifecycle: **proposed → accepted | rejected | withdrawn | superseded | needs_clarification**.
+
+**Storage (migration 0034).** Each decision stores its status, all evidence lines (with timestamps where available)
+and what it supersedes or is superseded by, including across meetings.
+
+**Cross-meeting policy.** A later meeting supersedes an earlier decision only with explicit change or withdrawal
+wording and at least two shared topic words.
+
+**What counts as current.** Only accepted, non-superseded decisions are current. Memory, Ask, overdue actions and
+reports use only these. Withdrawn and superseded decisions stay visible as history, labelled.
+
+**Consent withdrawal.** One meeting can be redacted (`…/redact`). Its words are removed everywhere they were copied,
+while statuses, owners, dates and numbers are kept.
+
+**Measured (synthetic only).**
+
+| Set | Decisions P / R | Actions P / R | Withdrawn kept | Invented owners / deadlines | Kind |
+|---|---|---|---|---|---|
+| dev, dev2, dev3, dev4 | ≈ 1.0 / 1.0 | 1.0 / 1.0 | 0 | 0 / 0 | written alongside the code |
+| Held-out (8) | 1.000 / 1.000 (was 0.875) | 1.000 / 0.857 | 0 | 0 / 0 | aggregate only |
+| Independent dev5 (30, outside author): first pass | 0.700 / 0.318 | 0.929 / 0.684 | 2 | 0 / 0 | honest estimate before tuning |
+| dev5 check third (10 meetings, 7 decisions) | 0.333 / 0.143 → 0.500 / 0.286 | 1.0 / 0.600 → 1.0 / 0.667 | 2 → 2 | 0 / 0 | tiny sample |
+| **Round-3 blind (20, never read)** | **0.333 / 0.176 → 0.917 / 0.647** | **0.929 / 0.897 → 1.000 / 0.931** | **5 → 1** | **0 / 0** | the honest measure |
+
+**Targets.** Decision precision ≥ 0.90 is met. Action items ≥ 0.90 / 0.90 are met. **Decision recall ≥ 0.80 is not
+met (0.647).** **One withdrawn decision is still current** (target 0). Owners and deadlines are never invented on any
+set.
+
+Real-world validation: **not performed**. Protocols are in `docs/sunday/acceptance/`.
+
 ## 0. Update after the final engineering hardening round
 
 - New rules: ratified decisions ("I agree", "sounds good, let's do it": the decision is recorded on the proposal with the

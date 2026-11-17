@@ -7,6 +7,38 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
+## R3. Round 3: final product completion (latest)
+
+Owner decisions 1 and 2 are implemented (FINAL_PRODUCT_STATUS.md §2):
+- **Unagreed quote:** `agreement = "not_agreed"`, labelled "Not agreed", and confirming needs the exact terms.
+- **Revised price:** the same decision is reopened as `needs_clarification` with `agreement = "revised_unaccepted"`.
+  It cannot be confirmed (409 `revision_not_accepted`) until the customer accepts in the conversation, and the price
+  history is kept.
+
+Also fixed:
+- **"Wait, 40 now" without a product** applies only when exactly one product is in context; otherwise it is an
+  unresolved item.
+- **Withdrawals after agreement** ("rehne do", "vaddu", "leave it") cancel the same line and reopen its decision.
+- **Completed sales** keep their terms when the conversation is re-analysed.
+- **New wordings:** Indian-English hundreds ("one forty"), number-word spelling variants, quarter kilo ("paav"), egg
+  trays, "do" after verb stems, a stranger asking for change, more acceptance and revision words, and local-script
+  aliases for every catalogue product.
+
+| Set | Result | Kind |
+|---|---|---|
+| Development fixtures | 121/121 (was 90/90 before 31 new fixtures) | written alongside the engine |
+| Independent dev5 (40, outside author) | **29/40 first pass** → 40/40 | first pass is the honest estimate; the check third was partly seen |
+| Round-2 blind (15) | 15/15 | held-out, kept |
+| **Round-3 blind (25, outside author, never read)** | **18/25 → 21/25 → 22/25** | the honest measure |
+
+All 12 invariants are tested through the HTTP API, with stock and revenue snapshots, idempotent retries and concurrent
+confirms (`test_sunday_r3_kirana.py`).
+
+Sunday never speaks at the counter. The old spoken read-out of the oldest decision was removed, and a test fails if
+speech synthesis is ever called.
+
+Real-world validation: **not performed**. Protocols are in `docs/sunday/acceptance/`.
+
 ## 0. Update after the final engineering hardening round
 
 - The three known gaps of §2 are fixed: a bundle price given in a later turn, distributive quantities ("aadha aadha kilo

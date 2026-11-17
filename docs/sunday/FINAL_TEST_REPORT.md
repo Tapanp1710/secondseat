@@ -1,6 +1,130 @@
 # Sunday: final test report
 
-## A. Final engineering hardening round (2026-11-17, latest)
+## R3. Round 3: final product completion (2026-11-17, latest)
+
+### Final clean regression
+
+**Code under test.** Commit `ec9ef94`: every round-3 workstream, the independent QA pass and the coordinator's fixes.
+The working tree differed only by four documentation files, and no code changed during the run.
+
+**Environment.** A fresh throwaway `postgres:17` on 127.0.0.1:54430, with all **33 migration files** applied to an empty
+database (`ss_admin.schema_migrations` = 33; numbering gaps at 0008, 0009, 0023 and 0035). Seeded with the CI demo data.
+Speech recognition: local faster-whisper `tiny.en`. Sarvam was mocked (no key). The LLM was `none` or a stub.
+
+**Each row is a separate run. The counts are not added together.**
+
+| # | Suite | Result |
+|---|---|---|
+| 1 | `scripts/check_migrations.py --against origin/main` | 33 checked, OK |
+| 2 | Migrations on an empty database | 33 applied |
+| 3 | Backend, `pytest apps/api/tests -q -p no:cacheprovider -rs` | **2686 passed, 0 failed, 46 skipped, 3 xfailed** (11 min 26 s) |
+| 4 | Forecasting, ledger, simulation clock against the same database | **33 passed** |
+| 5 | Seed integrity as the seeder role | **33 passed** |
+| 6 | Sunday web: lint / tsc / `next build` | clean / exit 0 / compiled |
+| 7 | Sunday browser (Playwright, 38 specs, production build, live microphone path with real local STT) | **38 passed** (3.1 min) |
+| 8 | SecondSeat web: lint / tsc / build | clean / exit 0 / compiled |
+| 9 | Sunday Vitest and SecondSeat Vitest **in run 6/8** | **did not start** (see the note below) |
+| 10 | Rerun after the environment fix: Sunday Vitest / SecondSeat Vitest | **155 passed (13 files)** / **73 passed (6 files)** |
+| 11 | Round-3 blind set scored on this code (aggregate) | identical to the final figures in §"Synthetic evaluation" |
+
+**Note on run 9: a coordinator error, now fixed.** While removing the QA worktree, the coordinator ran
+`git worktree remove` before unlinking the worktree's `node_modules` junctions. That deleted the contents of both apps'
+`node_modules`.
+- **Restore:** both were reinstalled with `npm ci` from their unchanged, committed `package-lock.json` files.
+- **What still broke:** `npm ci` skipped the Windows `@rolldown/binding-win32-x64-msvc` optional binding (npm's
+  optional-dependency issue), so Vitest could not start in run 9.
+- **Fix:** that exact pinned version (1.2.19, from the lockfile) was installed with `--no-save`, so no package file
+  changed, and both unit suites passed (run 10).
+- **Unaffected:** builds and browser tests do not use that binding and passed in the run itself.
+
+**Skips (46), all investigated.** They are the four files that default to CI's port 54330, which Windows excludes on
+this machine:
+
+| File | Skipped |
+|---|---|
+| seed integrity | 32 |
+| ledger | 10 |
+| forecasting | 3 |
+| simulation clock | 1 |
+
+Runs 4 and 5 run every test in those files against this database, and all pass. No other test skips.
+
+**Expected failures (3, strict).** All three are meeting development cases that are documented as unsupported:
+- dev2 d13: an "I agree" from an unattributed speaker cannot ratify a proposal.
+- dev5: two withdrawn decisions are still reported as decisions.
+
+**Earlier full runs this round (traceability, superseded).** Each workstream ran the full suite once on its own
+database:
+
+| Run | Result |
+|---|---|
+| Kirana | 1860 passed |
+| AI | 1860 |
+| Security | 1821 |
+| Reorder | 1820 |
+| Audio | 1903 |
+| Language | 1936 |
+| Meetings | 1892 |
+| Frontend | 2410 |
+| Privacy | 2407 passed, 3 failed (own test fixture, fixed) |
+| Kirana 3c | 2465 passed, 1 failed (blind loader, fixed by the coordinator, not a regression) |
+| Language 3c | 2488 passed, 1 failed (timing, passes alone) |
+| Meetings 3c | 2487 passed |
+| QA, at 341a7ae before its fixes | 2670 passed |
+| QA, after its fixes | 2682 passed, 46 skipped, 3 xfailed |
+| QA Playwright | 38 passed (one live-voice flake in 5 runs: under load the STT misheard the first sentence) |
+
+### Synthetic evaluation (the honest measures)
+
+**Round-3 blind set.** Written by a separate author who never read the code, before any round-3 change was merged:
+20 meetings, 25 negotiations, 160 questions. Scored in aggregate only, never tuned on. Decisions labelled on the
+agreement line also match the proposal line (rule declared in advance).
+
+| Measure | c90a90e | After wave 1 | **Final (ec9ef94)** | Target |
+|---|---|---|---|---|
+| Decisions P / R | 0.333 / 0.176 | 0.700 / 0.412 | **0.917 / 0.647** | ≥ 0.90 / ≥ 0.80 (recall not met) |
+| Actions P / R | 0.929 / 0.897 | 0.963 / 0.897 | **1.000 / 0.931** | ≥ 0.90 / ≥ 0.90 (met) |
+| Open questions P / R | 0.692 / 0.818 | 0.692 / 0.818 | **0.900 / 0.818** | — |
+| Owners / deadlines accuracy | 1.0 / 1.0 | 1.0 / 1.0 | **1.0 / 1.0** | — |
+| Invented owners / deadlines | 0 / 0 | 0 / 0 | **0 / 0** | 0 (met) |
+| Withdrawn decisions still current | 5 | 2 | **1** | 0 (not met) |
+| Negotiations | 18/25 | 21/25 | **22/25** | — |
+| Questions (all) | 126/160 | 144/160 | **150/160 = 93.75%** | ≥ 95% (not met) |
+| — per family (en / hi-deva / hi-rom / mix / te-rom / te-tel) | 17/23/21/19/23/23 | 19/28/23/20/27/27 | **19/29/24/20/29/29** | |
+| Confidently wrong routing | 21 | 6 | **4** | — |
+
+**Independent development data (dev5).** A second outside author wrote it.
+- **First pass on the code before improvement** (honest generalisation estimates): meetings decisions P 0.70 / R 0.32;
+  questions 201/240 (83.8%); negotiations 29/40 (72.5%).
+- **Held-back check third, before → after:** meeting decisions P 0.33 / R 0.14 → P 0.50 / R 0.29 (7 gold decisions);
+  questions 68/80 → 70/80; negotiations 9/13 → 13/13. The negotiation check was partly seen before the split.
+
+**Development sets (tuned on; not estimates).**
+- Kirana fixtures: 121/121.
+- Meetings dev to dev4: about 1.0.
+- Question dev sets: 288/288 and dev5-dev 160/160.
+
+**Older held-out sets (kept as floors).**
+- Round-2 blind: 15/15 negotiations; meeting and question floors pass.
+- Round-1 held-out meetings: decisions P 1.000 / R 1.000, actions R 0.857.
+
+### Tests added this round
+
+| File | Covers |
+|---|---|
+| test_sunday_r3_kirana.py, test_sunday_r3c_kirana.py | owner decisions 1–2, product-less revisions, withdrawals, the 12 invariants through HTTP; dev5 negotiations and unseen wordings |
+| test_sunday_r3_reorder.py | one reorder calculation across every surface, overrides, packs, history fallback, an 8,400-case property grid |
+| test_sunday_r3_meetings.py, test_sunday_r3c_meetings.py | act classifier, lifecycle, cross-meeting supersession, retrieval, negative battery |
+| test_sunday_r3_lang.py, test_sunday_r3c_lang.py | language identification, routing, clarification, out-of-scope guard, English byte-identity, the 13 formerly blind failures |
+| test_sunday_r3_security.py | logout revocation, login throttle, cross-site refusal, log-line safety, NUL → 422, headers, body limits over real sockets |
+| test_sunday_r3_audio.py; Vitest audio_resample, audio_lifecycle | anti-aliased resampling, Sarvam retry policy, quiet-counter resume, capture lifecycle |
+| test_sunday_r3_ai.py, test_sunday_r3_automation.py | pipeline stages, malformed LLM output, tool-call gate, stale-approval revalidation, fault injection at every job stage with real worker processes |
+| test_sunday_r3_privacy.py | redaction of one conversation; whole-database search for leftovers; business records unchanged |
+| test_sunday_r3_qa.py, test_sunday_r3_final.py | QA findings: revised-price edit, redacted supersession, redaction races and rollback, price-sanity flag, redacted meetings out of Ask |
+| test_sunday_r3_blind3_eval.py | round-3 blind floors |
+| Playwright r3-contract, r3-privacy; Vitest decision, reorder, meetings, neverSpeaks, privacy, format | the round-3 UI contract, never speaks, redaction UI |
+
+## A. Final engineering hardening round (2026-11-17)
 
 Final clean regression on commit `c9bd83f` (all six hardening workstreams, the independent QA pass and the coordinator's
 fixes merged). The working tree differed from it only by four documentation files, and no code changed while it ran. A

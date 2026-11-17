@@ -11,10 +11,21 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Final local product completion, 2026-11-16 (latest):** see **docs/sunday/FINAL_EXECUTION_REPORT.md**, with
-FINAL_PRODUCT_STATUS.md, FINAL_ACCEPTANCE_MATRIX.md, FINAL_TEST_REPORT.md, FINAL_KIRANA_VALIDATION.md and
-FINAL_WOVENWHALE_VALIDATION.md. Both demo businesses complete their full workflows locally (synthetic inputs); no
-real-world, Sarvam or hosted verification.
+**Round 3, final product completion, 2026-11-17 (latest):**
+- **Start with:** docs/sunday/FINAL_PRODUCT_STATUS.md (readiness, owner decisions, targets and gaps), then
+  FINAL_ACCEPTANCE_MATRIX.md, FINAL_TEST_REPORT.md (Part R3), FINAL_EXECUTION_REPORT.md (Part R3),
+  FINAL_KIRANA_VALIDATION.md and FINAL_WOVENWHALE_VALIDATION.md (§R3).
+- **Real-world acceptance protocols:** docs/sunday/acceptance/ (not performed).
+- **Local setup and testing:** docs/sunday/ENVIRONMENT_SETUP.md.
+- **Owner decisions recorded and implemented:**
+  - Unagreed quotes stay pending and are marked "Not agreed".
+  - A revised price needs clarification and new explicit customer acceptance.
+  - Reorder: 14-day demand and at least 2× the low-stock level.
+  - Request body 1 MB, with validated audio and import exceptions up to the 25 MB upload limit.
+- **Status:** both demo businesses complete their full workflows locally with synthetic inputs. The product is not
+  production-ready, and there is no real-world, Sarvam or hosted verification.
+
+**Earlier:** the round-1 and hardening-round sections of the same documents.
 
 | Document | Purpose |
 |---|---|

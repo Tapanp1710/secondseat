@@ -1,6 +1,105 @@
 # Sunday: execution report
 
-# Part A. Final engineering hardening round (2026-11-17, latest)
+# Part R3. Round 3: final product completion (2026-11-17, latest)
+
+Branch `hackathon/sunday-autonomous-build`. The start commit `c90a90e` was verified equal to the remote, with a clean
+tree. Scope: every locally achievable defect, the four owner decisions, independent QA, and real-world acceptance
+preparation.
+
+None of the following happened: cloud services, deployment, a merge into `main`, spending, external authorisation,
+real credentials, real recordings.
+
+## R3.1 How the work was done
+
+**Wave 1 (parallel).** Seven implementation workstreams ran in parallel, each with its own git worktree, branch and
+throwaway Postgres 17, and its own files:
+- Kirana negotiation and owner decisions 1–2
+- shared reorder engine
+- meeting decision lifecycle
+- Hindi/Telugu routing
+- security
+- Sarvam and audio
+- AI pipeline and automation
+
+A documentation agent wrote the acceptance protocols. A separate author wrote the round-3 blind set without reading
+any code, before anything was merged.
+
+**Wave 2.**
+- The frontend audit of both apps, plus consent-withdrawal redaction.
+- A second outside author wrote independent development data (dev5).
+- Three generalisation workstreams (meetings, routing, negotiations) used it. Each scored the code on dev5 before
+  changing anything and held back a check third.
+
+**Wave 3.** An independent QA pass over the integrated branch, a documentation sync, the coordinator's fixes, and a final
+clean regression.
+
+**Merging.** The coordinator merged every branch. Four files received concurrent edits (`reasoning.py`,
+`conversations.py`, `actions.py`, `proactive.py`); git merged all of them automatically without conflicts, and the
+affected tests were re-run after each merge.
+
+## R3.2 Defects fixed, with commits
+
+| Area | Defect | Commit |
+|---|---|---|
+| Owner decision 1 | Unagreed quotes had no machine-readable label; confirm accepted them without exact terms | `a1ce75f` (merge of 9140c68; migration 0032) |
+| Owner decision 2 | A revision refreshed the decision as `pending`; old approvals could be reused; the owner could confirm an unaccepted revised price | `a1ce75f`, `a722504` |
+| Owner decision 2 (QA) | An owner edit of a revised, unaccepted decision made it `pending` but never confirmable | `f202e07` |
+| Kirana | "Wait, 40 now" guessed among several products; withdrawals after agreement were ignored or duplicated; completed sales' terms were overwritten by re-analysis; old-vocabulary misses (Indian-English hundreds, number-word variants, quarter kilo, "do" after verbs, change requests); missing local-script aliases | `a1ce75f`, `a602115` |
+| Kirana (QA) | A misheard quantity produced ₹55,000/kg with no warning | `ec9ef94` |
+| Reorder | Three different formulas; demand diluted over 14 days for short histories; inputs not explained; no overrides or pack sizes | `f5a53cb` (migration 0033) |
+| Meetings | Decision extraction rebuilt as dialogue acts plus a lifecycle state machine; agreements with new content, withdrawals without known cues, corrections, cross-meeting supersession; proposals and withdrawn decisions stored apart | `21281df` (migration 0034), `88cd6f8` |
+| Meetings (QA) | Re-analysing a later meeting revived a redacted meeting's superseded decision | `f202e07` |
+| Meetings / privacy (QA) | Redacted meetings still appeared in Ask's overdue tasks and in search | `ec9ef94` |
+| Questions | Devanagari and Telugu script almost unrouted; one English exclusion list; no clarification path; out-of-scope questions routed to a business intent; three English routing gaps | `96c9ee6`, `40d3f95`, `bfd8205` |
+| Questions | A mid-line `#` comment had disabled four cues (introduced in `40d3f95`; found by the documentation review) | `1604e2e` |
+| Security | Logout did not end the session; the login throttle could be bypassed; no CSRF check beyond SameSite; log-line forgery; NUL → 500; missing headers | `aada7fd` (migration 0036) |
+| Privacy | No in-app way to remove one conversation when consent is withdrawn; retention left quotes in decision evidence | `17256ae` (migration 0037) |
+| Audio | Aliasing in 16 kHz conversion (server and browser); browser timeline drift; Sarvam retried read timeouts (double billing); quiet counter ended capture after 60 s; microphone lifecycle leaks | `ced3065` |
+| AI and automation | Stale proposals approvable between scans; transient database errors failed actions permanently; raw JSON or tool-call replies accepted; oversized structured replies | `d7dc98f` |
+| Interface | Sunday spoke at the counter (customers could hear it); wrong decision-history text and error messages; terms not bound to what was shown; times not IST; raw figures; idempotency keys reused; sign-out failures hidden; SecondSeat web audit items | `341a7ae` |
+| Tests | The blind negotiation test silently loaded development fixtures after `load()` changed; the Kirana workflow test depended on order count | `6c0bdf8`, `f202e07` |
+
+## R3.3 Results
+
+FINAL_TEST_REPORT.md Part R3 has every run separately. Summary on the final commit, on a fresh database:
+
+| Check | Result |
+|---|---|
+| Backend | 2686 passed, 0 failed, 46 skipped (explained), 3 expected failures |
+| Port-dependent files against the test database | 66 passed |
+| Migrations | 33 checked and applied |
+| Browser | 38 passed |
+| Sunday web unit / SecondSeat web unit | 155 / 73 passed (after the environment fix, see below) |
+| Lint, type-check, build | clean in both apps |
+
+On the blind set, meeting decisions reached P 0.917 / R 0.647, actions 1.000 / 0.931, negotiations 22/25 and
+questions 150/160. **The decision-recall, withdrawn-decision and question-accuracy targets are not met.**
+
+## R3.4 A coordinator error, recorded
+
+While removing the QA worktree, the coordinator ran `git worktree remove` before unlinking its `node_modules`
+junctions. That deleted the contents of the main repository's `apps/sunday/node_modules` and `apps/web/node_modules`.
+
+How it was put right:
+1. Both were reinstalled with `npm ci` from the unchanged, committed lockfiles.
+2. The Windows `rolldown` binding that `npm ci` skipped was installed at its exact pinned version with `--no-save`.
+3. No package file changed. Lint, type-check, both unit suites, both builds and the full browser suite pass.
+
+No source, data or git history was affected.
+
+## R3.5 Remaining work, owner decisions, owner-dependent items
+
+See FINAL_PRODUCT_STATUS.md:
+- §4 remaining engineering work;
+- §5 new questions for the owner;
+- §6 what each owner-dependent item blocks;
+- §7 limitations.
+
+The real-world acceptance protocols are in `docs/sunday/acceptance/`. **No test with real participants has been performed.**
+
+---
+
+# Part A. Final engineering hardening round (2026-11-17)
 
 Branch `hackathon/sunday-autonomous-build`, starting commit `6d7e79d` (verified equal to the remote, clean tree). Scope:
 the remaining local defects in FINAL_PRODUCT_STATUS.md §3 of round 1. No cloud service, deployment, merge into `main`,

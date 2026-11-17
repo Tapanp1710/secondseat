@@ -1,120 +1,111 @@
 # Sunday: final product status
 
-Date 2026-11-16, updated after the final engineering hardening round. Branch `hackathon/sunday-autonomous-build`.
-Feature-by-feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md.
+Date 2026-11-17, after round 3 (final product completion). Branch `hackathon/sunday-autonomous-build`.
+Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
+FINAL_EXECUTION_REPORT.md.
 
-## 1. Short answer
+## 1. Readiness assessment
 
-Both demonstration businesses complete their full workflows **on an isolated local stack**, with synthetic inputs:
+Sunday is **not production-ready**, and it has **not been validated in the real world**.
 
-- **Kirana**: sign in, listen at the counter, negotiate (Telugu, Hindi, English, code-mixed), agree, then a pending
-  decision. Then confirm, edit, clarify, defer or reject. A confirmed sale updates the order, stock and revenue exactly
-  once, appears in history, and is answered in Ask Sunday.
-- **WovenWhale**: sign in, record, upload or type a meeting, get a transcript with speakers and times, then decisions,
-  proposals, withdrawn decisions, action items, owners, deadlines and open questions with source lines. Decisions and
-  actions go into memory and answer "what did we decide" and "what is overdue" with sources.
+What is true:
+- Both demonstration businesses complete their full workflows **on an isolated local stack** with synthetic inputs.
+  - **Kirana:** listen at the counter, negotiate in Telugu, Hindi, English or a mix, then get a pending decision. Confirm
+    (with the exact terms), edit, clarify, defer or reject it. A sale changes stock and revenue exactly once.
+  - **WovenWhale:** record, upload or type a meeting. Get decisions with a lifecycle, action items, owners, deadlines
+    and evidence. These go into memory and answer questions with sources.
+- Every round-3 change has regression tests, and an independent QA pass reviewed the integrated branch.
 
-Sunday is **not production-ready and not fully verified**. No real shop, meeting or participant has been used. Sarvam
-speech recognition, Sarvam diarisation and a real LLM provider have only been tested with mocks. Nothing is deployed
-(DEPLOYMENT_APPROVAL_CHECKLIST.md is unchanged and not approved). No feature is classified COMPLETE AND VERIFIED, because
-none has real external evidence.
+What is not true yet:
+- No real shop, meeting or participant has been used.
+- Sarvam (transcription and diarisation) and any real LLM have only been exercised with mocks.
+- Nothing is deployed. DEPLOYMENT_APPROVAL_CHECKLIST.md is unchanged and not approved.
+- Two engineering targets are not met on the independent blind set: meeting decision recall, and Hindi/Telugu
+  question routing (§3).
 
-## 2. What "complete locally" rests on
+## 2. Owner-approved product decisions (implemented)
 
-- Automated suites on a freshly migrated (28 migrations) and seeded Postgres 17: backend, the database-dependent
-  forecasting, ledger and seed tests, the Sunday and SecondSeat web unit tests and builds, and the Playwright browser suite
-  (both workflows, including live microphone capture transcribed by local faster-whisper from synthesised speech).
-- Synthetic regression sets. All are hand-written; none measures real-world accuracy.
-
-| Set | Written by | Result |
+| # | Decision | Implementation |
 |---|---|---|
-| 90 multilingual negotiations | the engine's fixers | 90/90 (was 87/90) |
-| 41 meetings for development (24 + 17) | the extractor's fixers | see FINAL_WOVENWHALE_VALIDATION.md |
-| 8 held-out meetings | written after round 1, never read while fixing | decisions R 0.875, actions R 0.857, P 1.0 |
-| **Blind sets**: 12 meetings, 15 negotiations, 100 Hindi/Telugu owner questions | a separate author who never read the engine code, before this round's changes were merged | table in §3 |
-| 164 Hindi/Telugu questions | the question-routing fixer (tuned against) | 164/164 (not an estimate) |
+| 1 | A price quoted but never agreed stays a pending decision marked **Not agreed** | `agreement = "not_agreed"`, "Not agreed: …" label, quoted price and evidence kept; confirming needs the exact product, quantity, price and total (422 `terms_required` otherwise); no stock or revenue change before confirmation |
+| 2 | A price revised after an agreement needs new explicit acceptance | the same decision is reopened (new version, `needs_clarification`, `agreement = "revised_unaccepted"`); every earlier approval is refused; it **cannot be confirmed** (409 `revision_not_accepted`) until the customer accepts in the conversation; full price history kept; a revision after a completed sale changes nothing and is recorded as a clarification |
+| 3 | Reorder: 14 days of demand, at least twice the low-stock level | one calculation (`analytics.reorder_plan`) for Insights, Ask, purchase-order proposals and approval revalidation. Order = max(14-day demand, 2 × level) − usable stock − confirmed incoming, never negative, rounded up to pack size. Defaults are configurable per business and per product. Every recommendation explains its inputs. Usable stock = stock (Sunday has no reservations). Confirmed incoming = 0, because purchase orders are drafts only, never sent or received. With no history, the 2 × level fallback is used and says so |
+| 4 | Request body limit 1 MB | 1 MiB default (`MAX_REQUEST_BYTES`), larger caps only on validated audio-upload and import routes (25 MB upload limit kept), a JSON 413 readable by clients, nothing truncated; a reverse-proxy limit is documented for deployment (FINAL_DEPLOYMENT_GUIDE.md) |
 
-## 3. This round: what was fixed and how it measured
+## 3. Engineering targets and measured results
 
-Each item has regression tests (FINAL_TEST_REPORT.md Part A).
+All figures are **synthetic**. The honest measure is the round-3 **blind set**: 20 meetings, 25 negotiations and 160
+questions, written by a separate author who never read the code, before any round-3 change was merged. It was
+scored three times, in aggregate only: before, after wave 1, and final. It was never used for tuning.
 
-| Previous gap (round-1 §3) | Now | Blind measurement, before → after |
-|---|---|---|
-| 1. Meeting recall on unseen phrasing | Ratified decisions ("I agree", "sounds good, let's do it"), settling phrases, withdraw-and-replace, bare imperatives to a named person, Hindi/Telugu commitments and requests. Proposals and withdrawn decisions are stored and shown separately (migration 0031) | decisions P 0.333 / R 0.100 → **0.600 / 0.300**; actions R 0.724 → **0.931** (P 1.0); deadlines R 0.824 → **0.905**; invented owners/deadlines **0 → 0** |
-| 2. Three negotiation patterns | Bundle price in a later turn; distributive quantities ("aadha aadha kilo aloo aur pyaaz", "ek ek", "do do packet", "each", చొప్పున); a price revision after agreement reopens the same transaction and refreshes the pending decision (old terms refused) | negotiations **6/15 → 15/15** |
-| 3. No global body-size cap | Body-size middleware: 1 MiB default, larger caps only on the upload, voice-sample and import routes; refuses before reading the whole body (Content-Length or streamed) | not applicable |
-| 4. Raw exception text in logs | Process-wide safe logging: type, request id, route, SQLSTATE and frames only; SQL parameters hidden; job errors store database errors as type and SQLSTATE | not applicable |
-| 5. Different reorder quantities | One shared rule (`analytics.reorder_plan`) for Insights, Ask and proactive purchase orders | not applicable |
-| 7. Failed daily report not retried | Retried with backoff, dead-lettered after the limit, one report per business per IST day across retries, races and restarts | not applicable |
-| Hindi/Telugu questions | Normalisation (transliteration, spelling variants, a curated vocabulary, "kal" by tense) before routing; English answers unchanged on the tested questions (see §4 item 7) | **45/100 → 87/100** (Devanagari 2 → 22/25, romanised Hindi 20 → 23/25, Telugu script 2 → 19/25, romanised Telugu 21 → 23/25) |
+| Measure | Before (c90a90e) | Final | Target | Met |
+|---|---|---|---|---|
+| Meeting decisions: precision | 0.333 | **0.917** | ≥ 0.90 | yes |
+| Meeting decisions: recall | 0.176 | **0.647** | ≥ 0.80 | **no** |
+| Action items: precision / recall | 0.929 / 0.897 | **1.000 / 0.931** | ≥ 0.90 / 0.90 | yes |
+| Withdrawn decisions still current | 5 | **1** | 0 | **no** |
+| Invented owners / deadlines | 0 / 0 | **0 / 0** | 0 | yes |
+| Negotiations | 18/25 | **22/25** | — | — |
+| Hindi/Telugu/English questions | 126/160 (78.8%) | **150/160 (93.75%)** | ≥ 95% | **no** |
+| Questions routed confidently to the wrong function | 21 | **4** | as low as possible | — |
 
-The independent QA pass of the integrated round then found and fixed: the 413 usually never reached real HTTP clients
-(the unread body caused a connection reset; the body is now drained first), the uvicorn access log printed query strings
-(now `path?<query>`), task owners invented from forms of address and weekdays ("…, Sir", "…, Monday"), and English
-questions rewritten as Hindi/Telugu. The coordinator then fixed the meeting precision risks QA reported: reported speech
-("the vendor said it's final", "ne kaha … dunga") is no longer a decision or the speaker's commitment, "It's final" no
-longer turns an injected command into a decision, and "take a look at this" is not a task without a deadline. Every
-evaluation set scored the same after those fixes; ratified decisions now show their agreeing line on the meetings page.
+**Independent development data.** A second outside author wrote 30 meetings, 240 questions and 40 negotiations. The
+improvement agents first measured the existing code on it:
+- meeting decisions P 0.70 / R 0.32;
+- questions 83.8%;
+- negotiations 72.5%.
 
-## 4. Engineering work that remains (local, no owner input needed, not done)
+They then held back a third of it as a check set:
+- meeting decisions on the check set rose only from P 0.33 / R 0.14 to P 0.50 / R 0.29;
+- questions on the check set rose from 85% to 87.5%.
 
-These are measured gaps, not hidden failures.
+Development sets now score near 100%, but that reflects tuning, not generalisation.
 
-1. **Meeting decisions on unseen phrasing** remain the weakest area: blind decision recall 0.30, precision 0.60. Missed:
-   withdrawals phrased without a known cue ("woh plan chhodo", "scratch the price cut … stays at"), agreements that add
-   content ("I agree. The sale runs from …"), and Hindi/Telugu settlement phrases ("300 metre pe agree karte hain", "final ga
-   … order chestunnam"). Two withdrawn decisions are still kept as decisions on the blind set. Three plain status questions
-   are reported as open questions. The ratification rule needs the contracted "let's"; "let us" is missed.
-2. **Hindi/Telugu question routing**: 13 of the 100 blind questions misroute: discount questions split between the
-   negotiation and decision intents, "most important work right now" goes to meetings, and some Telugu phrasings for
-   missed orders and low stock are unknown. Topic words written in script are not searched in meetings; there is no
-   general translation; "Which products earn the most?" in English still routes to unknown.
-3. Negotiation phrasings still unsupported: "wait, 40 now" without the product, a per-unit price after several products
-   ("28 a packet"), a cancel after agreement creating a separate cancelled line. Telugu distributive forms beyond
-   చొప్పున are not covered and were not reviewed by a native speaker.
-4. A question about another business is answered from the current business's data without saying so (no data leaks).
-5. `validate_recordings.py` scores the Kirana flow only; meetings are scored by the manual protocol.
-6. Report dead letters appear only in the worker's total dead count (no per-kind count); a dead day can be queued again
-   by the next two days' backfill, bounded at about 15 attempts in 3 days.
-7. The English guard in the Hindi/Telugu normaliser is a hand-kept word list: the QA pass found and fixed English words
-   that were being read as Hindi/Telugu ("selling well" read "well" as the Telugu word for price; gate, park, warm, shell,
-   stack, bench, tend, mango), and other collisions may remain.
-8. Ambiguous Hindi that Sunday resolves one way, always for a human to confirm: "pyaaz do do kilo aur aloo bhi" gives
-   potatoes 2 kg too (with an "each" note); "hundred rupees note hai" after two products is read as a bundle offer.
-9. "How well did paneer sell this week?" is answered business-wide, not for paneer (older routing gap).
-10. A 401 to a very large POST body can still reset the connection (the body is drained only before a 413); the new
-    `ref_utterance_id` foreign key has no index (utterances are append-only, so this costs nothing today).
+## 4. Remaining engineering work (local; no owner input needed; not done)
 
-## 5. Product decisions for the owner
+1. **Meeting decisions on unseen phrasing.** This is the weakest area: blind recall is 0.647, and one withdrawn
+   decision is still current. The extractor is rule-based (dialogue acts plus a lifecycle state machine). Closing the
+   gap probably needs a learned classifier trained on reviewed real meetings, or many more independently written
+   examples.
+2. **Hindi/Telugu question routing.** It reaches 93.75% on the blind set (romanised Hindi 24/30 is the weakest), with
+   4 questions confidently routed to the wrong function. It relies on a curated vocabulary, not translation.
+3. **Negotiations.** 3 of the 25 blind negotiations fail. The case IDs are recorded in
+   `test_sunday_r3_blind3_eval.py` and were not examined, to keep the set clean.
+4. Insights and Ask list products using a 5-day horizon; the proactive alert uses `low_stock_days_cover` (default 3).
+   The quantities are identical, but which products are listed can differ.
+5. The demo seed has no staff account, so the browser checks the owner-only redaction action with a simulated role.
+   The API's 403 for staff is covered by backend tests.
 
-- When a counter conversation ends with a price quoted but never agreed, Sunday proposes a decision marked "final price
-  was not agreed". Nothing changes until the owner confirms. Keep it, drop it, or file it as "needs clarification"?
-  Unchanged this round, as instructed.
-- New this round, the same question for revisions: after a price is revised following an agreement, the refreshed
-  pending decision shows the new, not-yet-agreed price, clearly marked; confirming the old terms is refused. Should a
-  revised decision be confirmable before the other party accepts, or held as "needs clarification"?
-- The reorder rule: order up to 14 IST days of demand, at least twice the low-stock level, draft purchase orders not
-  subtracted (nothing records deliveries). Confirm or choose another rule.
-- The request-body cap (1 MiB default, `MAX_REQUEST_BYTES`); a proxy-level cap is still recommended when deployed.
+## 5. Decisions still open for the owner (new, not covered by the four approved decisions)
+
+- A memory that a person marked "verified" is not retired when a later re-analysis withdraws the decision behind it.
+  Should it be?
+- Bundles: an accepted bundle is labelled agreed, although its per-product split is only proposed. Should bundles also
+  require explicit terms?
+- The Insights/Ask listing horizon (5 days) and the proactive alert threshold (3 days of cover): unify them or keep both?
 - Confirm the proposed real-world acceptance thresholds (KIRANA_REAL_WORLD_VALIDATION.md §4a,
-  WOVENWHALE_REAL_WORLD_VALIDATION.md).
+  WOVENWHALE_REAL_WORLD_VALIDATION.md) and choose a retention period (`SUNDAY_TRANSCRIPT_RETENTION_DAYS`).
 
-## 6. External dependencies that genuinely need the owner
+## 6. Owner-dependent items (each blocks exactly this)
 
-| Dependency | Why it needs the owner |
+| Item | What it blocks |
 |---|---|
-| Sarvam API key with a usage limit | account and spend; SARVAM.md has the three-language procedure |
-| Consenting shop, customers and meeting participants | consent; recordings must not be made without it |
-| Native Hindi and Telugu speakers to review vocabulary and examples | language review; the current vocabulary is the engineers' best effort |
-| Optional LLM provider key | account and spend; Sunday works without it |
-| Database, API and web hosting; GitHub CI visibility; scheduler on `main` | accounts, money, approval (DEPLOYMENT_APPROVAL_CHECKLIST.md) |
+| A Sarvam key with a usage limit, provided securely (never in chat) | Live Sarvam transcription and diarisation accuracy; the CER comparison of the new resampler on real recordings (SARVAM.md procedure) |
+| An optional LLM key | Live LLM wording; Sunday works fully without one |
+| Consenting shop staff, customers and meeting participants | All real-world validation. Protocols, consent scripts and scoring sheets are ready in `docs/sunday/acceptance/` |
+| Native Hindi and Telugu reviewers | Review of the curated vocabulary, consent translations and Telugu negotiation forms |
+| Hosting, CI visibility and deployment authorisation (a separate future phase) | Any hosted operation; GitHub CI on these commits has not been read from this environment |
 
 ## 7. Known limitations (by design or measured)
 
-- Raw audio is not stored. If speech recognition fails for a segment, those words are lost; an error is reported, and
+- **Raw audio is never stored.** If transcription fails for a segment, those words are lost. An error is reported and
   nothing is invented.
-- Without Sarvam diarisation or typed lines, uploaded meeting speakers are "Unknown speaker", so ratification by
-  "another speaker" cannot be recognised in such meetings.
-- Hindi and Telugu question understanding is a curated vocabulary plus normalisation, not translation.
-- Speaker identification has only been measured on synthetic voices.
-- Real-world accuracy is unknown until the validation protocols are run.
+- Uploaded meetings without verified speaker separation use "Unknown speaker". An agreement from an unidentified
+  speaker cannot ratify a proposal.
+- Hindi/Telugu understanding is curated vocabulary plus normalisation, not translation.
+- Speaker identification has only been measured on synthetic voices. The new resampler was not re-measured against
+  the speaker thresholds.
+- Consent withdrawal (`POST …/conversations/{cid}/redact`) removes one conversation's words everywhere they were copied.
+  It keeps speaker labels, owners, due dates, decision terms and the owner-typed title. Business records are unchanged.
+- The Vercel request-body limit (documented as 4.5 MB for Functions) may apply to uploads through the web app. This
+  must be checked on the account before deployment.
