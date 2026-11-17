@@ -124,6 +124,13 @@ fail failed reject rejected come comes coming theek achha badhiya bagundi ayindi
 nikla nikle nikli nikalaa nikla thiika thik sahi time""".split())
 
 
+# a line that opens with "then / in that case" (or Hindi "toh / tab", Telugu "appudu / ayithe") refers back to the condition
+_ANAPHORIC_THEN = re.compile(r"^\W*(?:(?:ok|okay|haan|han|achha|sare|yes|right|so)\W+)?(?:then|in that case|toh|to phir|toh phir|tab|"
+                             r"appudu|ayithe|aithe|ala ayithe|alaa aithe)\b", re.I)
+_REGARDLESS = re.compile(r"\b(?:regardless|anyway|anyhow|either way|no matter|irrespective|whatever happens|in any case|chahe jo|"
+                         r"kuch bhi ho|emaina|edemaina)\b", re.I)
+
+
 _PUNCT_STRIP = re.compile(r"^[\"'(\[“‘]+|[.,;:!?\"')\]”’…।]+$")
 
 
@@ -393,6 +400,11 @@ def polarity(rec: dict, s: dict) -> str | None:
         return "failed"
     # the condition's own predicate restated ("orders crossed 2000", "permission vachindi") or an evaluative yes
     pred = set(X._content(_translit_text(rec["condition"]))) & _EVAL_WORDS
+    if cv is not None and (up or down):
+        # a threshold ("if orders cross 2000") is met by a number past it or its own predicate ("orders crossed"), never by a
+        # vague "orders look good" / "orders are okay" (QA round 5: that inferred the threshold)
+        said = set(X._content(n))
+        return "met" if any(w == p or (w.startswith(p) and len(w) - len(p) <= 3) for p in pred for w in said) else "unclear"
     if _MET.search(n) or (pred & set(X._content(n))):
         return "met"
     if len((rec["_ctopic"] - _EVAL_WORDS) & topic(s["text"])) >= 2:
@@ -433,6 +445,21 @@ def new_record(text: str, uid, spk, info: dict, u: int | None = None) -> dict:
             "_negated": _negated_condition(cond), "_u": u}
 
 
+def _cross_subject(rec: dict, s: dict) -> bool:
+    """Cross-meeting: the line about the condition names the condition's own subject (CROSS_MIN_SHARED of its non-evaluative
+    topic words, or all of them when it has fewer): "the axolotl stickers came in great" is not "if the axolotl samples look
+    good" in a meeting days later, even though both talk about axolotls."""
+    subj = rec["_ctopic"] - _EVAL_WORDS
+    return not subj or len(subj & topic(s["text"])) >= min(CROSS_MIN_SHARED, len(subj))
+
+
+def _cross_consequence(rec: dict, text_: str) -> bool:
+    """Cross-meeting: the go-ahead names the consequence itself (CROSS_MIN_SHARED of its own topic words, or all of them):
+    "we're going with the quokka stall" does not commit to "we're going with the quokka printer"."""
+    x = rec["_xtopic"]
+    return not x or len(x & topic(text_)) >= min(CROSS_MIN_SHARED, len(x))
+
+
 def resolve(rec: dict, later: list[dict], cross: bool = False) -> dict:
     """Scan the later sentences (same meeting after the conditional, or a later meeting) and return the outcome:
     {status, condition_evidence (sentence), resolved_by (sentence), clarification}. `cross` applies the cross-meeting evidence
@@ -445,6 +472,8 @@ def resolve(rec: dict, later: list[dict], cross: bool = False) -> dict:
         if s.get("injected") or s.get("act_kind") == "injected":
             continue
         p = polarity(rec, s)
+        if cross and p is not None and not _cross_subject(rec, s):
+            p = None  # a later meeting's line about something else that shares a word with the condition
         if p == "failed":
             if cross and len(all_topic & topic(s["text"])) < 1:
                 continue
@@ -453,7 +482,7 @@ def resolve(rec: dict, later: list[dict], cross: bool = False) -> dict:
             # the same line may also commit ("Samples came in great, so Jaipur it is")
             tail = re.split(r"\b(?:so|toh|then|ante|kabatti)\b", s["n"], maxsplit=1)
             same = len(tail) == 2 and commits(rec, {**s, "n": "so " + tail[1], "text": tail[1], "cand": None}, anaphoric_ok=True)
-            if same and (not cross or len(all_topic & topic(s["text"])) >= CROSS_MIN_SHARED):
+            if same and (not cross or (len(all_topic & topic(s["text"])) >= CROSS_MIN_SHARED and _cross_consequence(rec, tail[1]))):
                 return {"status": "accepted", "condition_evidence": met or s, "resolved_by": s, "clarification": None}
             if met is None:
                 met = s
@@ -461,7 +490,8 @@ def resolve(rec: dict, later: list[dict], cross: bool = False) -> dict:
         if p == "unclear" and pending_unclear is None:
             pending_unclear = s
         if met is not None and s["u"] - met["u"] <= CONFIRM_WINDOW and commits(rec, s, anaphoric_ok=s["u"] - met["u"] <= 1):
-            if not cross or len(all_topic & (topic(s["text"]) | topic(met["text"]))) >= CROSS_MIN_SHARED:
+            if not cross or (len(all_topic & (topic(s["text"]) | topic(met["text"]))) >= CROSS_MIN_SHARED
+                             and _cross_consequence(rec, s["text"])):
                 return {"status": "accepted", "condition_evidence": met, "resolved_by": s, "clarification": None}
         if restated is None and met is None and commits(rec, s, anaphoric_ok=False) \
                 and len(rec["_xtopic"] & topic(s["text"])) >= min(2, len(rec["_xtopic"]) or 2):
@@ -530,6 +560,19 @@ def finish(tracker, sents: list[dict], actions: list[dict]) -> list[dict]:
                 rec["evidence"] = sorted(set(rec["evidence"]) | {x["uid"] for x in (out["condition_evidence"], by) if x})
             elif c["status"] == "conditional":
                 c["status"] = rec["status"] if rec["status"] != "needs_clarification" else "conditional"
+            if out["status"] == "needs_clarification":
+                # "Then we're going with Jaipur" after a question, a forecast, a hedge or an unclear report about the condition:
+                # the consequence restated "then" (in that case) is still the conditional, not an accepted decision of its own
+                # (QA round 5: it was listed as a current decision next to the conditional that needs clarification)
+                for s in later:
+                    bc = s.get("cand")
+                    if bc is None or bc is c or bc["status"] != "accepted" or bc["primary"] is not s:
+                        continue
+                    n = _translit_text(s["n"])
+                    if _ANAPHORIC_THEN.match(n) and not _REGARDLESS.search(n) and commits(rec, s, anaphoric_ok=False) \
+                            and len(rec["_xtopic"] & topic(s["text"])) >= min(2, len(rec["_xtopic"]) or 2):
+                        bc["status"], bc["kind"], bc["was_accepted"] = "conditional", "conditional", False
+                        rec["evidence"] = sorted(set(rec["evidence"]) | {s["uid"]})
         recs.append(rec)
     # dependent actions
     for a in actions:

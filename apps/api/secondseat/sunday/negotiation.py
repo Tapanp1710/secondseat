@@ -448,6 +448,15 @@ _WEAK_RE = re.compile(
     # Telugu "ivvandi" / "ivvu" (give it): like "de do", it takes the price on the table when said without a new price
     r"ivvandi|ivvandee|ivvu)\b")
 _NOT_ACCEPT_RE = re.compile(r"\bnot (okay|ok|okey|fine|done|agreed|alright|all right|acceptable)\b")
+# A request to bring the price down is a counter move, never an acceptance of the price on the table, even with a "give"
+# verb in it (QA round 5: "konchem tagginchi ivvandi" / "thoda kam karke de do" = "reduce it a little and give" was read
+# as accepting the quoted price). Only an acceptance word AFTER it ("thoda kam karo... chalo theek hai") still accepts.
+_DISCOUNT_ASK_RE = re.compile(
+    r"\b(kam karo|kam kar do|kam kardo|kam karke|kam kar ke|kam kijiye|kam kijie|kam kariye|kam karna|kam lagao|kam lagaiye|"
+    r"kam laga do|kam ho sakta|kam hoga|thoda kam|thodi kam|kuch kam|"
+    r"tagginchi|tagginchu|tagginchandi|tagginchandee|taggincha|taggichandi|taggistara|taggistava|taggiste|taggandi|"
+    r"takkuva cheyyandi|takkuva cheyandi|takkuva chey|takkuva ki|takkuva ivvandi|takkuvaki|"
+    r"discount|reduce|lower it|lower the price|come down|bit less|little less|less please)\b")
 # The customer puts the decision off. Thinking / "I'll see" words end the negotiation without agreement even after an "ok"
 # ("sare, repu chustanu", "theek hai, sochta hoon"); "come back later" alone could be a pickup, so it counts only without
 # an acceptance.
@@ -1390,7 +1399,12 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     strong, weak = _last_pos(_STRONG_RE, s), _last_pos(_WEAK_RE, s)
     acc_pos = max(strong, weak)
     rej_pos = _last_pos(_REJECT_RE, s)
-    if acc_pos >= 0 and acc_pos > rej_pos:
+    disc_pos = _last_pos(_DISCOUNT_ASK_RE, s)
+    if disc_pos >= 0 and strong <= disc_pos and info.price is None:
+        # "konchem tagginchi ivvandi": asks for less and accepts nothing (as before for a bare "thoda kam karo", which is
+        # not a refusal either: the customer may still accept the price that stands)
+        info.reject = rej_pos >= 0
+    elif acc_pos >= 0 and acc_pos > rej_pos:
         info.accept = "strong" if strong >= 0 else "weak"
     elif rej_pos >= 0:
         info.reject = True

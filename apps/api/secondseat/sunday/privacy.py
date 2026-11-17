@@ -332,6 +332,10 @@ def _redact_locked(conn: Connection, m: Member, cid: str, reason: str, key: str)
                 n_ae += int(put("action_events", e["id"], "detail", e["detail"], mask(e["detail"], q)))
     counts["actions"], counts["action_events"] = n, n_ae
     counts["ended_now"] = int(ended_now)
+    # 8. an earlier meeting's conditional decision that THIS meeting confirmed (or failed) loses that evidence: it is
+    # conditional again and its tasks are blocked again (migration 0038; never accepted on words that are gone)
+    from .conversations import _reconcile_conditionals
+    _reconcile_conditionals(conn, b)
     r = one(conn, """insert into sd.conversation_redactions(business_id, conversation_id, actor, reason, idempotency_key, counts)
                      values (:b, cast(:c as uuid), cast(:u as uuid), :r, :k, cast(:x as jsonb))
                      returning conversation_id, actor, reason, counts, at""",

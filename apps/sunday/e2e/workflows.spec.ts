@@ -159,9 +159,11 @@ test('WovenWhale workflow: meeting → upload + typed transcript with speakers/t
   const transcript = page.getByRole('log', { name: 'Live transcript' });
   await expect(transcript.getByText('Who is booking the photographer?')).toBeVisible();
   await expect(page.getByLabel(/Type lines/)).toHaveValue('');
-  // speakers and timestamps on every line
+  // speakers and timestamps on every line. A typed line has no offset into a recording, so it shows its IST clock time
+  // ("3:37:43 am", lib/format.ts evidenceTime / formatClock, unit-tested since ae375d4); a recorded line shows its offset
+  // ("1:05"). This spec expected only the offset form, so it failed for typed lines (on 6eb066b too): the spec was wrong.
   await expect(transcript.getByText('Rohit', { exact: true })).toBeVisible();
-  await expect(transcript.getByText(/^\d+:\d{2}$/).first()).toBeVisible();
+  await expect(transcript.getByText(/^(?:\d+:\d{2}|\d{1,2}:\d{2}:\d{2}\s?[ap]m)$/i).first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Analyse', exact: true }).click();
   const dec = page.getByRole('region', { name: 'Decisions' });
