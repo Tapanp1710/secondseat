@@ -256,10 +256,17 @@ an explicit `confirm`.
   (`withdrawn`), or the evidence is ambiguous (`needs_clarification` with a `clarification`: met but no go-ahead, the
   consequence restated without the condition, a negated condition). Nothing is inferred: time passing, silence, "ok", good
   news about another subject or another supplier, a future ("should come Thursday") or another conditional settle nothing.
+  A "then ..." restatement of the consequence after a question, forecast, hedge or unclear report about the condition is
+  evidence of the conditional (`needs_clarification`), never a separate current decision; a numeric threshold ("if orders
+  cross 2000") is met only by a number past it or its own predicate ("orders crossed"), never by "orders look good".
   Across meetings the same evidence rule as supersession applies (the deciding lines share at least two topic words with
-  the conditional line); the later meeting stores a `condition_resolution` row (`supersedes_utterance_id` = the conditional
+  the conditional line), and in addition the line about the condition names the condition's own subject (two of its
+  non-evaluative topic words, or all when fewer) and the go-ahead names the consequence's own words (likewise); the later
+  meeting stores a `condition_resolution` row (`supersedes_utterance_id` = the conditional
   line) and the earlier row is updated (`resolved_by`, `condition_evidence`, `by_later_meeting: true`), re-derived on every
-  analysis. Tasks that depend on a conditional decision (stated inside it, or right after it about its consequence) are
+  analysis. When the meeting holding that `condition_resolution` is removed at the owner's request (redaction), its link is
+  no longer evidence: the earlier conditional decision is `conditional` again and its tasks `blocked` again.
+  Tasks that depend on a conditional decision (stated inside it, or right after it about its consequence) are
   `blocked` with `depends_on`; they are excluded from `GET /actions/open`, overdue counts, memory and Ask's open tasks, become
   `open` when it is accepted and `cancelled` when it fails or is withdrawn. Ask answers a conditional decision as
   "[conditional decision] Decided to go with Jaipur only IF the samples look good; ... not in force". Redaction masks
