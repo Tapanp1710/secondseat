@@ -1907,6 +1907,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
                 a["status"], a["cancelled_by"] = "cancelled", _ref(c["ended_by"])
 
     open_q = []
+    addressed_u = {x["u"] for x in sents if x["act_addressed"]}  # computed once: the per-turn scan below was quadratic
     for q in questions:
         qw = set(q["toks"])
         # "Should we ...?" -> "I agree." is settled, not open; so is a question a decision answers within the next turns
@@ -1919,12 +1920,13 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
         answered = bool(q["cand"] is not None and q["cand"]["status"] in ("accepted", "superseded", "withdrawn", "rejected")) or any(
             c["status"] == "accepted" and any(q["u"] < x["u"] <= q["u"] + ANSWER_WINDOW for x in c["sents"])
             and (any(set(q["topic"]) & x["topic"] for x in c["sents"]) or (qty and c["values"])) for c in cands)
-        for k, v in ([] if answered else list(enumerate(utts))[q["u"] + 1: q["u"] + 1 + ANSWER_WINDOW]):
+        for k in ([] if answered else range(q["u"] + 1, min(len(utts), q["u"] + 1 + ANSWER_WINDOW))):
+            v = utts[k]
             if v["speaker"] == q["spk"] or v["text"].strip().endswith("?"):
                 continue
             # "Kabir, pull the banner campaign numbers by Tuesday." shares the question's words but only sets out to find the
             # answer; "Let's park the banner discussion" defers it
-            if _DONT_KNOW.search(v["text"]) or _DEFER_Q.search(v["text"]) or any(x["act_addressed"] for x in sents if x["u"] == k):
+            if _DONT_KNOW.search(v["text"]) or _DEFER_Q.search(v["text"]) or k in addressed_u:
                 continue
             shared = (qw - _GENERIC) & set(_content(v["text"]))
             # not by "sakte hain" alone; "Rent kitna hoga?" - "Rent lagbhag 60,000 rupees mahina hoga." states the quantity
