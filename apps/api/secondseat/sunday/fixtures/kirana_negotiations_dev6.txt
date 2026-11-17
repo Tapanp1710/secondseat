@@ -1,0 +1,432 @@
+# Kirana counter negotiations, dev6: SYNTHETIC development fixtures (typed text, not recorded speech), written in round 4
+# BEFORE the engine changes of that round, to check that the blind3 failure classes are fixed in general and not for one
+# sentence. Same format as kirana_negotiations.txt; seeded Kirana catalogue (scripts/seed_sunday.py incl. LOCAL_ALIASES).
+# Classes:
+#   * one per-unit price for several products ("both 40 a kilo", "dono 40 kilo", "rendu kuda kilo 40", "35 each") ->
+#     every product gets that per-unit price; a bare acceptance then agrees each of them
+#   * bundle in a turn that also prices another product separately ("milk and bread together 100, eggs 48") -> the bundle
+#     stays NEGOTIATING with a decision (no split invented), the separately priced product is AGREED
+#   * uncertain-speaker acceptance followed by a retraction ("no no, 130 only") -> reopened, not agreed, decision kept
+#   * controls: a total "for both" stays a bundle; unknown-speaker acceptance with no objection stays AGREED (capped
+#     confidence); a product-less retraction with two agreed products is not guessed; "rendu kilolu" is a quantity
+#
+# Format: see kirana_negotiations.txt (## <id> <title> | <lang> | ended=..., C:/S:/U@<conf>:, expect:, unresolved:)
+
+# ───────────────────────────── English ─────────────────────────────
+
+## d6-en-01 two products, one shared per-kilo price, product-less | en | ended=false
+C: 2 kg tomatoes and 1 kg onions
+S: Both 40 a kilo
+C: fine
+expect: VEG-TOM AGREED qty=2000 unit=4000 total=8000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4000 total=4000 decision=yes
+
+## d6-en-02 two products named, both at one per-kilo price in the same turn | en | ended=false
+C: Half kg ginger and half kg garlic
+S: Ginger and garlic, both 200 per kilo
+C: okay
+expect: VEG-GIN AGREED qty=500 unit=20000 total=10000 decision=yes
+expect: VEG-GAR AGREED qty=500 unit=20000 total=10000 decision=yes
+
+## d6-en-03 two products, one price each | en | ended=false
+C: 1 soap and 1 packet of turmeric
+S: 35 each
+C: ok
+expect: HOU-SOP AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: SPC-TUR AGREED qty=1000 unit=3500 total=3500 decision=yes
+
+## d6-en-04 mixed acceptance: bundle of two plus a separately priced third | en | ended=false
+C: 1 kg sugar, 1 kg salt and 1 packet tea
+S: Sugar and salt together 65, tea 120
+C: okay
+expect: SPC-SUG NEGOTIATING decision=yes
+expect: SPC-SAL NEGOTIATING decision=yes
+expect: BEV-TEA AGREED qty=1000 unit=12000 total=12000 decision=yes
+
+## d6-en-05 mixed acceptance: separate price first, bundle second | en | ended=false
+C: 1 bread, 2 packets milk and 1 curd
+S: Bread 45, milk and curd together 95
+C: done
+expect: BAK-BRD AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: DAI-MLK NEGOTIATING decision=yes
+expect: DAI-CUR NEGOTIATING decision=yes
+
+## d6-en-06 uncertain speaker accepts the counter, shopkeeper retracts, ends unagreed | en | ended=true
+C: 1 kg moong dal
+S: 130
+C: Can you do 120?
+U@0.4: ok
+S: no no, 130 only
+expect: PUL-MOO NEGOTIATING decision=yes
+
+## d6-en-07 control: uncertain speaker accepts, nobody objects | en | ended=false
+C: 2 packets of bread
+S: 90 rupees
+U@0.3: okay
+expect: BAK-BRD AGREED qty=2000 unit=4500 total=9000 decision=yes maxconf=0.5
+
+## d6-en-08 shopkeeper retracts own agreed price with a plain no, customer re-accepts | en | ended=false
+C: 1 litre mustard oil
+S: 170
+C: ok
+S: no, 175, I made a mistake
+C: alright 175
+expect: OIL-MUS AGREED qty=1000 unit=17500 total=17500 decision=yes agreement=agreed
+
+## d6-en-09 control: two products, separate prices, one acceptance | en | ended=false
+C: 1 kg rice and 1 kg atta
+S: Rice 55, atta 45
+C: ok
+expect: GRN-RIC AGREED qty=1000 unit=5500 total=5500 decision=yes
+expect: GRN-ATT AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## d6-en-10 control: one total for both stays a bundle | en | ended=false
+C: 1 kg potatoes and 1 kg onions
+S: 80 for both
+C: ok
+expect: VEG-POT NEGOTIATING decision=yes
+expect: VEG-ONI NEGOTIATING decision=yes
+
+## d6-en-11 control: product-less retraction with two agreed products is not guessed | en | ended=false
+C: 1 kg tomatoes and 1 kg onions
+S: tomatoes 35, onions 45
+C: ok
+S: no, 50
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+unresolved: 1
+
+# ───────────────────────────── Hindi (romanised) ─────────────────────────────
+
+## d6-hr-01 dono at one per-kilo price | hi-rom | ended=false
+C: ek kilo aloo aur do kilo pyaaz
+S: dono chalis rupaye kilo
+C: theek hai
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=2000 unit=4000 total=8000 decision=yes
+
+## d6-hr-02 milake bundle plus separately priced eggs | hi-rom | ended=false
+C: do packet doodh, ek bread aur ek tray ande
+S: doodh aur bread milake sau, ande adtalis
+C: chalo theek hai
+expect: DAI-MLK NEGOTIATING decision=yes
+expect: BAK-BRD NEGOTIATING decision=yes
+expect: BAK-EGG AGREED qty=1000 unit=4800 total=4800 decision=yes
+
+## d6-hr-03 uncertain speaker accepts, shopkeeper refuses, ends unagreed | hi-rom | ended=true
+C: ek kilo chini
+S: chauwalis rupaye
+C: chalis mein do
+U@0.4: haan theek
+S: nahi bhai, chauwalis hi lagega
+expect: SPC-SUG NEGOTIATING decision=yes
+
+# ───────────────────────────── Hindi (Devanagari) ─────────────────────────────
+
+## d6-hd-01 दोनों at one per-kilo price | hi | ended=false
+C: एक किलो टमाटर और एक किलो प्याज
+S: दोनों पैंतीस रुपये किलो
+C: ठीक है
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=3500 total=3500 decision=yes
+
+## d6-hd-02 मिलाकर bundle plus separately priced soap | hi | ended=false
+C: एक किलो चीनी, एक किलो नमक और एक साबुन
+S: चीनी और नमक मिलाकर सत्तर, साबुन पैंतीस
+C: ठीक है
+expect: SPC-SUG NEGOTIATING decision=yes
+expect: SPC-SAL NEGOTIATING decision=yes
+expect: HOU-SOP AGREED qty=1000 unit=3500 total=3500 decision=yes
+
+## d6-hd-03 uncertain speaker accepts, shopkeeper refuses, ends unagreed | hi | ended=true
+C: एक किलो अदरक
+S: एक सौ साठ रुपये
+C: एक सौ पचास में दो
+U@0.3: ठीक है
+S: नहीं भैया, एक सौ साठ ही
+expect: VEG-GIN NEGOTIATING decision=yes
+
+# ───────────────────────────── Telugu (romanised) ─────────────────────────────
+
+## d6-tr-01 rendu kuda at one per-kilo price | te-rom | ended=false
+C: oka kilo tamata, rendu kilolu ullipayalu
+S: rendu kuda kilo nalabhai
+C: sare
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=2000 unit=4000 total=8000 decision=yes
+
+## d6-tr-02 kalipi bundle plus separately priced eggs | te-rom | ended=false
+C: rendu packetlu paalu, oka bread, oka tray gudlu
+S: paalu bread kalipi vanda, gudlu nalabhai enimidi
+C: sare
+expect: DAI-MLK NEGOTIATING decision=yes
+expect: BAK-BRD NEGOTIATING decision=yes
+expect: BAK-EGG AGREED qty=1000 unit=4800 total=4800 decision=yes
+
+## d6-tr-03 uncertain speaker accepts, shopkeeper says kaadu, ends unagreed | te-rom | ended=true
+C: oka kilo pesara pappu entha?
+S: nuta muppai
+C: nuta iravai ki ivvandi
+U@0.3: sare
+S: kaadu andi, nuta muppai ey
+expect: PUL-MOO NEGOTIATING decision=yes
+
+## d6-tr-04 control: rendu kilolu is a quantity, not "both" | te-rom | ended=false
+C: rendu kilolu tamata
+S: kilo muppai aidu
+C: sare
+expect: VEG-TOM AGREED qty=2000 unit=3500 total=7000 decision=yes
+
+# ───────────────────────────── Telugu (script) ─────────────────────────────
+
+## d6-ts-01 రెండూ at one per-kilo price | te | ended=false
+C: ఒక కిలో టమాటా, ఒక కిలో ఉల్లిపాయ
+S: రెండూ కిలో ముప్పై
+C: సరే
+expect: VEG-TOM AGREED qty=1000 unit=3000 total=3000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=3000 total=3000 decision=yes
+
+## d6-ts-02 కలిపి bundle plus separately priced soap | te | ended=false
+C: ఒక కిలో పంచదార, ఒక కిలో ఉప్పు, ఒక సబ్బు
+S: పంచదార ఉప్పు కలిపి డెబ్బై, సబ్బు ముప్పై ఐదు
+C: సరే
+expect: SPC-SUG NEGOTIATING decision=yes
+expect: SPC-SAL NEGOTIATING decision=yes
+expect: HOU-SOP AGREED unit=3500 total=3500 decision=yes
+
+# ───────────────────────────── Code-switching ─────────────────────────────
+
+## d6-cs-01 Hindi-English dono per kilo | mix | ended=false
+C: 1 kg aloo and 1 kg pyaaz
+S: dono 40 per kilo
+C: ok done
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4000 total=4000 decision=yes
+
+## d6-cs-02 Hindi-English together bundle plus separately priced oil | mix | ended=false
+C: 1 kg chana dal aur 1 kg toor dal, plus 1 litre oil
+S: chana aur toor together 240, oil 140
+C: theek hai
+expect: PUL-CHA NEGOTIATING decision=yes
+expect: PUL-TOO NEGOTIATING decision=yes
+expect: OIL-SUN AGREED qty=1000 unit=14000 total=14000 decision=yes
+
+## d6-cs-03 Telugu-English uncertain speaker accepts, shopkeeper says no, ends unagreed | mix | ended=true
+C: 1 kg basmati, entha?
+S: 120 rupees
+C: 110 ki ivvandi
+U@0.35: ok
+S: no sir, 120 only
+expect: GRN-BAS NEGOTIATING decision=yes
+
+## d6-cs-04 control: uncertain speaker accepts the customer's counter, nobody objects | mix | ended=false
+C: 2 packet curd, kitna?
+S: 80 rupees
+C: 75 mein do
+U@0.3: theek hai
+expect: DAI-CUR AGREED qty=2000 unit=3750 total=7500 decision=yes maxconf=0.5
+
+# ═══════════════════ Part 2 (written after the first engine change of round 4; baseline scored on 30b8f7c) ═══════════════
+# Wider coverage: withdrawals, partial agreement, revisions ("wait, X now" / "ruko, ab X" / "aagandi, ippudu X"),
+# ambiguous product-less revisions, unagreed quotes at the end, stock-outs, walk-aways, unknown products, number words.
+
+## d6-en-12 revision with one product, customer re-accepts the new price | en | ended=false
+C: 1 kg apples
+S: 170
+C: ok
+S: hold on, 180 now, fresh stock
+C: fine, 180
+expect: FRU-APP AGREED qty=1000 unit=18000 total=18000 decision=yes
+
+## d6-en-13 revision with one product, no re-acceptance, conversation ends | en | ended=true
+C: 2 kg sugar
+S: 88
+C: ok
+S: wait, 90 now
+expect: SPC-SUG NEGOTIATING qty=2000 decision=yes agreement=revised_unaccepted
+
+## d6-en-14 customer withdraws after agreeing | en | ended=false
+C: 1 packet tea powder
+S: 120
+C: okay
+C: actually leave it, I have some at home
+expect: BEV-TEA CANCELLED decision=no
+
+## d6-en-15 partial agreement: one product declined, the other accepted | en | ended=false
+C: 1 kg garlic and 1 kg ginger
+S: garlic 220, ginger 160
+C: ginger ok, garlic no thanks
+expect: VEG-GIN AGREED qty=1000 unit=16000 total=16000 decision=yes
+expect: VEG-GAR CANCELLED decision=no
+
+## d6-en-16 quote never answered, conversation ends | en | ended=true
+C: How much is a litre of ghee?
+S: six twenty
+expect: OIL-GHE NEGOTIATING decision=yes
+
+## d6-en-17 inquiry only, customer walks away | en | ended=false
+C: 1 kg basmati?
+S: 120 a kilo
+C: too much, bye
+expect: GRN-BAS CANCELLED decision=no
+
+## d6-en-18 unknown product with a price | en | ended=false
+C: 1 kg cashews
+S: 900
+C: ok
+expect: none
+unresolved: 1
+
+## d6-hr-04 ruko, ab X with one product, customer accepts | hi-rom | ended=false
+C: ek kilo moong dal
+S: ek sau tees
+C: theek hai
+S: ruko, ab ek sau paintis
+C: chalo ek sau paintis
+expect: PUL-MOO AGREED qty=1000 unit=13500 total=13500 decision=yes
+
+## d6-hr-05 ruko, ab X with two agreed products is not guessed | hi-rom | ended=false
+C: ek kilo aloo aur ek kilo pyaaz
+S: aloo chalis, pyaaz pachaas
+C: theek hai
+S: ruko, ab pachpan
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=5000 total=5000 decision=yes
+unresolved: 1
+
+## d6-hr-06 haggle, counter accepted | hi-rom | ended=false
+C: do kilo chawal kitne ka?
+S: ek sau das
+C: sau mein de do
+S: ek sau paanch last
+C: theek hai
+expect: GRN-RIC AGREED qty=2000 unit=5250 total=10500 decision=yes
+
+## d6-hr-07 customer withdraws with rehne dijiye | hi-rom | ended=false
+C: ek packet haldi
+S: paintis
+C: theek hai
+C: nahi bhaiya, rehne dijiye
+expect: SPC-TUR CANCELLED decision=no
+
+## d6-hd-04 out of stock | hi | ended=false
+C: एक किलो पनीर
+S: पनीर खत्म हो गया
+expect: DAI-PAN CANCELLED decision=no
+
+## d6-hd-05 haggle then accept | hi | ended=false
+C: दो पैकेट दही
+S: अस्सी रुपये
+C: पचहत्तर में दो
+S: ठीक है
+expect: DAI-CUR AGREED qty=2000 unit=3750 total=7500 decision=yes
+
+## d6-tr-05 aagandi, ippudu X with one product, not accepted, ends | te-rom | ended=true
+C: oka kilo tamata
+S: muppai aidu
+C: sare
+S: aagandi, ippudu nalabhai
+expect: VEG-TOM NEGOTIATING decision=yes
+
+## d6-tr-06 customer withdraws with vaddu | te-rom | ended=false
+C: oka litre nune
+S: nuta nalabhai
+C: sare
+C: vaddu andi
+expect: OIL-SUN CANCELLED decision=no
+
+## d6-tr-07 two products, separate prices, one sare | te-rom | ended=false
+C: oka kilo uppu, oka kilo panchadara
+S: uppu iravai aidu, panchadara nalabhai naalugu
+C: sare
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+
+## d6-ts-03 out of stock in Telugu script | te | ended=false
+C: ఒక కిలో నెయ్యి
+S: నెయ్యి అయిపోయింది
+expect: OIL-GHE CANCELLED decision=no
+
+## d6-ts-04 haggle accepted in Telugu script | te | ended=false
+C: రెండు కిలోలు ఉల్లిపాయ
+S: తొంభై
+C: ఎనభై ఐదు ఇవ్వండి
+S: సరే
+expect: VEG-ONI AGREED qty=2000 unit=4250 total=8500 decision=yes
+
+## d6-cs-05 Hindi-English wait revision accepted by an unknown voice only | mix | ended=false
+C: 1 kg tomatoes dena
+S: 35 rupees
+C: ok
+S: wait, 40 now
+U@0.3: haan theek
+expect: VEG-TOM AGREED qty=1000 unit=4000 total=4000 decision=yes agreement=revised_unaccepted maxconf=0.5
+
+## d6-cs-06 Telugu-English shared price, then customer withdraws one product | mix | ended=false
+C: 1 kg onions, 1 kg potatoes kavali
+S: rendu kuda 45 kilo
+C: ok, kani potatoes vaddu
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-POT CANCELLED decision=no
+
+## d6-cs-07 Hindi-English walk-away with two products | mix | ended=false
+C: 1 kg apple aur 1 dozen banana
+S: apple 180, banana 60
+C: bahut mehnga hai, main dusri dukan se le lunga
+expect: FRU-APP CANCELLED decision=no
+expect: FRU-BAN CANCELLED decision=no
+
+## d6-en-19 acceptance first, then a named product declined | en | ended=false
+C: 1 kg onions and 1 kg potatoes
+S: onions 45, potatoes 40
+C: okay, but no potatoes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-POT CANCELLED decision=no
+
+## d6-en-20 acceptance, then another product asked for in the same turn | en | ended=false
+C: 1 kg sugar
+S: 44
+C: ok, and 1 kg salt
+S: 25
+C: ok
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+
+## d6-en-21 one product accepted by name, the other skipped | en | ended=false
+C: 1 kg onions and 1 kg potatoes
+S: onions 45, potatoes 40
+C: onions ok, skip the potatoes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+expect: VEG-POT CANCELLED decision=no
+
+## d6-hr-08 theek hai, aur ... : acceptance before asking for more | hi-rom | ended=false
+C: ek kilo chini
+S: chauwalis
+C: theek hai, aur ek kilo namak
+S: pachchis
+C: theek
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+
+## d6-hd-06 ठीक है, लेकिन ... नहीं चाहिए | hi | ended=false
+C: एक किलो आलू और एक किलो प्याज
+S: आलू चालीस, प्याज पचास
+C: ठीक है, लेकिन प्याज नहीं चाहिए
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI CANCELLED decision=no
+
+## d6-tr-08 sare, inka ... : acceptance before asking for more | te-rom | ended=false
+C: oka kilo uppu
+S: iravai aidu
+C: sare, inka oka kilo panchadara
+S: nalabhai naalugu
+C: sare
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+
+## d6-ts-05 సరే, ... వద్దు | te | ended=false
+C: ఒక కిలో టమాటా, ఒక కిలో ఉల్లిపాయ
+S: టమాటా ముప్పై, ఉల్లిపాయ నలభై
+C: సరే, ఉల్లిపాయ వద్దు
+expect: VEG-TOM AGREED qty=1000 unit=3000 total=3000 decision=yes
+expect: VEG-ONI CANCELLED decision=no
