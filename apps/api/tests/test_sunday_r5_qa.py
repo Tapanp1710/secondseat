@@ -114,7 +114,7 @@ def test_qa_redacting_the_confirming_meeting_does_not_leave_the_conditional_acce
     assert k_["resolved_by"] is None and k_["condition_evidence"] is None
     analyse(c, a)
     assert _status(c, a) == (["conditional"], ["blocked"])
-    assert not any("purchase order" in i["text"] for i in c.get(f"/api/sunday/b/{B}/actions/open").json()["items"])
+    assert not any(i["source"]["conversation_id"] == a for i in c.get(f"/api/sunday/b/{B}/actions/open").json()["items"])
 
 
 @seeded
@@ -250,3 +250,11 @@ def test_qa_completed_sale_is_never_reopened_by_later_speech(app):
     assert not [x for x in open_decisions(c, cid) if x["proposal"]["product_id"] == oni["id"] and x["agreement"] == "agreed"]
     assert _confirm(c, d, expected_unit_price_paise=4500, expected_qty_milli=2000, expected_total_paise=9000).status_code in (200, 409)
     assert _orders(cid) == 1 and revenue() == r0 + 9000
+
+
+def test_qa_model_layer_never_drops_the_rules_clarification_options():
+    """Defect (QA r5, from the r3-contract e2e): with the encoder on, "bikri aur stock" (two topics joined: the rules offer
+    three readings) became an option-less "no product named" clarification because the model voted product_question."""
+    from secondseat.sunday import intent as I, lang as NL
+    r = I.classify(NL.normalise("bikri aur stock"), [], "kirana")
+    assert r.intent == "clarify" and len(r.options) == 3, (r.reason, r.options)

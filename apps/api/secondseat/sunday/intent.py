@@ -619,9 +619,12 @@ def combine(rules: Route, p: np.ndarray, w: float, margin: float) -> Route:
     if k == "none" or s[order[0]] - s[order[1]] < margin:
         rules.model = probs
         return rules
-    out = Route(k, rules.product, rules.scores, n)
     if k == "product_question" and not rules.product and n.indic and not NL.unknown_words(n.original):
-        out = Route("clarify", None, rules.scores, n, [], "no product named")  # as the rules would: which product?
+        # a product question naming no product is a clarification anyway: keep the rules' own verdict (QA round 5: "bikri aur
+        # stock" lost the rules' three "which did you mean?" readings to an option-less "which product?" from the model)
+        rules.model = probs
+        return rules
+    out = Route(k, rules.product, rules.scores, n)
     if out.intent in BUSINESS_INTENTS:
         out.confidence = round(float(min(1.0, p[order[0]])), 2)
     out.source, out.model = "model", probs
