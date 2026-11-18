@@ -206,7 +206,9 @@ _IT_IS = re.compile(r"^\W*(?:(?:okay|ok|so|alright|right|fine|done|chalo|haan|th
                     r"which|who|as|if|whatever|it|there)\b)(?:[\w₹%.,'-]+\s+){1,4}it is\s*(?:[.!;]|,(?!\s*(?:but|though|if))|$)",
                     re.I)
 # "Let's make that 30 days instead, final.": a statement closed by a settling word
-_TRAIL_FINAL = re.compile(r",\s*(?:final|that's final|it's final|done deal)\s*[.!]?\s*$", re.I)
+# (R6.1: Telugu / Hindi "..., adi final" / "..., yahi final" = "that is final")
+_TRAIL_FINAL = re.compile(r",\s*(?:final|that's final|it's final|done deal|(?:adi|idi|ade|yahi|yehi|ye|yeh) final(?: hai)?)\s*[.!]?\s*$",
+                          re.I)
 _STRONG_DECIDE = re.compile(r"\b(let's go with|we(?:'re| are) going with|final call|the decision is)\b", re.I)
 _NEG_DECIDE = re.compile(r"\b(not|n't|never|yet to|haven't|hasn't|nothing is|nothing's)\s+(?:yet\s+)?(?:been\s+)?"
                          r"(?:agreed|approved|decided|settled|final)\b|"
@@ -389,7 +391,13 @@ _DEFER = re.compile(r"\b(?:think about it|let's (?:think|discuss|revisit|wait)|d
                     r"matladudam|(?:baat|discuss|charcha) karenge|let's think about|leave (?:that|it|this) for|"
                     r"let's not (?:get|go) into|sleep on it|leave (?:that|it|this) as it is|run the numbers|"
                     r"take (?:\w+\s+){0,2}up\b|before we decide|(?:until|till|once|after) we (?:see|know|hear|get)|"
-                    r"wait and see|hold off)\b", re.I)
+                    r"wait and see|hold off|"
+                    # R6.1: "talk about it again": Telugu "malli matladadam", Hindi "phir se / dobara baat karenge"
+                    r"malli (?:matladadam|matladudam|matladukundam|chuddam|alochiddam)|matladadam|"
+                    r"(?:phir se|fir se|dobara) (?:baat|discuss|charcha) karenge|(?:talk about|discuss|look at) (?:it|this|that) again|"
+                    r"let's park|park (?:that|it|this) (?:for now|till|until)|alag (?:se )?baith(?:te|enge|ke)|"
+                    r"decide (?:cheddam|chesdam|chedam|chestam))\b",
+                    re.I)
 _WEAK_PROPOSAL = re.compile(r"\b(?:i guess|i suppose|just kidding|kidding|joking|yeah right)\b", re.I)  # hedge / sarcasm
 # acknowledgements: a sentence made only of these. One "strong" phrase is needed to ratify a proposal; "sounds good",
 # "okay", "theek hai" alone acknowledge without ratifying.
@@ -424,7 +432,9 @@ _ACK_FULL = re.compile(rf"(?:{_ACK_STRONG.pattern})(?: (?:{_ACK_STRONG.pattern})
 _ACK_EVAL = re.compile(r"^(?:(?:yes|yeah|yep|ok|okay|sure|alright|haan|han|ji|great|cool|perfect|then|so|right|fine)\s+)*"
                        r"(?:sounds (?:good|great|fine|right|fair)(?: to (?:me|us))?|that works|works|makes sense|perfect|great|"
                        r"fine|fair enough|good idea|great idea|theek hai|thik hai|sahi hai|sare|sari|baagundi|bagundi|sure|"
-                       r"alage|alaage|ok andi|sare andi)"
+                       r"alage|alaage|ok andi|sare andi|"
+                       # R6.1: "Adi better." / "That's better." as the whole reply to another speaker's concrete suggestion
+                       r"adi better|idi better|that's better|that is better|ye better hai|yeh better hai)"
                        r"(?:\s+(?:then|ji|andi|yaar))?$")
 # a yes / no answer to a proposal phrased as a question ("Should we ...?" -> "Yes.", "Can we ...?" -> "Haan.")
 _ACK_YES = re.compile(r"^(?:yes|yeah|yep|haan|han|ji haan|avunu|sure|of course)(?:\s+(?:please|definitely|absolutely))?$")
@@ -527,7 +537,12 @@ def _candidates(s: str, today: _dt.date):
             c.append((m.start(1) if m.group(1) else m.start(2), m.end(), d))
     for m in _TODAY.finditer(s):
         c.append((m.start(), m.end(), today))
-    return c
+    # R6.1: "he's shut till Monday anyway": how long someone is away or something is closed is a status, not a deadline
+    return [x for x in c if not _AWAY_TILL.search(s[max(0, x[0] - 40):x[0]])]
+
+
+_AWAY_TILL = re.compile(r"\b(?:shut|closed|away|on leave|out of (?:town|office|station)|travelling|traveling|band|chhutti pe|"
+                        r"leave pe|leave lo|selavu lo)\s+(?:till|until|untill)\s+(?:next\s+)?$", re.I)
 
 
 def _due(s: str, today: _dt.date):
@@ -742,7 +757,13 @@ _WD_ANA = re.compile(_REVERSE_ANA.pattern + r"|\b(?:drop|scrap|scratch|cancel|fo
                      r"\b(?:aa|ee|adi|idi)\s+(?:[\w-]+\s+){0,4}?(?:vaddu|vadhu|cancel(?:\s+(?:cheyandi|cheddam|chesedham))?|"
                      r"aapeddam|aapeyandi|aapesedham|maanesedham|manesedham|"
                      # Telugu negative imperatives: "adi cheyyakandi" (don't do that), "adi cheyyoddu"
-                     r"cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|pettakandi|ivvakandi)\b", re.I)
+                     r"cheyyakandi|cheyakandi|cheyyoddu|cheyoddu|pettakandi|ivvakandi)\b|"
+                     # R6.1: "let's not do that after all" (the anaphor is the decision just taken)
+                     r"\blet(?:'s| us) not do (?:that|it|this)\b|"
+                     # R6.1: "aa decision venakki teesukundam" (Telugu: let's take that decision back), "woh decision wapas lete
+                     # hain" (Hindi)
+                     r"\b(?:decision|nirnayam|faisla|faisle|plan)\s+(?:ni\s+|ko\s+)?(?:venakki|venaki|venukki|wapas|vapas)\s+"
+                     r"(?:t(?:ee|i)s(?:u)?kund(?:a)?am|t(?:ee|i)skundam|lete hain|le lete hain|le lo|lo|lenge)\b", re.I)
 # a turn that opens with a bare Hindi / English dismissal: "Rehne do, purana price hi rakhenge." It withdraws only the live
 # decision or proposal right before it, or when it states a replacement ("Never mind, I found the file." withdraws nothing)
 _WD_DISMISS = re.compile(r"^\W*(?:(?:achha|accha|theek hai|thik hai|okay|ok|haan|alright|fine|sare|chalo)\W+)*"
@@ -752,6 +773,9 @@ _WD_TARGET = re.compile(r"(?:^\W*(?:(?:actually|okay|ok|ugh|so|right|fine|achha|
                         r"\blet's\s+(?:just\s+)?|\blet us\s+)"
                         r"(?:drop|scrap|scratch|cancel|forget(?: about)?|kill|shelve|ditch|never ?mind|abandon|skip|park|"
                         r"call off|hold off on|pause)\s+(?:the|our|that|this|those)\s+[a-z0-9]|"
+                        # R6.1: "Okay, scrap Hoskote.", "Drop Jaipur, then.": the verb opens the sentence, the object is a name
+                        r"^\W*(?:(?:actually|okay|ok|so|right|fine|achha|accha|sare|haan|alright|then|toh)\W+)*"
+                        r"(?:drop|scrap|scratch|cancel|forget|ditch|shelve)\s+(?-i:[A-Z][a-z]+)\b(?!\s+(?:will|is|says|said))|"
                         # Hindi / Telugu object-first forms: "gift wrap wala idea drop karte hain", "aa offer cancel cheddam"
                         r"\b(?:drop|cancel|scrap|shelve|hold)\s+(?:karte hain|kar do|karo|kar dete hain|kar rahe hain|kar diya|"
                         r"cheddam|cheyandi|chesedham|chestunnam|chesam)\b|"
@@ -760,6 +784,8 @@ _WD_TARGET = re.compile(r"(?:^\W*(?:(?:actually|okay|ok|ugh|so|right|fine|achha|
                         r"chhod do|chhod dete hain|cancel|drop)\b|"
                         # "Panipat shift cancel.", "Friday launch cancel": a noun phrase then a bare "cancel"
                         r"\b[\w-]+\s+[\w-]+\s+cancel\s*(?:[.!,;]|$)|"
+                        r"(?:^|[,;]\s*)(?-i:[A-Z][a-z]+)\s+cancel\s*(?:[.!]|$)|"
+                        r"(?:^|[,;]\s*)(?:(?:ayite|aithe|ayithe|sare|ok|okay|ledu)\s+)?[\w-]+(?:\s+[\w-]+)?\s+(?:vaddu|vadhu)(?=\s*(?:[.!,;]|$))|"
                         # "put the bundle offer on hold"
                         r"\b(?:put|putting)\s+(?:the|our|that|this|those)\s+(?:[\w-]+\s+){1,4}?on hold\b|"
                         # "Then we're dropping the Pune pop-up.", "we'll scrap the price cut": the same, in the plural
@@ -784,8 +810,10 @@ _WD_NEG = re.compile(_REVERSE_NEG.pattern + r"|\bwe(?:'re| are) not doing\b|\bno
 _CORRECT = re.compile(r"\b(?:small correction|correction|correct myself|to correct|i meant|my mistake|my bad|typo|galti|"
                       r"galat)\b|^\W*sorry\b|^\W*(?:kadu|kaadu)\b", re.I)
 # the value being corrected away: "not 120", "not the 18th", "400 nahi", "2,000 kaadu" (it must be in the decision corrected)
-_CORRECT_OLD = re.compile(r"\bnot\s+(?:the\s+)?(?:₹\s*)?(\d[\d,]*)|\b(\d[\d,]*)\s+(?:(?:se|ki|ke|ka|ko|pe|par)\s+)?"
-                          r"(?:kaadu|kadu|nahi|nahin|vaddu|vadhu)\b", re.I)
+_CORRECT_OLD = re.compile(r"\bnot\s+(?:the\s+)?(?:₹\s*)?(\d[\d,]*)|\b(\d[\d,]*)\s+"
+                          # R6.1: a unit between the value and the negation ("3 months kaadu", "500 metres nahi")
+                          r"(?:(?:months?|weeks?|days?|din|metres?|meters?|pieces?|piece|rolls?|percent|rupees?|rupaye)\s+)?"
+                          r"(?:(?:se|ki|ke|ka|ko|pe|par)\s+)?(?:kaadu|kadu|nahi|nahin|vaddu|vadhu)\b", re.I)
 # a change to an earlier decision: "make that 30 days instead", "the launch moves to 15 December", "stay at 1,799",
 # "abhi ke liye bubble wrap" (for now), "ki jagah" (instead of)
 _CHANGE = re.compile(r"\b(?:instead|rather than|make (?:that|it)|change (?:that|it|the \w+) to|moves? to|moved to|shifts? to|"
@@ -879,7 +907,9 @@ _PLAN_STAY = re.compile(r"\b(?:stays?|remains?)\s+(?:capped|fixed|at|with|free|t
 # naraz ho jayenge")
 _HI_1PL = re.compile(r"\b(?!(?:dekhenge|sochenge|sakenge|jaayenge|jayenge|aayenge|honge|rahenge|lagenge|padenge|milenge|"
                      r"pahunchenge|bachenge|badhenge|ghatenge|bikenge|chalenge|girenge|uthenge|maanenge|samjhenge|"
-                     r"puchhenge|poochenge|payenge|paayenge|paenge)\b)\w+(?:enge|engi)\b", re.I)
+                     r"puchhenge|poochenge|payenge|paayenge|paenge|"
+                     r"niklenge|nikalenge|banenge)\b)"
+                     r"\w+(?:enge|engi)\b", re.I)
 _HI_1PL_BAD = re.compile(r"\b(?:baat|discuss|decide|review|check|try|intezaar|wait|pata|charcha|follow up|confirm) (?:kar|kar ke)?\s*"
                          r"(?:karenge|lenge)\b|\b(?:ho jayenge|ho jaayenge)\b|\bho\s+\w+enge\b", re.I)
 _THIRD_SUBJ = re.compile(r"\b(?:woh|wo|ve|log|unhone|unka|customers?|supplier|vendor|courier|they|staff|sab log|competitors?|"
@@ -899,6 +929,10 @@ _ANCHOR_RE = re.compile(r"\b" + _ANCHOR + r"\b", re.I)  # precompiled: a long pa
 _REPORTED_RE = re.compile(_REPORTED, re.I)
 
 
+_HABITUAL = re.compile(r"\bwe\s+(?:keep|kept)\s+(?:on\s+)?(?:getting|having|seeing|losing|hearing|receiving|facing|running into)\b",
+                       re.I)
+
+
 def _plan(n: str):
     """An announced plan of the group (see _PLAN_EN and the Hindi / Telugu forms): the cue match, else None."""
     if _HEDGE.search(n) or _DEFER.search(n) or _TENTATIVE.search(n) or _MEETING_META.search(n) or _HOPE_JOKE.search(n):
@@ -913,6 +947,8 @@ def _plan(n: str):
     if re.search(r"\bdrop(?:ping)?\s+(?:off\s+)?(?:the|our|that|this)\s+(?:\w+\s+){0,3}?(?:at|to|off|near|with)\b", n, re.I):
         return None  # "We're dropping the samples at the courier": delivering, not a plan
     m = _PLAN_EN.search(n) or _PLAN_STAY.search(n) or _TE_1PL.search(n) or _PLAN_NO.match(n) or _PLAN_WE_NOW.match(n)
+    if m and _HABITUAL.search(n[m.start():m.end() + 20]):
+        m = None  # R6.1: "we keep getting pilling complaints" reports what happens, it plans nothing
     if m:
         return m
     a = _ANCHOR_RE.search(n)
@@ -1085,6 +1121,8 @@ def _withdraw_kind(s: dict) -> str | None:
     m = _WD_ANA.search(n) or _WD_TARGET.search(n) or _WD_NEG.search(n) or _WD_DISMISS.search(n) or _WD_STATE.search(n)
     if not m:
         return None
+    if re.search(r"\b(?:if|unless|in case|agar|okavela)\b", n[:m.start()], re.I):
+        return None  # R6.1: "If they insist on screen charges, the order is off.": contingent, nothing is withdrawn yet
     h = _HEDGE.search(n)
     if (h and h.start() < m.end()) or _DEFER.search(n[:m.start()]):
         return None
@@ -1113,7 +1151,32 @@ def _replacement(s: dict, kind: str) -> bool:
         rem = rem[cut.end():] if cut else ""
     if len(_content(rem)) < 2 or _HEDGE.search(rem) or _NEG_DECIDE.search(rem) or _DEFER.search(rem):
         return False
+    if kind == "targeted" and re.search(r"\b(?:vaddu|vadhu)\b", n[m.start():m.end()]) and re.search(_HORTATIVE_TE, rem, re.I):
+        return True  # R6.1: "Banner vaddu, regular customers ki email lo matrame cheppudam": a Telugu hortative replaces it
     return (_REPLACE_START.match(rem) is not None and len(_content(rem)) >= 3) or _REPLACE_VERB.search(rem) is not None
+
+
+_REDECIDE = re.compile(r"\b(?:phir se|fir se|dobara|malli|back)\s+on\b|\b(?:is|are|'s|'re)\s+back on\b|"
+                       r"\b(?:let's|we(?:'ll| will)?)\s+(?:do|go with|go ahead with|keep|run|place)\b.*\bafter all\b", re.I)
+_NAMED_AGREED = re.compile(r"^\W*(?:(?:so|and|also|okay|ok|good news|update)\W+)*(?-i:([A-Z][a-z]+))(?:\s+(?-i:[A-Z][a-z]+))*\s+"
+                           r"(?:has\s+|have\s+|finally\s+)?(?:agreed|confirmed|accepted|decided)\b", re.I)
+_SUGGEST_OPEN = re.compile(r"^\W*(?:(?:okay|ok|so|and|aur|haan|sare)\W+)?(?:oka|ek|one|my|meri|mera|naa|na|a|small|chhota sa)?\s*"
+                           r"(?:suggestion|sujhav|salah|proposal|idea)(?:\s+(?:hai|undi|is))?\s*[:\-—–]", re.I)
+_COND_INSIDE = re.compile(r"(?:^|[,;:—–-]\s*)(?:only\s+)?(?:if|unless|provided|agar)\s+\w+", re.I)
+_WD_RESTATE_NEG = re.compile(r"\b(?:nahi|nahin|not|won't|will not|don't|do not|kaadu|kadu|vaddu|ledu|cheyyam|cheyamu)\b", re.I)
+
+
+def _restates_withdrawal(s: dict, wm, kind: str, target: dict) -> bool:
+    """R6.1: the rest of a withdrawing sentence only says the withdrawn thing will not be done ("Jaipur order hold karo,
+    abhi nahi karenge", "Cancel the pop-up, we won't do it"): a negation with no subject the withdrawn decision did not
+    already have. That is the withdrawal itself, not a new decision."""
+    rest = s["n"][wm.end():]
+    if kind == "targeted":
+        cut = re.search(r"[,;:]", rest)
+        rest = rest[cut.end():] if cut else ""
+    if not _WD_RESTATE_NEG.search(rest) or _slot_values(_values(rest)) or _DECIDE.search(rest) or _DECIDE_XL.search(rest):
+        return False  # "cancel that, we decided not to stock the stoles" states the decision explicitly
+    return not (_topic(rest) - target["topic"] - {"abhi", "now", "ippudu", "filhaal", "right"})
 
 
 def _slot_values(vals) -> set[str]:
@@ -1230,6 +1293,10 @@ class _Tracker:
             bare = len(_content(tail)) < 2  # "Rehne do." alone: the latest live decision of the last two turns
             recent = self.latest([c for c in live if s["u"] - self.sents[c["last_i"]]["u"] <= 2])
             target = None if unrelated else near if near in live else (self.latest(live) if replace else recent if bare else None)
+            if target is None and unrelated and not replace:
+                # R6.1: the dismissed thing is named after the dismissal ("Toh rehne do, Surat cancel.")
+                target = self.latest([c for c in live if c["status"] in ("accepted", "proposed")
+                                      and _topic(tail) & c["topic"] and _WD_TARGET.search(tail)])
             if target is None:
                 return False
         elif kind in ("targeted", "state"):
@@ -1250,10 +1317,16 @@ class _Tracker:
             is_dec = is_dec or (kind == "neg" and _is_decision(s))
             if kind in ("targeted", "neg") and not s["q"]:
                 self.external.append(s)  # may withdraw a decision of an earlier meeting (resolved when stored)
+            if kind == "targeted" and not is_dec and re.search(r"\b(?:vaddu|vadhu)\b", wm.group(0) if wm else "", re.I) \
+                    and _replacement(s, kind):
+                return False  # R6.1: "Influencers vaddu, mana Instagram page lone launch cheddam.": the rest is the proposal
             if is_dec:
                 self.decision(s)
             return kind == "ana" or is_dec or kind == "targeted"  # "state" with nothing to withdraw is an ordinary statement
-        replace = is_dec or _replacement(s, kind)
+        restates = wm is not None and _restates_withdrawal(s, wm, kind, target)
+        if restates:
+            is_dec = False
+        replace = is_dec or (not restates and _replacement(s, kind))
         if replace:
             accepted_target = target["status"] in ("accepted", "needs_clarification")
             new = self.new(s, "accepted" if (accepted_target or is_dec) else "proposed", "decision" if accepted_target or is_dec
@@ -1267,6 +1340,23 @@ class _Tracker:
             target["status"], target["ended_by"] = "withdrawn", s
             s["cand"] = target
             self.pending_wd = (target, s)
+        return True
+
+    def redecision(self, s):
+        """R6.1: an explicit re-decision of something withdrawn earlier in this meeting ("Theek hai, Surat ka 50 piece trial
+        phir se on hai.", "Okay, the Pune pop-up is back on", "let's do the Jaipur order after all") is a new current decision
+        with its own evidence; the withdrawn decision stays withdrawn in the history (`redecides` links them). A later
+        mention without such words (regret, a reference, a question) revives nothing."""
+        if s["q"] or s["wd"] is not None or is_unknown(s["spk"]) or not _REDECIDE.search(s["n"]) or _HEDGE.search(s["n"]) \
+                or _TENTATIVE.search(s["n"]) or _HOPE_JOKE.search(s["n"]) or _CONDITION_OPEN.match(s["n"]) \
+                or _NEG_DECIDE.search(s["n"]) or _REPORTED_RE.search(s["n"]):
+            return False
+        old = self.latest([c for c in self.cands if c["status"] == "withdrawn" and c["ended_by"] is not None
+                           and c["ended_by"]["i"] < s["i"] and s["topic"] & c["topic"]])
+        if old is None:
+            return False
+        new = self.new(s, "accepted", "decision")
+        new["redecides"] = old
         return True
 
     def withdrawal_followup(self, s):
@@ -1304,6 +1394,20 @@ class _Tracker:
         # decision's own ("not 120" for a decision at 120)
         target = self.latest([c for c in live if (old & c["values"]) or (explicit and s["vals"] & c["values"])]) or \
             (self.latest([c for c in live if s["topic"] & c["topic"]]) if explicit else None)
+        if target is None and old and not is_unknown(s["spk"]):
+            # R6.1: the speaker revises the value of her own group plan still awaiting the end-of-meeting settling ("3 months
+            # yarn ippude konukundam." ... "Okay, 3 months kaadu, 2 months chaalu."): the revised terms are her decision and
+            # the first plan is superseded, never settled afterwards
+            own = self.latest([c for c in self.live(s, ("proposed",)) if c["kind"] in ("proposal", "counter")
+                               and c["primary"]["spk"] == s["spk"] and old & _slot_values(c["values"])
+                               and _HORTATIVE.search(c["primary"]["n"]) and not _HEDGE.search(c["primary"]["n"])
+                               and not _TENTATIVE.search(c["primary"]["n"])])
+            if own is not None and _slot_values(s["vals"]) - own["values"]:
+                new = self.new(s, "accepted", "decision")
+                new["change"] = True
+                own["status"], own["ended_by"], own["superseded_by"] = "superseded", s, new
+                new["supersedes"] = own
+                return True
         if target is None or not _correction_new_values(s, target):
             return False
         # a correction by someone who took the decision (stated or accepted it) is their own new decision
@@ -1541,8 +1645,8 @@ class _Tracker:
               and c["primary"]["spk"] != s["spk"] and not _TENTATIVE.search(c["primary"]["n"])
               and not _WEAK_PROPOSAL.search(c["primary"]["n"])]
         c = self.latest(cs)
-        if c is None:
-            return False
+        if c is None or (_COND_INSIDE.search(c["primary"]["n"]) and not _HYPO_JOKE.search(c["primary"]["n"])):
+            return False  # (R6.1: "Forum lo cheddam, if rent 50k lopala unte." - "Sare.": the condition still stands)
         self.add(c, s)
         c["kind"] = "decision"
         self.accept(c, s)
@@ -1560,6 +1664,8 @@ class _Tracker:
         return True
 
     def agree_content(self, s):
+        if _COND_INSIDE.search(s["n"]) and not _HYPO_JOKE.search(s["n"]):
+            return False  # R6.1: a yes with a condition attached accepts nothing yet
         strong = bool(_ack_prefix(s["text"]) or _AGREE_CONTENT.search(s["n"]) or _ack_suffix(s["text"]))
         cond = not strong and _conditional_accept(s)
         weak = None if strong or cond else _weak_prefix_content(s)
@@ -1618,6 +1724,32 @@ class _Tracker:
             self.accept(c, s)
             return True
         return False
+
+    def value_accept(self, s):
+        """R6.1: "Okay, 1,500 and above." / "Theek hai, 21 din." after another identified speaker proposed exactly that value
+        ("Actually let's make it 1,500."): an acknowledgement and the proposal's own value, nothing else, accepts the
+        proposal; when the proposal changes an earlier decision ("make it", "instead"), that decision is superseded."""
+        if s["q"] or is_unknown(s["spk"]) or s["act"]:
+            return False
+        parts = [x for x in re.split(r"(?<!\d)[,;:!.]|[,;:!.](?!\d)", s["n"]) if x.strip()]
+        if len(parts) < 2 or not _ack(parts[0])[0]:
+            return False
+        rest = " ".join(parts[1:])
+        sv = _slot_values(_values(rest))
+        extra = set(_content(rest)) - {"above", "below", "upar", "niche", "and", "aur", "only", "sirf", "matrame"} - _GENERIC
+        if not sv or {w for w in extra if not w[0].isdigit()} or _NOT_ENDORSE.search(rest) or _HEDGE.search(rest):
+            return False
+        cs = [c for c in self.live(s, ("proposed",), window=LINK_WINDOW) if c["kind"] in ("proposal", "counter")
+              and sv <= _slot_values(c["values"]) and not is_unknown(c["primary"]["spk"]) and c["primary"]["spk"] != s["spk"]
+              and not _TENTATIVE.search(c["primary"]["n"]) and not _WEAK_PROPOSAL.search(c["primary"]["n"])]
+        c = self.latest(cs)
+        if c is None:
+            return False
+        self.add(c, s)
+        c["kind"] = "decision"
+        self.accept(c, s)
+        self._supersede_earlier(c, s)
+        return True
 
     def take_up(self, s, a, weak):
         """An acknowledgement that commits the group to an option someone else just stated without proposing it: "Weaver advance
@@ -1740,6 +1872,8 @@ class _Tracker:
             n = p["n"]
             if p.get("no_settle"):
                 continue
+            if _COND_INSIDE.search(n) and not _HYPO_JOKE.search(n):
+                continue  # R6.1: "Forum lo cheddam, if rent 50k lopala unte.": a condition is attached, nothing is settled
             if p["q"] or is_unknown(p["spk"]) or not _HORTATIVE.search(n) or _HEDGE.search(n) or _TENTATIVE.search(n) \
                     or _WEAK_PROPOSAL.search(n) or _DEFER.search(n) or _CONDITION_OPEN.match(n) or len(_topic(n)) < 1 \
                     or _MEETING_META.search(n) or _HOPE_JOKE.search(n) \
@@ -1796,7 +1930,7 @@ class _Tracker:
                 continue
             if (s.get("cond") or {}).get("kind") == "group" and self.conditional(s):
                 continue
-            if self.withdrawal_followup(s):
+            if self.withdrawal_followup(s) or self.redecision(s):
                 continue
             if k in ("ack", "statement") and self.eval_accept(s):
                 continue
@@ -1823,7 +1957,7 @@ class _Tracker:
             if k == "ack":
                 self.ack(s)
                 continue
-            if self.agree_content(s) or self.weak_content(s) or self.rejection(s) or self.change(s):
+            if self.value_accept(s) or self.agree_content(s) or self.weak_content(s) or self.rejection(s) or self.change(s):
                 continue
             if k == "proposal":
                 self.new(s, "proposed", "proposal")
@@ -1861,9 +1995,13 @@ def _classify(s: dict) -> str:
                 or _TRAIL_FINAL.search(rest) or re.search(r"\b(?:is|are) off\b", rest) or _plan(rest.strip())
                 or re.search(r"\b(?:chhod|drop|cancel|scrap|withdraw)", n[rep.end():], re.I)):
         return "reported"  # "Rohit ne kaha woh plan chhod do", "The vendor said it's final": someone else's words
+    if s.get("third_agreed"):
+        return "reported"  # R6.1: "Jaipur agreed to re-grade the M from the next batch": the supplier agreed, we decided nothing
     tp = _THIRD_PARTY_DECIDE.search(n)
     if tp and not _WE_STATEMENT.search(n[tp.end():]):
         return "reported"  # "Ayesha's team have decided to open till ten": a decision someone else took
+    if _SUGGEST_OPEN.match(n):
+        return "proposal" if s["nwords"] >= 3 else "statement"  # R6.1: a suggestion, even one phrased as a plan
     if _is_decision(s):
         return "decision"
     if s["ratifies"]:
@@ -2262,6 +2400,9 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     from . import conditional as _cond  # conditional decisions (owner-approved policy, round 5)
     for s in sents:
         s["cond"] = _cond.detect(s)
+    for s in sents:  # R6.1: "<Name> agreed / has agreed to ..." with a name nobody in the meeting has (a supplier, a client)
+        m = _NAMED_AGREED.match(s["n"])
+        s["third_agreed"] = bool(m and m.group(1) not in names and m.group(1) not in _NOT_NAMES)
     kind_memo: dict = {}  # stage 1 is context-free: a function of the sentence and whether it is a task
     for s in sents:
         k = (s["text"], s["act"], s["act_addressed"])
@@ -2283,6 +2424,20 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             c["primary"]["dec"] = True
         elif c["was_accepted"]:
             c["primary"]["rev"] = True
+    # R6.1: a short acknowledgement-commitment answering a request addressed to the speaker in the turn right before
+    # ("Farhan, warehouse ka count kal tak bhej do." - "Haan, bhej dunga.") accepts that task; it is not a second task
+    def _ack_of_request(a):
+        x = a["_s"]
+        if a["owner_evidence"] != "speaker" or x["nwords"] > 4 or x["q"]:
+            return False
+        parts = re.split(r"[,;:!.]", x["n"], maxsplit=1)
+        if len(parts) < 2 and not _ack(x["n"].split()[0] if x["n"].split() else "")[0]:
+            return False
+        if len(parts) == 2 and not _ack(parts[0])[0]:
+            return False
+        return any(b is not a and b["owner"] == a["owner"] and b["owner_evidence"] == "addressed" and b["_s"]["u"] == x["u"] - 1
+                   for b in actions)
+    actions = [a for a in actions if not _ack_of_request(a)]  # R6.1
     # "Okay, we'll go with DTDC instead of Bluedart, that's final." is a decision, not an ownerless "we'll" task
     actions = [a for a in actions if not (a["_s"]["dec"] and a["_s"].get("act_we_only"))]
     # "We'll pay 25 percent advance this cycle", "If the batch fails, we'll stay with Tiruppur": a plan of the group (current,
@@ -2456,6 +2611,8 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external, c
             h["withdrawn_by" if c["status"] == "withdrawn" else "rejected_by" if c["status"] == "rejected" else "disputed_by"] =                 _ref(c["ended_by"])
         if c["supersedes"] is not None:
             h["supersedes"] = _ref(c["supersedes"]["primary"])
+        if c.get("redecides") is not None:
+            h["redecides"] = _ref(c["redecides"]["primary"])
         return h
 
     order = sorted(cands, key=lambda c: c["primary"]["i"])
@@ -2470,6 +2627,8 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external, c
             d["ratified_by"] = _ref(c["ratified_by"])
         if c["supersedes"] is not None:
             d["supersedes"] = {**_ref(c["supersedes"]["primary"]), "status": c["supersedes"]["status"]}
+        if c.get("redecides") is not None:  # R6.1: re-decided after a withdrawal; the withdrawn one stays in the history
+            d["redecides"] = {**_ref(c["redecides"]["primary"]), "status": c["redecides"]["status"]}
         if c["primary"].get("blocked_by") is not None:  # R6: a blocker / dependency holds it
             b = c["primary"]["blocked_by"]
             d["blocked_by"] = {"text": b["text"], "utterance_id": b["utterance_id"], "speaker": b["speaker"], "waits_on": b["waits_on"]}
