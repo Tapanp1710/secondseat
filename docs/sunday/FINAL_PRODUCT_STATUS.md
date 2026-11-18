@@ -9,6 +9,15 @@ Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and 
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
+> **Round 6.1 (2026-11-18).** The blind5 red test is an expected policy incompatibility (see FINAL_TEST_REPORT.md
+> R6.1). The withdrawal and precision fixes and the Kirana category fixes were each merged only after passing a
+> pre-registered check on a fresh set:
+> - dev17 meetings: decision P 0.522 → 0.556, withdrawn current 8 → 7;
+> - dev16 negotiations: 24 → 25/40, AGREED precision 0.810 → 0.829.
+>
+> These are development numbers. No blind set was rescored, and the blind6 targets in §3.1 remain unmet. Kaira is not
+> production-ready.
+
 ## 1. Readiness assessment
 
 Kaira is **not production-ready**, and it has **not been validated in the real world**.

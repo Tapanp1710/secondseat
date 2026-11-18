@@ -11,7 +11,14 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 6, Kaira, 2026-11-18 (latest):**
+**Round 6.1, 2026-11-18 (latest):**
+- The blind5 red test is classified as an expected policy incompatibility, guarded by a compatibility test.
+- Withdrawal and precision fixes (meetings) and category fixes (Kirana) were merged under pre-registered checks on
+  fresh sets (dev16, dev17).
+- Ask is unchanged; its model gain is not significant.
+- No blind set was rescored. Targets not met as in round 6. See FINAL_TEST_REPORT.md R6.1.
+
+**Round 6, Kaira, 2026-11-18:**
 - **Rename:** the product is now **Kaira** (KAIRA_RENAME.md).
 - **Shipped:**
   - round-6 owner policies across meetings, Kirana and Ask;

@@ -1,6 +1,54 @@
 # Sunday: final test report
 
-## R6. Round 6: Kaira — generalisation, intelligence quality and product identity (2026-11-18, latest)
+## R6.1. Round 6.1: regression reconciliation and corrections (2026-11-18, latest)
+
+**Blind-5 discrepancy.** No document claimed blind5 passed. Three things gave that impression:
+- the round-6 handover said "the floor test passes in all three modes" about the **blind6** floor test;
+- a merged agent reported a fully green suite measured before the Kirana policy merge;
+- ENVIRONMENT_SETUP.md said "every test passes in both modes".
+
+The one red test is `test_sunday_r5_blind5_eval.py::test_blind5_negotiations_no_more_failures`, which expects at most
+11 failures and gets 12, identically in default, rules-only and no-artifacts modes. Aggregate attribution, with no case
+opened:
+- the count goes from 11 to 12 at d6a593f, the commit that introduced the round-6 unidentified-voice policy;
+- exactly one case changed from passing to failing, and none the other way;
+- that case has an unidentified-voice (U@) line and an AGREED expectation — round-5 author rule 6 ("a U@ acceptance
+  counts as AGREED") contradicts the round-6 owner policy;
+- failures outside such cases stay at the pre-policy 10.
+
+Classification: an **expected policy incompatibility**, not a product regression (not verified case by case; the set is
+sealed). The original floor is unchanged and red. `tests/test_sunday_r61_blind5_policy_compat.py` guards the unaffected
+part.
+
+**Validation discipline.** Each engineering candidate failed or broke its validation set (dev15):
+- Kirana: one more wrong agreement than the base, 30/38 against 29/36;
+- meetings: lower precision.
+Both agents fixed or reverted after inspecting dev15, so fresh sets were written and a merge rule was recorded before
+each was scored once:
+- **dev16 negotiations:** base 24/40, AGREED precision 34/42 = 0.810; candidate 25/40, 34/41 = 0.829 → merged. The
+  difference is not meaningful (one case; intervals overlap).
+- **dev17 meetings** (rules-only): decisions P 35/67 = 0.522 → 35/63 = 0.556, R 0.515 unchanged; actions P 0.838
+  unchanged; withdrawn still current 8 → 7; invented owners 0, invented deadlines 1 → 1 → merged.
+
+**Ask Kaira.** Unchanged. The model layer's gain is not statistically meaningful (exact McNemar):
+- dev13 first sight: 5 fixed / 0 broken, p = 0.0625;
+- leave-one-set-out: 8 / 9, p = 1.0;
+- blind6: at most 3 / 0, p ≥ 0.25.
+
+### Regression (integration branch, fresh databases)
+| Suite | Result |
+|---|---|
+| Backend, default mode (artifacts built) | 3921 passed, **1 failed** (the blind5 floor, 12 > 11: expected policy incompatibility), 50 skipped, 5 xfailed |
+| Backend, rules-only (`SUNDAY_EMBED=off`), meeting/round-3 to round-6.1/blind/lang/reasoning/branding files | 1933 passed, 1 failed (the same), 26 skipped, 5 xfailed |
+| Backend, model artifacts absent, same files | 1938 passed, 1 failed (the same), 21 skipped, 5 xfailed |
+| Pinned files | 33 passed; seed_integrity 33 passed |
+| Migrations | 35 OK; 35 applied (no new migration in round 6.1) |
+| Kaira web | lint, `tsc` clean; vitest 166 passed; build OK |
+| SecondSeat web | lint, `tsc` clean; vitest 73 passed; build OK |
+| Browser (Playwright) | 44 passed |
+| Branding check | exit 0 |
+
+## R6. Round 6: Kaira — generalisation, intelligence quality and product identity (2026-11-18)
 
 ### Final regression (frozen code 7ffadb7, fresh throwaway Postgres 17; model artifacts built locally, never committed)
 | Suite | Result |
