@@ -223,7 +223,8 @@ an explicit `confirm`.
     disputed_decisions:  [{text, speaker, utterance_id, status: "needs_clarification", disputed_by_utterance_id, evidence}],
     proposals:           [{text, speaker, utterance_id, status: "proposed"|"rejected", rejected_by_utterance_id,
                            corrects_utterance_id, evidence}],
-    withdrawals:         [{text, speaker, utterance_id, withdraws: LineRef}],
+    withdrawals:         [{text, speaker, utterance_id, status: withdrawn|superseded|needs_clarification, withdraws: LineRef|null,
+                          clarification, candidates: [LineRef]}],   # R7: a tie between earlier decisions withdraws nothing (DECISION_LIFECYCLE.md)
     decision_history:    [every decision / withdrawn / disputed / proposal item above + kind, in meeting order],
     action_items:        [{text, owner, owner_evidence, speaker, due, utterance_id, status: "open"|"blocked"|"cancelled",
                            cancelled_by_utterance_id, depends_on: (LineRef + {condition})|null, related}],
