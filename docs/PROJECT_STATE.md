@@ -11,7 +11,21 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 5, intelligence architecture and acceptance, 2026-11-18 (latest):**
+**Round 6, Kaira, 2026-11-18 (latest):**
+- **Rename:** the product is now **Kaira** (KAIRA_RENAME.md).
+- **Shipped:**
+  - round-6 owner policies across meetings, Kirana and Ask;
+  - Ask scope-first routing;
+  - no model weights in git;
+  - e5-small/base evaluated.
+- **Not shipped:** the meeting recall rules (policy-only).
+- **blind6** (held-out, scored once):
+  - Ask 96.7% (rules-only) and 97.9% (model mode) — **met**;
+  - no invented owners or deadlines — **met**;
+  - meeting decisions P 0.667 / R 0.294, actions 0.850 / 0.718, withdrawn current 2, negotiations 19/25 — **not met**.
+- Local commits only, not pushed. Still not production-ready; no real-world validation.
+
+**Round 5, intelligence architecture and acceptance, 2026-11-18:**
 - Shipped:
   - conditional decisions (owner policy; migration 0038);
   - Ask intent classification separated from data retrieval;

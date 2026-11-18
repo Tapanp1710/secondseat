@@ -2,8 +2,10 @@
 
 > Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
-Date 2026-11-18, after round 5 (intelligence architecture and acceptance). Round 4 was acceptance gap closure; round 3
-was the final product completion. Branch `hackathon/sunday-autonomous-build`.
+Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and product identity). Earlier rounds:
+- round 5: intelligence architecture;
+- round 4: acceptance gap closure;
+- round 3: final product completion. Branch `hackathon/sunday-autonomous-build`.
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
@@ -17,18 +19,22 @@ What is true:
     (with the exact terms), edit, clarify, defer or reject it. A sale changes stock and revenue exactly once.
   - **WovenWhale:** record, upload or type a meeting. Get decisions with a lifecycle, action items, owners, deadlines
     and evidence. These go into memory and answer questions with sources.
-- Every round-3 and round-4 change has regression tests, and an independent QA pass reviewed each integrated branch.
+- Every change from round 3 to round 6 has regression tests, and an independent QA pass reviewed each integrated branch.
 
 What is not true yet:
 - No real shop, meeting or participant has been used.
 - Sarvam (transcription and diarisation) and any real LLM have only been exercised with mocks.
 - Nothing is deployed. DEPLOYMENT_APPROVAL_CHECKLIST.md is unchanged and not approved.
-- On blind set 5, a new held-out set scored once after the code was frozen, most accuracy targets are missed. Meeting
-  decisions are P 0.783 / R 0.429, actions P 0.850 / R 0.654, negotiations 14/25 and questions 92.5%. Met: no
-  withdrawn decision stays current, and no owner is invented. Development-set scores are near 100% and are not evidence
-  of generalisation (§3).
-- A local learned classifier was evaluated (§3.2). It helps question routing a little and is used there behind the
-  rules. For meetings it is **off by default**, because it lowered precision on held-out sets.
+- **Blind set 6** is the round-6 held-out set, scored once after the code was frozen (§3).
+  - Met: Ask Kaira routing (96.7% rules-only, 97.9% with the model layer), no invented owners, no invented deadlines.
+  - Not met: meeting decisions (P 0.667 / R 0.294), actions (P 0.850 / R 0.718), withdrawn decisions still current (2),
+    negotiations (19/25).
+  - Development-set scores are near 100% and are not evidence of generalisation.
+- **Local models were measured** (§3.2).
+  - The e5 encoders add almost nothing: Ask +5 of 300 on first-sight development data, within the confidence interval.
+    e5-base is no better than e5-small.
+  - The meeting proposer lowers precision, so it stays **off**.
+  - No model weights are in git. A fresh clone runs rules-only until `scripts/build_kaira_models.py` is run.
 
 ## 2. Owner-approved product decisions (implemented)
 
@@ -39,10 +45,87 @@ What is not true yet:
 | 3 | Reorder: 14 days of demand, at least twice the low-stock level | one calculation (`analytics.reorder_plan`) for Insights, Ask, purchase-order proposals and approval revalidation. Order = max(14-day demand, 2 × level) − usable stock − confirmed incoming, never negative, rounded up to pack size. Defaults are configurable per business and per product. Every recommendation explains its inputs. Usable stock = stock (Kaira has no reservations). Confirmed incoming = 0, because purchase orders are drafts only, never sent or received. With no history, the 2 × level fallback is used and says so |
 | 4 | Request body limit 1 MB | 1 MiB default (`MAX_REQUEST_BYTES`), larger caps only on validated audio-upload and import routes (25 MB upload limit kept), a JSON 413 readable by clients, nothing truncated; a reverse-proxy limit is documented for deployment (FINAL_DEPLOYMENT_GUIDE.md) |
 | 5 | Conditional decisions (round 5): "If the samples look good, we're going with Jaipur" | recorded as a conditional decision with the condition verbatim, the consequence and the speaker; never an accepted decision; dependent tasks `blocked` (never open or overdue, never in memory as facts); becomes accepted only when a later line (same or later meeting) states the condition is met **and** commits, with that evidence; `condition_failed` or `withdrawn` recorded with evidence; ambiguous confirmation → `needs_clarification`; satisfaction never inferred; redacting a confirming meeting reverts it. Migration 0038 |
+| 6 | Round-6 policies | Product named **Kaira** ("Kaira — Your AI Business Companion", "Ask Kaira"; code identifiers unchanged, KAIRA_RENAME.md). Meetings: a vague deadline ("next week", "agle hafte", "vachhe vaaram") gets no date; its words are kept as `due_text`, and it is never overdue (migration 0039). Blockers are extracted with evidence; a blocked task is never open or overdue. An owner is never inferred from participation. Kirana: an unidentified voice can never establish acceptance; a discount request or counteroffer is never an acceptance; a generic ok/done accepts only the offer(s) in the shopkeeper turn it answers; a customer restating a withdrawn price is a counteroffer, not an acceptance. Ask: scope (business / general / personal / other_business / other_entity / ambiguous / unsupported) is decided before any data access; non-business scopes never touch business data; action requests are refused, never executed; "Kaira, …" is ignored as an address. |
 
-## 3. Engineering targets and measured results (round 5, latest)
+## 3. Engineering targets and measured results (round 6, latest)
 
-### 3.1 Held-out result: blind set 5
+### 3.1 Held-out result: blind set 6
+A separate author wrote blind set 6 by hand from the round-6 format specification. They never saw the code, the tests,
+the docs or any earlier evaluation example. It has:
+- 30 meetings, with 68 gold decisions, 9 conditional, 71 actions and 14 blockers;
+- 25 negotiations;
+- 240 questions, 60 of them non-business across six scopes.
+
+It was scored **once**, after the code was frozen at 7ffadb7, under a protocol written before scoring. Nothing was
+changed afterwards. Three configurations were scored:
+- **out of the box:** no model artifacts, so Ask is rules-only;
+- **model mode:** artifacts built with e5-small; the meeting proposer is off, as by default;
+- **`SUNDAY_EMBED=off`.**
+
+Meetings and negotiations were identical in all three. The 95% intervals are a meeting-level bootstrap for meetings and
+Wilson intervals elsewhere.
+
+| Metric | Target | blind6 (count) | 95% CI | Met |
+|---|---|---|---|---|
+| Meeting decision precision | ≥ 90% | **66.7%** (20/30) | 50–83% | **no** |
+| Meeting decision recall | ≥ 80% | **29.4%** (20/68) | 19–40% | **no** |
+| Action item precision | ≥ 90% | **85.0%** (51/60) | 77–94% | **no** |
+| Action item recall | ≥ 90% | **71.8%** (51/71) | 57–85% | **no** |
+| Withdrawn decisions incorrectly current | 0 | **2** | — | **no** |
+| Invented owners | 0 | **0** | — | yes |
+| Invented deadlines | 0 | **0** | — | yes |
+| Negotiation extraction | 25/25 | **19/25** (en 3/5, hi 3/4, hi-rom 4/4, mix 3/4, te 2/4, te-rom 4/4) | 57–89% | **no** |
+| Ask Kaira routing | ≥ 95% | **96.7%** rules-only (232/240); **97.9%** model mode (235/240) | 93.6–98.3%; 95.2–99.1% | **yes** |
+
+Other measurements:
+- owners P 0.98 / R 0.98 (one wrong owner);
+- deadlines P 1.00 / R 0.86;
+- conditional decisions P 1.00 (6/6) / R 0.67 (6/9);
+- blockers P 1.00 (4/4) / R 0.29 (4/14);
+- open questions P 0.24 / R 0.89.
+
+Questions by family (model mode): en 48/50, hi-deva 35/35, hi-rom 43/45, mix 40/40, te-rom 35/35, te-tel 34/35. By
+scope: business 177/180; general 11/11, personal 10/10, ambiguous 9/9, unsupported 10/10, other_business 9/10,
+other_entity 9/10. Confidently wrong: 3.
+
+**Comparison with round 5.** Blind sets 5 and 6 are different sets by different authors, so the comparison is
+indicative only.
+
+| Area | blind5 (round 5) | blind6 (round 6) |
+|---|---|---|
+| Questions | 92.5% | 96.7–97.9% |
+| Negotiations | 14/25 | 19/25 |
+| Decisions P / R | 0.783 / 0.429 | 0.667 / 0.294 |
+| Actions R | 0.654 | 0.718 |
+| Invented deadlines | 1 | 0 |
+| Withdrawn current | 0 | 2 |
+
+### 3.2 Development methodology and first-sight evidence
+- **Data.** Two new independent development sets were written from the same specification, with no access to code or
+  earlier data:
+  - dev12: fast, noisy and code-switched;
+  - dev13: mixed generations and native script.
+  The coordinator scored both **once** on the renamed code before any change, giving the first-sight baselines. Each
+  engineering agent kept dev13 untouched until it had frozen a candidate, then scored dev13 once.
+- **dev13 first sight (baseline → candidate):**
+  - questions 239/300 → 257/300 (85.7%);
+  - negotiations 25/40 → 30/40;
+  - meeting decisions (with the settling rule that was later left out) 0.733/0.265 → 0.745/0.422;
+  - actions 0.885/0.692 → 0.892/0.846.
+- **Model contribution** (dev13 first sight, not used for training):
+  - Ask: rules 235/300; +n-gram head 239; +e5-small 240; +e5-base 239.
+  - Meeting proposer, decision P / R: rules 0.733/0.265; +e5-small 0.679/0.458; +e5-base 0.696/0.470. Leave-one-file-out
+    shows the same pattern.
+  - Cost: e5-small 498 MB peak and 11/19 ms per sentence (median/p95); e5-base 651 MB and 25/45 ms.
+  - Defaults: e5-small kept, the meeting proposer off, and rules-only recommended for production.
+- **Meetings: policy-only by the owner's decision.** The optional recall changes stay unmerged on the local branch
+  `r6/meet6`: authority-gated settling replies, a new sentence splitter, native-script romanisation and
+  revision-after-objection. They raised dev recall, but on the sealed blind 4 and 5 sets decision precision fell (blind4
+  0.895 → 0.815; blind5 0.783 → 0.613, aggregate only).
+
+## 3b. Round 5 measurements (history)
+
+### 3b.1 Held-out result: blind set 5
 A separate author wrote blind set 5 from a written format specification. They never saw the code, the tests, the docs
 or any earlier evaluation example. It has 24 meetings (42 gold decisions, 9 conditional, 52 actions), 25 negotiations
 and 200 questions. It was scored **once**, after the code was frozen at c401835, under a protocol written before
@@ -83,7 +166,7 @@ blind4 on the frozen round-5 code (aggregate only):
   weaker evidence;
 - negotiations 24/25 — the negotiations are development data since round 5.
 
-### 3.2 Classifier evaluation (development and validation data; no held-out claim)
+### 3b.2 Classifier evaluation (development and validation data; no held-out claim)
 - **Model:** intfloat/multilingual-e5-small (MIT), int8 ONNX, about 136 MB of files, running on CPU. On an
   i5-1135G7 with 2 threads: load 2.5 s, about 450 MB of extra memory, 3.6–8.4 ms per sentence. Output is
   deterministic, there are no network calls at run time, and any failure falls back to the rules (`encoder.py`,
@@ -143,44 +226,57 @@ te-rom 27 → 28/30, te-tel 28 → 28/30. No family regressed.
 
 ## 4. Remaining engineering work (local; no owner input needed; not done)
 
-1. **Meeting extraction on unseen phrasing** (blind5 decisions R 0.429, P 0.783; actions R 0.654; open-question
-   precision 0.296). Each new author's style defeats rules tuned on earlier authors.
-   - A rules follow-up (branch `r5/meetfix`, kept locally and **not merged**) raised recall on untouched development
-     halves (dev10B 0.222 → 0.444, dev11B 0.583 → 0.667).
-   - But precision stayed about 0.62–0.67 there, and it failed the blind4 decision-precision floor (0.821 < 0.89).
-   - The likely route is a larger, reviewed training corpus — ideally real meetings with consent — and a stronger model
-     than e5-small with a linear head. Keep the rules as validators.
-2. **Negotiations on unseen phrasing** (blind5 14/25, English 1/5). Every fix was by failure category on development
-   data, yet first-sight scores on new authors stay at 40–55% (dev10 16/30, dev11 9/30). The engine is rule-based and
-   needs the same broader treatment.
-3. **Question routing** (blind5 92.5%, 12 confidently wrong; attention_today 13/20).
-4. Known open issues from QA:
-   - a 4,000-character hyphen-only meeting line takes about 1.25 s;
-   - in the same meeting, someone else's good news ("my samples for the Lucknow client look good") can confirm a
-     condition that names no subject;
-   - `_FIRST_SG` (model-mode actions) contains literal backspace characters and never matches, so the opt-in proposer
-     misses those actions.
-5. Older items still open:
-   - Insights and Ask use a 5-day horizon, while the alert uses 3 days of cover;
-   - there is no staff demo account.
+1. **Meeting decisions** (blind6 P 0.667, R 0.294).
+   - Failure category: implicit agreements, short settling replies and native-script lines are missed (recall). Statements
+     that resemble plans are asserted (precision).
+   - Root cause: the rules are tuned on earlier authors' phrasing. Every recall rule tried in rounds 5 and 6 lowered
+     precision on sealed data, and the learned proposer did the same.
+   - Next experiment: build a larger reviewed corpus (ideally consented real meetings) and train a model that abstains,
+     with the rules kept as validators. Measure it only on first-sight data. Alternatively, evaluate a small local
+     instruct model for decisions only, behind the validators (a new download, which needs your approval).
+2. **Actions** (blind6 P 0.85, R 0.72). Same category and cause. The policy-only build deliberately leaves out the new
+   owner detections.
+3. **Withdrawn decisions still current: 2 on blind6.**
+   - Root cause: withdrawals phrased in ways the reversal rules don't recognise.
+   - Next: a withdrawal-detection development set from a new author, measured at first sight.
+4. **Negotiations** (blind6 19/25).
+   - Each round's categories fix development data (dev13 first sight 25 → 30/40). New authors still find about a quarter
+     of cases failing, with Telugu script (2/4) and English (3/5) the weakest.
+   - The sealed blind5 negotiation floor stays **red** (12 failures against a limit of 11), by the owner's decision.
+     Round 6's unidentified-voice policy contradicts the round-5 author specification. Not verified case by case,
+     because the set is sealed.
+5. **Blockers:** recall is 0.29 on blind6, and the link to the right task was only 3/14 on dev13.
+6. **Open-question precision** is 0.24.
+7. **Ask:** 3 confidently wrong out of 240 on blind6.
+8. **Known from QA, not fixed:**
+   - a low-confidence *known* role can still accept, with confidence capped;
+   - "haan, pehle wala hi" after a revision agrees at the new price;
+   - a product-less "150" after "rice 55" re-prices rice;
+   - "make me a cup of tea" is read as a product question;
+   - fully native-script meeting lines often yield no actions in rules mode;
+   - slow regexes on 50 kB inputs: `_BRACKET_RE`, and the older `_IT_IS`, `_ACK_*` and `_COUNTER` patterns. Inputs are
+     capped at 4,000 characters, which bounds them.
+9. **Older items:** the 5-day vs 3-day horizon, and there is no staff demo account.
 
-## 5. Decisions still open for the owner (new, not covered by the five approved decisions)
+## 5. Decisions still open for the owner (new, not covered by the six approved policy groups)
 
 - A memory that a person marked "verified" is not retired when a later re-analysis withdraws the decision behind it.
   Should it be?
 - Bundles: an accepted bundle is labelled agreed, although its per-product split is only proposed. Should bundles also
   require explicit terms?
-- Kirana: should a closing "Ok done", said about one product, also accept another product's earlier quote that nobody
-  disputed? This is the one blind4 negotiation still failing (b4-cs-02). The current rule is that a bare acceptance
-  covers only the offers of the turn it answers.
-- Kirana: a low-confidence **unidentified** voice saying "ok done" marks a line agreed (owner confirmation is still
-  required). Acceptable?
-- Labelling conventions differ between authors, and the owner should fix them:
-  - "whose tasks are overdue": meeting question or recurring problem?
-  - "next week": a deadline of today + 7, or no deadline?
-- Should the meeting proposer be switched on (`SUNDAY_MEETING_ACTS=on`)? It is more recall on development data, but
-  lower precision on held-out sets. The current default is off.
-- Should the `r5/meetfix` recall-for-precision trade-off be accepted? It is not merged.
+- Kirana: should a known role heard with low confidence still be able to accept, with confidence capped? The round-6
+  rule covers only unidentified voices.
+- Kirana fixtures disagree on two points:
+  - should a product only mentioned be PENDING or NEGOTIATING?
+  - is an unstated quantity 1 unit, or unknown?
+- Labelling conventions differ between authors:
+  - "which tasks are overdue": meeting question or today's attention?
+  - "meeting lo decisions enti": meeting question or past decision?
+- `r6/meet6` and `r5/meetfix` (local, not merged) hold recall rules that raise development recall but lower held-out
+  precision. Keep them unmerged?
+- Should production run rules-only, as the measurements suggest, or build the e5-small artifacts for Ask's +1 to 3
+  points?
+- The blind5 negotiation floor is red because of the round-6 policy. Should it stay red, or be re-baselined with a note?
 - The Insights/Ask listing horizon (5 days) and the proactive alert threshold (3 days of cover): unify them or keep both?
 - Confirm the proposed real-world acceptance thresholds (KIRANA_REAL_WORLD_VALIDATION.md §4a,
   WOVENWHALE_REAL_WORLD_VALIDATION.md) and choose a retention period (`SUNDAY_TRANSCRIPT_RETENTION_DAYS`).

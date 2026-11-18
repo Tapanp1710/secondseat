@@ -1,6 +1,52 @@
 # Sunday: execution report
 
-# Part R5. Round 5: intelligence architecture and acceptance (2026-11-18, latest)
+# Part R6. Round 6: Kaira — generalisation, intelligence quality and product identity (2026-11-18, latest)
+
+Start 13f5e9c; frozen code 7ffadb7. **Not pushed:** this round's brief allows pushing only with explicit authorisation.
+None of the following happened: deployment, a merge into `main`, production changes, paid services or cloud inference,
+real recordings or personal data.
+
+## R6.1 Owner decisions taken during the round
+1. **Model download:** multilingual-e5-base int8 ONNX only, 278.7 MB plus its tokenizer, revision d128750, into the
+   local Hugging Face cache, never into git. A research agent reviewed more than 25 candidates using metadata only;
+   the small local LLM was not approved.
+2. **Meeting settling-reply rule:** off by default.
+3. **Meetings:** **policy-only**. The optional recall changes stay on the local branch `r6/meet6`, after both sealed
+   sets showed lower decision precision, whether the rule was on or off.
+4. **Blind5 negotiation floor:** left failing and reported. The round-6 unidentified-voice policy contradicts the
+   blind5 author specification.
+
+## R6.2 How the work was done
+1. **Independent data.** Authors wrote only from a written round-6 specification, with no code, docs, tests or prior
+   examples:
+   - dev12 and dev13 for development;
+   - blind6 as the held-out set.
+   The coordinator scored dev12 and dev13 **once** before any change, giving the first-sight baselines. Agents kept
+   dev13 until they had frozen a candidate, then scored it once.
+2. **The Kaira rename ran first**, so later work built on the renamed strings:
+   - 184 user-facing occurrences changed;
+   - every occurrence classified (KAIRA_RENAME.md);
+   - a branding check script added.
+3. **Four engineering agents** worked in parallel in isolated worktrees and databases: meetings, Kirana, Ask and
+   models. Meetings was later rebuilt as policy-only.
+4. **Independent QA** found and fixed 6 defects:
+   - a restated withdrawn price became an agreement the owner could confirm;
+   - an unidentified voice's offer agreed by the shopkeeper became agreed;
+   - "ok, last price?" counted as acceptance;
+   - Hindi and Telugu delete/approve commands were answered instead of refused;
+   - native-script vague deadlines were not kept as words;
+   - a malformed manifest could crash the model store.
+5. **Freeze and score.** The code was frozen and a protocol written. The full regression ran in three modes, then
+   blind6 was scored once in three configurations.
+
+## R6.3 Integrity notes
+- Blind 4 and 5 were never opened. Their aggregate floor results informed two owner decisions (settling rule,
+  policy-only meetings); both were made with the owner and are disclosed here.
+- Blind 6 was never opened by anyone tuning the code. It was scored once after freeze.
+- No agent selected a design by blind pass/fail during development. Floors were run only at the end of each agent's
+  work.
+
+# Part R5. Round 5: intelligence architecture and acceptance (2026-11-18)
 
 Start `6eb066b`; frozen code `c401835`. None of the following happened: deployment, a merge into `main`, production
 changes, paid services or external AI APIs, real recordings or personal data.

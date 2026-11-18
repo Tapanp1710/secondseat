@@ -7,12 +7,26 @@ Date 2026-11-16. Branch `hackathon/sunday-autonomous-build`. This document separ
 - **Real-world validation**: **none exists.** No real shop, customer or recording has been used. Live Sarvam accuracy is
   **not verified** (no key; every Sarvam test uses a mock).
 
+## R6. Round 6 (latest)
+
+- **Policies:**
+  - an unidentified voice can never establish acceptance, nor make an offer that the shopkeeper's "yes" agrees;
+  - discount requests (including "last price?") and counteroffers never accept;
+  - a generic ok/done/theek hai/sare accepts only the directly answered shopkeeper turn;
+  - a customer restating a withdrawn price is a counteroffer;
+  - bulk prices are per unit unless the words make them a total.
+- **Development:** dev12 27 → 40/40; dev13 first sight 25 → 30/40, then 38/40 after use.
+- **blind6 (held-out, scored once):** **19/25** [0.57, 0.89] (en 3/5, hi 3/4, hi-rom 4/4, mix 3/4, te 2/4,
+  te-rom 4/4). The target of 25/25 is not met.
+- The sealed blind5 floor fails (12 failures against a limit of 11), because of the unidentified-voice policy, by the
+  owner's decision.
+
 ## R5 held-out result (blind5, scored once after code freeze)
 
 **14/25** (95% CI 0.37–0.73): en 1/5, hi 3/4, hi-rom 2/4, mix 3/4, te 3/4, te-rom 2/4. The development-set gains below did
 not transfer to a new author's conversations; the 25/25 target is not met. Cases were not inspected (held-out).
 
-## R5. Round 5: negotiation failure categories (latest)
+## R5. Round 5: negotiation failure categories
 
 - Data: with the owner's approval the blind4 **negotiations** became development data (blind4 meetings and questions stay
   held-out). Two new independently written sets: dev10 (informal; 30 cases) and dev11 (formal, older customers; 30).

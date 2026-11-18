@@ -1,6 +1,48 @@
 # Sunday: final test report
 
-## R5. Round 5: intelligence architecture and acceptance (2026-11-18, latest)
+## R6. Round 6: Kaira — generalisation, intelligence quality and product identity (2026-11-18, latest)
+
+### Final regression (frozen code 7ffadb7, fresh throwaway Postgres 17; model artifacts built locally, never committed)
+| Suite | Result |
+|---|---|
+| Backend `pytest apps/api/tests` (default mode, artifacts built) | 3723 passed, **1 failed**, 50 skipped, 3 xfailed |
+| The 1 failure | `test_sunday_r5_blind5_eval.py::test_blind5_negotiations_no_more_failures` (12 failures against a limit of 11). It comes from the round-6 owner policy "an unidentified voice can never establish acceptance", which contradicts the round-5 author specification. Left red by the owner's decision; it fails identically in every mode |
+| Skips | 46 in the four files pinned to port 54330, plus model-only and rules-only tests for the mode |
+| Rules-only (`SUNDAY_EMBED=off`): every meeting, round-3 to round-6, blind-floor, lang, reasoning and branding test | 1689 passed, 1 failed (the same blind5 floor), 26 skipped, 3 xfailed |
+| Artifacts absent (`SUNDAY_MODEL_DIR` = empty folder), same files | 1694 passed, 1 failed (the same), 21 skipped, 3 xfailed |
+| Pinned files | forecasting + ledger + sim_clock 33 passed; seed_integrity 33 passed |
+| Migrations | `check_migrations.py --against origin/main`: 35 OK (new: 0039 meeting deadlines and blockers); 35 applied |
+| Kaira web (`apps/sunday`) | lint clean, `tsc` clean, vitest 166 passed, production build OK |
+| SecondSeat web | lint clean, `tsc` clean, vitest 73 passed, production build OK |
+| Browser (Playwright, production build, real local STT) | **44 passed**, including branding across both businesses, r6 deadlines and conditional decisions |
+| Branding | `scripts/check_branding.py`: exit 0, no unclassified user-facing "Sunday" |
+| Secret scan | clean (round-6 diff and tracked tree); no `.npz` or model file tracked |
+| Model resources (i5-1135G7, 2 threads) | rules-only 79 MB peak; e5-small 498 MB, 11 / 19 ms per sentence; e5-base 651 MB, 25 / 45 ms per sentence (median / p95) |
+| Meeting extraction speed (rules-only, mixed workloads, median / p95) | 50 utterances 22 / 28 ms; 200: 165 / 276 ms; 1,000: 1.37 / 1.49 s; RSS about 46 MB. Measured on a loaded machine; the speed-ups are output-identical |
+
+### Held-out evaluation: blind6, scored once after freeze (aggregate; full table FINAL_PRODUCT_STATUS.md §3.1)
+Meetings (identical in all three configurations):
+- decisions P 0.667 [0.50, 0.83] / R 0.294 [0.19, 0.40];
+- actions 0.850 / 0.718;
+- withdrawn current 2; invented owners 0, deadlines 0;
+- conditional 6/6 and 6/9; blockers 4/4 and 4/14.
+
+Negotiations 19/25 [0.57, 0.89]. Questions: rules-only 232/240 = 96.7% [0.936, 0.983]; model mode 235/240 = 97.9%
+[0.952, 0.991].
+
+### Tests added this round
+`test_kaira_branding.py`, `tests/branding.test.ts`, `e2e/branding.spec.ts`, `test_sunday_r6_kirana.py`,
+`test_sunday_r6_ask.py`, `test_sunday_r6_meetings.py`, `test_sunday_r6_models.py`, `test_sunday_r6_qa.py` (43),
+`e2e/r6-deadlines.spec.ts`, `test_sunday_r6_blind6_eval.py` (count-based floors, no case ids).
+
+Every policy-driven expectation change is listed with its reason:
+- 12 Kirana fixture overrides plus 7 unit and API overrides, for the unidentified-voice policy;
+- 8 meeting label overrides, for vague deadlines;
+- 3 Ask scope assertions, where `out_of_scope` became a specific scope.
+
+No floor was lowered.
+
+## R5. Round 5: intelligence architecture and acceptance (2026-11-18)
 
 ### Final clean regression (frozen code c401835, fresh throwaway Postgres 17, migrated and seeded from scratch)
 | Suite | Result |

@@ -7,7 +7,21 @@ Date 2026-11-16. WovenWhale is the demo meeting business inside Sunday. Evidence
 - **Real-world**: **none.** No real meeting has been recorded, and no participants have consented. Sarvam diarisation is
   mocked; live Sarvam accuracy is **not verified**.
 
-## R5. Round 5: conditional decisions, learned proposer, held-out blind5 (latest)
+## R6. Round 6: policy-only meeting changes, held-out blind6 (latest)
+
+- **Shipped**, all owner-policy driven:
+  - vague deadlines kept verbatim as `due_text`, never dated or overdue, including Hindi and Telugu script (migration 0039);
+  - blockers and dependencies with evidence and links; blocked tasks never open or overdue;
+  - precision-side owner fixes: no owners from participation, quoted refusals, phone asides or attendance;
+  - an evaluator that scores `due_text` and blockers.
+- **Not shipped:** the optional recall rules, by the owner's decision (local branch `r6/meet6`).
+- **blind6 (held-out, scored once):**
+  - decisions P 0.667 [0.50, 0.83] / R 0.294 [0.19, 0.40]; actions 0.850 / 0.718;
+  - withdrawn current 2; invented owners 0, deadlines 0;
+  - conditional 6/9 (no false positives); blockers 4/14 (no false positives).
+- **Targets not met:** decision P/R, action P/R and withdrawn-current.
+
+## R5. Round 5: conditional decisions, learned proposer, held-out blind5
 
 - **Conditional decisions** (`conditional.py`, migration 0038), owner policy:
   - recorded with the condition verbatim, the consequence and the speaker; never accepted;
