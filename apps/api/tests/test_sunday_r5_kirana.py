@@ -38,7 +38,9 @@ DEV11 = load(FIXTURES.parent / "kirana_negotiations_dev11.txt")
 # Expectations that contradict documented behaviour (never edited; reported): a live negotiation (ended=false) asks for a
 # decision only once it is agreed, reopened, deferred or its bundle accepted, never merely because another product was
 # agreed (owner decision 1 applies at conversation end).
-KNOWN_CONFLICTS = {"d11-hr-03": "live, unagreed onion expected to ask for a decision before the conversation ends"}
+# Round 6: d11-hr-03 now passes (a product-less price that cannot be tied to one of several open products asks for a
+# decision on each candidate), so its strict xfail was removed.
+KNOWN_CONFLICTS: dict[str, str] = {}
 
 
 def run(*turns, ended=False):
@@ -376,9 +378,11 @@ def test_unidentified_voice_never_displaces_a_known_offer(noise, conf):
 
 
 def test_unidentified_voice_repeating_the_standing_price_still_accepts_capped():
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance (was: AGREED at 56, capped).
+    # The name is kept for traceability; the unknown voice's "yes" no longer accepts.
     t = one(run((C, "केले दो किलो"), (S, "60 किलो"), (C, "55 दो ना"), (S, "56 से कम नहीं"), (U, "हाँ 56 ठीक है, दे दो", 0.4)),
             "FRU-BAN")
-    assert terms(t) == ("AGREED", 2000, 5600, 11200) and t.confidence <= 0.5
+    assert terms(t) == ("NEGOTIATING", 2000, None, None) and t.confidence <= 0.5 and t.needs_decision
 
 
 @pytest.mark.parametrize("turns", [

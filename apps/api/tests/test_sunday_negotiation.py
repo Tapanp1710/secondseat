@@ -110,8 +110,10 @@ def test_g_unknown_speaker_decisive_turn():
         (C, "55?"),
         ("unknown", "okay 55"),
     ), CAT))
-    assert t.state == "AGREED" and t.agreed_price_paise == 5500
-    assert "speaker of the decisive turn is uncertain" in t.uncertainty
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance (was: AGREED at 55, confidence
+    # capped at 0.5). The product stays unagreed with a pending decision; the cap still holds.
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.needs_decision
+    assert "an unidentified speaker said yes; the customer's acceptance was not established" in t.uncertainty
     assert t.confidence <= 0.5
 
 
