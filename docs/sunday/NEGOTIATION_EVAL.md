@@ -148,3 +148,19 @@ Engine: `negotiation.py` (`Txn.agreement`, `Txn.revisions`, `cancel_reason = "cu
 * The leave and out-of-stock lexicons are finite; unlisted phrasings fall back to NEGOTIATING (safe: a human decides at end).
 * Hindi number words above 100 and large mixed forms ("do sau pachaas") are partly handled (Hindi 1-100, compounds with "sau", English to 999).
 * Backend prices above Rs 1,00,000/unit are dropped by `conversations.py`, not by the extractor; the backend must also persist the new optional fields if it wants to show bundles, reasons and unresolved mentions.
+
+## Round 6.1 (dev14 categories, QA leftovers, dev15 validation)
+
+Development numbers (tuned on; not evidence of generalisation): dev14 27/40 -> 38/40 (two convention conflicts kept, see
+`tests/test_sunday_r61_kirana.py`); kirana_negotiations 121/121, dev5 40/40, dev6 55/55, dev10 30/30, dev11 30/30, dev12
+40/40, dev13 38/40 (unchanged; two documented conflicts).
+Validation dev15, scored once each, rules only: base b442e44 26/40 (Wilson 95% 0.50-0.78; AGREED precision 29/36),
+candidate 5270ef1 28/40 (0.55-0.82; AGREED precision 30/38). The candidate's AGREED precision was lower; the cause (two
+products in separate sentences grouped as a bundle, whose "de do" then accepted a single standing price) and the other
+categories seen on inspection were fixed afterwards with their own tests. dev15 was not scored again, so the post-fix
+number is unknown; dev15 is development data from now on.
+
+Owner-rule decisions: "haan, pehle wala hi" / "the earlier one" after a revision is not explicit acceptance of the revised
+price (needs clarification, revised_unaccepted). A product-less price above Rs 25 that is off by more than 2x (per unit and
+as the total) from the one open product's latest offer is not applied to it (unresolved, pending decision). A known role
+heard with low confidence still accepts, capped at 0.5 (unchanged, documented by a test).
