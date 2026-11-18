@@ -108,7 +108,7 @@ function BusinessMemory() {
         <h2 id="bm-h" className="text-base text-fog-100">Business memory</h2>
         {isOwner && <Button disabled={!!busy} onClick={() => void run('extract', async () => { const r = await apiV2.extractMemories(id); return `Extracted ${r.written} new ${r.written === 1 ? 'memory' : 'memories'} from recent activity.`; })}>{busy === 'extract' ? 'Extracting…' : 'Extract from recent activity'}</Button>}
       </div>
-      <p className="text-sm text-fog-500">Facts Sunday keeps about your business. Inferred and hypothesis items are not verified until you verify them.</p>
+      <p className="text-sm text-fog-500">Facts Kaira keeps about your business. Inferred and hypothesis items are not verified until you verify them.</p>
       {synth && <p className="rounded-lg border border-amberx/40 bg-amberx/10 px-3 py-2 text-xs text-amberx">{synth}</p>}
       <div className="grid gap-2 sm:grid-cols-[1fr_9rem_10rem]" role="search">
         <input aria-label="Search business memory" className={inputCls} placeholder="Search memories" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -132,7 +132,7 @@ function BusinessMemory() {
                 {m.status !== 'verified' && <Button className="!py-1 text-xs" disabled={!!busy} onClick={() => void run(`v${m.id}`, async () => { await apiV2.verifyMemory(id, m.id); })}>Verify</Button>}
                 {outdating === m.id ? (
                   <span className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Confirm mark outdated">
-                    <span>No longer true? Sunday will stop using it.</span>
+                    <span>No longer true? Kaira will stop using it.</span>
                     <Button variant="danger" className="!py-1 text-xs" disabled={!!busy} onClick={() => void run(`o${m.id}`, async () => { await apiV2.outdateMemory(id, m.id); setOutdating(null); })}>{busy === `o${m.id}` ? 'Saving…' : 'Yes, mark outdated'}</Button>
                     <Button variant="ghost" className="!py-1 text-xs" disabled={!!busy} onClick={() => setOutdating(null)}>Keep</Button>
                   </span>
@@ -159,7 +159,7 @@ function BusinessMemory() {
 export default function Memory() {
   return (
     <div className="space-y-10">
-      <PageTitle title="Memory" sub="What Sunday knows and where it came from" />
+      <PageTitle title="Memory" sub="What Kaira knows and where it came from" />
       <BusinessMemory />
       <MeetingMemory />
     </div>

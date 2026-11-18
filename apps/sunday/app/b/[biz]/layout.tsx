@@ -40,7 +40,7 @@ export default function BizLayout({ children, params }: { children: React.ReactN
         <aside className="border-b border-ink-700 bg-ink-950 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-b-0 md:border-r">
           <div className="flex items-center justify-between gap-2 px-4 py-3 md:block md:py-5">
             <div>
-              <Link href="/select" className="block text-xs tracking-[0.3em] text-fog-500 hover:text-fog-300">SUNDAY</Link>
+              <Link href="/select" className="block text-xs tracking-[0.3em] text-fog-500 hover:text-fog-300">KAIRA</Link>
               <p className="mt-0.5 text-base text-fog-100">{business.name}</p>
               <div className="mt-1"><Badge tone="amber" title="All data in this prototype is synthetic">Demo data</Badge></div>
             </div>

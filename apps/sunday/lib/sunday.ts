@@ -1,4 +1,5 @@
 // Pure helpers for the Ask / Memory / Operations / Notifications / Analytics screens. No React, no fetch.
+import { PRODUCT_NAME } from './brand';
 import { formatPaiseShort } from './format';
 
 export type Tone = 'slate' | 'amber' | 'red' | 'green' | 'blue';
@@ -8,8 +9,8 @@ export type Evidence = { type: string; id: string | number; label?: string };
 export type StatusInfo = { label: string; tone: Tone; verified: boolean; hint: string };
 const MEMORY_STATUS: Record<string, StatusInfo> = {
   verified: { label: 'Verified', tone: 'green', verified: true, hint: 'The owner confirmed this.' },
-  user_provided: { label: 'User provided', tone: 'blue', verified: true, hint: 'Someone on your team told Sunday this.' },
-  inferred: { label: 'Inferred, not verified', tone: 'amber', verified: false, hint: 'Sunday worked this out from records. It has not been verified.' },
+  user_provided: { label: 'User provided', tone: 'blue', verified: true, hint: 'Someone on your team told Kaira this.' },
+  inferred: { label: 'Inferred, not verified', tone: 'amber', verified: false, hint: 'Kaira worked this out from records. It has not been verified.' },
   hypothesis: { label: 'Hypothesis, not verified', tone: 'amber', verified: false, hint: 'A guess to be checked. It has not been verified.' },
   outdated: { label: 'Outdated', tone: 'slate', verified: false, hint: 'Marked as no longer true.' },
 };
@@ -38,6 +39,13 @@ export const canCancelOperation = (status: string) => status === 'proposed' || s
 
 const OP_KIND: Record<string, string> = { daily_report: 'Daily report', purchase_order_draft: 'Purchase order draft', reminder: 'Reminder', supplier_message_draft: 'Supplier message draft' };
 export function operationKindLabel(kind: string): string { return OP_KIND[kind] ?? kind.replace(/_/g, ' '); }
+/** Who an operation event names. The API keeps the stored actor label 'sunday' (a database value, migration 0026) for
+ *  events the assistant itself recorded; people see the product name. Other labels and display names pass through. */
+export function operationActorText(e: { actor_label?: string | null; actor?: string | null }): string | null {
+  const who = e.actor_label || e.actor;
+  if (!who) return null;
+  return who === 'sunday' ? PRODUCT_NAME : who;
+}
 /** Drafts are never sent by Sunday; they are labelled so nobody assumes otherwise. */
 export function isDraftKind(kind: string): boolean { return /draft/.test(kind); }
 

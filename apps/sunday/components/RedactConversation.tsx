@@ -35,7 +35,7 @@ export function RedactConversation({ biz, cid, before, onRedacted }: {
       className="space-y-3 rounded-lg border border-redx/50 bg-redx/5 p-3 text-sm">
       <p id={`redact-h-${cid}`} className="font-medium text-redx">Remove this conversation?</p>
       <div id={`redact-d-${cid}`} className="space-y-1 text-fog-200">
-        <p>This cannot be undone. Every word Sunday captured from it (transcript, quotes in decisions, meeting notes and memories) is replaced with a removal marker, and live listening stops.</p>
+        <p>This cannot be undone. Every word Kaira captured from it (transcript, quotes in decisions, meeting notes and memories) is replaced with a removal marker, and live listening stops.</p>
         <p>Sales that were already recorded stay exactly as they are. Sales still waiting for your approval are rejected; nothing is sold.</p>
       </div>
       <Field label="Reason (kept in the audit log)"><input className={inputCls} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>

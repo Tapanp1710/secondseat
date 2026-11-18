@@ -85,7 +85,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {agree && <Badge tone={agree.tone} title={agree.explain}><span data-testid="agreement-badge">{agree.label}</span></Badge>}
-          {d.confidence !== null && <Badge tone={d.confidence >= 0.8 ? 'green' : d.confidence >= 0.5 ? 'amber' : 'red'} title="How sure Sunday is that it understood the deal">Confidence {Math.round(d.confidence * 100)}%</Badge>}
+          {d.confidence !== null && <Badge tone={d.confidence >= 0.8 ? 'green' : d.confidence >= 0.5 ? 'amber' : 'red'} title="How sure Kaira is that it understood the deal">Confidence {Math.round(d.confidence * 100)}%</Badge>}
           <Badge tone={STATUS_TONE[d.status] ?? 'slate'}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
         </div>
       </header>
@@ -95,7 +95,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
       {d.status === 'deferred' && <p className="mt-3 text-sm text-fog-300">Kept for later, inventory unchanged. Nothing is recorded until you confirm.</p>}
       {active && d.question && <p className="mt-3 text-sm text-amberx">{d.question}</p>}
       {d.uncertainty.length > 0 && (
-        <ul className="mt-2 list-inside list-disc text-sm text-amberx" aria-label="Why Sunday is unsure">
+        <ul className="mt-2 list-inside list-disc text-sm text-amberx" aria-label="Why Kaira is unsure">
           {d.uncertainty.map((u, i) => <li key={i}>{u}</li>)}
         </ul>
       )}
@@ -142,7 +142,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
       )}
 
       {d.status === 'confirmed' && <p className="mt-3 text-sm text-okx">Applied{d.applied_order_id ? ` as order ${d.applied_order_id}` : ''}{d.decided_by ? ` by ${d.decided_by}` : ''}.</p>}
-      {d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale{d.stale_reason ? `: ${d.stale_reason}` : ': stock or price changed since Sunday proposed this'}, so it was not recorded. Stock and revenue are unchanged.</p>}
+      {d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale{d.stale_reason ? `: ${d.stale_reason}` : ': stock or price changed since Kaira proposed this'}, so it was not recorded. Stock and revenue are unchanged.</p>}
       {d.note && d.status !== 'stale' && <p className="mt-2 text-sm text-fog-300">Note: {d.note}</p>}
 
       {active && mode === 'none' && (

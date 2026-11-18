@@ -32,7 +32,7 @@ export function providerReady(p: ProviderInfo | null | undefined): boolean { ret
 
 export function speakerExplain(role: string, confidence: number | null | undefined): string {
   const pct = confidence !== null && confidence !== undefined ? ` (${Math.round(confidence * 100)}% match)` : '';
-  if (role === 'unknown') return `Unknown: voice not confidently matched${pct}. Sunday will not guess who said it.`;
+  if (role === 'unknown') return `Unknown: voice not confidently matched${pct}. Kaira will not guess who said it.`;
   if (role === 'shopkeeper') return `Matched to the shopkeeper's enrolled voice${pct}.`;
   if (role === 'customer') return `Not the shopkeeper's voice, so treated as the customer${pct}.`;
   return `Participant${pct}.`;
@@ -73,7 +73,7 @@ export function conflictMessage(status: number | undefined, message: string): st
   if (status !== 409) return null;
   const m = message.toLowerCase();
   if (m.includes('stock')) return 'Not enough stock any more, so this sale was not recorded and nothing changed. Edit the quantity or reject it.';
-  if (m.includes('price')) return 'The price changed since Sunday proposed this, so it was not recorded and nothing changed. Review it again.';
+  if (m.includes('price')) return 'The price changed since Kaira proposed this, so it was not recorded and nothing changed. Review it again.';
   if (m.includes('version')) return 'Someone edited this decision just now, so your answer was not applied. The latest version is shown; check it and try again.';
   return 'This decision was already handled, so nothing was recorded twice. The latest state is shown.';
 }

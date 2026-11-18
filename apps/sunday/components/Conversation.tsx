@@ -33,7 +33,7 @@ export function TranscriptList({ items, partial, emptyHint, showRoleLabels = tru
               <Badge tone={o.tone} title={o.hint}>{o.label}</Badge>
             </div>
             <p className="break-words">{u.text}</p>
-            {unknown && <p className="mt-1 text-xs text-fog-500">Unknown: voice not confidently matched, so Sunday does not guess who spoke.</p>}
+            {unknown && <p className="mt-1 text-xs text-fog-500">Unknown: voice not confidently matched, so Kaira does not guess who spoke.</p>}
           </div>
         );
       })}
@@ -57,7 +57,7 @@ export function TxnCards({ txns }: { txns: Txn[] }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm text-fog-100">{t.product_name} · {formatQty(t.qty_milli, t.unit)}</span>
               <span className="flex flex-wrap items-center gap-2">
-                {amb && <Badge tone="amber" title="Sunday is not sure about some details. A person must decide.">Ambiguous: needs your decision</Badge>}
+                {amb && <Badge tone="amber" title="Kaira is not sure about some details. A person must decide.">Ambiguous: needs your decision</Badge>}
                 <Badge tone={TXN_TONE[t.state] ?? 'slate'}>{t.state}</Badge>
               </span>
             </div>

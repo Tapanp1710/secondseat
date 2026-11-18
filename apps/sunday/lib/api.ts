@@ -197,7 +197,7 @@ async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   try {
     res = await fetch(path, { credentials: 'include', ...init });
   } catch {
-    throw new ApiError(0, 'network', 'Cannot reach the Sunday API. Check that the backend is running.');
+    throw new ApiError(0, 'network', 'Cannot reach the Kaira API. Check that the backend is running.');
   }
   if (!res.ok) {
     const err = await parseError(res);

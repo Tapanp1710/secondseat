@@ -136,7 +136,7 @@ export default function Dashboard() {
         </div>
       )}
       <form className="mt-6 flex gap-2" role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get('q'); router.push(`/b/${id}/ask${q ? `?q=${encodeURIComponent(String(q))}` : ''}`); }}>
-        <input name="q" aria-label="Ask Sunday a question" className={inputCls} placeholder="Ask Sunday about your business…" />
+        <input name="q" aria-label="Ask Kaira a question" className={inputCls} placeholder="Ask Kaira about your business…" />
         <Button type="submit" variant="primary">Ask</Button>
       </form>
       <div className="mt-6"><Insights biz={id} /></div>

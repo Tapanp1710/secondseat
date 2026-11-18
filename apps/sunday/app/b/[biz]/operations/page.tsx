@@ -7,7 +7,7 @@ import { apiV2, errorText, newKey, type AlertSettings, type OperationDetail, typ
 import { ALERT_DECIMAL, ALERT_EDITABLE, ALERT_RANGES, alertLabel, validateAlertSettings } from '@/lib/alertSettings';
 import { formatDateTime } from '@/lib/format';
 import {
-  OP_STATUSES, canCancelOperation, canDecideOperation, createKeyStore, isDraftKind, operationKindLabel, operationStatusInfo, resultVerified,
+  OP_STATUSES, canCancelOperation, canDecideOperation, createKeyStore, isDraftKind, operationActorText, operationKindLabel, operationStatusInfo, resultVerified,
 } from '@/lib/sunday';
 
 function Json({ v }: { v: unknown }) {
@@ -85,7 +85,7 @@ function OperationCard({ op, biz, isOwner, keys, onChanged }: { op: OperationIte
           <div><h4 className="mb-1 text-xs text-fog-500">Payload being approved</h4><Json v={op.payload ?? {}} /></div>
           {detail?.events?.length ? (
             <div><h4 className="mb-1 text-xs text-fog-500">History</h4>
-              <ol className="space-y-1 text-xs text-fog-300">{detail.events.map((e, i) => <li key={i}>{formatDateTime(e.at ?? e.created_at ?? '')}: {e.event}{e.actor_label || e.actor ? ` by ${e.actor_label || e.actor}` : ''}</li>)}</ol></div>
+              <ol className="space-y-1 text-xs text-fog-300">{detail.events.map((e, i) => <li key={i}>{formatDateTime(e.at ?? e.created_at ?? '')}: {e.event}{operationActorText(e) ? ` by ${operationActorText(e)}` : ''}</li>)}</ol></div>
           ) : null}
         </div>
       )}
@@ -174,7 +174,7 @@ function Reports({ biz }: { biz: string }) {
       </Card>
       <Card>
         <h2 className="mb-1 text-sm text-fog-300">Purchase orders</h2>
-        <p className="mb-3 text-xs text-amberx">Drafts only. Sunday does not send anything to suppliers.</p>
+        <p className="mb-3 text-xs text-amberx">Drafts only. Kaira does not send anything to suppliers.</p>
         {po.loading && <SkeletonList rows={2} />}
         {po.error && <ErrorBox message={po.message} onRetry={() => void po.reload()} />}
         {po.data && po.data.items.length === 0 && <p className="text-sm text-fog-500">No purchase orders.</p>}
@@ -220,10 +220,10 @@ export default function Operations() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Operations" sub="Actions Sunday proposes. Nothing runs until you approve the exact terms." />
+      <PageTitle title="Operations" sub="Actions Kaira proposes. Nothing runs until you approve the exact terms." />
       {isOwner && (
         <Card>
-          <h2 className="mb-3 text-sm text-fog-300">Ask Sunday to prepare</h2>
+          <h2 className="mb-3 text-sm text-fog-300">Ask Kaira to prepare</h2>
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void create({ kind: 'daily_report' }, 'Daily report proposed.')}>Daily report</Button>
             <Button disabled={busy} onClick={() => void create({ kind: 'purchase_order_draft' }, 'Purchase order draft proposed.')}>Purchase order draft</Button>

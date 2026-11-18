@@ -209,7 +209,7 @@ test('switching business never shows the previous business data', async ({ page 
   await page.getByRole('link', { name: /Kirana/i }).click();
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Inventory' }).click();
   await expect(page.getByText('Potatoes').first()).toBeVisible();
-  await page.getByRole('link', { name: 'SUNDAY' }).click();
+  await page.getByRole('link', { name: 'KAIRA' }).click();
   await page.getByRole('link', { name: /WovenWhale/i }).click();
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Inventory' }).click();
   await expect(page).toHaveURL(/wovenwhale\/inventory/);
@@ -236,7 +236,7 @@ test('API unreachable: pages say so with a retry instead of an empty screen', as
   await login(page, RAVI);
   await page.route('**/api/sunday/b/kirana/orders', (r) => r.abort());
   await page.goto('/b/kirana/orders');
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('Cannot reach the Sunday API');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Cannot reach the Kaira API');
   await page.unroute('**/api/sunday/b/kirana/orders');
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);

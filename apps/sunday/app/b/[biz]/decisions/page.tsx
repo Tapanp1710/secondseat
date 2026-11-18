@@ -59,7 +59,7 @@ export default function Decisions() {
                   <DecisionCard key={`${current.id}-${current.version}`} d={current} biz={id} onChanged={changed} review />
                 </div>
               ) : <p className="text-sm text-fog-500">This decision is no longer available.</p>
-            ) : open.length === 0 ? <Empty title="No pending decisions" hint="When Sunday hears a deal at the counter, it proposes the sale here for you to approve." /> : (
+            ) : open.length === 0 ? <Empty title="No pending decisions" hint="When Kaira hears a deal at the counter, it proposes the sale here for you to approve." /> : (
               <div className="space-y-4">{open.map((x) => <DecisionCard key={x.id} d={x} biz={id} onChanged={changed} />)}</div>
             )}
           </section>

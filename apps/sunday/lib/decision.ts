@@ -13,10 +13,10 @@ export function agreementInfo(d: Pick<Decision, 'agreement'>): AgreementInfo | n
     return {
       label: 'Not agreed: price revised', tone: 'red',
       explain: 'The price was changed after an agreement and the customer has not accepted the new price. Any earlier approval no longer applies. '
-        + 'It cannot be recorded until the customer accepts; if they did and Sunday missed it, reject this and record the sale by hand.',
+        + 'It cannot be recorded until the customer accepts; if they did and Kaira missed it, reject this and record the sale by hand.',
     };
   }
-  if (d.agreement !== 'agreed') return { label: 'Agreement unknown', tone: 'amber', explain: 'Sunday cannot tell whether the customer agreed. Treat it as not agreed.' };
+  if (d.agreement !== 'agreed') return { label: 'Agreement unknown', tone: 'amber', explain: 'Kaira cannot tell whether the customer agreed. Treat it as not agreed.' };
   return null;
 }
 
@@ -36,7 +36,7 @@ export function priceChangeText(c: PriceChange, unit: string): string {
 }
 
 const ACTION_LABEL: Record<string, string> = {
-  created: 'Proposed by Sunday', updated_by_conversation: 'Updated from the conversation', price_revised: 'Price revised (approval reset)',
+  created: 'Proposed by Kaira', updated_by_conversation: 'Updated from the conversation', price_revised: 'Price revised (approval reset)',
   revision_accepted: 'Customer accepted the revised price', edited: 'Edited', confirmed: 'Confirmed and recorded', rejected: 'Rejected',
   deferred: 'Kept for later', clarification_requested: 'Clarification requested', stale: 'Could not be recorded (stale)',
   revised_after_completion: 'Price revised after the sale was recorded (nothing changed)',

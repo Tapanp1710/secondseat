@@ -86,9 +86,9 @@ const potatoLines = ['customer: I need one kg of potatoes for 50 rupees', 'shopk
 
 test.describe.configure({ mode: 'serial' });
 
-test('1. public home shows only the orb, Sunday and Sign in', async ({ page }) => {
+test('1. public home shows only the orb, Kaira and Sign in', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sunday' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kaira' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
   await expect(page.locator('canvas, svg, [class*="orb" i]').first()).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -173,7 +173,7 @@ test('4. counter negotiation -> decision -> confirm', async ({ page }) => {
   await expect(counterRow).toBeVisible();
 });
 
-test('4b. the oldest waiting sale is shown as text when the shopkeeper chooses; Sunday never speaks', async ({ page }) => {
+test('4b. the oldest waiting sale is shown as text when the shopkeeper chooses; Kaira never speaks', async ({ page }) => {
   // count every speech-synthesis call: Sunday must never talk at the counter (customers hear it, the mic picks it up)
   await page.addInitScript(() => {
     const w = window as unknown as { __spoken: number };

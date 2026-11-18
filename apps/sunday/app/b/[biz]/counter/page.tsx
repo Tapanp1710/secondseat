@@ -165,7 +165,7 @@ export default function Counter() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Counter" sub="Sunday listens only after you start it, and only for this conversation" />
+      <PageTitle title="Counter" sub="Kaira listens only after you start it, and only for this conversation" />
 
       <Card className="flex flex-col items-center gap-3 py-8 text-center">
         <Orb state={orb} level={capture.capturing ? capture.level : 0} size={240} />
@@ -186,7 +186,7 @@ export default function Counter() {
           <div className="space-y-3">
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>I confirm that people at this counter know Sunday may transcribe the conversation, and I agree to it.</span>
+              <span>I confirm that people at this counter know Kaira may transcribe the conversation, and I agree to it.</span>
             </label>
             <p className="text-sm text-fog-300" data-testid="speech-provider">Speech recognition: <span className={provider && providerReady(provider) ? 'text-fog-100' : 'text-amberx'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
             {provider && !providerReady(provider) && <p className="text-xs text-amberx">{provider.detail || 'Live listening is off. You can still use the scripted demo below.'}</p>}

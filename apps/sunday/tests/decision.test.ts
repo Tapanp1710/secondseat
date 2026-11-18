@@ -69,7 +69,7 @@ describe('decision errors are explained by code', () => {
   it('revision_not_accepted is not mistaken for a list-price change', () => {
     const e = new ApiError(409, 'revision_not_accepted', 'The customer has not accepted the revised price yet.');
     expect(errorText(e)).toMatch(/has not accepted the revised price/);
-    expect(errorText(e)).not.toMatch(/price changed since Sunday proposed/);
+    expect(errorText(e)).not.toMatch(/price changed since (Kaira|Sunday) proposed/);
     expect(errorText(e)).toMatch(/reject this/);
   });
   it('version_mismatch says the decision changed (it is not "already handled")', () => {

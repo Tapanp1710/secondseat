@@ -13,11 +13,11 @@ const PALETTE: Record<OrbState, { a: [number, number, number]; b: [number, numbe
 };
 
 const LABEL: Record<OrbState, string> = {
-  idle: 'Sunday is idle',
-  listening: 'Sunday is listening',
-  processing: 'Sunday is working',
-  confirmation: 'Sunday needs your confirmation',
-  error: 'Sunday has an error',
+  idle: 'Kaira is idle',
+  listening: 'Kaira is listening',
+  processing: 'Kaira is working',
+  confirmation: 'Kaira needs your confirmation',
+  error: 'Kaira has an error',
 };
 
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;

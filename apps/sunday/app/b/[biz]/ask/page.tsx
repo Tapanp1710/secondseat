@@ -25,7 +25,7 @@ export default function Ask() {
     const mine = ++reqSeq.current;
     setPending(true); setErr(''); setRes(null); setAsked(question);
     try { const r = await apiV2.ask(id, question); if (mine === reqSeq.current) setRes(r); }
-    catch (e) { if (mine === reqSeq.current) setErr(errorText(e, 'Sunday could not answer that.')); }
+    catch (e) { if (mine === reqSeq.current) setErr(errorText(e, 'Kaira could not answer that.')); }
     finally { if (mine === reqSeq.current) setPending(false); }
   }
   const sp = useSearchParams();
@@ -36,7 +36,7 @@ export default function Ask() {
 
   return (
     <div>
-      <PageTitle title="Ask Sunday" sub="Questions about your business, answered from your own records" />
+      <PageTitle title="Ask Kaira" sub="Questions about your business, answered from your own records" />
       <div className="mb-4 flex items-center gap-4">
         <Orb state={orb} size={96} className="shrink-0" />
         <form className="flex min-w-0 flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void ask(q); }} role="search">
