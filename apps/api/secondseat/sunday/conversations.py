@@ -395,7 +395,13 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
             status="needs_clarification", evidence=x.get("evidence"), superseded_by=rid(x.get("disputed_by")))
     for w in across.get("_withdrawals", []):  # this meeting's lines that withdraw an earlier meeting's decision
         ins("withdrawal", w["text"], w.get("speaker"), uid=w["utterance_id"], supersedes=w["target"], status="withdrawn")
-    taken = {w["utterance_id"] for w in across.get("_withdrawals", [])}
+    for x in across.get("_extra", []):  # R7: an earlier restated copy of the decision this meeting's decision replaces
+        ins("withdrawal", x["text"], x.get("speaker"), uid=x["utterance_id"], supersedes=x["target"], status="superseded")
+    for q in across.get("_clarify", []):  # R7: names no single earlier decision: a clarification item, nothing changes
+        ins("withdrawal", q["text"], q.get("speaker"), uid=q["utterance_id"], status="needs_clarification",
+            evidence=[q["utterance_id"], *q["candidates"]],
+            clarification=CLARIFY_TEXT[q["effect"]].format(n=len(q["candidates"])))
+    taken = {w["utterance_id"] for w in across.get("_withdrawals", []) + across.get("_clarify", [])}
     for r in _link_conditionals_across(conn, m, c, us, out, taken):  # lines settling an earlier meeting's conditional decision
         ins("condition_resolution", r["text"], r.get("speaker"), uid=r["utterance_id"], supersedes=r["target"], status=r["status"],
             evidence=r["evidence"], cond_ev=r.get("condition_evidence"), resolved_by=r["utterance_id"],
@@ -410,6 +416,10 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
 
 
 CROSS_MIN_SHARED = 2  # topic words a later meeting's change must share with the earlier decision it supersedes or withdraws
+CLARIFY_TEXT = {"withdraw": "This may withdraw a decision of an earlier meeting, but {n} earlier decisions match equally; "
+                            "which one is meant was not said, so none was changed.",
+                "revise": "This may replace a decision of an earlier meeting, but {n} earlier decisions match equally; "
+                          "which one is meant was not said, so none was changed."}
 
 
 def _link_across(conn: Connection, m: Member, c: dict, out: dict) -> dict:
@@ -430,23 +440,40 @@ def _link_across(conn: Connection, m: Member, c: dict, out: dict) -> dict:
     taken: set = set()
 
     def match(txt):
+        """(targets, ambiguous candidates). R7: the earlier decision sharing the MOST topic words (at least
+        CROSS_MIN_SHARED) is the target only when no other earlier current decision shares as many. Tied decisions that are
+        restatements of one another (their topic words nested: "we'll ship dugong orders with Delhivery" then "... with
+        Delhivery, as planned") are one decision said twice, and all of them are the target. Any other tie ("we're
+        dropping the wombat discount" after "the wombat discount at the Jaipur store" and "... at the Surat store") names
+        no single decision: nothing is changed and the candidates are returned for a needs_clarification item (round 6
+        silently took the latest one, leaving a restated copy current or changing the wrong sibling)."""
         t = _topic(txt)
-        for uid, et in pool:  # latest first
-            if uid not in taken and len(t & et) >= CROSS_MIN_SHARED:
-                taken.add(uid)
-                return uid
-        return None
-    res: dict = {}
+        scored = [(len(t & et), uid, et) for uid, et in pool if uid not in taken]  # pool: latest first
+        scored = [x for x in scored if x[0] >= CROSS_MIN_SHARED]
+        if not scored:
+            return [], []
+        best = max(x[0] for x in scored)
+        tops = [(uid, et) for n, uid, et in scored if n == best]
+        nested = all(e1 <= e2 or e2 <= e1 for i, (_, e1) in enumerate(tops) for _, e2 in tops[i + 1:])
+        if nested:
+            taken.update(uid for uid, _ in tops)
+            return [uid for uid, _ in tops], []
+        return [], [uid for uid, _ in tops]
+    res: dict = {"_clarify": [], "_extra": []}
     for d in out.get("decisions", []):
         if d.get("change") and not d.get("supersedes"):
-            uid = match(d["text"])
-            if uid is not None:
-                res[d["utterance_id"]] = uid
+            uids, amb = match(d["text"])
+            if uids:
+                res[d["utterance_id"]] = uids[0]  # the latest; restated copies get their own link rows (_extra)
+                res["_extra"] += [{**d, "target": u} for u in uids[1:]]
+            elif amb:
+                res["_clarify"].append({**d, "candidates": amb, "effect": "revise"})
     res["_withdrawals"] = []
     for w in out.get("external_withdrawals", []):
-        uid = match(w["text"])
-        if uid is not None:
-            res["_withdrawals"].append({**w, "target": uid})
+        uids, amb = match(w["text"])
+        res["_withdrawals"] += [{**w, "target": u} for u in uids]
+        if amb:
+            res["_clarify"].append({**w, "candidates": amb, "effect": "withdraw"})
     return res
 
 
@@ -455,13 +482,14 @@ def _reconcile_across(conn: Connection, business_id: str) -> None:
     decision that a later meeting's decision supersedes (or whose withdrawal line withdraws it) becomes a
     withdrawn_decision with status superseded / withdrawn and superseded_by_utterance_id = the later line; one whose link
     disappeared (the later meeting was re-analysed) is current again."""
-    links = rows(conn, """select o.kind, o.utterance_id src, o.supersedes_utterance_id tgt from sd.meeting_outputs o
+    links = rows(conn, """select o.kind, o.status, o.utterance_id src, o.supersedes_utterance_id tgt from sd.meeting_outputs o
                           join sd.utterances u on u.business_id = o.business_id and u.id = o.supersedes_utterance_id
                           where o.business_id = :b and o.kind in ('decision', 'withdrawal') and o.supersedes_utterance_id is not null
                             and u.conversation_id <> o.conversation_id order by o.id""", b=business_id)
     want: dict = {}
     for ln in links:
-        want.setdefault(ln["tgt"], ("superseded" if ln["kind"] == "decision" else "withdrawn", ln["src"]))
+        want.setdefault(ln["tgt"], ("superseded" if ln["kind"] == "decision" or ln["status"] == "superseded" else "withdrawn",
+                                    ln["src"]))
     # A meeting removed at the owner's request (consent withdrawn) keeps the lifecycle it had when it was redacted: its
     # words are gone, so a later meeting's re-analysis can no longer find the link (_link_across skips it), and that must
     # never bring its superseded / withdrawn decision back as current.
@@ -516,13 +544,21 @@ def _link_conditionals_across(conn: Connection, m: Member, c: dict, us: list[dic
         if w["utterance_id"] in taken or w["utterance_id"] in used:
             continue
         wt = K.topic(w["text"])
-        for row in earlier:
-            if row["utterance_id"] not in settled and len(wt & K.topic(row["text"])) >= K.CROSS_MIN_SHARED:
-                found.append({"text": w["text"], "speaker": w.get("speaker"), "utterance_id": w["utterance_id"],
-                              "target": row["utterance_id"], "status": "withdrawn", "condition_evidence": None,
-                              "evidence": [w["utterance_id"]], "clarification": None})
-                settled.add(row["utterance_id"])
-                break
+        # R7: as for decisions (_link_across), only the single best-matching earlier conditional decision is withdrawn; a
+        # tie names none of them and withdraws nothing (it is left conditional; the withdrawal line stays in the transcript)
+        scored = [(len(wt & K.topic(row["text"])), row) for row in earlier if row["utterance_id"] not in settled]
+        scored = [x for x in scored if x[0] >= K.CROSS_MIN_SHARED]
+        if not scored:
+            continue
+        best = max(n for n, _ in scored)
+        tops = [row for n, row in scored if n == best]
+        if len(tops) != 1:
+            continue
+        row = tops[0]
+        found.append({"text": w["text"], "speaker": w.get("speaker"), "utterance_id": w["utterance_id"],
+                      "target": row["utterance_id"], "status": "withdrawn", "condition_evidence": None,
+                      "evidence": [w["utterance_id"]], "clarification": None})
+        settled.add(row["utterance_id"])
     return found
 
 
@@ -707,8 +743,13 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
     props = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "status": r["status"] or "proposed",
               "rejected_by_utterance_id": r["ref_utterance_id"] if r["status"] == "rejected" else None,
               "corrects_utterance_id": r["supersedes_utterance_id"], "evidence": ev(r)} for r in pick("proposal")]
+    # a later-meeting line that withdraws an earlier meeting's decision (status withdrawn, `withdraws` = the target), or,
+    # R7, one that matches several earlier decisions equally (status needs_clarification, `withdraws` None, `candidates`)
     withdrawals = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"],
-                    "withdraws": ref(r["supersedes_utterance_id"])} for r in pick("withdrawal")]
+                    "status": r["status"] or "withdrawn", "withdraws": ref(r["supersedes_utterance_id"]),
+                    "clarification": r["clarification"],
+                    "candidates": [ref(i) for i in (r["evidence_utterance_ids"] or []) if i != r["utterance_id"]]
+                    if r["status"] == "needs_clarification" else []} for r in pick("withdrawal")]
     history = sorted([{**d, "kind": "decision"} for d in decisions] + [{**w, "kind": "withdrawn_decision"} for w in wd]
                      + [{**x, "kind": "disputed_decision"} for x in disputed] + [{**p, "kind": "proposal"} for p in props]
                      + [{**k, "kind": "conditional_decision"} for k in conds],
@@ -772,18 +813,30 @@ def memory(conn: Connection, m: Member, q: str) -> list[dict]:
     if day:
         pr["day"] = day.isoformat()
     outs = rows(conn, f"""select o.conversation_id::text conversation_id, c.title, o.kind, o.text, o.speaker, o.owner, o.due_on, o.utterance_id,
-                                 coalesce(u.created_at, c.started_at) at, o.status, o.condition_text
+                                 coalesce(u.created_at, c.started_at) at, o.status, o.condition_text,
+                                 ru.conversation_id::text rconv, o.resolved_by_utterance_id rby, o.condition_evidence_utterance_id cev
                           from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                           left join sd.utterances u on u.id = o.utterance_id
+                          left join sd.utterances ru on ru.business_id = o.business_id and ru.id = o.resolved_by_utterance_id
                           where o.business_id = :b and o.kind in ('summary', 'decision', 'action_item', 'open_question', 'conditional_decision')
                             and c.redacted_at is null
                             and coalesce(o.status, '') not in ('cancelled', 'blocked')
-                            and not (o.kind = 'conditional_decision' and o.status in ('accepted', 'condition_failed', 'withdrawn'))
+                            and not (o.kind = 'conditional_decision' and o.status in ('condition_failed', 'withdrawn'))
+                            -- accepted in its own meeting: that meeting also stores it as a decision row (listed once, as that)
+                            and not (o.kind = 'conditional_decision' and o.status = 'accepted'
+                                     and ru.conversation_id is not distinct from o.conversation_id)
                             and {cond('o.text', 'o.owner', 'o.speaker')} {on_day}
                           order by o.id desc limit 200""", b=m.business_id, **pr)
     for o in outs:  # a conditional decision is never a fact: it is labelled with its condition (migration 0038)
         st, ct = o.pop("status"), o.pop("condition_text")
-        if o["kind"] == "conditional_decision":
+        rconv, rby, cev = o.pop("rconv"), o.pop("rby"), o.pop("cev")
+        if o["kind"] == "conditional_decision" and st == "accepted":
+            # R7: its condition was confirmed by a LATER meeting (no decision row exists for it): a current decision,
+            # labelled with the condition and the confirming lines (round 6 left it out of search entirely)
+            o["kind"] = "decision"
+            o["condition_met"] = {"condition": ct, "condition_evidence_utterance_id": cev, "confirmed_by_utterance_id": rby,
+                                  "resolved_by_conversation_id": rconv}
+        elif o["kind"] == "conditional_decision":
             o["condition"], o["conditional_status"] = ct, st
     covered = {(o["conversation_id"], o["utterance_id"]) for o in outs
                if o["utterance_id"] and o["kind"] in ("decision", "action_item", "conditional_decision")}
