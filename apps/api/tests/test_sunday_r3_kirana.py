@@ -123,7 +123,11 @@ def test_revised_price_accepted_only_by_an_unknown_voice_is_not_agreed():
     a = run((C, "1 kg tomatoes"), (S, "35"), (C, "ok"), (S, "Wait, 40 now."), (U, "ok", 0.3))
     t = txn(a, TOM)
     assert t.agreement == "revised_unaccepted" and t.confidence <= 0.5
-    assert "the revised price was accepted by an unidentified speaker; confirm it with the customer" in t.uncertainty
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance: the note
+    # changed from "the revised price was accepted by an unidentified speaker; confirm it with the customer" (the
+    # transaction used to be AGREED) to the unverified-acceptance note; the transaction is not agreed at all now.
+    assert t.state == "NEGOTIATING" and t.needs_decision
+    assert "an unidentified speaker said yes; the customer's acceptance was not established" in t.uncertainty
 
 
 def test_revision_history_keeps_every_change_in_order():
@@ -463,5 +467,8 @@ def test_api_unknown_speaker_stays_unknown_and_agreement_is_not_completion(app):
     conv = _conv(c, cid)
     assert conv["utterances"][-1]["speaker_role"] == "unknown"
     [d] = open_decisions(c, cid)
-    assert d["confidence"] <= 0.5 and any("speaker of the decisive turn is uncertain" in x for x in d["uncertainty"])
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance: the decision is "Not agreed"
+    # (was: agreed, capped, noted "speaker of the decisive turn is uncertain").
+    assert d["confidence"] <= 0.5 and any("unidentified speaker" in x for x in d["uncertainty"])
+    assert d["agreement"] == "not_agreed"
     assert stock(ric["id"]) == s0 and revenue() == r0

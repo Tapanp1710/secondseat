@@ -412,7 +412,8 @@ def test_s11_unclear_quantity():
     ([(C, "1 kg potatoes"), (S, "60"), (C, "ok")], {2: 0.4}),
     ([(C, "1 kg potatoes"), (S, "60"), (C, "ok")], {3: 0.3}),
     ([(C, "1 kg potatoes"), (U, "60"), (C, "ok")], None),
-    ([(C, "1 kg potatoes for 50"), (S, "60"), (C, "55"), (U, "ok")], None),
+    # ([(C, "1 kg potatoes for 50"), (S, "60"), (C, "55"), (U, "ok")], None): moved to
+    # test_s12_unidentified_voice_never_accepts below (Round-6 owner policy override: an unidentified speaker can never establish customer acceptance).
     ([(C, "1 kg potatoes for 50"), (S, "60"), (C, "55"), (S, "ok")], {4: 0.5}),
 ])
 def test_s12_uncertain_speaker_caps_confidence(pairs, conf):
@@ -421,6 +422,14 @@ def test_s12_uncertain_speaker_caps_confidence(pairs, conf):
     assert t.state == "AGREED"
     assert t.confidence <= 0.5
     assert has(t, "uncertain")
+
+
+def test_s12_unidentified_voice_never_accepts():
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance (was: AGREED, capped).
+    a = run([(C, "1 kg potatoes for 50"), (S, "60"), (C, "55"), (U, "ok")])
+    t = one(a)
+    assert t.state == "NEGOTIATING" and t.needs_decision and t.confidence <= 0.5 and has(t, "unidentified")
+    assert [u["utterance_id"] for u in a.unresolved] == [4]
 
 
 def test_s12_confident_speaker_no_flag():

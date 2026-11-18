@@ -107,6 +107,24 @@ Multilingual (Telugu, Hindi, English and code-switching between them)
       is still an offer, capped as before. A product-less price while the latest product turn listed several open,
       priced products is unresolved unless it repeats exactly one of their standing prices.
 
+  * Round 6 (owner policies; dev12/dev13 failure categories; tests/test_sunday_r6_kirana.py):
+    - an unidentified speaker (no speaker role) can never establish acceptance: the product stays NEGOTIATING / "not
+      agreed" with a pending decision (``needs_decision``, even while live) and the "yes" is recorded in ``unresolved``;
+      a known role heard with low confidence still accepts, capped as before (except a revised price, below);
+    - a generic "ok"/"theek hai"/"sare" (no product, no number), or one leading a turn, accepts only the standing offers
+      of the products the other party's latest turn addressed; earlier-priced products are never swept in;
+    - a price revised after an agreement counts only once an identified CUSTOMER accepts it (or it is the customer's own
+      new offer accepted by the shopkeeper); revision history is kept as before;
+    - an accepted bundle price withdrawn by dropping a member, an unverified "yes", a cut-off acceptance ("theek...
+      nah—"), and a product-less price that cannot be tied to one of several open products each leave the open product(s)
+      with a pending "not agreed" decision (``_T.checks``), never an agreement;
+    - "[...]" transcript annotations are not speech; after "[phone]" the words up to the next pause are said to someone
+      else; "I'll come back" with "other shop" is a deferral, not a walk-away; "X wala uncle" is a person, not an order;
+    - prices: an old price said after the new one ("155 now, the 145 was old"), the bill sum after item prices with no
+      "total" word, "for 38" with a quantity read like an unmarked price, "52 it is, give five" (count), "N kar do" a
+      count only when implausible as a price; numbers "nooti", "ektalis", "three-oh-five", doubled aspirates, "paav N";
+      units "gaddi"/"katta" (bunch).
+
 Confidence (0..1, rounded to 2 dp)
   AGREED     start 0.90; -0.15 quantity not stated (assumed 1 unit);
              -0.10 quantity changed during negotiation; -0.25 agreed total was
@@ -227,7 +245,7 @@ def _hi_table() -> dict[str, int]:
         "ikattis,iktis|battis,batees|tentis,taintis,tettis|chautis,chauntis|paintis"
         "|chhattis,chattis|saintis|adtis,artis|untalis|chalees,chaalis,chalis",
         # 41-50
-        "iktalis|byalis,bayalis|tentalis,taintalis|chauntalis,chavalis,chauwalis,chawalis,chawaalis"
+        "iktalis,ektalis,ikatalis,iktalees|byalis,bayalis|tentalis,taintalis|chauntalis,chavalis,chauwalis,chawalis,chawaalis"
         "|paitalis,paintalis,pentalis|chhiyalis,chiyalis|saitalis,sentalis|adtalis,artalis|unchas|pachaas,pachas,pacchas,pachass",
         # 51-60
         "ikyavan,ikawan|baavan,bawan,bavan|tirpan,trepan|chauvan,chauwan,chaavan"
@@ -292,7 +310,7 @@ _TE_TENS = {
 _TE_HUNDRED = {"vanda": 100, "vandha": 100, "nooru": 100, "nuru": 100, "munnooru": 300, "munnuru": 300,
                "nannooru": 400, "nannuru": 400, "ainooru": 500, "ainuru": 500}
 _TE_HUNDREDS_PL = {"vandalu", "vandala", "vandhalu", "vandhala"}  # "rendu vandalu" = 200
-_TE_HUNDRED_PREFIX = {"nuta", "nuuta", "noota"}  # combining form: "nuta yabhai" = 150
+_TE_HUNDRED_PREFIX = {"nuta", "nuuta", "noota", "nooti", "nuti", "nuuti"}  # combining form: "nuta yabhai" = 150
 
 
 def _te_fused() -> dict[str, int]:
@@ -320,6 +338,9 @@ _UNITS = {
     "pack": "pack", "packs": "pack", "packet": "pack", "packets": "pack",
     "pkt": "pack", "pkts": "pack", "pouch": "pack", "paket": "pack", "pakit": "pack", "packit": "pack",
     "tray": "pack", "trays": "pack",  # eggs are sold by the tray (catalogue unit pack)
+    # a bunch of greens (coriander is sold by the bunch, catalogue unit pack): "do gaddi dhaniya", "rendu kattalu"
+    "gaddi": "pack", "gaddiyan": "pack", "gaddiya": "pack", "gadi": "pack", "bunch": "pack", "bunches": "pack",
+    "katta": "pack", "kattalu": "pack",
     "litar": "l", "leetar": "l",
     "dozen": "dozen", "dozens": "dozen", "darjan": "dozen", "darjen": "dozen", "dajan": "dozen", "dajanu": "dozen",
     "dazan": "dozen", "dazanu": "dozen", "dozenlu": "dozen",
@@ -396,6 +417,9 @@ _DO_TAIL = {"na", "naa", "bhai", "bhaiya", "ji", "please", "jaldi", "yaar", "?",
 # after a unit-less repeated count ("rendu rendu ivvandi", "do do de do"); "ek ek karke", "do do baar" are not counts
 _DIST_NEXT = {"ivvandi", "ivvu", "ivvandee", "de", "do", "dena", "dedo", "dijiye", "give", "please", "kavali", "kaavali",
               "chahiye", "chahie", ",", "each", "packet", "pack"}
+_PAST_WORDS = {"was", "were", "tha", "thi", "old", "purana", "purani", "earlier", "pehle", "previous", "undedi", "undi"}
+_NOW_WORDS = {"now", "ab", "abhi", "ippudu", "ipudu", "today", "aaj"}
+_COST_TAIL = {"hai", "hain", "he", "padega", "padta", "lagega", "milega", "pada", "tha", ",", "?", "ek", "only", "bas"}
 _DO_PRICE_POST = {"mein", "me", "men", "mai", "ka", "ki", "ke", "main"}
 _DO_VERB_PREV = {"rehne", "rahne", "chhod", "chod", "jaane", "jane", "hone", "taul", "tol", "dikha", "bata", "pack",
                  "bandh", "baandh", "nikal", "nikaal", "rakh", "bhej", "laga"}
@@ -419,7 +443,9 @@ _CHANGE_GLUE = {"for", "of", "ka", "ke", "ki", "a", "the", "rs", "rupees", "rupa
 
 def _vowel_fold(w: str) -> str:
     """Romanised spelling fold: long vowels written doubled or single ("pachaanve" / "pachanve", "naalugu" / "nalugu")."""
-    return re.sub(r"(aa|ee|ii|oo|uu)", lambda m: m.group(0)[0] if m.group(0) != "ee" else "i", w)
+    w = re.sub(r"(aa|ee|ii|oo|uu)", lambda m: m.group(0)[0] if m.group(0) != "ee" else "i", w)
+    # doubled consonants and doubled aspirates ("athhattar" / "athattar", "pachhattar" / "pachattar")
+    return re.sub(r"([bcdfgjklmnpqrstvwxyz])h?\1(h?)", r"\1\2", w.replace("hh", "h"))
 
 _CANCEL_RE = re.compile(
     r"\b(nahi chahiye|nahin chahiye|nahi chahie|leave it|rehne do|rahne do|rehnedo|rehne dijiye|rehne dijie|"
@@ -444,7 +470,7 @@ _WEAK_RE = re.compile(
     r"avunu|teesukunta|teesukuntanu|teesko|teesuko|tisko|theesko|teesukondi|tiskunta|tiskuntanu|thisukunta|"
     r"istanu|isthanu|istha|ista|"
     # "pack it", "de dijiye", Telugu "kattandi" (pack it)
-    r"pack it|pack kar do|de dijiye|de dijie|kattandi|kattu|"
+    r"pack it|pack kar do|de dijiye|de dijie|kattandi|kattu|pakdo|pakadiye|pakdiye|ye lo|yeh lo|here you go|idigo|"
     # Telugu "ivvandi" / "ivvu" (give it): like "de do", it takes the price on the table when said without a new price
     r"ivvandi|ivvandee|ivvu)\b")
 _NOT_ACCEPT_RE = re.compile(r"\bnot (okay|ok|okey|fine|done|agreed|alright|all right|acceptable)\b")
@@ -463,10 +489,11 @@ _DISCOUNT_ASK_RE = re.compile(
 _CUST_THINK_RE = re.compile(
     r"\b(sochta|sochti|sochte|sochenge|sochunga|sochungi|soch ke|soch kar|sochke|dekhta hoon|dekhta hu|dekhti hoon|"
     r"dekhti hu|dekhte hain|dekhenge|think about it|let me think|i ll think|will think|need to think|chustanu|chusta|"
+    r"let me check|chuddam|chuddaam|"
     r"choostanu|choosta|alochistanu|alochista|aalochistanu|aalochista|alochinchi|aalochinchi)\b")
 _CUST_LATER_RE = re.compile(
-    r"\b(come back later|baad mein aata|baad mein aati|baad mein aaunga|baad me aata|malli vasta|malli vastanu|"
-    r"tarvata vasta|tarvata vastanu)\b")
+    r"\b(come back later|i ll come back|will come back|baad mein aata|baad mein aati|baad mein aaunga|"
+    r"baad mein aaungi|baad me aata|baad me aati|malli vasta|malli vastanu|tarvata vasta|tarvata vastanu)\b")
 _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|abhi nahin)\b")
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
@@ -510,7 +537,7 @@ _CORR_RE = re.compile(
 # price applies only if exactly one product is under discussion (see analyse).
 _WAIT_RE = re.compile(
     r"\b(wait|hold on|one sec|one second|ek second|ruko|rukiye|rukie|ruk jao|thahro|"
-    r"aagandi|agandi|aagandee|aagu|aapandi|"
+    r"aagandi|agandi|aagandee|aagu|aapandi|ippudu|ipudu|now|"
     # "the rate went up": "naya rate", "rate badh gaya", "new price", Telugu "kotha rate"
     r"naya rate|nayi rate|naya bhav|rate badh gaya|rate badha|new rate|new price|kotha rate|kottha rate|kotha dhara)\b")
 _EARLIER_RE = re.compile(r"\b(earlier|previous|previously|pehle|pichle|pichhle|pehla|last time)\b")
@@ -575,9 +602,11 @@ _NATIVE_WORDS = {
     # order-total, "only" and deferral words
     "माफ": "maaf", "माफी": "maafi", "सॉरी": "sorry", "सोचते": "sochte", "भर": "bhar", "देखता": "dekhta", "देखती": "dekhti",
     "ना": "na", "भाई": "bhai", "यार": "yaar", "कुल": "kul", "टोटल": "total", "सिर्फ": "sirf", "केवल": "keval",
+    "गड्डी": "gaddi", "आती": "aati", "आता": "aata", "आऊंगा": "aaunga", "आऊंगी": "aaungi",
     "सोचता": "sochta", "सोचती": "sochti", "सोचेंगे": "sochenge", "सोचूंगा": "sochunga", "बाद": "baad",
     # Telugu
-    "సరే": "sare", "సరి": "sari", "ఓకే": "ok", "ఓకె": "ok", "డీల్": "deal", "డన్": "done", "కిలో": "kilo",
+    "సరే": "sare", "ఇదిగో": "idigo", "ఇదిగోండి": "idigo", "पकड़ो": "pakdo", "पकड़िए": "pakadiye", "కట్ట": "katta", "కట్టలు": "kattalu", "చూద్దాం": "chuddam", "వస్తా": "vasta",
+    "వస్తాను": "vastanu", "సరి": "sari", "ఓకే": "ok", "ఓకె": "ok", "డీల్": "deal", "డన్": "done", "కిలో": "kilo",
     "కిలోలు": "kilolu", "కిలోల": "kilola", "కేజీ": "kg", "కేజీలు": "kg", "గ్రాములు": "gram", "గ్రాము": "gram",
     "గ్రాముల": "gram", "లీటర్": "litre", "లీటరు": "litre", "లీటర్లు": "litre", "ప్యాకెట్": "packet",
     "ప్యాకెట్లు": "packet", "డజను": "dozen", "డజన్": "dozen", "రూపాయలు": "rupayalu", "రూపాయి": "rupayi",
@@ -610,7 +639,7 @@ def _native_table() -> dict[str, str]:
     out.update({_fold("छः"): "chhe", _fold("छ"): "chhe", _fold("पाँच"): "paanch"})
     # common alternative spellings (single vs double consonant) of Devanagari number words
     out.update({_fold(k): v for k, v in {"अठासी": "athasi", "अठाईस": "athais", "अठावन": "athavan", "अठहत्तर": "athattar",
-                                          "उनासी": "unasi", "चौसठ": "chausath", "अड़तालिस": "adtalis"}.items()})
+                                          "उनासी": "unasi", "चौसठ": "chausath", "चौवालीस": "chauntalis", "चव्वालीस": "chauntalis", "अड़तालिस": "adtalis"}.items()})
     out.update({_fold(k): v for k, v in _TELUGU_NUMS.items()})
     # fused Telugu tens+ones in script ("యాభైఐదు")
     tens = {k: v for k, v in _TELUGU_NUMS.items() if v in _TE_TENS}
@@ -716,6 +745,12 @@ def _parse_en(raw: list[str], i: int):
                 last = "tens"
             else:
                 break
+        elif (w in ("oh", "o") and last == "ones" and j == i + 1 and val < 10 and j + 1 < n
+              and raw[j + 1] in _EN_ONES and _EN_ONES[raw[j + 1]] < 10):
+            val = val * 100 + _EN_ONES[raw[j + 1]]  # Indian English price: "three oh five" = 305
+            last = "teen"
+            j += 2
+            continue
         elif w == "hundred":
             if last == "start":
                 val = 100
@@ -819,6 +854,11 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
             out.append(_Tok(w, Fraction(1, 4), True))  # "paav kilo" / "pav kilo" = a quarter kilo
             i += 1
             continue
+        if w in _PAAV and i + 1 < n and (raw[i + 1][0].isdigit() or _parse_en(raw, i + 1) or _parse_hi(raw, i + 1)
+                                          or _parse_te(raw, i + 1)):
+            out.append(_Tok(w, Fraction(1, 4), True))  # "mirchi assi kilo, paav bees": a quarter (kilo) for 20
+            i += 1
+            continue
         if (w in _PAAV or w == "pav") and i + 1 < n and raw[i + 1] == "bhar":
             out += [_Tok(w, Fraction(1, 4), True), _Tok("kilo")]  # "paav bhar" = a quarter (kilo)
             i += 2
@@ -866,7 +906,7 @@ def _merge_numbers(raw: list[str]) -> list[_Tok]:
     while k + 1 < len(out):
         a, b = out[k], out[k + 1]
         if (a.val is not None and b.val is not None and a.text == b.text and a.val == b.val and a.val.denominator == 1
-                and 0 < a.val <= 25 and (k + 2 >= len(out) or out[k + 2].text in _DIST_NEXT)):
+                and 0 < a.val <= 10 and (k + 2 >= len(out) or out[k + 2].text in _DIST_NEXT)):
             out[k:k + 2] = [_Tok(b.text, b.val, True, True)]
         k += 1
     # a number followed by a time word is a duration / clock time: neither price nor quantity
@@ -1103,6 +1143,43 @@ def _lead_split(text: str, index: list[_Entry]) -> list[str]:
     return [text]
 
 
+_CUT_OFF_RE = re.compile(r"[—–]\s*$|\w-\s*$")  # a turn that breaks off mid-word ("nah—", "le-")
+_BRACKET_RE = re.compile(r"\[[^\]]*\]")
+_PHONE_RE = re.compile(r"phone|फोन|फ़ोन|ఫోన్|call|कॉल|కాల్")
+_PHONE_EVENT_RE = re.compile(r"ring|बज|మోగ")
+_ASIDE_END_RE = re.compile(r"\.\.+|…|[.!।]")
+
+
+_WALA = {"wala", "wali", "wale", "vala", "vali", "vale", "valla", "vaallu"}
+_PERSON = {"uncle", "aunty", "auntie", "bhaiya", "bhai", "didi", "aadmi", "ladka", "ladki", "dukan", "dukaan", "shop",
+           "seth", "sethji", "anna", "akka", "amma", "garu", "kottu", "customer", "log", "sahab", "saab", "ji"}
+
+
+def _person_descriptor(toks: list, end: int) -> bool:
+    """"sugar wala uncle", "doodh wale bhaiya", "aloo wali aunty": a product name describing a person or another shop is not
+    an order of that product."""
+    return (end + 1 < len(toks) and toks[end].val is None and toks[end].text in _WALA
+            and toks[end + 1].val is None and toks[end + 1].text in _PERSON)
+
+
+def _strip_asides(text: str) -> str:
+    """Transcript annotations in square brackets ("[inaudible]", "[coins]", "[शोर]", "[customer's phone rings]") are not
+    speech and are dropped (missing speech is never filled in). After a marker that the speaker is on the phone
+    ("[phone]", "[फ़ोन पे]"), the words up to the next pause or sentence end are said to someone else ("[फ़ोन पे] हाँ हाँ आ
+    रही हूँ... भैया बाद में आती हूँ"): they are dropped too, so a "haan" said into the phone never accepts a price."""
+    out, last = [], 0
+    for m in _BRACKET_RE.finditer(text):
+        out.append(text[last:m.start()])
+        last = m.end()
+        inner = m.group(0)
+        if _PHONE_RE.search(inner.lower()) and not _PHONE_EVENT_RE.search(inner.lower()):
+            e = _ASIDE_END_RE.search(text, last)
+            last = e.end() if e else len(text)
+        out.append(" ")
+    out.append(text[last:])
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
 @dataclass
 class _Clause:
     toks: list[_Tok]
@@ -1168,6 +1245,8 @@ class _Info:
     dist: bool = False  # the quantity is "each" (distributive): it applies to every product of the turn without one
     bare: bool = False  # the price is a leftover bare number (no price word, no unit, no per-unit cue)
     unmarked: bool = False  # the chosen price has no price word / marker ("52", not "for 50 rupees")
+    prev_price: tuple | None = None  # (value, per_unit) of the price said before the chosen one in the same clause
+    soft_marked: bool = False  # the chosen price is marked only by "for"/"at" ("give for 38"), not by a rupee word
 
 
 def _is_unit(toks: list[_Tok], k: int) -> bool:
@@ -1207,6 +1286,7 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     dist_at: set[int] = set()  # positions of quantities that are distributive ("ek ek kilo", "1 kg each")
     prices: list[tuple[int, Fraction, bool]] = []
     bare_at: set[int] = set()
+    soft_at: set[int] = set()
     info = _Info()
 
     # pass 0: money changed hands, not a price: "change for five hundred", "500 ka chhutta", "vanda ki chillara"
@@ -1219,7 +1299,7 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
                     used[k] = True
     # pass 0: negated numbers ("2 kg not 1") and ambiguous alternatives ("fifty or sixty", "2 or 3 kg")
     for i in range(n - 1):
-        if toks[i].val is None and toks[i].text in ("not", "nahi", "nahin") and toks[i + 1].val is not None:
+        if toks[i].val is None and toks[i].text in ("not",) and toks[i + 1].val is not None:
             used[i + 1] = True
             if _is_unit(toks, i + 2):
                 used[i + 2] = True
@@ -1273,8 +1353,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
             used[i] = used[i + 1] = True
             prices.append((i, t.val, False))
             continue
+        if (nxt in ("ka", "ki", "ke") and (i + 2 >= n or (toks[i + 2].val is None and toks[i + 2].text in _COST_TAIL))
+                and t.val.denominator == 1):
+            used[i] = used[i + 1] = True  # "bais ka hai", "chalees ka": costs that much
+            prices.append((i, t.val, False))
+            continue
         if prv in _BEFORE_PRICE and not _is_unit(toks, i + 1):
             used[i] = True
+            soft_at.add(i)
             if (prv == "for" and t.val <= 25 and t.val.denominator == 1 and i >= 2 and toks[i - 2].val is not None
                     and toks[i - 2].val > t.val and nxt not in _PRICE_WORDS):
                 qtys.append((i, t.val, None))  # "ninety for two": a total for that many, not a price of Rs 2
@@ -1333,9 +1419,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         nxt = toks[i + 1].text if i + 1 < n else ""
         make = any(toks[k].text == "make" for k in range(max(0, i - 3), i))
         prv = toks[i - 1].text if i > 0 and toks[i - 1].val is None else ""
-        if (make or nxt in ("kar", "karo", "kardo") or prv in ("all", "sab", "sabhi", "saare", "saaron")) and t.val <= 20:
-            # "make it 2", "do kar do", "100 for all three": a count of items, not a price
-            qtys.append((i, t.val, None))
+        if prv in ("all", "sab", "sabhi", "saare", "saaron") and t.val <= 20:
+            qtys.append((i, t.val, None))  # "100 for all three": a count of items, not a price
+        elif (make or nxt in ("kar", "karo", "kardo")) and t.val <= 20:
+            # "make it 2", "do kar do": a count of items, unless it is a plausible price ("pandrah kar do mirchi" for a
+            # quarter kilo): left as a bare price for the small-number rule in analyse, which reads it as a count when
+            # it is implausible as a price
+            prices.append((i, t.val, False))
+            bare_at.add(i)
         elif (i + 1) in prod_starts and t.val <= 25:
             qtys.append((i, t.val, None))
         elif t.val == 1 and t.text in ("one", "ek", "okati", "okkati"):
@@ -1345,6 +1436,15 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
             bare_at.add(i)
         used[i] = True
 
+    if len(prices) >= 2:
+        past = {p[0] for p in prices if any(
+            toks[k].val is None and toks[k].text in _PAST_WORDS for k in range(p[0] + 1, min(n, p[0] + 3)))}
+        if past and any(p[0] not in past for p in prices):
+            prices = [p for p in prices if p[0] not in past]
+        now = [p for p in prices if any(toks[k].val is None and toks[k].text in _NOW_WORDS
+                                        for k in range(max(0, p[0] - 2), min(n, p[0] + 2)) if k != p[0])]
+        if len(now) == 1:
+            prices = now
     qtys = [q for q in qtys if q[1] > 0]
     if qtys:
         pos, v, u = max(qtys, key=lambda q: q[0])
@@ -1363,6 +1463,10 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
         price_at = len(" ".join(t.text for t in toks[:pos]))
         info.bare = pos in bare_at and len(prices) == 1
         info.unmarked = pos in bare_at
+        info.soft_marked = pos in soft_at
+        if len(prices) >= 2:
+            ppos, pv, pper = sorted(prices, key=lambda p: p[0])[-2]
+            info.prev_price = (pv, pper)
 
     s = " ".join(t.text for t in toks)
     info.corr = bool(_CORR_RE.search(s))
@@ -1413,6 +1517,14 @@ def _scan(toks: list[_Tok], prod_starts: set[int]) -> _Info:
     return info
 
 
+# Round 6: conditional / bulk and "all together" words after "<number> <unit>" ("das kilo lete ho toh", "two kilo sab
+# milake", "aidu kilolu teesukunte") are not an unknown product name.
+_NOT_A_PRODUCT = _STOP | _TOGETHER | _SHARED_ANY | _TOTAL_WORDS | _ONLY_WORDS | _REQUEST_WORDS | frozenset("""
+lete leta leti loge logi lenge liya liye lijiye lena lun loon lu toh to agar if you take taking buy buying teesukunte
+teeskunte tisukunte teesukunta teesukuntanu kontanu konte konnaa konna istara istaru iste ichina ivvali
+milake milakar total final last fixed rate bhav daam""".split())
+
+
 def _unknown_product(toks: list[_Tok]) -> bool:
     """True for "<number> <unit> [of] <word>" where <word> is not a known product/function word."""
     n = len(toks)
@@ -1423,7 +1535,7 @@ def _unknown_product(toks: list[_Tok]) -> bool:
         if j < n and toks[j].text in ("of", "ka", "ke", "ki"):
             j += 1
         if (j < n and toks[j].val is None and toks[j].text.isalpha() and len(toks[j].text) >= 3
-                and toks[j].text not in _STOP and toks[j].text not in _UNITS):
+                and toks[j].text not in _NOT_A_PRODUCT and toks[j].text not in _UNITS):
             return True
     return False
 
@@ -1472,6 +1584,14 @@ class _T:
     withdrawn_idx: int | None = None  # the agreed offer a customer withdrew from (kept so the same customer can take it back)
     accept_uid: int | None = None
     revisions: list[dict] = field(default_factory=list)
+    # Round 6: reasons an open (unagreed) product still needs the owner's review: an unidentified voice said yes, an
+    # accepted bundle price was withdrawn, a later price could not be tied to one product. Each forces a pending decision
+    # labelled not agreed; none of them ever makes the product agreed.
+    checks: list[str] = field(default_factory=list)
+
+    def check(self, s: str) -> None:
+        if s not in self.checks:
+            self.checks.append(s)
 
     def note(self, s: str) -> None:
         if s not in self.notes:
@@ -1590,6 +1710,11 @@ def _try_accept(t: _T, eff: str, uid: int, price: int | None, basis: str) -> boo
                 break
     if k is None:
         return False
+    if t.reopened and not ("customer" in (eff, t.offers[k].eff) and "unknown" not in (eff, t.offers[k].eff)):
+        # owner decision 2: a price revised after an agreement counts only once the CUSTOMER explicitly accepts it (or
+        # it is the customer's own new offer); the shopkeeper's "ok" to their own new price, or an unclear voice, is not
+        t.note("the revised price has not been accepted by the customer")
+        return False
     t.state, t.agreed_idx, t.accept_eff, t.accept_uid = "AGREED", k, eff, uid
     t.ev(uid)
     t.ev(t.offers[k].uid)
@@ -1690,6 +1815,9 @@ def _finalise(t: _T, ended: bool) -> Txn:
         ended and t.state == "NEGOTIATING" and bool(t.offers or t.qty is not None or (bnd and bnd.offers))
     ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING") or (t.reopened and t.state == "NEGOTIATING") or (
         t.deferred and t.state == "NEGOTIATING")
+    if t.checks and t.state in _OPEN:
+        needs = True
+        notes.extend(t.checks)
     if t.deferred and t.state == "NEGOTIATING":
         notes.append("customer deferred the decision; the price on the table was not agreed")
     if t.reopened and t.state == "NEGOTIATING":
@@ -1801,11 +1929,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         the other products stay open with no price (the split was never stated, so none is invented)."""
         if only and t.bundle is not None and len(t.bundle.members) > 1:
             b = t.bundle
+            was_accepted = b.status == "accepted"
             b.status = "cancelled"
             for m in b.members:
                 m.bundle = None
                 if m is not t and m.state in _OPEN:
                     m.note(f"the price for several products together was withdrawn when {t.item.name} was dropped")
+                    if was_accepted:
+                        m.check("an accepted price for several products together was withdrawn; this product has no "
+                                "agreed price now")
                     m.ev(uid)
         group = list(t.bundle.members) if t.bundle else [t]
         if t.bundle:
@@ -1865,6 +1997,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         price = _paise(info.price) if info.price is not None else None
         last = bd.offers[-1] if bd.offers else None
         standing = last is not None and not last.rejected
+        if info.accept and unident_now[0]:
+            if standing and last.uid != uid:
+                unverified(list(bd.members), uid, text_now[0])
+            return True
         if info.accept and standing and _other(last, eff) and (price is None or price == last.price):
             bd.status, bd.accept_eff = "accepted", eff
             acted = True
@@ -1885,9 +2021,45 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 m.ev(uid)
         return acted
 
+    unident_now = [False]  # the current piece was said by a voice with no speaker role
+    text_now = [""]
+    turn_log: list[tuple[int, str]] = []  # (utterance id, role) of each non-empty turn, in order
+
+    def unverified(ts: list[_T], uid: int, text: str) -> None:
+        """An unidentified voice said yes to terms a known party offered: never an acceptance (round-6 owner policy).
+        The products stay unagreed with a pending decision and the mention is recorded as unresolved."""
+        for x in ts:
+            x.check("an unidentified speaker said yes; the customer's acceptance was not established")
+            x.ev(uid)
+        unresolved.append({"utterance_id": uid, "text": text[:120],
+                           "reason": "acceptance by an unidentified speaker is not counted"})
+
+    def answered_offers(uid: int, role: str, eff: str) -> list[_T]:
+        """The products whose standing offer a generic "ok"/"theek hai"/"sare" (no product, no number) accepts: those the
+        other party's latest turn addressed (round-6 owner policy: it accepts only the offer(s) of the turn it directly
+        answers, never products priced or pending in earlier turns)."""
+        other = "shopkeeper" if role == "customer" else "customer"
+        ans = next((i for i, r in reversed(turn_log) if i != uid and r == other), None)
+        if ans is None:
+            return []
+        out: list[_T] = []
+        for x in txns:
+            if x.state not in _OPEN or ans not in x.evidence:
+                continue
+            if x.bundle is not None:
+                b = x.bundle
+                lo = b.offers[-1] if b.offers else None
+                if b.status == "open" and lo is not None and not lo.rejected and _other(lo, eff):
+                    out.append(x)
+                continue
+            st = _standing(x)
+            if st is not None and _other(x.offers[st], eff) and x.offers[st].eff != "unknown":
+                out.append(x)
+        return out
+
     pieces = []
     for u in list(utterances or []):
-        text = u.text if isinstance(getattr(u, "text", None), str) else ""
+        text = _strip_asides(u.text) if isinstance(getattr(u, "text", None), str) else ""
         pieces += [(u, seg) for seg in _lead_split(text, index)]
     for u, text in pieces:
         raw = _normalise(text)
@@ -1895,6 +2067,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             continue
         uid = u.id
         eff = _eff(u)
+        unident_now[0], text_now[0] = _role(u) == "unknown", text
+        if _role(u) in _ROLES and (not turn_log or turn_log[-1][0] != uid):
+            turn_log.append((uid, _role(u)))
         spoke.add(eff)
         last_eff = eff
         toks = _merge_numbers(raw)
@@ -1914,7 +2089,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if hit:
                 continue
 
-        mentions = _find_products(toks, index)
+        mentions = [m for m in _find_products(toks, index) if not _person_descriptor(toks, m[1])]
         if txns:
             mentions = _context_mentions(toks, mentions, short_forms, [x.item for x in txns])
         mentions = _paav_measure(toks, mentions, txns)
@@ -1930,6 +2105,30 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     toks[i] = _Tok("rendu_both")
         clauses = _split_clauses(toks, mentions)
         infos = [_scan(c.toks, c.prod_starts) for c in clauses]
+        if _CUT_OFF_RE.search(text) and any(i.accept for i in infos):
+            # the turn breaks off mid-word ("theek... nah—"): what followed the "ok" was never heard, so it is not an
+            # acceptance (missing speech is never filled in); the product under discussion asks for a decision instead
+            for i in infos:
+                i.accept = None
+            lo = latest_open()
+            if lo is not None and lo.offers:
+                lo.check("the acceptance was cut off; confirm it with the customer")
+        # Item prices followed by their sum with no "total" word ("bread forty-five, perugu forty, eighty-five"): the
+        # last number is the bill, not a new price for the last product.
+        pk = [k for k, c in enumerate(clauses) if c.item is not None and infos[k].price is not None]
+        if len(pk) >= 2 and infos[pk[-1]].prev_price is not None and not infos[pk[-1]].per_unit:
+            li, bill = infos[pk[-1]], Fraction(0)
+            for k in pk:
+                v, per = li.prev_price if k == pk[-1] else (infos[k].price, infos[k].per_unit)
+                if per:
+                    ot = open_for(clauses[k].item.product_id)
+                    q = (_to_milli(infos[k].qty[0], infos[k].qty[1], clauses[k].item.unit)[0] if infos[k].qty
+                         else (ot.qty if ot is not None and ot.qty else 1000))
+                    v = v * q / 1000
+                bill += v
+            if bill == li.price:
+                li.price, li.per_unit = li.prev_price
+                li.bare = li.unmarked = False
         # A short acceptance said BEFORE any product is named ("ok, and 1 kg salt", "sare, kani potatoes vaddu", "theek hai,
         # lekin pyaaz nahi chahiye", "okay, but no potatoes") accepts the standing offers of products NOT named in the
         # turn; a named product with a bare "no" and no number is declined.
@@ -1944,7 +2143,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             lead_toks.append(x)
         lead = " ".join(x.text for x in lead_toks)
         after_lead = " ".join(x.text for x in pre[len(lead_toks):])
-        lead_accept = (0 < len(lead_toks) <= 4 and all(x.val is None for x in lead_toks)
+        lead_accept = (0 < len(lead_toks) <= 4 and all(x.val is None for x in lead_toks) and _role(u) in _ROLES
                        and max(_last_pos(_STRONG_RE, lead), _last_pos(_WEAK_RE, lead)) > _last_pos(_REJECT_RE, lead)
                        and not (len(pre) > len(lead_toks) and pre[len(lead_toks)].text == "?")
                        and not _LEAD_NEG_RE.search(lead) and not _PRICE_COMPLAINT_RE.search(after_lead)
@@ -2083,7 +2282,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         # The customer puts the decision off ("sochta hoon... aur kuch dekhta hoon pehle", "let me think about it",
         # "alochistanu"): the negotiation is over for now without agreement. Open products with a price on the table get
         # a pending decision labelled not agreed (owner decision 1), never a sale and never a cancellation.
-        if (role == "customer" and not _LEAVE_RE.search(joined) and (_CUST_THINK_RE.search(joined) or (
+        if (role == "customer" and (not _LEAVE_RE.search(joined) or _CUST_LATER_RE.search(joined)) and (_CUST_THINK_RE.search(joined) or (
                 _CUST_LATER_RE.search(joined) and not any(i.accept for i in infos)))
                 and all(i.price is None and i.qty is None for i in infos)):
             for x in txns:
@@ -2092,7 +2291,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     x.ev(uid)
             continue
         # explicit walk-away by the customer cancels everything still open
-        if (role != "shopkeeper" and _LEAVE_RE.search(joined) and not any(i.accept for i in infos)):
+        if (role != "shopkeeper" and _LEAVE_RE.search(joined) and not any(i.accept for i in infos)
+                and not (role == "customer" and _CUST_LATER_RE.search(joined))):
             opened = [x for x in txns if x.state in _OPEN]
             for x in opened:
                 cancel(x, eff, "customer_left", "customer left without completing", uid)
@@ -2214,6 +2414,33 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     t.note("one quantity was said for several products (each)")
             else:
                 t = latest_open()
+                if (info.accept and not has_num and len(clauses) == 1 and _role(u) in _ROLES
+                        and not (info.cancel or info.reject or info.oos or info.unclear or info.discount or info.demo)):
+                    cover = answered_offers(uid, _role(u), eff)
+                    if cover:
+                        done_b: list = []
+                        hit: list[_T] = []
+                        for x in cover:
+                            if x.bundle is not None:
+                                if any(x.bundle is y for y in done_b):
+                                    continue
+                                done_b.append(x.bundle)
+                                x.bundle.status, x.bundle.accept_eff = "accepted", eff
+                                for m in x.bundle.members:
+                                    m.ev(uid)
+                                hit.append(x)
+                            elif _try_accept(x, eff, uid, None, x.offers[_standing(x)].basis):
+                                hit.append(x)
+                        if len(hit) >= 2:
+                            for x in hit:
+                                x.note("one acceptance covered several products priced in the same turn")
+                        for x in hit:
+                            if x in touched:
+                                touched.remove(x)
+                            touched.append(x)
+                        if hit:
+                            last_decisive = eff
+                            continue
                 if t is None and info.cancel and not has_num and eff in ("customer", "unknown"):
                     # "rehne do" / "vaddu" / "leave it" after an agreement, no product named: withdraws the one agreed
                     # sale under discussion; with several agreed sales it is not guessed (unresolved).
@@ -2248,6 +2475,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                             if not any(g is y for y in ctx):
                                 ctx.append(g)
                     if len(ctx) != 1:
+                        for g in ctx:
+                            for x in (g.members if isinstance(g, _B) else [g]):
+                                if x.state in _OPEN:
+                                    x.check("a later price change named no product and could not be tied to this one")
                         rec = {"utterance_id": uid, "text": text[:120],
                                "reason": ("a correction names no product and several products are under discussion"
                                           if ctx else "a correction names no product and no product is under discussion")}
@@ -2281,6 +2512,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         if len(hit) == 1:
                             t = hit[0]
                         else:
+                            for x in amb:
+                                x.check("a later price named no product and could not be tied to this one")
                             unresolved.append({"utterance_id": uid, "text": text[:120], "price_paise": pz,
                                                "reason": "a price names no product and several products are under "
                                                          "discussion"})
@@ -2299,6 +2532,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     unresolved.append(rec)
                     continue
                 if t is None:
+                    if info.accept and _role(u) == "unknown" and txns:
+                        unresolved.append({"utterance_id": uid, "text": text[:120],
+                                           "reason": "acceptance by an unidentified speaker is not counted"})
                     continue
                 if info.demo:
                     t.note("product not named; assumed the product under discussion")
@@ -2377,6 +2613,13 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         not t.qty or max(p * 1000 / t.qty / ref, ref * t.qty / 1000 / p) >= 3):
                     info.qty, info.price = (info.price, None), None
                     t.note("a small number was read as a count, not a price")
+            elif (info.unmarked and info.prev_price is not None and info.qty is None and info.price is not None
+                  and info.price.denominator == 1 and info.price <= 25 and info.prev_price[0] > 25 and not info.unclear):
+                ref = _ref_unit_price(t)
+                p = Fraction(_paise(info.price))
+                if ref and ref > 0 and max(p / ref, ref / p) >= 3:
+                    info.qty, (info.price, info.per_unit) = (info.price, None), info.prev_price
+                    t.note("a small number was read as a count, not a price")
             qty_now = False  # this turn changed the quantity
             if info.qty is not None:
                 q, mism = _to_milli(info.qty[0], info.qty[1], t.item.unit)
@@ -2407,7 +2650,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     # is implausible and the per-unit one is not: "paanch kilo le rahe ho toh 52 laga dunga", "give 2
                     # kilo. 38 na", "दस किलो ले रहा हूँ, 43 लगाओ" are Rs 52 / 38 / 43 a kilo (the quantity is a condition).
                     # (only for an unmarked number: "1 gram ... for 50 rupees" keeps the said terms, flagged downstream)
-                    basis = _qty_price_basis(price, t.qty, _ref_unit_price(t)) if info.unmarked else "total"
+                    basis = (_qty_price_basis(price, t.qty, _ref_unit_price(t)) if info.unmarked or info.soft_marked
+                             else "total")
                 elif t.offers:
                     basis = _bare_basis(price, t.qty, _ref_unit_price(t), t.offers[-1].basis)
                 else:
@@ -2415,6 +2659,16 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                                         "total" if t.qty is not None else "per_unit")
 
             agreed = False
+            if info.accept and _role(u) == "unknown":
+                st = _standing(t)
+                if st is not None and t.offers[st].uid != uid:
+                    src = t.offers[st].uid
+                    same = [x for x in txns if x.state in _OPEN and x.bundle is None and _standing(x) is not None
+                            and x.offers[_standing(x)].uid == src]
+                    unverified(same or [t], uid, text)
+                    last_decisive = eff
+                    continue
+                info.accept = None
             if info.accept:
                 agreed = _try_accept(t, eff, uid, price, basis)
                 acted = acted or agreed
@@ -2450,6 +2704,11 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             named = {c.item.product_id for c in clauses if c.item is not None}
             rest = [x for x in txns if x.state in _OPEN and x.item.product_id not in named and x.bundle is None
                     and _standing(x) is not None]
+            ans = answered_offers(uid, _role(u), eff) if _role(u) in _ROLES else []
+            if ans or turn_log[:-1]:
+                # round-6 owner policy: the leading "ok" answers the other party's latest turn; products priced in earlier
+                # turns ("onion 42" two turns before "ok, one kilo tomato") are not accepted by it
+                rest = [x for x in rest if x in ans]
             if rest:
                 src = max(x.offers[_standing(x)].uid for x in rest)
                 accept_same_turn(src, eff, uid, [x for x in txns if x.item.product_id in named])

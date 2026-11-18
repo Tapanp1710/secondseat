@@ -172,8 +172,12 @@ def test_api_retraction_after_uncertain_ok_cannot_be_confirmed_at_either_price(a
     for role, line, conf in [(C, "1 kg onions", 1.0), (S, "45", 1.0), (U, "ok", 0.4), (S, "no no, 50 only", 1.0)]:
         _say(c, cid, role, line, conf)
     [d] = open_decisions(c, cid)
-    assert (d["status"], d["agreement"]) == ("needs_clarification", "revised_unaccepted")
-    assert _confirm(c, d).status_code == 409
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance: the unknown "ok" never agreed
+    # 45, so the card is "Not agreed" (was: needs_clarification / revised_unaccepted). Either way it can never be
+    # confirmed without the exact terms (was 409 revision_not_accepted; now 422 terms_required) or at the old price
+    # (409 terms_mismatch, as before).
+    assert (d["status"], d["agreement"]) == ("pending", "not_agreed")
+    assert _confirm(c, d).status_code == 422
     assert _confirm(c, d, expected_unit_price_paise=4500).status_code == 409
     assert revenue() == r0 and _orders(cid) == 0
 

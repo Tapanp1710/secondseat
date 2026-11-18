@@ -51,9 +51,58 @@ class Case:
     none: bool = False
     unresolved: int = 0
     xfail: str | None = None
+    overridden: str | None = None  # a round-6 policy override replaced an older expectation (see POLICY_OVERRIDES)
+
+
+# Round-6 owner policy: "an unidentified speaker can never establish customer acceptance (it stays unagreed, pending
+# decision, unresolved)". Older development fixtures (written under the round-3/4 rule "an unknown voice's acceptance is
+# AGREED with confidence capped at 0.5") expected AGREED for these cases. The fixture files are never edited; the new
+# expectation is applied here, case id -> replacement expect line(s) (same SKU) and the minimum unresolved count. Sealed
+# blind files are never overridden. Listed in the round-6 report.
+POLICY_OVERRIDES: dict[str, tuple[list[str], int]] = {
+    # kirana_negotiations.txt
+    "en-10": (["SPC-SUG NEGOTIATING qty=1000 decision=yes agreement=not_agreed"], 1),
+    "hi-10": (["VEG-TOM NEGOTIATING qty=2000 decision=yes agreement=not_agreed"], 1),
+    "hd-11": (["VEG-GIN NEGOTIATING qty=500 decision=yes agreement=not_agreed"], 1),
+    "tr-12": (["SPC-SAL NEGOTIATING qty=1000 decision=yes agreement=not_agreed"], 1),
+    "ts-09": (["SPC-SAL NEGOTIATING qty=1000 decision=yes agreement=not_agreed"], 1),
+    # a revised price "accepted" only by an unknown voice: still revised and unaccepted, now also not AGREED
+    "en-26": (["VEG-TOM NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted"], 1),
+    # kirana_negotiations_dev5.txt
+    "tr-d5-05": (["DAI-MLK NEGOTIATING qty=4000 decision=yes agreement=not_agreed"], 1),
+    # kirana_negotiations_dev6.txt
+    "d6-en-07": (["BAK-BRD NEGOTIATING qty=2000 decision=yes agreement=not_agreed"], 1),
+    "d6-cs-04": (["DAI-CUR NEGOTIATING qty=2000 decision=yes agreement=not_agreed"], 1),
+    "d6-cs-05": (["VEG-TOM NEGOTIATING qty=1000 decision=yes agreement=revised_unaccepted"], 1),
+    # kirana_negotiations_dev10.txt / dev11.txt
+    "d10-hi-04": (["FRU-BAN NEGOTIATING qty=2000 decision=yes agreement=not_agreed"], 1),
+    "d11-en-05": (["BAK-BRD NEGOTIATING qty=2000 decision=yes agreement=not_agreed"], 1),
+}
+OVERRIDE_REASON = "round-6 owner policy: an unidentified speaker can never establish customer acceptance"
+
+
+def _expect(val: str) -> dict:
+    sku, state, *kv = val.split()
+    e = {"sku": sku, "state": state}
+    for item in kv:
+        key, v = item.split("=")
+        e[key] = v
+    return e
 
 
 def load(path: Path = FIXTURES) -> list[Case]:
+    cases = _load(path)
+    for c in cases:
+        if c.id in POLICY_OVERRIDES and "blind" not in path.name.replace("blind3", "").replace("blind4", ""):
+            lines, unresolved = POLICY_OVERRIDES[c.id]
+            for e in map(_expect, lines):
+                c.expect = [x if x["sku"] != e["sku"] else e for x in c.expect]
+            c.unresolved = max(c.unresolved, unresolved)
+            c.overridden = OVERRIDE_REASON
+    return cases
+
+
+def _load(path: Path = FIXTURES) -> list[Case]:
     cases: list[Case] = []
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()

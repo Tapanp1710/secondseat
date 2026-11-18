@@ -141,8 +141,11 @@ def test_uncertain_speaker_on_the_accepting_turn_caps_confidence():
     a = run((C, "1 kg potatoes ivvandi"), (S, "aravai rupayalu"), (C, "yabhai"), (S, "yabhai aidu"), (U, "sare"),
             conf={5: 0.4})
     t = one(a)
-    assert t.state == "AGREED" and t.agreed_price_paise == 5500
-    assert t.confidence <= 0.5 and "speaker of the decisive turn is uncertain" in t.uncertainty
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance (was: AGREED at 55,
+    # capped, "speaker of the decisive turn is uncertain"). Unagreed with a pending decision; the cap still holds.
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.needs_decision
+    assert t.confidence <= 0.5 and "an unidentified speaker said yes; the customer's acceptance was not established" in t.uncertainty
+    assert [r["utterance_id"] for r in a.unresolved] == [5]
 
 
 # ───────────────────────── quantities, units and larger numbers ─────────────────────────

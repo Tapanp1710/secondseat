@@ -99,8 +99,11 @@ def test_retraction_after_uncertain_acceptance_reopens(retract):
             (S, retract), ended=True)
     t = one(a, "OIL-SUN")
     assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.agreed_total_paise is None
-    assert t.needs_decision and t.agreement == "revised_unaccepted"
-    assert t.revisions and t.revisions[-1]["from_price_paise"] == 13000 and t.revisions[-1]["to_price_paise"] == 14000
+    # Round-6 owner policy override: an unidentified speaker can never establish customer acceptance: the unknown voice's "sare"
+    # never made 130 agreed, so the refusal is an ordinary counter, not a revision of an agreement (was:
+    # agreement "revised_unaccepted" with a 130 -> 140 revision). Still unagreed with a pending decision.
+    assert t.needs_decision and t.agreement == "not_agreed" and t.revisions == []
+    assert [o.price_paise for o in t.offers][-1] == 14000
     assert len(a.transactions) == 1
 
 

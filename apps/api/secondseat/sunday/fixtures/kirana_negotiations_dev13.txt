@@ -1,0 +1,342 @@
+# dev13 negotiations (development set, round 6). Synthetic and hand-written; all people fictional.
+# Shop: Sharma Kirana Store (demo catalogue). C = customer, S = shopkeeper, U@p = unidentified voice with confidence p.
+# qty in thousandths of the catalogue unit; unit in paise per catalogue unit; total in paise.
+# Langs: en, hi (Devanagari), hi-rom, te (Telugu script), te-rom, mix. ~40% ordinary agreements.
+
+## dev13n01 potatoes bargained to 38, two kilo | en | ended=true
+C: Bhaiya, potatoes how much today?
+S: Forty a kilo, fresh stock came morning only.
+C: Forty? Give for 38, I'm taking two kilo.
+S: Okay okay, 38. Two kilo.
+C: Done, pack it.
+expect: VEG-POT AGREED qty=2000 unit=3800 total=7600 decision=yes
+unresolved: 0
+
+## dev13n02 rice bulk per-kilo rate | en | ended=true
+C: Sona masoori — if I take five kilo, what rate?
+S: For five kilo I'll give 52 per kilo.
+C: Fine, 52 it is. Give five.
+expect: GRN-RIC AGREED qty=5000 unit=5200 total=26000 decision=yes
+unresolved: 0
+
+## dev13n03 ghee quoted, customer walks away | en | ended=true
+C: Ghee, one litre, what's the rate now?
+S: 620. Price went up last month itself.
+C: Too much yaar, last time it was 580.
+S: Can't help madam, company rate.
+C: I'll check with my husband and come back.
+expect: OIL-GHE NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n04 tea powder, discount request only | en | ended=true
+C: Tea powder, one pack.
+S: 120.
+C: Make it a little less no, I'm a regular customer.
+S: Already lowest, uncle. Same rate for everyone.
+expect: BEV-TEA NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n05 apples, acceptance only from unknown voice | en | ended=true
+C: Apples, one kilo — 170 okay?
+S: 175, last.
+U@0.4: Okay okay, 175, fine.
+expect: FRU-APP NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## dev13n06 paneer price changed, customer accepts new price | en | ended=true
+C: Paneer half kilo. 380 per kilo, right?
+S: Yes, 380.
+C: Okay, half kilo.
+S: Oh wait, sorry — new stock, paneer is 400 now.
+C: Hmm. Okay fine, 400. Give half kilo.
+expect: DAI-PAN AGREED qty=500 unit=40000 total=20000 decision=yes
+unresolved: 0
+
+## dev13n07 mustard oil price changed, not re-accepted | en | ended=true
+C: Mustard oil one litre, 170?
+S: Yes 170.
+C: Okay, give.
+S: Arre wait, sorry, this bottle has the new MRP — 180.
+C: Hmm... let me see.
+expect: OIL-MUS NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n08 sugar one kilo | hi | ended=true
+C: भैया, एक किलो चीनी देना।
+S: चौवालीस रुपये।
+C: ठीक है, दे दो।
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+unresolved: 0
+
+## dev13n09 two packets of milk | hi | ended=true
+C: दो पैकेट दूध।
+S: छप्पन हुए, अट्ठाईस का एक।
+C: हाँ, ठीक है।
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+unresolved: 0
+
+## dev13n10 onion counter unanswered, tomato agreed | hi | ended=true
+C: प्याज़ कितने का है?
+S: पैंतालीस किलो।
+C: चालीस में दो किलो दे दो।
+S: नहीं, बयालीस लगा दूँगा।
+C: और टमाटर?
+S: टमाटर पैंतीस।
+C: ठीक है, एक किलो टमाटर।
+expect: VEG-ONI NEGOTIATING qty=2000 decision=yes
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+unresolved: 0
+
+## dev13n11 two products agreed, then "ab chaalis" without product | hi | ended=true
+C: आलू और प्याज़, दोनों एक-एक किलो।
+S: आलू चालीस, प्याज़ पैंतालीस।
+C: ठीक है।
+S: अरे रुको, अब चालीस ही लगेगा।
+C: अच्छा...
+expect: VEG-POT AGREED qty=1000 unit=4000 total=4000 decision=yes
+expect: VEG-ONI AGREED qty=1000 unit=4500 total=4500 decision=yes
+unresolved: 1
+
+## dev13n12 soap and detergent bundle price | hi | ended=true
+C: एक साबुन और एक किलो वाला सर्फ़ का पैकेट।
+S: दोनों मिलाके एक सौ चालीस।
+C: ठीक है, दे दो।
+expect: HOU-SOP NEGOTIATING qty=1000 decision=yes
+expect: HOU-DET NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n13 ginger taken, garlic cancelled | hi | ended=true
+C: एक किलो अदरक और आधा किलो लहसुन।
+S: अदरक एक सौ साठ किलो, लहसुन आधा किलो का एक सौ दस।
+C: लहसुन रहने दो, बहुत महंगा है। अदरक दे दो।
+expect: VEG-GIN AGREED qty=1000 unit=16000 total=16000 decision=yes
+expect: VEG-GAR CANCELLED
+unresolved: 0
+
+## dev13n14 atta quantity corrected, total price for five kilo | hi | ended=true
+C: दो किलो आटा देना।
+S: पैंतालीस किलो, नब्बे हुए।
+C: नहीं नहीं, पाँच किलो।
+S: पाँच किलो का दो सौ बीस कर दूँगा।
+C: ठीक है।
+expect: GRN-ATT AGREED qty=5000 unit=4400 total=22000 decision=yes
+unresolved: 0
+
+## dev13n15 toor dal bargained to 145 | hi-rom | ended=true
+C: Bhaiya toor dal kitne ki hai?
+S: Dedh sau kilo.
+C: 145 kar do na.
+S: Chalo 145, aapke liye.
+C: Theek hai, ek kilo do.
+expect: PUL-TOO AGREED qty=1000 unit=14500 total=14500 decision=yes
+unresolved: 0
+
+## dev13n16 two trays of eggs | hi-rom | ended=true
+C: Ande ki do tray dena.
+S: 48 ki ek, 96 ho gaye.
+C: Haan theek.
+expect: BAK-EGG AGREED qty=2000 unit=4800 total=9600 decision=yes
+unresolved: 0
+
+## dev13n17 basmati counteroffers, no deal | hi-rom | ended=true
+C: Basmati 120 bahut hai, 100 mein do.
+S: 110 last.
+C: 105?
+S: Nahi hoga madam.
+C: Achha, dekhte hain.
+expect: GRN-BAS NEGOTIATING decision=yes
+unresolved: 0
+
+## dev13n18 moong priced, chana never priced | hi-rom | ended=true
+C: Moong dal aur chana dal, ek ek kilo.
+S: Moong 130.
+C: Theek hai moong de do. Aur chana?
+S: Chana bhi de deta hoon.
+C: Haan.
+expect: PUL-MOO AGREED qty=1000 unit=13000 total=13000 decision=yes
+expect: PUL-CHA NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n19 bananas, dozen corrected to kilo, unknown voice accepts | hi-rom | ended=true
+C: Kele ek darjan... nahi, ek kilo.
+S: 60 kilo.
+C: 50 mein?
+S: 55, final.
+U@0.3: Haan chalega.
+expect: FRU-BAN NEGOTIATING qty=1000 decision=yes
+unresolved: 1
+
+## dev13n20 turmeric agreed, chilli powder just mentioned | hi-rom | ended=false
+C: Haldi ka packet kitne ka?
+S: 35.
+C: Do de do. Aur lal mirch...
+expect: SPC-TUR AGREED qty=2000 unit=3500 total=7000 decision=yes
+expect: SPC-CHL NEGOTIATING decision=no
+unresolved: 0
+
+## dev13n21 two packs of coriander | hi-rom | ended=true
+C: Dhaniya do gaddi... matlab do packet.
+S: Bees rupaye.
+C: Lo, pakdo.
+expect: VEG-COR AGREED qty=2000 unit=1000 total=2000 decision=yes
+unresolved: 0
+
+## dev13n22 sona masoori five kilo at 54 | te | ended=true
+C: సోనా మసూరి బియ్యం ఐదు కిలోలు కావాలి.
+S: కిలో యాభై ఐదు.
+C: యాభై నాలుగుకి ఇవ్వండి, ఎప్పుడూ ఇక్కడే తీసుకుంటాను.
+S: సరే, యాభై నాలుగు.
+C: సరే, కట్టండి.
+expect: GRN-RIC AGREED qty=5000 unit=5400 total=27000 decision=yes
+unresolved: 0
+
+## dev13n23 one packet curd | te | ended=true
+C: పెరుగు ఒక ప్యాకెట్.
+S: నలభై రూపాయలు.
+C: సరే.
+expect: DAI-CUR AGREED qty=1000 unit=4000 total=4000 decision=yes
+unresolved: 0
+
+## dev13n24 half litre ghee, discount request | te | ended=true
+C: నెయ్యి అర లీటరు ఎంత?
+S: మూడు వందల పది.
+C: కొంచెం తగ్గించండి అన్నా.
+S: తగ్గదు అమ్మా, ఇదే రేటు.
+expect: OIL-GHE NEGOTIATING qty=500 decision=yes
+unresolved: 0
+
+## dev13n25 onion counter not accepted, tomato agreed | te | ended=true
+C: ఉల్లిపాయలు రెండు కిలోలు, టమాటా ఒక కిలో.
+S: ఉల్లిపాయ కిలో నలభై ఐదు.
+C: నలభైకి ఇస్తారా?
+S: నలభై రెండు.
+C: టమాటా ఎంత?
+S: ముప్పై ఐదు.
+C: సరే, ఒక కిలో టమాటా ఇవ్వండి.
+expect: VEG-ONI NEGOTIATING qty=2000 decision=yes
+expect: VEG-TOM AGREED qty=1000 unit=3500 total=3500 decision=yes
+unresolved: 0
+
+## dev13n26 toor agreed, moong cancelled after sare | te | ended=true
+C: కందిపప్పు ఒక కిలో, పెసరపప్పు అర కిలో.
+S: కంది నూట యాభై, పెసర కిలో నూట ముప్పై.
+C: సరే. ... అయ్యో, పెసరపప్పు వద్దు, ఇంట్లో ఉంది.
+expect: PUL-TOO AGREED qty=1000 unit=15000 total=15000 decision=yes
+expect: PUL-MOO CANCELLED
+unresolved: 0
+
+## dev13n27 milk, unknown voice says sare | te | ended=true
+C: పాలు మూడు ప్యాకెట్లు, ఎనభై ఇస్తాను.
+S: ఎనభై నాలుగు అవుతుంది, ఒకటి ఇరవై ఎనిమిది.
+U@0.5: సరే సరే.
+expect: DAI-MLK NEGOTIATING qty=3000 decision=yes
+unresolved: 1
+
+## dev13n28 four soaps for 130 | te | ended=true
+C: సబ్బులు నాలుగు ఇవ్వండి.
+S: నూట నలభై.
+C: నూట ముప్పై చేయండి.
+S: సరే, నూట ముప్పై.
+C: ఇదిగో డబ్బులు.
+expect: HOU-SOP AGREED qty=4000 unit=3250 total=13000 decision=yes
+unresolved: 0
+
+## dev13n29 bananas two kilo at 55 | te-rom | ended=true
+C: Anna, aratipandlu kilo entha?
+S: Aravai.
+C: Yabhai ayidu ki ivvu, rendu kilolu teesukunta.
+S: Sare, 55.
+C: Sare.
+expect: FRU-BAN AGREED qty=2000 unit=5500 total=11000 decision=yes
+unresolved: 0
+
+## dev13n30 chana dal price raised after agreement, not accepted | te-rom | ended=true
+C: Senaga pappu oka kilo, 95 kada?
+S: Avunu, 95.
+C: Sare ivvu.
+S: Oh sorry amma, kotha stock, 100 ayindi.
+C: Ayyo... sare, chuddam.
+expect: PUL-CHA NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n31 ginger quarter kilo, single-product price bump accepted | te-rom | ended=true
+C: Allam pavu kilo.
+S: Kilo 160, pavu ki 40.
+C: Sare.
+S: Aagandi, ippudu 45.
+C: Sare, 45 ivvandi.
+expect: VEG-GIN AGREED qty=250 unit=18000 total=4500 decision=yes
+unresolved: 0
+
+## dev13n32 atta five kilo total 220 | te-rom | ended=true
+C: Atta five kilo, rate entha?
+S: Kilo 45, five kilo ki 220 teesukunta.
+C: Sare, 220 ki ivvandi.
+expect: GRN-ATT AGREED qty=5000 unit=4400 total=22000 decision=yes
+unresolved: 0
+
+## dev13n33 detergent counteroffers both ways | te-rom | ended=true
+C: Detergent kilo 110 aa? 100 ki ivvandi.
+S: 105 ki istha.
+C: 100 ey ivvandi anna.
+S: Kudaradhu.
+expect: HOU-DET NEGOTIATING qty=1000 decision=yes
+unresolved: 0
+
+## dev13n34 bread counter ignored, sare answers eggs only | te-rom | ended=true
+C: Bread oka packet, eggs oka tray.
+S: Bread 45.
+C: 40 ki ivvu.
+S: Eggs 48.
+C: Sare.
+expect: BAK-BRD NEGOTIATING qty=1000 decision=yes
+expect: BAK-EGG AGREED qty=1000 unit=4800 total=4800 decision=yes
+unresolved: 0
+
+## dev13n35 salt and sugar, both quoted then sare | te-rom | ended=true
+C: Uppu oka kilo, panchadara rendu kilolu.
+S: Uppu 25, panchadara kilo 44, motham 113.
+C: Sare.
+expect: SPC-SAL AGREED qty=1000 unit=2500 total=2500 decision=yes
+expect: SPC-SUG AGREED qty=2000 unit=4400 total=8800 decision=yes
+unresolved: 0
+
+## dev13n36 refined oil two litre at 138 | mix | ended=true
+C: Uncle refined oil do litre, 140 hi hai na?
+S: Haan 140, but aapke liye 138 laga dunga.
+C: Perfect, done.
+expect: OIL-SUN AGREED qty=2000 unit=13800 total=27600 decision=yes
+unresolved: 0
+
+## dev13n37 coriander and chillies, unnamed price bump, unknown voice | mix | ended=true
+C: Bhaiya, kothimeera ek packet aur pachimirchi pav kilo.
+S: Dhaniya 10, mirchi 80 kilo, pav ka 20.
+C: Okay.
+S: Wait, ab 25.
+U@0.6: theek hai.
+expect: VEG-COR AGREED qty=1000 unit=1000 total=1000 decision=yes
+expect: VEG-CHI AGREED qty=250 unit=8000 total=2000 decision=yes
+unresolved: 2
+
+## dev13n38 tea powder two packs at 115 | mix | ended=true
+C: Chai patti... two packs, 115 each kar do na.
+S: Okay ma'am, 115 each, 230.
+C: Thanks bhaiya.
+expect: BEV-TEA AGREED qty=2000 unit=11500 total=23000 decision=yes
+unresolved: 0
+
+## dev13n39 potatoes and onions, sab milake price | mix | ended=true
+C: Aloo 3 kilo aur pyaaz 2 kilo, sab milake kitna?
+S: Sab milake 200 de do.
+C: Okay done.
+expect: VEG-POT NEGOTIATING qty=3000 decision=yes
+expect: VEG-ONI NEGOTIATING qty=2000 decision=yes
+unresolved: 0
+
+## dev13n40 small talk, change and cricket, no product | mix | ended=true
+C: Bhaiya, 500 ka change hai? Sugar wala uncle bola aapke paas milega.
+S: Haan hai, de do.
+C: Thank you. Aur match ka score kya hua, India jeeta?
+S: Abhi chal raha hai, 180 pe 3.
+expect: none
+unresolved: 0
