@@ -275,7 +275,9 @@ def test_llm_count_or_record_id_colliding_with_another_number_in_the_facts_is_re
         assert out["method"] == "deterministic", reply
     # round 7: a reply must keep the state of a decision the answer labels "Not agreed" (reasoning._dropped_states)
     na = " (not agreed: price quoted, never accepted)" if "Not agreed" in base["answer"] else ""
-    ok = _direct("kirana", q, Stub(f"You have {count} sale decisions waiting; Decision {listed[0]}{na} is the newest one listed."))
+    # the shared test DB may also hold a needs_clarification decision left by other tests; a faithful rephrasing keeps that too
+    nc = " Some still need clarification." if "(needs_clarification" in base["answer"] else ""
+    ok = _direct("kirana", q, Stub(f"You have {count} sale decisions waiting; Decision {listed[0]}{na} is the newest one listed.{nc}"))
     assert ok["method"] == "llm:stub", ok["answer"]
 
 
