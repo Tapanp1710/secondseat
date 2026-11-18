@@ -1174,8 +1174,8 @@ def _restates_withdrawal(s: dict, wm, kind: str, target: dict) -> bool:
     if kind == "targeted":
         cut = re.search(r"[,;:]", rest)
         rest = rest[cut.end():] if cut else ""
-    if not _WD_RESTATE_NEG.search(rest) or _slot_values(_values(rest)):
-        return False
+    if not _WD_RESTATE_NEG.search(rest) or _slot_values(_values(rest)) or _DECIDE.search(rest) or _DECIDE_XL.search(rest):
+        return False  # "cancel that, we decided not to stock the stoles" states the decision explicitly
     return not (_topic(rest) - target["topic"] - {"abhi", "now", "ippudu", "filhaal", "right"})
 
 
