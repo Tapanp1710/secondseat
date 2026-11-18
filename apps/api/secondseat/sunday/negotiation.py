@@ -142,6 +142,11 @@ Multilingual (Telugu, Hindi, English and code-switching between them)
     - "pehle wala" / "the earlier one" / "ముందుది" after a revision is not an explicit acceptance of the revised price;
     - a product-less price above Rs 25 that is off by more than 2x (per unit and as the total) from the one open product's
       latest offer is not applied to it (unresolved, pending decision).
+    - after the dev15 first-sight score (categories seen there, own test phrasings): products in separate sentences never
+      form a bundle and a bundle counter's "de do" accepts no single price; a word connector ("and", "aur") beats a comma
+      as the clause boundary and "..." is a pause, not a sentence end; an aside marker that closes a turn ("[दूसरे ग्राहक
+      से]") drops the words before it; "(...)" without digits is an annotation; Telugu revision cues ("రేటు మారింది",
+      "కొత్త స్టాక్", "ఒక్క నిమిషం"); "nakko" declines; an acceptance verb after "<qty> <unit>" is not an unknown product.
 
 Confidence (0..1, rounded to 2 dp)
   AGREED     start 0.90; -0.15 quantity not stated (assumed 1 unit);
@@ -394,6 +399,7 @@ _ENG_PREV = {"you", "i", "we", "they", "can", "could", "will", "would", "to", "p
 _ENG_NEXT = {"you", "i", "we", "a", "an", "the", "it", "that", "this", "little", "bit", "some", "any", "more",
              "less", "something", "anything", "me", "us", "they", "he", "she", "your", "my", "have", "want",
              "need", "know", "think", "like", "sell", "stock", "mind", "so", "not", "with", "without"}
+_WORD_CONNECTORS = {"and", "aur", "also", "plus"}
 _CONNECTORS = {"and", "aur", ",", "&", "+", "also", "plus"}
 # Right after a quantity ("1 kg each", Telugu "ara kilo choppuna" = half a kilo each) the quantity is distributive: it
 # applies to every product named in the turn without its own quantity. A repeated number before a unit ("aadha aadha kilo",
@@ -473,7 +479,7 @@ _CANCEL_RE = re.compile(
     r"cancel|forget it|chhod do|chod do|chhodo|no thanks|never mind|nevermind|mat do|"
     r"not buying|don t want|dont want|do not want|don t need|"
     # Telugu: "vaddu" (don't want), "akkarledu" / "avasaram ledu" (not needed)
-    r"vaddu|vaddhu|vaddandi|vaddule|vaddhule|vaddanu|akkarledu|akkaraledu|akkarla|avasaram ledu)\b")
+    r"nakko|vaddu|vaddhu|vaddandi|vaddule|vaddhule|vaddanu|akkarledu|akkaraledu|akkarla|avasaram ledu)\b")
 _REJECT_RE = re.compile(
     r"\b(no|nahi|nahin|nai|nope|not possible|itna nahi|too much|too high|too expensive|"
     r"too costly|bahut zyada|zyada|mehnga|mahanga|costly|expensive|nahi hoga|nahin hoga|"
@@ -554,14 +560,17 @@ _DISC_RE = re.compile(
     # Telugu: "takkuva" (less), "tagginchandi" (reduce it)
     r"takkuva|thakkuva|tagginchandi|thagginchandi|taggistara|thaggistara|tagginchu|konchem takkuva)\b")
 _CORR_RE = re.compile(
-    r"\b(sorry|oops|my bad|galti|i mean|no wait|wait no|correction|matlab|maaf|nahi nahi|actually)\b")
+    r"\b(sorry|oops|ayyo|my bad|galti|i mean|no wait|wait no|correction|matlab|maaf|nahi nahi|actually)\b")
 # "Wait, 40 now" / "ruko, ab 40" / "aagandi, ippudu 40": a revision cue. With no product named it never guesses: the
 # price applies only if exactly one product is under discussion (see analyse).
 _WAIT_RE = re.compile(
     r"\b(wait|hold on|one sec|one second|ek second|ruko|rukiye|rukie|ruk jao|thahro|"
     r"aagandi|agandi|aagandee|aagu|aapandi|ippudu|ipudu|now|"
     # "the rate went up": "naya rate", "rate badh gaya", "new price", Telugu "kotha rate"
-    r"naya rate|nayi rate|naya bhav|rate badh gaya|rate badha|new rate|new price|kotha rate|kottha rate|kotha dhara)\b")
+    r"naya rate|nayi rate|naya bhav|rate badh gaya|rate badha|new rate|new price|kotha rate|kottha rate|kotha dhara|"
+    # Round 6.1: Telugu "rate maarindi" (the rate changed), "kotha stock/brand" (new stock/brand), "okka nimisham" (one
+    # minute), Hindi/English "new stock"
+    r"rate maarindi|rate marindi|kotha stock|kotha brand|new stock|naya stock|naya maal|okka nimisham|oka nimisham)\b")
 _EARLIER_RE = re.compile(r"\b(earlier|previous|previously|pehle|pichle|pichhle|pehla|last time)\b")
 # Round 6.1: "the earlier one" said as the answer to a revised price ("haan, pehle wala hi", "yes, the earlier one", "సరే,
 # ముందుది", "पुराना वाला"): it refers to the superseded terms, so it is never an explicit acceptance of the new price
@@ -647,6 +656,8 @@ _NATIVE_WORDS = {
     "వెళ్తున్నా": "veltunna", "వేరే": "vere", "షాప్": "shop", "కొట్టు": "kottu", "ఇస్తాను": "istanu",
     "ఇస్తా": "ista", "లేదా": "leda", "అలాగే": "alage", "కావాలి": "kavali", "తగ్గించండి": "tagginchandi",
     "కుదరదు": "kudaradu", "అవ్వదు": "avvadu", "దొరకదు": "dorakadu", "ఎంత": "entha", "కిలోకి": "kilo ki",
+    "రేటు": "rate", "రేట్": "rate", "మారింది": "maarindi", "కొత్త": "kotha", "బ్రాండ్": "brand", "అయ్యో": "ayyo",
+    "నిమిషం": "nimisham",
     "చొప్పున": "choppuna", "ఆగండి": "aagandi", "ఆగు": "aagu", "ఇప్పుడు": "ippudu",
     "కట్టండి": "kattandi", "కట్టు": "kattu", "ట్రే": "tray", "ట్రేలు": "trays",
     "రెండూ": "rendu_both", "రెండింటికీ": "rendintiki", "రెండింటికి": "rendintiki", "అన్నీ": "anni", "అన్నిటికీ": "annitiki",
@@ -1177,13 +1188,15 @@ def _lead_split(text: str, index: list[_Entry]) -> list[str]:
 
 
 _CUT_OFF_RE = re.compile(r"[—–]\s*$|\w-\s*$")  # a turn that breaks off mid-word ("nah—", "le-")
-_BRACKET_RE = re.compile(r"\[[^\]]*\]")
+# square brackets, and parentheses holding no digits ("(फ़ोन पर)", "(laughs)"), are transcript annotations
+_BRACKET_RE = re.compile(r"\[[^\]]*\]|\([^)0-9]*\)")
 _PHONE_RE = re.compile(r"phone|फोन|फ़ोन|ఫోన్|call|कॉल|కాల్")
 _PHONE_EVENT_RE = re.compile(r"ring|बज|మోగ")
 _ASIDE_END_RE = re.compile(r"\.\.+|…|[.!।]")
 # Round 6.1: an annotation that the speaker is talking to someone else ("[किसी और से बात करते हुए]", "[to her son]",
 # "[aside]", "[వేరే వాళ్ళతో]"): the words up to the next pause are not said to the counter, like a phone aside.
-_ASIDE_RE = re.compile(r"someone else|somebody else|to someone|aside|to (?:her|his|their) |kisi aur|kisi se|dusre se|"
+_ASIDE_RE = re.compile(r"someone else|somebody else|to someone|aside|(?:another|other|next) customer|दूसरे ग्राहक|"
+                       r"dusre grahak|vere customer|వేరే కస్టమర్|ఇంకో కస్టమర్|to (?:her|his|their) |kisi aur|kisi se|dusre se|"
                        r"vere vall|evaritho|किसी और|किसी से|दूसरे से|"
                        r"వేరే వాళ్ళ|వేరే వారి|ఎవరితో|ఇంకొకరితో")
 _LEAD_PUNCT_RE = re.compile(r"[\s.…,!।|-]*")
@@ -1216,6 +1229,15 @@ def _strip_asides(text: str) -> str:
         last = m.end()
         inner = m.group(0)
         low = inner.lower()
+        if ((_PHONE_RE.search(low) and not _PHONE_EVENT_RE.search(low)) or _ASIDE_RE.search(low)) and not text[
+                m.end():].strip(" .…,!?।|-"):
+            # the marker closes the turn ("हाँ जी, आपको क्या चाहिए? [दूसरे ग्राहक से]"): the words since the last sentence end
+            # were said to someone else
+            seg = out.pop()
+            ends = list(_SENT_END_RE.finditer(seg))
+            out.append(seg[:ends[-1].end()] if ends and seg[ends[-1].end():].strip() else "")
+            last = len(text)
+            break
         if (_PHONE_RE.search(low) and not _PHONE_EVENT_RE.search(low)) or _ASIDE_RE.search(low):
             # skip the pause right after the marker ("[talking to someone else] ...haan haan, aa rahi hoon")
             e = _ASIDE_END_RE.search(text, _LEAD_PUNCT_RE.match(text, last).end())
@@ -1241,13 +1263,17 @@ class _Clause:
     item: CatalogueItem | None
     prod_starts: set[int]
     prod_ends: set[int] = field(default_factory=set)  # index just after each product mention of the clause
+    sent: int = 0  # index of the sentence (within the piece) the clause starts in
+
+
+_FULL_STOP_RE = re.compile(r"(?<![.…])[.!।|](?![.…])\s+")
 
 
 def _sentence_breaks(text: str, toks: list[_Tok]) -> set[int]:
     """Token indices at which a new sentence starts inside one piece of a turn ("Salt one kilo, okay. Soap... nah, skip").
     Empty when the per-sentence tokens do not line up with ``toks`` (a number read across a sentence end)."""
     parts, last = [], 0
-    for m in _SENT_END_RE.finditer(text):
+    for m in _FULL_STOP_RE.finditer(text):  # a full stop, not a trailing-off pause ("a dozen... no, one tray")
         parts.append(text[last:m.end()])
         last = m.end()
     if last < len(text):
@@ -1283,6 +1309,12 @@ def _split_clauses(toks: list[_Tok], mentions, breaks: set[int] = frozenset()) -
         sb = [k for k in breaks if a_end < k <= b_start]
         if sb:
             cut = max(sb)
+        # a word connector ("and", "aur") is preferred over a comma: in "half kg paneer and a dozen... no, one tray of
+        # eggs" everything after "and" is about the eggs
+        if cut is None:
+            words_at = [k for k in range(a_end, b_start) if toks[k].val is None and toks[k].text in _WORD_CONNECTORS]
+            if words_at:
+                cut = words_at[0] + 1
         for k in range(b_start - 1, a_end - 1, -1) if cut is None else ():
             if toks[k].text in _CONNECTORS and toks[k].val is None:
                 cut = k + 1
@@ -1300,7 +1332,7 @@ def _split_clauses(toks: list[_Tok], mentions, breaks: set[int] = frozenset()) -
         lo, hi = bounds[idx], bounds[idx + 1]
         starts = {m[0] - lo for m in run if lo <= m[0] < hi}
         ends = {m[1] - lo for m in run if lo <= m[0] < hi}
-        clauses.append(_Clause(toks[lo:hi], run[0][2], starts, ends))
+        clauses.append(_Clause(toks[lo:hi], run[0][2], starts, ends, sum(1 for b in breaks if b <= lo)))
     return clauses
 
 
@@ -1645,8 +1677,9 @@ def _unknown_product(toks: list[_Tok]) -> bool:
         if j < n and toks[j].text in ("of", "ka", "ke", "ki"):
             j += 1
         if (j < n and toks[j].val is None and toks[j].text.isalpha() and len(toks[j].text) >= 3
-                and toks[j].text not in _NOT_A_PRODUCT and toks[j].text not in _UNITS):
-            return True
+                and toks[j].text not in _NOT_A_PRODUCT and toks[j].text not in _UNITS
+                and not _STRONG_RE.fullmatch(toks[j].text) and not _WEAK_RE.fullmatch(toks[j].text)):
+            return True  # ("ఐదు కిలోలు కట్టు": "kattu" = pack it, not a product)
     return False
 
 
@@ -2553,7 +2586,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                                     note_t.note("one per-unit price was said for several products")
                     elif (allp == [k] and k == pcs[-1]) or (
                             len(allp) >= 2 and all(unpriced(clauses[r].item.product_id) for r in run)):
-                        if len({clauses[r].item.product_id for r in run + [k]}) >= 2:
+                        if (len({clauses[r].item.product_id for r in run + [k]}) >= 2
+                                and len({clauses[r].sent for r in run + [k]}) == 1):
+                            # (never across a sentence end: "Apple nakko. Kele 55 mein dedo." is two moves)
+                            infos[k].accept = None  # "aloo aur pyaaz 150 mein de do": the "de do" goes with the bundle
                             for r in run + [k]:
                                 grp_of[r] = len(groups)
                             groups.append((run + [k], _paise(i.price)))

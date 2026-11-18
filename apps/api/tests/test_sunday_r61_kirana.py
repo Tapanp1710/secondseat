@@ -24,6 +24,11 @@ Round-6 QA leftovers decided here:
   * a product-less price that does not fit the one open product ("150" after "rice 55 a kilo", 1 kg: off by more than 2x
     per unit and as the total) is no longer applied to it: recorded as unresolved, the product asks for a decision;
   * a known role heard with low confidence still accepts, capped at 0.5 (kept as built; documented by a test below).
+Validation set dev15 (scored once on b442e44 and once on the frozen candidate 5270ef1, then inspected; never scored again):
+  base 26/40 (Wilson 95% 0.50-0.78), AGREED precision 29/36; candidate 28/40 (0.55-0.82), AGREED precision 30/38. The
+  candidate's precision was LOWER (one new wrong agreement: two products in separate sentences formed a bundle and the
+  bundle counter's "de do" accepted the old single price). The categories found on inspection are fixed in the last
+  section of this file with their own phrasings; the post-fix dev15 number was not measured (dev15 is no longer blind).
 Convention conflicts (dev14 expectations not adopted; never edited):
   * dev14n23: a live (ended=false) quote with no agreement expects decision=yes; the older fixtures (en-04, en-14, hi-14,
     tr-13, ts-12, hi-d5-04) expect decision=no for a live quote. Kept as before.
@@ -323,3 +328,77 @@ def test_new_rules_are_idempotent_under_reanalysis():
     assert [(t.key, terms(t)) for t in a1.transactions] == [(t.key, terms(t)) for t in a2.transactions]
     assert terms(one(a1, "HOU-SOP")) == ("AGREED", 4000, 3250, 13000) and one(a1, "HOU-DET").state == "CANCELLED"
     assert all(t.state != "COMPLETED" for t in a1.transactions)
+
+
+# =========================================================================== after the dev15 first-sight score
+# Categories found by inspecting dev15 AFTER its single first-sight score on the frozen candidate 5270ef1 (dev15 was not
+# scored again). Each is a general rule with its own phrasings here (none copied from dev15). Most remove false agreements.
+@pytest.mark.parametrize("turns", [
+    [(C, "ek kilo kele"), (S, "Kela 60 kilo. Apple bhi hai, 180."), (C, "Apple nahi chahiye. Kele 55 mein dedo."), (S, "58."),
+     (C, "Chalo 58, done.")],
+    [(C, "one kilo bananas"), (S, "Bananas 60 a kilo. Apples also there, 180."), (C, "Don't want apples. Bananas, give for 55."),
+     (S, "58."), (C, "Okay 58, done.")],
+    [(C, "oka kilo arati pandlu"), (S, "arati pandlu 60 kilo. apple kuda undi, 180."), (C, "apple vaddu. arati pandlu 55 ki ivvandi."),
+     (S, "58."), (C, "sare 58.")],
+])
+def test_products_in_separate_sentences_never_share_a_price(turns):
+    a = run(*turns, ended=True)
+    assert terms(one(a, "FRU-BAN")) == ("AGREED", 1000, 5800, 5800)
+    assert all(t.bundle_total_paise is None for t in a.transactions)
+
+
+@pytest.mark.parametrize("counter", ["aloo aur pyaaz 150 mein de do", "potatoes and onions, give both for 150",
+                                     "aloo, pyaaz rendu 150 ki ivvandi"])
+def test_a_bundle_counter_with_a_give_verb_accepts_no_single_price(counter):
+    a = run((C, "ek kilo aloo, ek kilo pyaaz"), (S, "aloo 40, pyaaz 45"), (C, counter), ended=True)
+    for sku in ("VEG-POT", "VEG-ONI"):
+        assert one(a, sku).state == "NEGOTIATING" and one(a, sku).agreed_price_paise is None
+
+
+@pytest.mark.parametrize("decline", ["Apple nakko.", "apple nakko bhaiya", "nakko apple"])
+def test_nakko_declines(decline):
+    a = run((C, "ek kilo apple"), (S, "180 kilo"), (C, decline), ended=True)
+    assert one(a, "FRU-APP").state == "CANCELLED"
+
+
+@pytest.mark.parametrize("order", ["half kg paneer and a dozen... no, one tray of eggs",
+                                   "aadha kilo paneer aur ek darjan... nahi, ek tray anda"])
+def test_a_self_correction_after_and_belongs_to_the_next_product(order):
+    a = run((C, order))
+    assert one(a, "DAI-PAN").qty_milli == 500 and one(a, "BAK-EGG").qty_milli == 1000
+
+
+@pytest.mark.parametrize("reply", ["हाँ जी, आपको क्या चाहिए? [दूसरे ग्राहक से]", "haan ji, aapko kya chahiye? [to another customer]",
+                                   "yes sir, what do you need? [to the next customer]", "సరే అండి, మీకేం కావాలి? [ఇంకో కస్టమర్ తో]"])
+def test_a_reply_marked_as_said_to_another_customer_is_not_an_acceptance(reply):
+    a = run((C, "paneer aadha kilo"), (S, "190"), (C, "170 de do"), (S, "180"), (C, "175 mein do to lungi"), (S, reply))
+    t = one(a, "DAI-PAN")
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None
+
+
+def test_words_before_an_other_customer_marker_in_an_earlier_sentence_still_count():
+    a = run((C, "1 kg sugar"), (S, "44 rupees"), (C, "ok done. bhaiya ek minute [to someone else]"))
+    assert terms(one(a, "SPC-SUG")) == ("AGREED", 1000, 4400, 4400)
+
+
+@pytest.mark.parametrize("aside", ["(फ़ोन पर) हाँ, आ रही हूँ...", "(on phone) yes yes, coming...", "(ఫోన్ లో) సరే, వస్తున్నా..."])
+def test_parenthesised_annotations_are_not_speech(aside):
+    a = run((C, "moong dal do kilo"), (S, "130 kilo, do kilo 260"), (U, "250 kar do", 0.5), (S, "chalo 250, theek hai"),
+            (C, aside), ended=True)
+    t = one(a, "PUL-MOO")
+    assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.needs_decision
+
+
+@pytest.mark.parametrize("revision", ["ఒక్క నిమిషం, రేటు మారింది, అర కిలో నూట ఇరవై.", "okka nimisham, rate maarindi, ara kilo 120",
+                                      "ayyo, kotha stock, ara kilo 120", "wait, new stock, half kilo 120"])
+def test_telugu_and_english_revision_cues_reopen_an_agreed_price(revision):
+    a = run((C, "vellulli ara kilo"), (S, "ara kilo 110"), (C, "sare"), (S, revision), (C, "enti babu idi..."))
+    t = one(a, "VEG-GAR")
+    assert t.state == "NEGOTIATING" and t.agreement == "revised_unaccepted" and t.needs_decision
+
+
+@pytest.mark.parametrize("last", ["సరే, యాభై రెండు. ఐదు కిలోలు కట్టు.", "sare, yabhai rendu. aidu kilolu kattu.",
+                                  "theek hai, 52. paanch kilo pack kar do."])
+def test_quantity_followed_by_a_pack_it_verb_is_not_an_unknown_product(last):
+    a = run((C, "sona masoori biyyam aidu kilolu"), (S, "55"), (C, "50 ivvu"), (S, "sare, meeku 52."), (C, last))
+    assert terms(one(a, "GRN-RIC")) == ("AGREED", 5000, 5200, 26000)
