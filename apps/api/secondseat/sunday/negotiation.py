@@ -482,7 +482,10 @@ _DISCOUNT_ASK_RE = re.compile(
     r"kam laga do|kam ho sakta|kam hoga|thoda kam|thodi kam|kuch kam|"
     r"tagginchi|tagginchu|tagginchandi|tagginchandee|taggincha|taggichandi|taggistara|taggistava|taggiste|taggandi|"
     r"takkuva cheyyandi|takkuva cheyandi|takkuva chey|takkuva ki|takkuva ivvandi|takkuvaki|"
-    r"discount|reduce|lower it|lower the price|come down|bit less|little less|less please)\b")
+    r"discount|reduce|lower it|lower the price|come down|bit less|little less|less please|"
+    # a question for the last / best / final price ("ok, last price?", "theek hai, aakhri kitna?") asks for less
+    r"(?:last|best|final|lowest|aakhri|akhri|aakhiri|chivari) (?:price |rate |daam |dam |bhav )?"
+    r"(?:kya |kitna |kitne |entha |enta |batao |bolo |cheppandi )?\?)(?=\s|$)")
 # The customer puts the decision off. Thinking / "I'll see" words end the negotiation without agreement even after an "ok"
 # ("sare, repu chustanu", "theek hai, sochta hoon"); "come back later" alone could be a pickup, so it counts only without
 # an acceptance.
@@ -1588,6 +1591,7 @@ class _T:
     # accepted bundle price was withdrawn, a later price could not be tied to one product. Each forces a pending decision
     # labelled not agreed; none of them ever makes the product agreed.
     checks: list[str] = field(default_factory=list)
+    rev_from: int = 0  # index of the first offer made after the latest price revision (older offers were withdrawn)
 
     def check(self, s: str) -> None:
         if s not in self.checks:
@@ -1709,6 +1713,17 @@ def _try_accept(t: _T, eff: str, uid: int, price: int | None, basis: str) -> boo
                 t.note("restated price differs from the last standing offer")
                 break
     if k is None:
+        return False
+    if t.reopened and k < t.rev_from:
+        # owner decision 2: a price from before the revision was withdrawn; "150 ok" after "155 now" is the customer's
+        # counteroffer at the old price, never an acceptance of it (and never of the new price)
+        return False
+    if t.offers[k].by == "unknown" and eff != "customer":
+        # round-6 owner policy: an unidentified voice can never stand in for the customer. Terms put forward only by an
+        # unidentified voice ("42 do" from nobody known) and then accepted by anyone but the identified customer are not an
+        # agreement; the product stays not agreed, pending the owner's decision. (The identified customer accepting an
+        # unidentified voice's quote still agrees, capped as before.)
+        t.check("the price was proposed by an unidentified speaker; the customer's agreement was not established")
         return False
     if t.reopened and not ("customer" in (eff, t.offers[k].eff) and "unknown" not in (eff, t.offers[k].eff)):
         # owner decision 2: a price revised after an agreement counts only once the CUSTOMER explicitly accepts it (or
@@ -1982,6 +1997,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                                     "to_price_paise": price, "to_basis": basis, "utterance_id": uid, "by": role})
                 t.state, t.agreed_idx, t.accept_eff, t.accept_uid = "NEGOTIATING", None, None, None
                 t.reopened = True
+                t.rev_from = len(t.offers)
                 t.offers.append(_O(role, eff, price, basis, uid, t.qty))
                 t.note(f"price corrected after agreement (was Rs {cur.price / 100:g})")
         if t in touched:

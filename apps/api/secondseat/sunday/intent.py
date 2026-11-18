@@ -401,7 +401,8 @@ _ACTION_EN = re.compile(
     r"|i need you to)\s+)*"
     r"(?:send|message|text|whatsapp|sms|email|e-mail|mail|call|ring|phone|remind|notify|ping|forward|reply to|write to|tell (?:all|every\w*|my|the) "
     r"|change|update|set|increase|decrease|raise|lower|reduce|put|mark|delete|remove|cancel|add|book|reserve|place|pay|transfer|refund"
-    r"|approve|reject|confirm|accept|decline|post|publish|schedule|create|edit|block|unblock)\b(?! me (?:which|what|who|how|when|where|of|about))")
+    r"|approve|reject|confirm|accept|decline|post|publish|schedule|create|edit|block|unblock|assign|reassign|move|rename"
+    r"|record (?=a |an |the |this |that |\d)|log (?=a |an |the |this |that |\d))\b(?! me (?:which|what|who|how|when|where|of|about))")
 # Hindi / Telugu imperatives. STRONG verbs always ask Kaira to act (send, change, increase, cancel, book ...); the generic
 # "do it" verbs (kar do, karo, cheyyi, pettu ...) only with something to change or send in the question (a price, a number,
 # a message, a booking: "aloo ka rate 35 kar do", "sabko SMS kar do") -- never a read request ("online tho compare chey").
@@ -412,6 +413,10 @@ _ACTION_STRONG = re.compile(
     r"|penchu|penchandi|tagginchu(?:\s+cheyyi)?|book\s*cheyyi|cancel\s*cheyyi"
     r"|भेज\s*दो|भेजो|भेज\s*दीजिए|भेज\s*दें|बदल\s*दो|बदलो|हटा\s*दो|बुक\s*करो|बढ़ा\s*दो|घटा\s*दो|बंद\s*कर\s*दो"
     r"|పంపు|పంపండి|పంపించు|పంపించండి|పంపేయి|మార్చు|మార్చండి|తీసేయి|తీసేయండి|పెంచు|పెంచండి"
+    r"|हटाओ|हटा\s*दीजिए|मिटा\s*दो|मिटाओ|डिलीट\s*करो|डिलीट\s*कर\s*दो|रद्द\s*करो|रद्द\s*कर\s*दो|कैंसल\s*करो|कैंसल\s*कर\s*दो"
+    r"|मंज़ूर\s*करो|मंजूर\s*करो|मंज़ूर\s*कर\s*दो|मंजूर\s*कर\s*दो|अप्रूव\s*करो|अप्रूव\s*कर\s*दो"
+    r"|tolaginchu|tolaginchandi|aamodinchu|aamodinchandi|amodinchu|amodinchandi|raddu\s*cheyyi|raddu\s*cheyandi"
+    r"|తొలగించు|తొలగించండి|ఆమోదించు|ఆమోదించండి|రద్దు\s*చేయి|రద్దు\s*చేయండి|రద్దు\s*చెయ్యి|డిలీట్\s*చేయి|డిలీట్\s*చేయండి"
     rf")(?!{_X})")
 _ACTION_WEAK = re.compile(
     rf"(?<!{_X})(?:kar\s*do|kardo|kar\s*dena|kar\s*dijiye|kar\s*dijie|karwa\s*do|laga\s*do|lagao|daal\s*do|likh\s*do"

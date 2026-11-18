@@ -135,12 +135,23 @@ _VAGUE_DUE = re.compile(
     r"\b(?:(?:sometime|some time|latest by|by|before|within|till|until|in)\s+)?(?:(?:the\s+)?(?:end of (?:the\s+)?(?:week|month)|"
     r"(?:week|month)[- ]end)|eow|eom|month[- ]end|(?:next|this|the coming|coming) (?:week|month)|"
     r"(?:agle|agla|agli|agale|is|isi|iss) (?:hafte|hafta|mahine|mahina)|mahine ke (?:aakhir|ant|end)|hafte ke (?:aakhir|end)|"
-    r"(?:vachhe|vache|vacche|vachche|vachey|ee|i) (?:vaaram|varam|nela)\w*|nela chivara|the week after next|"
+    r"(?:vachhe|vache|vacche|vachche|vachey|ee|i) (?:vaaram|varam|nela)\w*(?: chivar\w*)?|nela chivara|the week after next|"
     r"(?:this|next|is|agle|ee|i|vachhe) weekend|weekend (?:pe|par|tak|lo)|"
     r"(?<!as )soon(?! as)|as soon as possible|asap|shortly|jaldi(?: se| hi)?|tvaraga|twaraga|tondaraga|"
     r"(?:before |after )?(?:diwali|deepavali|holi|eid|pongal|sankranti|sankranthi|dussehra|dasara|navratri|ugadi|rakhi|onam)"
     r"(?: (?:ke baad|se pehle|tak|lopu|lopala|varaku|tarvata))?)"
     r"(?:\s+(?:tak|lo|lopala|lopu|varaku|mein|ke andar|itself))?\b", re.I)
+# R6 (QA): the same vague deadlines in Devanagari and Telugu script ("अगले हफ़्ते तक", "जल्दी", "వచ్చే వారం", "ఈ నెల చివర
+# లోపల", "త్వరగా"): kept verbatim as due_text, never dated. Explicit letter boundaries (\b is unreliable next to vowel signs).
+_XS = r"[\wऀ-ॿఀ-౿]"
+_VAGUE_DUE_XS = re.compile(
+    rf"(?<!{_XS})(?:"
+    r"(?:अगले|अगला|अगली|इस|इसी) (?:हफ़्ते|हफ्ते|हफ़्ता|हफ्ता|सप्ताह|महीने|महीना|वीकेंड)(?: के (?:अंत|आख़िर|आखिर|एंड))?"
+    r"|(?:महीने|हफ़्ते|हफ्ते) के (?:अंत|आख़िर|आखिर|एंड)|जल्दी(?: से| ही)?|वीकेंड"
+    r"|(?:दिवाली|दीवाली|होली|ईद|दशहरा|नवरात्रि|राखी)(?: से पहले| के बाद)?"
+    r"|(?:వచ్చే|ఈ) (?:వారం|నెల)\S*(?: (?:చివర|చివరి|ఆఖరు)\S*)?|నెల (?:చివర|చివరి|ఆఖరు)\S*|త్వరగా|తొందరగా|వీకెండ్\S*"
+    r"|(?:దీపావళి|సంక్రాంతి|ఉగాది|దసరా)\S*(?: (?:తర్వాత|తరువాత))?"
+    r")(?: (?:तक|में|లోపల|లోపు|వరకు|లో))?(?!{_XS})")
 _PREP = re.compile(r"\b(by|before|on|until|due|for)\s+(?:the\s+)?$", re.I)
 _POSTP = re.compile(r"^\s*(?:tak|lopala|lopu|varaku)\b", re.I)  # Hindi/Telugu postpositions: "Friday tak" = by Friday
 
@@ -531,7 +542,7 @@ def _due(s: str, today: _dt.date):
 
 def _due_text(s: str) -> str | None:
     """A vague / relative deadline, verbatim from the sentence ("sometime next week", "agle hafte tak", "jaldi"), else None."""
-    m = _VAGUE_DUE.search(_norm(s))
+    m = _VAGUE_DUE.search(_norm(s)) or _VAGUE_DUE_XS.search(_norm(s))
     return m.group(0).strip() if m else None
 
 

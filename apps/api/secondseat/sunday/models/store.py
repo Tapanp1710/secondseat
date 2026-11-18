@@ -124,7 +124,7 @@ def load(kind: str, encoder_key: str, *, script_version: str, encoder: dict | No
         if m.get("script_version") != script_version:
             raise ArtifactError(f"built by script version {m.get('script_version')!r}, this code expects {script_version!r}")
         if encoder is not None:
-            got = m.get("encoder") or {}
+            got = m.get("encoder") if isinstance(m.get("encoder"), dict) else {}  # a malformed manifest is a mismatch
             for f in ("repo", "revision", "file"):
                 if got.get(f) != encoder.get(f):
                     raise ArtifactError(f"built for encoder {got.get('repo')}@{str(got.get('revision'))[:7]}, "
@@ -142,6 +142,10 @@ def load(kind: str, encoder_key: str, *, script_version: str, encoder: dict | No
     except ArtifactError as e:
         _log_once(f"{npz}", f"kaira model artifact {kind}.{encoder_key} unavailable: {e}; using rules only")
         raise
+    except Exception as e:  # anything else about a malformed artifact is still "unavailable", logged once, never fatal
+        _log_once(f"{npz}", f"kaira model artifact {kind}.{encoder_key} unavailable: malformed ({type(e).__name__}); "
+                            "using rules only")
+        raise ArtifactError(f"malformed artifact ({type(e).__name__})") from None
 
 
 def status(kind: str, encoder_key: str, *, script_version: str, encoder: dict | None) -> dict:
