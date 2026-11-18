@@ -11,7 +11,13 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 6.1, 2026-11-18 (latest):**
+**Round 7, 2026-11-19 (latest):**
+- Independent dev18/dev19/blind7 sets with tags and a pre-registered protocol (docs/sunday/datasets/).
+- Meeting and Kirana extractor candidates failed the dev19 validation rule and were not merged.
+- Merged: cross-meeting lifecycle fixes, Ask grounding fixes, encoder no longer loaded without artifacts.
+- blind7: most targets not met; Ask 0.917 (< 0.95). See FINAL_TEST_REPORT.md R7.
+
+**Round 6.1, 2026-11-18:**
 - The blind5 red test is classified as an expected policy incompatibility, guarded by a compatibility test.
 - Withdrawal and precision fixes (meetings) and category fixes (Kirana) were merged under pre-registered checks on
   fresh sets (dev16, dev17).

@@ -1,0 +1,137 @@
+"""Structural validator for round-7 author sets. Usage: python validate_r7.py <dir> <set> <id_prefix>
+Checks whichever of <set>_meetings.json, <set>_negotiations.txt, <set>_questions.json exist. Prints aggregate counts only."""
+import json, re, sys, collections, datetime, os
+D, SET, PFX = sys.argv[1], sys.argv[2], sys.argv[3]
+SKUS = {"VEG-POT","VEG-ONI","VEG-TOM","VEG-GIN","VEG-GAR","VEG-CHI","VEG-COR","FRU-BAN","FRU-APP","GRN-RIC","GRN-BAS","GRN-ATT",
+        "PUL-TOO","PUL-MOO","PUL-CHA","OIL-SUN","OIL-MUS","OIL-GHE","SPC-SUG","SPC-SAL","SPC-TUR","SPC-CHL","DAI-MLK","DAI-CUR",
+        "DAI-PAN","BAK-BRD","BAK-EGG","BEV-TEA","HOU-SOP","HOU-DET"}
+KINDS = {"positive", "negative", "ambiguous", "adversarial"}
+MPAT = set("""explicit_decision implicit_agreement suggestion proposed_plan rejected_proposal withdrawal conditional
+condition_met revision supersede clarification revival_risk explicit_redecision unrelated_mention action_owned
+action_unowned action_vague_deadline action_exact_deadline question_open question_answered blocker dependency
+reported_speech hypothetical cross_meeting_followup""".split())
+NPAT = set("""single_product multi_product bulk_price per_unit_price product_specific_accept discount_request counteroffer
+price_revision revision_reaccepted revision_not_reaccepted generic_ack generic_ack_wrong_turn unknown_speaker
+unknown_speaker_accept correction cancellation interruption noise no_agreement bundle""".split())
+errs = []
+
+
+def kindmix(name, kinds_per_item):
+    n = len(kinds_per_item)
+    c = collections.Counter(k for ks in kinds_per_item for k in set(ks))
+    for k, lo in (("positive", .3), ("negative", .2), ("ambiguous", .1), ("adversarial", .2)):
+        if n and c[k] / n < lo:
+            errs.append(f"{name}: kind {k} {c[k]}/{n} < {lo:.0%}")
+    return dict(c)
+
+
+def raw(fn):
+    b = open(fn, "rb").read()
+    if b"\r\n" in b:
+        errs.append(f"{fn}: CRLF")
+    return b.decode("utf-8")
+
+
+fm = f"{D}/{SET}_meetings.json"
+if os.path.exists(fm):
+    raw(fm)
+    m = json.load(open(fm, encoding="utf-8"))["meetings"]
+    tot = collections.Counter(); langs = collections.Counter(); ids = []; kinds = []; pats = collections.Counter()
+    for mt in m:
+        if mt["id"] in ids: errs.append(f"dup id {mt['id']}")
+        if not mt["id"].startswith(PFX): errs.append(f"id prefix {mt['id']}")
+        ids.append(mt["id"]); langs[mt["lang"]] += 1
+        if mt["lang"] not in ("en", "hi-en", "te-en"): errs.append(f"{mt['id']} lang")
+        n = len(mt["utterances"]); t = mt["truth"]
+        if not 8 <= n <= 32: errs.append(f"{mt['id']} len {n}")
+        datetime.date.fromisoformat(mt["date"])
+        for k in ("decisions", "decisions_optional", "reversed", "conditional", "actions", "actions_optional", "blockers",
+                  "open_questions", "questions_optional"):
+            if k not in t: errs.append(f"{mt['id']} missing truth.{k}")
+        tg = mt.get("tags") or {}
+        if not tg.get("kind") or set(tg["kind"]) - KINDS: errs.append(f"{mt['id']} tags.kind")
+        if not tg.get("patterns") or set(tg["patterns"]) - MPAT:
+            errs.append(f"{mt['id']} tags.patterns {set(tg.get('patterns') or []) - MPAT}")
+        kinds.append(tg.get("kind") or []); pats.update(tg.get("patterns") or [])
+        us = list(t["decisions"]) + t["decisions_optional"] + t["reversed"] + t["open_questions"] + t["questions_optional"]
+        us += [c["u"] for c in t["conditional"]] + [a["u"] for a in t["actions"] + t["actions_optional"]]
+        us += [b["u"] for b in t["blockers"]] + [b["blocks"] for b in t["blockers"] if b["blocks"] is not None]
+        da = mt.get("decision_alt", {})
+        us += [int(k) for k in da] + [v for v in da.values() if not isinstance(v, list)]
+        for x in mt.get("cross_meeting", []):
+            us.append(x["u"])
+            if x["refers_to"] not in ids[:-1]: errs.append(f"{mt['id']} cross_meeting refers_to must be an EARLIER meeting")
+            if x["effect"] not in ("withdraw", "revise", "confirm", "mention"): errs.append(f"{mt['id']} cross effect")
+            tot["cross_meeting"] += 1
+        for u in us:
+            if not isinstance(u, int) or not 1 <= u <= n: errs.append(f"{mt['id']} u {u} out of range")
+        for a in t["actions"] + t["actions_optional"]:
+            if a["due"]: datetime.date.fromisoformat(a["due"])
+            if a["due"] and a["due_text"]: errs.append(f"{mt['id']} both due and due_text")
+        allt = " ".join(x[1] for x in mt["utterances"])
+        for c in t["conditional"]:
+            if c["condition"] not in allt: errs.append(f"{mt['id']} condition not verbatim")
+        if set(t["decisions"]) & set(t["reversed"]): errs.append(f"{mt['id']} dec/rev overlap")
+        for k in ("decisions", "conditional", "reversed", "actions", "blockers", "open_questions", "decisions_optional",
+                  "actions_optional"):
+            tot[k] += len(t[k])
+        tot["relative_due"] += sum(1 for a in t["actions"] if a["due"] is None and a["due_text"])
+    print("MEETINGS", len(m), dict(langs), dict(tot))
+    print(" kinds", kindmix("meetings", kinds))
+    print(" patterns", dict(pats))
+
+fn = f"{D}/{SET}_negotiations.txt"
+if os.path.exists(fn):
+    txt = raw(fn)
+    cases = re.split(r"^## ", txt, flags=re.M)[1:]
+    nl = collections.Counter(); cid = set(); kinds = []; pats = collections.Counter()
+    for c in cases:
+        lines = c.strip("\n").split("\n")
+        h = re.match(r"^(" + re.escape(PFX) + r"\S+) (.+) \| (en|hi|hi-rom|te|te-rom|mix) \| ended=(true|false)$", lines[0])
+        if not h:
+            errs.append(f"bad header {lines[0][:40]}")
+            continue
+        if h.group(1) in cid: errs.append("dup id")
+        cid.add(h.group(1)); nl[h.group(3)] += 1
+        tg = re.match(r"^# tags: kind=([a-z,]+); patterns=([a-z_,]+)$", lines[1] if len(lines) > 1 else "")
+        if not tg:
+            errs.append(f"{h.group(1)} tags line"); kinds.append([])
+        else:
+            k = tg.group(1).split(","); p = tg.group(2).split(",")
+            if set(k) - KINDS: errs.append(f"{h.group(1)} kind")
+            if set(p) - NPAT: errs.append(f"{h.group(1)} patterns {set(p) - NPAT}")
+            kinds.append(k); pats.update(p)
+        body = [l for l in lines[1:] if not l.startswith("#")]
+        turns = [l for l in body if re.match(r"^(C|S|U@(0(\.\d+)?|1(\.0+)?)): ", l)]
+        exp = [l for l in body if l.startswith("expect: ")]
+        unr = [l for l in body if re.match(r"^unresolved: \d+$", l)]
+        other = [l for l in body if l and l not in turns + exp + unr]
+        if not turns or not exp or len(unr) != 1 or other: errs.append(f"{h.group(1)} structure {other[:2]}")
+        for e in exp:
+            p = e.split()[1:]
+            if p == ["none"]: continue
+            sku, st = p[0], p[1]
+            if sku not in SKUS: errs.append(f"{h.group(1)} sku {sku}")
+            if st not in ("AGREED", "NEGOTIATING", "CANCELLED"): errs.append(f"{h.group(1)} state {st}")
+            kv = dict(x.split("=") for x in p[2:])
+            if st == "AGREED":
+                if not {"qty", "unit", "total"} <= set(kv): errs.append(f"{h.group(1)} AGREED needs qty/unit/total")
+                elif round(int(kv["qty"]) * int(kv["unit"]) / 1000) != int(kv["total"]): errs.append(f"{h.group(1)} total {e}")
+            elif "unit" in kv or "total" in kv: errs.append(f"{h.group(1)} unit on non-agreed")
+    print("NEGOTIATIONS", len(cases), dict(nl))
+    print(" kinds", kindmix("negotiations", kinds))
+    print(" patterns", dict(pats))
+
+fq = f"{D}/{SET}_questions.json"
+if os.path.exists(fq):
+    raw(fq)
+    q = json.load(open(fq, encoding="utf-8"))
+    if len({x["id"] for x in q}) != len(q): errs.append("dup qid")
+    for x in q:
+        if (x["intent"] == "clarify") == (x["scope"] == "business"): errs.append(f"intent/scope {x['id']}")
+        if x["business"] not in ("kirana", "wovenwhale"): errs.append(f"biz {x['id']}")
+        if x.get("kind") not in KINDS: errs.append(f"kind {x['id']}")
+    print("QUESTIONS", len(q), dict(collections.Counter(x["family"] for x in q)))
+    print(" intent", dict(collections.Counter(x["intent"] for x in q)))
+    print(" scope", dict(collections.Counter(x["scope"] for x in q)))
+print("ERRORS", len(errs), errs[:40])

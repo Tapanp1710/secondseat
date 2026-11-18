@@ -9,6 +9,17 @@ Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and 
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
+> **Round 7 (2026-11-19, latest).** New independent sets (dev18, dev19, blind7) with a protocol written first.
+> - The meeting and Kirana extractor candidates improved development numbers strongly but failed the pre-registered
+>   dev19 check (meetings: withdrawn decisions still current 2 → 4; Kirana: AGREED precision 0.783 → 0.750). They were
+>   not merged. Extraction code is therefore unchanged from round 6.1.
+> - Merged: cross-meeting lifecycle fixes (docs/sunday/DECISION_LIFECYCLE.md) and Ask grounding fixes ("Not agreed"
+>   labels, a state guard on rephrased answers, traceable figures, refusals of business-changing requests).
+> - blind7 (scored once): decisions P 0.636 / R 0.296; actions P 0.907 / R 0.636; withdrawn still current 4; invented
+>   owners/deadlines 0; negotiations 17/25; Ask 55/60 = 0.917. Only action precision and the no-invention targets
+>   are met. Ask fell below its 95% target on this set (base code identical).
+> Kaira is not production-ready. See FINAL_TEST_REPORT.md R7.
+
 > **Round 6.1 (2026-11-18).** The blind5 red test is an expected policy incompatibility (see FINAL_TEST_REPORT.md
 > R6.1). The withdrawal and precision fixes and the Kirana category fixes were each merged only after passing a
 > pre-registered check on a fresh set:

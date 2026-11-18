@@ -1,6 +1,69 @@
 # Sunday: final test report
 
-## R6.1. Round 6.1: regression reconciliation and corrections (2026-11-18, latest)
+## R7. Round 7: intelligence reliability and evidence-based improvement (2026-11-19, latest)
+
+Records: docs/sunday/datasets/ (author spec, round-7 addendum, per-set guidelines, the protocol written before any
+round-7 data existed, FIRST_SIGHT_DEV18.md, DEV19_RESULT.md, BLIND7_RESULTS.md); tools: scripts/kaira_eval/.
+
+**Datasets (new, independent).** Five author subagents wrote by hand from the spec + addendum + seed data only, with
+version, author, guidelines and a positive/negative/ambiguous/adversarial tag on every item:
+- dev18 (development): 30 meetings (A7-dm18), 40 negotiations (A7-dn18);
+- dev19 (validation, held out until scored once): 24 meetings, 30 negotiations (A7-v19);
+- blind7 (evaluation, scored once after freeze, aggregate only): 30 meetings (A7-bm7); 25 negotiations and 60
+  questions (A7-bn7). blind4/5/6 stayed sealed.
+
+**First-sight baseline (c81f365, dev18, development).** Meetings: decisions P 4/11 = 0.364, R 4/37 = 0.108; actions
+P 31/42 = 0.738, R 31/58 = 0.534. Negotiations 26/40, AGREED P 25/29 = 0.862.
+
+**Engineering candidates and the pre-registered dev19 rule.**
+| Candidate | Development (tuned on) | dev19 (scored once) | Rule outcome |
+|---|---|---|---|
+| meetings r7/meet7 fa03a0c | dev18 decisions P 0.364 → 0.618, R 0.108 → 0.568; actions P 0.738 → 0.840, R 0.534 → 0.724 | decisions P 9/19 → 18/32, R 9/48 → 18/48; actions P 29/39 → 39/51; **withdrawn still current 2 → 4** | **not merged** |
+| Kirana r7/kir7 699195b | dev18 26/40 → 37/40, AGREED P 25/29 → 31/31 | pass 18/30 → 19/30; **AGREED P 18/23 → 18/24** | **not merged** |
+| lifecycle r7/life7 ee6e5ee | 4 defects, tests | n/a | merged |
+| Ask r7/ask7 faa6db9 | 7 defects, tests; routing verdicts 0/2760 changed | n/a | merged |
+Causes of the dev19 failures (diagnosed after scoring): meetings — the candidate finds more earlier decisions but its
+supersession step misses native-script negate-and-replace revisions ("20 नहीं, 15% करो", "Kraft box కాదు, … pouch");
+Kirana — a Telugu quantity correction ("Aloo 3 kaadu, 4 kilo") read as a ₹3 price, inventing a second sale. Both
+branches are kept for a future round with a fresh validation set.
+
+**blind7 (frozen c5c0609; four configurations identical; base c81f365 identical).**
+| Metric | Result | Target |
+|---|---|---|
+| Decision precision | 21/33 = 0.636 [0.48, 0.77] | ≥ 0.90 not met |
+| Decision recall | 21/71 = 0.296 [0.19, 0.41] | ≥ 0.80 not met |
+| Action precision | 49/54 = 0.907 [0.84, 0.98] | ≥ 0.90 met (point; interval spans it) |
+| Action recall | 49/77 = 0.636 [0.52, 0.75] | ≥ 0.90 not met |
+| Withdrawn decisions still current | 4 | 0 not met |
+| Invented owners / deadlines | 0 / 0 | 0 / 0 met |
+| Negotiations | 17/25 [0.48, 0.83]; AGREED P 16/17, R 16/21 | 25/25 not met |
+| Ask routing | 55/60 = 0.917 [0.82, 0.96]; model = rules | ≥ 0.95 not met on this set |
+Per language (decisions P/R): en 0.75/0.43, hi-en 0.64/0.28, te-en 0.50/0.20. Ask by family: en 9/10, hi-deva 9/10,
+hi-rom 10/10, mix 8/10, te-rom 9/10, te-tel 10/10. Ask's blind6 pass (0.967, 240 questions) did not hold on blind7
+(60 questions); the shortfall is the base code's (c81f365 scores the same).
+
+**Resources (dev18, CPU, no instrumentation; scripts/kaira_eval/model_cost.py).** Meeting analysis median 7.5 ms /
+p95 10 ms per meeting; negotiation 3.8 / 6.0 ms per case. Ask model head: 1.0–1.2 ms per question; loading the encoder
+costs ~1.5–1.75 s and ~415 MB. Before this round the encoder was loaded even with no artifacts (rules-only Ask, no
+benefit); fixed (process ~465 MB → ~57 MB, startup 1.5 s → 0.02 s, routing unchanged; regression test).
+
+### Regression (integration branch, fresh databases per mode)
+Final code 1fe5cb4; each mode on its own fresh database (migrated + seeded from that commit).
+| Suite | Result |
+|---|---|
+| Backend, default (model artifacts present) | 3986 passed, 1 failed, 50 skipped, 7 xfailed |
+| Backend, rules-only (`SUNDAY_EMBED=off`), full suite | 3972 passed, 1 failed, 64 skipped, 7 xfailed |
+| Backend, no artifacts (`SUNDAY_MODEL_DIR` empty), full suite | 3977 passed, 1 failed, 59 skipped, 7 xfailed |
+| Pinned-port files (forecasting/ledger/sim-clock; seed integrity) | 33 passed; 33 passed |
+| Migrations | 35 checked against origin/main OK; 35 applied |
+| Branding check | exit 0 |
+The single failure in every mode is the known policy incompatibility
+`test_sunday_r5_blind5_eval.py::test_blind5_negotiations_no_more_failures` (12 > 11; see R6.1); its fixture and
+threshold are unchanged. Lifecycle, withdrawal/redaction, idempotency, tenant-isolation and auth tests are inside the
+backend suite (test_sunday_r7_lifecycle.py, test_sunday_r7_ask.py and earlier files). Frontend, browser and secret-scan
+results: see the round-7 handover (run after this commit on the work branch; no frontend code changed in round 7).
+
+## R6.1. Round 6.1: regression reconciliation and corrections (2026-11-18)
 
 **Blind-5 discrepancy.** No document claimed blind5 passed. Three things gave that impression:
 - the round-6 handover said "the floor test passes in all three modes" about the **blind6** floor test;

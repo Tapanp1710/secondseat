@@ -492,3 +492,20 @@ LLM classification is not implemented: intent classification is deterministic on
   conversations and analysed meetings. Stock edited outside the ledger is not seen by stock-out detection.
 * "Why" answers report recorded changes and co-occurring facts (e.g. a driver product ran out); they are labelled as not proof.
 * On the seeded demo businesses all figures are synthetic and labelled so.
+
+## Round 7 additions (2026-11-19)
+- **Decision states in answers.** A pending Kirana decision whose price was never accepted (or whose revised price is
+  unaccepted) is described as "Not agreed … at the quoted ₹X", never as an agreed sale; the proactive price-anomaly
+  insight uses the same wording. Conditional decisions state their true status (accepted / condition failed /
+  withdrawn / not confirmed). Unclear cross-meeting withdrawals appear as "[needs clarification] …; nothing was
+  withdrawn by them".
+- **State guard on rephrased answers** (`reasoning._dropped_states`). If the deterministic answer labels an item
+  withdrawn, replaced, no longer current, conditional, Not agreed, blocked, unverified or needs clarification, an LLM
+  rephrasing that drops the label is rejected and the deterministic answer is kept.
+- **Traceable figures.** Every number an answer states is listed among its figures (sales changes, decision totals and
+  quantities, negotiation counts, order counts, days of cover, average discount, reorder inputs, action counts and days
+  overdue); the "nothing overdue" answer cites the items it counted.
+- **Refusals.** Business-changing requests phrased politely ("I want to / can we / let's … change the price",
+  "withdraw the decision …") are refused like the imperative form; nothing is ever executed from a question.
+- **Model loading.** Ask checks for its trained head before loading the sentence encoder; without artifacts no encoder
+  is loaded (rules-only, ~57 MB process instead of ~465 MB).

@@ -10,7 +10,7 @@
 Authors were independent subagents that read only the author spec, the round-7 addendum and the seed data block.
 
 ## Scorer
-`scratchpad/r7/score_r7.py <repo> <db> <out.json> <set> <dir>` (derived from r6score/score_set.py; same evaluators:
+`scratchpad/r7/score_r7.py <repo> <db> <out.json> <set> <dir>` (committed copy: scripts/kaira_eval/score_r7.py; derived from the round-6 set scorer; same evaluators:
 test_sunday_meetings_eval.evaluate, test_sunday_kirana_fixtures.evaluate, reasoning.classify). Aggregate output only.
 Meetings: strict and tolerant decisions; 95% meeting-level bootstrap (5000, seed 5); per-language with Wilson.
 Negotiations: pass count (Wilson), AGREED precision/recall (Wilson), per language, per tag kind. Paired base-vs-candidate
@@ -43,3 +43,11 @@ interval is reported alongside.
 
 ## Deviations recorded during authoring
 - blind7 negotiations: Telugu script + Indian English = 9/25 (36%), below the addendum's 40%. Cause: the addendum itself (25 cases with every language ≥ 4 leaves at most 9). Coordinator spec error; set kept as written (author A7-bn7).
+
+## Freeze (recorded before blind7 scoring)
+- Integrated candidate FROZEN at c5c0609d3f72b6d3e179a3b91f5161ab26ecb5c1 (branch r7/integ) = c81f365 + r7/life7 (ee6e5ee)
+  + r7/ask7 (faa6db9) + dev18/dev19 fixtures and dataset records + one test positive-control fix.
+- NOT merged (failed the dev19 rule above): r7/meet7 fa03a0c (withdrawn-still-current 2 -> 4), r7/kir7 699195b
+  (AGREED precision 18/23 -> 18/24). Consequently the integrated extraction code for meetings and negotiations is
+  identical to c81f365; blind7 meeting/negotiation numbers measure the base extractors.
+- blind7 checksums verified against BLIND7_SHA256.txt immediately before scoring.
