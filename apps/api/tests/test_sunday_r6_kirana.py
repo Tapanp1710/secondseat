@@ -300,3 +300,64 @@ def test_api_revised_price_needs_the_customer_and_old_approval_never_applies(app
     assert "price_revised" in hist and "revision_accepted" in hist
     assert _confirm(c, ok).status_code == 200
     assert _orders(cid) == 1 and revenue() == r0 + 4000 and stock(tom["id"]) == s0 - 1000
+
+
+# --------------------------------------------------------------------------- dev13 (held out until the candidate froze)
+# First sight on the frozen candidate d6a593f: 30/40 (both SUNDAY_EMBED modes; c9ced38 baseline 25/40); AGREED precision
+# 26/29 (c9ced38: 25/33). Used for development only after that score was recorded.
+DEV13 = load(FIXTURES.parent / "kirana_negotiations_dev13.txt")
+# A mention-only product is PENDING in the older development fixtures (kirana_negotiations.txt, dev5, test_sunday_r3c);
+# the round-6 author's state set has no PENDING. Kept as before, reported, never edited.
+DEV13_CONFLICTS = {"dev13n20": "a product only named (no quantity or price) is PENDING, as older fixtures expect; dev13 "
+                               "expects NEGOTIATING",
+                   "dev13n33": "a per-unit price haggled with no quantity said keeps qty None (test_sunday_negotiation."
+                               "test_quantity_vs_price_disambiguation, test_sunday_h2_kirana); dev13 expects 1 unit"}
+
+
+@pytest.mark.parametrize("case", [pytest.param(c, id=c.id, marks=[pytest.mark.xfail(reason=DEV13_CONFLICTS[c.id], strict=True)]
+                                               if c.id in DEV13_CONFLICTS else []) for c in DEV13])
+def test_dev13_fixture(case):
+    errs = evaluate(case)
+    assert not errs, f"{case.id} ({case.lang}) {case.title}:\n  " + "\n  ".join(errs)
+
+
+@pytest.mark.parametrize("turns", [
+    [(C, "प्याज़ कितने का है?"), (S, "पैंतालीस किलो।"), (C, "चालीस में दो किलो दे दो।"), (S, "नहीं, बयालीस लगा दूँगा।"),
+     (C, "और टमाटर?"), (S, "टमाटर पैंतीस।"), (C, "ठीक है, एक किलो टमाटर।")],
+    [(C, "pyaaz do kilo, tamatar ek kilo"), (S, "pyaaz 45"), (C, "40?"), (S, "42"), (C, "tamatar kitna?"), (S, "35"),
+     (C, "theek hai, ek kilo tamatar")],
+    [(C, "2 kg onions and 1 kg tomatoes"), (S, "onions 45 a kilo"), (C, "40?"), (S, "42"), (C, "tomato?"), (S, "35"),
+     (C, "ok, one kilo tomato")],
+])
+def test_leading_ok_does_not_accept_a_product_priced_in_an_earlier_turn(turns):
+    a = run(*turns, ended=True)
+    oni = one(a, "VEG-ONI")
+    assert oni.state == "NEGOTIATING" and oni.agreed_price_paise is None and oni.needs_decision
+    assert terms(one(a, "VEG-TOM")) == ("AGREED", 1000, 3500, 3500)
+
+
+@pytest.mark.parametrize("turns, sku, want", [
+    ([(C, "potatoes how much?"), (S, "Forty a kilo"), (C, "Give for 38, I'm taking two kilo."), (S, "Okay, 38. Two kilo."),
+      (C, "Done")], "VEG-POT", ("AGREED", 2000, 3800, 7600)),                         # "for 38" with 2 kg: per kilo
+    ([(C, "Sona masoori, five kilo, what rate?"), (S, "For five kilo I'll give 52 per kilo."), (C, "Fine, 52 it is. Give five.")],
+     "GRN-RIC", ("AGREED", 5000, 5200, 26000)),                                        # "give five" is the count
+    ([(C, "भैया, एक किलो चीनी देना।"), (S, "चौवालीस रुपये।"), (C, "ठीक है, दे दो।")], "SPC-SUG", ("AGREED", 1000, 4400, 4400)),
+    ([(C, "Dhaniya do packet"), (S, "Bees rupaye."), (C, "Lo, pakdo.")], "VEG-COR", ("AGREED", 2000, 1000, 2000)),
+    ([(C, "perugu oka packet"), (S, "nalabhai"), (C, "idigo anna")], "DAI-CUR", ("AGREED", 1000, 4000, 4000)),
+])
+def test_dev13_price_count_and_handing_over_categories(turns, sku, want):
+    assert terms(one(run(*turns), sku)) == want
+
+
+@pytest.mark.parametrize("said", ["Bhaiya, 500 ka change hai? Sugar wala uncle bola aapke paas milega.",
+                                  "doodh wale bhaiya ne bola tha aap ke paas chhutta hai"])
+def test_a_product_naming_a_person_or_shop_is_not_an_order(said):
+    a = run((C, said), (S, "Haan hai, de do."), (C, "Aur match ka score?"), (S, "Abhi chal raha hai, 180 pe 3."), ended=True)
+    assert a.transactions == []
+
+
+def test_unidentified_yes_after_everything_is_agreed_is_still_recorded():
+    a = run((C, "kothimeera ek packet aur pachimirchi pav kilo"), (S, "Dhaniya 10, mirchi 80 kilo, pav ka 20."),
+            (C, "Okay."), (S, "Wait, ab 25."), (U, "theek hai.", 0.6), ended=True)
+    assert {r["utterance_id"] for r in a.unresolved} == {4, 5}
+    assert all(t.state == "AGREED" for t in a.transactions)
