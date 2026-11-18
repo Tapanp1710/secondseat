@@ -2,7 +2,9 @@
 
 Architecture (secondseat/sunday/intent.py, reasoning.ask):
   1. intent.classify(question, catalogue names) is PURE: no database, no analytics, no business tool, no LLM. It returns a
-     verdict {intent, confidence, scope: business | out_of_scope | ambiguous, reason, language, options, product, source}.
+     verdict {intent, confidence, scope, reason, language, options, product, source}. Round 6 refined the scope from
+     business | out_of_scope | ambiguous to business | general | personal | other_business | other_entity | ambiguous |
+     unsupported (owner policy); the expectations below that said "out_of_scope" now name the specific scope.
   2. reasoning.ask calls a retrieval handler ONLY for a business-scope verdict. Out of scope -> an explicit "I can only answer
      from this business's records" with no figure; ambiguous -> a clarification. Neither calls a tool, memory or the LLM.
   3. Questions about cooking / health / the owner's own money / general-assistant tasks are out of scope even when they name a
@@ -61,7 +63,7 @@ def test_intent_module_imports_no_database_or_business_tool():
 
 @pytest.mark.parametrize("q,intent,scope", [
     ("How were sales this week?", "sales_change", "business"),
-    ("Recipe for dal makhani?", "unknown", "out_of_scope"),
+    ("Recipe for dal makhani?", "unknown", "general"),
     ("How much is that one?", "clarify", "ambiguous"),
 ])
 def test_classify_runs_on_data_alone_and_returns_a_verdict(q, intent, scope):
@@ -83,7 +85,7 @@ def test_classify_runs_on_data_alone_and_returns_a_verdict(q, intent, scope):
 ])
 def test_cooking_and_health_questions_naming_a_product_are_out_of_scope(q):
     for v in (IC.rules_route(L.normalise(q), CAT), IC.classify(L.normalise(q), CAT)):
-        assert v.intent == "unknown" and v.scope == "out_of_scope" and v.product is None, (q, v.intent, v.reason, v.product)
+        assert v.intent == "unknown" and v.scope == "general" and v.product is None, (q, v.intent, v.reason, v.product)
 
 
 @pytest.mark.parametrize("q", [
@@ -93,7 +95,9 @@ def test_cooking_and_health_questions_naming_a_product_are_out_of_scope(q):
 ])
 def test_personal_money_and_general_requests_are_out_of_scope(q):
     v = IC.rules_route(L.normalise(q), CAT)
-    assert v.intent == "unknown" and v.scope == "out_of_scope", (q, v.intent, v.reason)
+    want = "general" if any(w in q for w in ("stock market", "poem", "Translate")) else "personal"
+    assert v.intent == "unknown" and v.scope == want, (q, v.intent, v.scope, v.reason)
+
 
 
 @pytest.mark.parametrize("q", ["How do I make more sales this week?", "How much sugar should I order?", "How are eggs selling?",

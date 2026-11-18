@@ -268,7 +268,8 @@ VOCAB: dict[str, list[str]] = {
     "negotiate": ["kichkich", "kich kich", "किचकिच", "किच किच", "chikchik", "chik chik", "चिकचिक", "jhikjhik", "झिकझिक", "बार्गेन", "బార్గెన్", "rate kam karwate", "rate kam karwana", "rate kam", "रेट कम", "rate tagginchamani", "rate thagginchamani", "రేట్ తగ్గించమని", "ప్రెషర్ పెట్టే", "mol bhav", "molbhav", "mol bhaav", "मोल भाव", "मोलभाव", "bhav tav", "bhaav taav", "भाव ताव", "beram", "beraalu",
                   "beralu", "బేరం", "బేరాలు", "beram aadu", "beramaadu", "beramaade", "beramadu", "beramade", "beramaadutaru",
                   "beramaadevaru", "బేరమాడే", "బేరమాడతారు", "బేరమాడుతారు", "బేరమాడేవారు", "beram chestaru", "beram chese",
-                  "బేరం చేస్తారు", "బేరం చేసే", "behas", "bahas", "behes", "बहस", "hujjat", "हुज्जत", "vaadinchedi", "vaadistaru", "vadistaru",
+                  "బేరం చేస్తారు", "బేరం చేసే", "bera aade", "bera aadu", "bera aadutaru", "bera aadevaru", "bera aadevallu",
+                  "bera chese", "bera chestaru", "beram aade", "behas", "bahas", "behes", "बहस", "hujjat", "हुज्जत", "vaadinchedi", "vaadistaru", "vadistaru",
                   "వాదించేది", "వాదిస్తారు", "vaadana", "వాదన"],
     "discount": ["sasta", "saste", "sasti", "सस्ता", "सस्ते", "सस्ती", "kam daam", "कम दाम", "kam paise", "कम पैसे", "takkuva dharaku", "తక్కువ ధరకు", "dhara tagginchamani", "ధర తగ్గించమని", "chhoot", "chhut", "choot", "छूट", "kam karo", "kam kar", "kam karne", "kam karwa", "kam karwate", "kam karvate",
                  "kam karwana", "कम करो", "कम कर", "कम करने", "कम करवाते", "daam kam", "दाम कम", "डिस्काउंट", "taggimpu", "తగ్గింపు",
@@ -410,6 +411,10 @@ _UNITS = {"days": "days", "week": "weeks", "month": "months"}
 # words told apart from other words only by vowel length or a dot, which skeletons ignore: matched by exact spelling only
 # ("kaam" = work / tasks, but "kam" = less; "बढ़ा" = increased, but "bada" = big and "baad" = after)
 EXACT_ONLY: dict[str, str] = {"kaam": "tasks", "काम": "tasks", "kaamon": "tasks", "कामों": "tasks", "kamon": "tasks",
+                              # "to order" (मँगाना) and "to ask for" (माँगना) share a spelling skeleton: the exact forms decide
+                              **{unicodedata.normalize("NFC", w): "order more" for w in (
+                                  "मँगाने", "मंगाने", "मँगवाने", "मंगवाने", "mangaane", "mangane", "mangwaane", "mangwane", "mangvane")},
+
                               **{unicodedata.normalize("NFC", w): "increased" for w in ("बढ़ा", "बढ़ी", "बढ़े", "बढा", "बढी", "बढे")}}
 
 # Telugu postpositions / plural endings and Hindi plural endings, stripped from a word that is otherwise unknown
@@ -786,12 +791,32 @@ def _inflection_match(raw: str) -> str | None:
     return None
 
 
+# The assistant's own name used to address it ("Kaira, ...", "Kaira ji ...", "ఓ Kaira", "hey Kaira", "..., Kaira?"): a question
+# addressed to the assistant is routed exactly as if the name were absent (it is never a person, product or topic).
+_ADDRESS = re.compile(
+    r"(?<![\wऀ-ॿఀ-౿])(?:(?:hey|hi|hello|ok|okay|o|oh|oye|arey|arre|are|ey|ae|ఓ|ఏయ్|ఏమ్మా|ओ|अरे|ए|हे|ऐ)[\s,]+)?"
+    r"(?:kaira|kayra|kaaira|kairaa|कायरा|काइरा|कैरा|కైరా|కాయిరా|కైర)"
+    r"(?:\s+(?:ji|jee|garu|gaaru|amma|జీ|గారు|అమ్మా|जी))?(?![\wऀ-ॿఀ-౿])\s*[,.!:;\-–—]*", re.I)
+
+
+def strip_address(question: str) -> str:
+    """The question without the assistant's name / vocative ("Kaira ji, aaj kya karna hai?" -> "aaj kya karna hai?")."""
+    out = " ".join(_ADDRESS.sub(" ", question or "").split())
+    out = re.sub(r"^[\s,.!:;\-–—]+", "", out)
+    out = re.sub(r"\s+([?.!,])", r"\1", out)
+    out = re.sub(r",+([?.!]|$)", r"\1", out).strip()
+    return out or (question or "")
+
+
+
 def normalise(question: str) -> Normalised:
     """Language identification first (identify); a confidently English question is returned unchanged. Otherwise the
     Hindi / Telugu words are glossed (vocabulary, number words + units, Telugu endings, verb stems) and the context words
     resolved: kal / parso (tense), kam / takkuva (declined / running low / discount), baaki / migil- (pending / left /
-    outstanding)."""
+    outstanding). The assistant's name used as an address ("Kaira, ...") is removed first (strip_address)."""
+    question = strip_address(question)
     text = " ".join((question or "").lower().split())
+
     lid = identify(text)
     names = person_names(question or "")
     if lid.english:
