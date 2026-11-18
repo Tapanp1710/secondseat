@@ -273,7 +273,9 @@ def test_llm_count_or_record_id_colliding_with_another_number_in_the_facts_is_re
                   f"Only {wrong_id} sale decisions are pending today, please review them soon."):
         out = _direct("kirana", q, Stub(reply))
         assert out["method"] == "deterministic", reply
-    ok = _direct("kirana", q, Stub(f"You have {count} sale decisions waiting; Decision {listed[0]} is the newest one listed."))
+    # round 7: a reply must keep the state of a decision the answer labels "Not agreed" (reasoning._dropped_states)
+    na = " (not agreed: price quoted, never accepted)" if "Not agreed" in base["answer"] else ""
+    ok = _direct("kirana", q, Stub(f"You have {count} sale decisions waiting; Decision {listed[0]}{na} is the newest one listed."))
     assert ok["method"] == "llm:stub", ok["answer"]
 
 

@@ -21,7 +21,9 @@ Pipeline (docs/sunday/INTELLIGENCE_AND_REASONING.md):
          deterministic answer does not;
        * for the other intents, it claims a direction the deterministic answer does not;
        * (all intents) it claims a record-changing action ("confirmed", "marked", "approved", "paid", ...) the deterministic
-         answer never mentions (llm.unclaimed_actions), or names something absent from the facts (llm.novel_names).
+         answer never mentions (llm.unclaimed_actions), or names something absent from the facts (llm.novel_names);
+       * (all intents, round 7) it drops a lifecycle state the answer states (withdrawn, replaced, conditional, not agreed,
+         blocked, unverified, needs clarification: _dropped_states), so a non-current item cannot read as current.
 Every answer states its time window as explicit IST dates. Memories: see _memories (conflicting confirmed notes: newest wins,
 older ones are flagged and demoted to unverified).
 The LLM never computes numbers, never chooses what data to read and never writes anything.
@@ -170,6 +172,9 @@ def _sales_change(conn, m, q, product, r: R):
         r.lines.append("Largest product changes: " + "; ".join(
             f"{d['name']} {rupees(d['last_week_paise'])} → {rupees(d['this_week_paise'])}" for d in movers) + ".")
         for d in movers:
+            # every amount the answer states is a figure (round 7: the per-product amounts were stated but not listed)
+            r.fig(f"revenue last week: {d['name']}", d["last_week_paise"], "paise")
+            r.fig(f"revenue this week: {d['name']}", d["this_week_paise"], "paise")
             r.ev(d["evidence"])
     so = A.stock_outs(conn, m.business_id, 7)
     names = {d["product_id"] for d in movers}
@@ -224,6 +229,7 @@ def _reorder(conn, m, q, product, r: R):
         r.lines.append(f"Based on completed sales over the last {d} days ({_span(conn, d)}):")
     for x in recs[:6]:
         c, u = x["reorder"], x["unit"]
+        r.fig(f"stock: {x['name']}", x["stock_milli"], f"milli-{u}")
         if x["daily_rate_milli"]:
             r.lines.append(f"{x['name']}: {qty(x['stock_milli'], u)} in stock, selling about {qty(x['daily_rate_milli'], u)}/day "
                            f"over {c['history_days']} day(s) of sales history (≈{x['days_of_cover']} days left)"
@@ -251,6 +257,8 @@ def _reorder(conn, m, q, product, r: R):
                                f"{per['days_of_cover']} days at the rate of its last {per['reorder']['history_days']} day(s) of sales.")
                 r.lines.append(f"If you reorder now: {per['reorder']['explanation']}")
                 r.fig(f"days of cover: {product['name']}", per["days_of_cover"], "days")
+                r.fig(f"stock: {product['name']}", per["stock_milli"], f"milli-{per['unit']}")
+                r.fig(f"history days: {product['name']}", per["reorder"]["history_days"], "days")
                 r.fig(f"suggested reorder: {product['name']}", per["suggested_qty_milli"], f"milli-{per['unit']}")
                 r.ev([ev("product", product["id"], product["name"])])
             else:
@@ -283,12 +291,14 @@ def _negotiators(conn, m, q, product, r: R):
         r.fig("negotiations", n["total"], "negotiations")
         r.fig("agreed", o["agreed"], "negotiations")
         r.fig("customer walked away", o["walked_away"], "negotiations")
+        r.fig("not available", o["unavailable"], "negotiations")
         prods = [p for p in n["by_product"] if not product or p["product_id"] == product["id"]][:5]
         if prods:
             r.lines.append("Most negotiated: " + "; ".join(
                 f"{p['name']} ({p['negotiations']}" + (f", avg discount {p['avg_discount_pct']}%" if p["avg_discount_pct"] is not None else "") + ")"
                 for p in prods) + ".")
             for p in prods:
+                r.fig(f"negotiations: {p['name']}", p["negotiations"], "negotiations")
                 r.ev(p["evidence"][:4])
                 if p["avg_discount_pct"] is not None:
                     r.fig(f"avg discount: {p['name']}", p["avg_discount_pct"], "%")
@@ -305,9 +315,16 @@ def _past_decisions(conn, m, q, product, r: R):
         if op:
             r.lines.append(f"{len(op)} sale decision(s) are still waiting for you (pending, deferred or needing clarification):")
             for x in op[:8]:
-                r.lines.append(f"• Decision {x['id']} ({x['status']}, created {x['at']} IST): {qty(x['qty_milli'], x['unit'])} {x['name']} "
-                               f"for {rupees(int(x['total_paise']))}.")
-                r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']})")])
+                na = _NOT_AGREED.get(x["agreement"])
+                if na:  # owner decisions 1 and 2: a quoted / revised price is not an agreed price, and Ask must say so
+                    r.lines.append(f"• Decision {x['id']} ({x['status']}, {na}; created {x['at']} IST): {qty(x['qty_milli'], x['unit'])} "
+                                   f"{x['name']} at the quoted {rupees(int(x['total_paise']))}.")
+                else:
+                    r.lines.append(f"• Decision {x['id']} ({x['status']}, created {x['at']} IST): {qty(x['qty_milli'], x['unit'])} {x['name']} "
+                                   f"for {rupees(int(x['total_paise']))}.")
+                r.fig(f"decision {x['id']} total", int(x["total_paise"]), "paise")
+                r.fig(f"decision {x['id']} quantity", x["qty_milli"], f"milli-{x['unit']}")
+                r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']}{', not agreed' if na else ''})")])
         else:
             r.lines.append("No sale decision is waiting for you right now"
                            + (f" about {product['name']}." if product else " (none pending, deferred or needing clarification)."))
@@ -341,6 +358,8 @@ def _past_decisions(conn, m, q, product, r: R):
         r.fig("rejected decisions", len(rej), "decisions")
         r.fig("confirmed value", sum(int(x["total_paise"]) for x in conf), "paise")
         for x in ds[:6]:
+            r.fig(f"decision {x['id']} total", int(x["total_paise"]), "paise")
+            r.fig(f"decision {x['id']} quantity", x["qty_milli"], f"milli-{x['unit']}")
             r.lines.append(f"• {x['day']}: {x['status']} {qty(x['qty_milli'], x['unit'])} {x['name']} for {rupees(int(x['total_paise']))}"
                            + (f" (by {x['by_name']})" if x["by_name"] else "") + ".")
             r.ev([ev("decision", x["id"], f"decision {x['id']} {x['status']} on {x['day']}")])
@@ -418,9 +437,15 @@ def _low_stock(conn, b: str, r: R, seen: set) -> None:
             r.ev([ev("product", p["id"], p["name"])])
 
 
+# migration 0032: an open sale decision whose terms the customer did not accept is never described like an agreed sale
+_NOT_AGREED = {"not_agreed": "Not agreed: price quoted, never accepted by the customer",
+               "revised_unaccepted": "Not agreed: price revised after the agreement, the new price is not accepted yet"}
+
+
 def _open_decisions(conn, b: str, product: dict | None = None) -> list[dict]:
-    """Sale decisions still waiting for the owner (pending, deferred or needs_clarification), oldest first."""
-    return rows(conn, f"""select dd.id, dd.status, p.name, p.unit, dd.qty_milli, dd.total_paise,
+    """Sale decisions still waiting for the owner (pending, deferred or needs_clarification), oldest first, with whether the
+    customer agreed to their terms (`agreement`)."""
+    return rows(conn, f"""select dd.id, dd.status, p.name, p.unit, dd.qty_milli, dd.total_paise, dd.agreement,
                                  to_char(dd.created_at at time zone '{A.TZ}', 'YYYY-MM-DD HH24:MI') as at,
                                  floor(extract(epoch from now() - dd.created_at) / 3600)::int age_hours
                           from sd.decisions dd join sd.products p on p.business_id = dd.business_id and p.id = dd.product_id
@@ -439,7 +464,8 @@ def _attention(conn, m, q, product, r: R):
                        + (f"; {len(bot['expired'])} are past 48 hours and can no longer be recorded" if bot["expired"] else "") + ".")
         r.fig("open decisions", bot["open_decisions"], "decisions")
         for x in _open_decisions(conn, b)[:5]:  # every open decision is citable, not only the ageing ones
-            r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']}, {x['age_hours']} h)")])
+            r.ev([ev("decision", x["id"], f"decision {x['id']}: {x['name']} ({x['status']}, "
+                                          f"{'not agreed, ' if x['agreement'] != 'agreed' else ''}{x['age_hours']} h)")])
     recs = A.reorder_recommendations(conn, b, 14)
     urgent = [x for x in recs if x["days_of_cover"] is not None and x["days_of_cover"] < 2]
     if urgent:
@@ -486,6 +512,9 @@ def _product(conn, m, q, product, r: R):
                        + (f"; about {per['days_of_cover']} days of stock left at that rate." if per["days_of_cover"] is not None else "."))
         r.fig(f"sold ({d} days)", per["sold_milli"], f"milli-{per['unit']}")
         r.fig(f"revenue ({d} days)", per["revenue_paise"], "paise")
+        r.fig(f"orders ({d} days)", per["orders"], "orders")
+        if per["days_of_cover"] is not None:
+            r.fig("days of cover", per["days_of_cover"], "days")
     else:
         r.lines.append(f"I don't have records of any sale of {per['name']} in the last {d} days ({_span(conn, d)}).")
     r.ev([ev("product", per["product_id"], per["name"])] + [ev("order", o, f"order {o}") for o in per["order_ids"][:4]])
@@ -494,6 +523,8 @@ def _product(conn, m, q, product, r: R):
         r.lines.append(f"It was negotiated {neg['negotiations']} time(s)"
                        + (f", average discount {neg['avg_discount_pct']}%" if neg["avg_discount_pct"] is not None else "") + ".")
         r.fig("negotiations", neg["negotiations"], "negotiations")
+        if neg["avg_discount_pct"] is not None:
+            r.fig("avg discount", neg["avg_discount_pct"], "%")
         r.ev(neg["evidence"][:3])
 
 
@@ -540,6 +571,19 @@ def _meeting(conn, m, q, product, r: R):
                       ev("conversation", x["conversation_id"], x["title"] or "meeting")])
         else:
             r.lines.append("No meeting decision has been withdrawn or replaced.")
+        # a withdrawal whose target or intent is unclear (status needs_clarification): a clarification item, never applied
+        unclear = rows(conn, f"""select o.id, o.text, o.conversation_id::text conversation_id, c.title,
+                                        to_char(c.started_at at time zone '{A.TZ}', 'YYYY-MM-DD') as day
+                                 from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id and c.id = o.conversation_id
+                                 where o.business_id = :b and o.kind = 'withdrawal' and o.status = 'needs_clarification'
+                                   and c.redacted_at is null order by c.started_at desc, o.id limit 5""", b=b)
+        if unclear:
+            r.fig("unclear withdrawals", len(unclear), "items")
+            r.lines.append(f"Possible withdrawals that need clarification ({len(unclear)}); nothing was withdrawn by them:")
+            for x in unclear:
+                r.lines.append(f"• [needs clarification] {x['day']} ({x['title'] or 'meeting'}): {x['text'][:160]}")
+                r.ev([ev("meeting_output", x["id"], f"unclear withdrawal in '{x['title'] or 'meeting'}'"),
+                      ev("conversation", x["conversation_id"], x["title"] or "meeting")])
         cur = [o for o in outs if o["kind"] == "decision"][:5]
         if cur:
             r.lines.append("Current meeting decisions: " + "; ".join(f"{o['text'][:120]} ({o['day']})" for o in cur))
@@ -566,16 +610,28 @@ def _meeting(conn, m, q, product, r: R):
         if overdue:
             r.lines.append(f"{len(overdue)} meeting action item(s) are overdue as of {today:%Y-%m-%d} IST:")
             for a in overdue[:8]:
+                r.fig(f"days overdue: {a['text'][:60]}", a["days_overdue"], "days")
                 r.lines.append(f"• {a['text'][:160]} (owner {a['owner'] or 'not stated'}; due {a['due']}, {a['days_overdue']} day(s) overdue; "
                                f"{a['source']['title'] or 'meeting'})")
                 r.ev([ev("meeting_output", a["id"], a["text"][:80]), ev("conversation", a["source"]["conversation_id"], a["source"]["title"] or "meeting")])
         else:
             undated = sum(1 for a in acts if not a["due"])
             vague = [a for a in acts if not a["due"] and a.get("due_text")]
+            r.fig("open action items", len(acts), "items")
+            r.fig("open action items without a date", undated, "items")
+            if vague:
+                r.fig("open action items with a vague deadline", len(vague), "items")
+            for a in acts[:5]:  # the counted items are citable
+                r.ev([ev("meeting_output", a["id"], a["text"][:80]),
+                      ev("conversation", a["source"]["conversation_id"], a["source"]["title"] or "meeting")])
             r.lines.append(f"No meeting action item is overdue as of {today:%Y-%m-%d} IST ({len(acts)} open action item(s), "
                            f"{undated} without a stated date" + (f", of which {len(vague)} with a vague deadline such as "
                                                                   f"“{vague[0]['due_text']}”, which is never counted as overdue"
                                                                   if vague else "") + ").")
+        if blocked:
+            r.fig("action items waiting on a conditional decision", blocked, "items")
+        if held:
+            r.fig("action items blocked by a dependency", held, "items")
         if blocked:  # waiting on a conditional decision: neither open nor overdue (migration 0038)
             r.lines.append(f"{blocked} more action item(s) wait on a conditional decision whose condition is not confirmed; "
                            "they are not counted as open or overdue.")
@@ -655,12 +711,17 @@ def _conditional_line(text_: str, condition: str | None, status: str | None, tit
     verb = re.sub(r"^(?:we(?:'re| are) going to|we(?:'ll| will| shall)|let(?:'s| us)|we(?:'re| are)|we)\s+", "", what, flags=re.I)
     verb = re.sub(r"^going\b", "go", verb, flags=re.I)
     english = verb != what
-    state = ("the condition's outcome is unclear and needs clarification" if status == "needs_clarification"
-             else "the condition has not been confirmed")
+    # every lifecycle status says its true state (round 7): an accepted one is in force, a failed / withdrawn one is not, and
+    # only an open (conditional) one "has not been confirmed"
+    state = {"needs_clarification": "the condition's outcome is unclear and needs clarification, so it is not in force",
+             "accepted": "the condition was later confirmed and the decision accepted, so it is in force",
+             "condition_failed": "the condition was not met, so it is not in force",
+             "withdrawn": "it was withdrawn, so it is not in force"}.get(status or "",
+                                                                         "the condition has not been confirmed, so it is not in force")
     where = f" ({title or 'meeting'})" if title is not None else ""
     head = f"Decided to {verb[:160]} only IF {cond[:160]}" if english and verb else \
         f"Decided \"{(what or text_)[:160]}\" only IF \"{cond[:160]}\""
-    return f"• [conditional decision] {head}; {state}, so it is not in force{where}. Said: \"{text_[:200]}\""
+    return f"• [conditional decision] {head}; {state}{where}. Said: \"{text_[:200]}\""
 
 
 def _unknown(conn, m, q, product, r: R):
@@ -770,6 +831,29 @@ def _referenced(text: str) -> set[tuple[str, str]]:
 _STRUCTURED = re.compile(r"[{}]|^\s*\[|\"\s*:\s*")  # JSON objects, a leading array, "key": value
 
 
+# Lifecycle states the deterministic answer states for an item that is NOT current (round 7). If the answer states one, a
+# rephrasing must still say it (any of the listed wordings): otherwise "[withdrawn] launch the loyalty card in May" can come
+# back as "you decided to launch the loyalty card in May". Presence per state, so a reply that keeps one label but
+# drops another state is rejected too; the deterministic answer is then kept.
+_STATE_LABELS = (
+    (re.compile(r"\[withdrawn\]|\bwithdrawn\b", re.I), re.compile(r"\bwithdrawn\b|\bwithdrew\b|\bdropped\b", re.I)),
+    (re.compile(r"\[replaced\]|\bsuperseded\b", re.I), re.compile(r"\breplaced\b|\bsuperseded\b", re.I)),
+    (re.compile(r"no longer current", re.I), re.compile(r"no longer current|not current|\bhistory\b", re.I)),
+    (re.compile(r"\bonly IF\b|not in force|\[conditional decision\]"),
+     re.compile(r"\bonly if\b|not in force|\bconditional\b|\bcondition\b", re.I)),
+    (re.compile(r"\bNot agreed\b"), re.compile(r"\bnot agreed\b|never accepted|not accepted", re.I)),
+    (re.compile(r"wait on a conditional decision|are blocked by", re.I), re.compile(r"\bblocked\b|\bwait(?:s|ing)? on\b", re.I)),
+    (re.compile(r"\bunverified\b", re.I), re.compile(r"\bunverified\b|not verified|not treated as fact", re.I)),
+    # an ITEM in that state (a decision line's status, a conditional whose outcome is unclear); not the generic header
+    # "(pending, deferred or needing clarification)"
+    (re.compile(r"\(needs_clarification\b|unclear and needs clarification|\[needs clarification\]"), re.compile(r"clarif|unclear", re.I)),
+)
+
+
+def _dropped_states(out: str, answer: str) -> bool:
+    return any(said.search(answer) and not kept.search(out) for said, kept in _STATE_LABELS)
+
+
 def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | None) -> bool:
     """The grounding rules for a rephrased answer (module docstring, step 5). True = acceptable."""
     from . import llm as L
@@ -780,6 +864,8 @@ def check_reply(out: str, intent: str, answer: str, facts: dict, trend: int | No
     src = json.dumps(facts, ensure_ascii=False, default=str)
     if L.unclaimed_actions(out, answer) or L.novel_names(out, src):
         return False  # claims a record changed, or names someone/something absent from the facts (invented or injected)
+    if _dropped_states(out, answer):
+        return False  # a withdrawn / replaced / conditional / not-agreed / blocked / unverified item would read as current
     if _counted(out, nearest=True) - _counted(answer) or _referenced(out) - _referenced(answer):
         return False  # "10 decisions" / "meeting output 594": a count or record id the answer never states for that noun
     #   (every number appearing *somewhere* in the facts is not enough: a decision id or a price can pass for a count)
