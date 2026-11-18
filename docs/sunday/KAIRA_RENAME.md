@@ -37,10 +37,11 @@ Run it: `python scripts/check_branding.py` (summary + any failure), `--list all`
 |---|---|---|
 | user-facing (to rename) | **184** in 57 files | **0** |
 | user-facing, allowed (listed) | 6 in 3 files | 6 in 3 files |
-| compatibility | 2,055 | 2,212 (new rename notes and tests quote paths, routes and env vars) |
-| internal | 190 | see the script (`--json`); grows with the new tests and the check script itself |
-| historical | 385 | 385 + rename notes + this record |
-| weekday | 48 | 48 (unchanged) |
+| compatibility | 2,055 | 2,245 (rename notes, new tests and this record quote paths, routes, env vars, demo logins) |
+| internal | 190 | 321 (+94 the check script itself, +the new branding tests, which must name "Sunday" to test its absence) |
+| historical | 385 | 512 (+32 rename-note words, +95 this record) |
+| weekday | 48 | 52 (the same 48 + 4 lines in the new branding tests that mention the weekday) |
+| total | 2,868 in 261 files | 3,136 in 258 files |
 
 The 184 user-facing occurrences before the rename, by area: Kaira web (`apps/sunday/app`, `components`, `lib`) 36,
 backend strings (`secondseat/sunday/*`, `routers/sunday_memory.py`) 16, scripts output (`env_check.py`, `seed_sunday.py`)
