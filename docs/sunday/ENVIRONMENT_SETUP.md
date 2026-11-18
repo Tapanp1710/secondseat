@@ -250,7 +250,11 @@ local speech recognition:
 
 ### 6b. Optional local encoder and trained heads (rounds 5-6)
 The Ask model layer and the opt-in meeting proposer use a local sentence encoder (multilingual-e5, MIT, int8 ONNX) plus
-small trained heads. Both are optional. Without them, Kaira uses its rules, and every test passes in both modes.
+small trained heads. Both are optional. Without them, Kaira uses its rules. The test suite gives the same results in
+all three modes (encoder on with heads built, `SUNDAY_EMBED=off`, heads absent), except for mode-specific skips. One
+known red test fails identically in every mode: the sealed blind5 negotiation floor (12 against a limit of 11). It is an
+expected incompatibility with the round-6 unidentified-voice policy; see FINAL_TEST_REPORT.md Part R6.1 and
+`tests/test_sunday_r61_blind5_policy_compat.py`.
 **No model weights are kept in git** (round 6): the heads are built locally by a committed, deterministic script.
 
 1. Install the packages: `pip install -r apps/api/requirements-intel.txt` (onnxruntime, tokenizers, huggingface_hub).
