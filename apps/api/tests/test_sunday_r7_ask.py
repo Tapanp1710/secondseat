@@ -619,3 +619,22 @@ def test_an_unclear_withdrawal_is_a_clarification_item_in_the_history_answer(app
     assert any(ln.startswith("• [needs clarification]") and "drop the okapi thing" in ln for ln in lines), out["answer"]
     assert not any(ln.startswith("• [withdrawn]") and "okapi loyalty card" in ln for ln in lines), out["answer"]
     assert any(e["type"] == "meeting_output" and "unclear withdrawal" in e["label"] for e in out["evidence"])
+
+
+def test_without_the_ask_artifact_the_encoder_is_never_loaded(tmp_path):
+    """Round 7 measurement: with no ask_intent artifact (the out-of-the-box configuration) Ask is rules-only, yet the ONNX
+    encoder session was still loaded on the first question (~1.5 s, ~400 MB) because model_available() asked the encoder
+    first. The head is checked first now; same answer, no load."""
+    import os
+    import subprocess
+    import sys
+    code = ("from secondseat.sunday import encoder, intent, lang as NL\n"
+            "assert intent.model_available() is False\n"
+            "assert intent.model_proba(NL.normalise('kal kitna becha?')) is None\n"
+            "print('LOADED' if encoder._states else 'NOT_LOADED')\n")
+    env = {**os.environ, "SUNDAY_MODEL_DIR": str(tmp_path), "PYTHONIOENCODING": "utf-8"}
+    env.pop("SUNDAY_EMBED", None)
+    out = subprocess.run([sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parents[1]), env=env,
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-800:]
+    assert out.stdout.strip().endswith("NOT_LOADED"), out.stdout

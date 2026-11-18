@@ -1017,7 +1017,9 @@ def _load_model() -> dict | None:
 
 def model_available() -> bool:
     from . import encoder
-    return encoder.available() and _load_model() is not None
+    # the (small) head first: without it the encoder is useless here, and loading the ONNX session costs ~1.5 s and ~400 MB
+    # (round 7 measurement); same boolean either way
+    return _load_model() is not None and encoder.available()
 
 
 def model_status() -> dict:
