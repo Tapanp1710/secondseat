@@ -271,3 +271,11 @@ def test_model_never_picks_one_of_two_joined_topics():
     p[IC.MODEL_CLASSES.index("none")] = 0.1
     out = IC.combine(r, p, 0.2, 0.05)
     assert out.intent == "clarify" and len(out.options) >= 2 and out.source == "rules"
+
+
+def test_prefilter_without_an_artifact_filters_nothing(model_dir):
+    # defect (round 6): with no artifact built, the prefilter multiplied by a missing head (ValueError in matmul); the
+    # fake-classifier validator tests of test_sunday_r5_meeting_classifier failed in the artifacts-absent suite run
+    assert MC._st()["Wh"] is None
+    p = MC.prefilter(["We go with Jaipur.", "Okay."])
+    assert p.shape == (2, len(MC.CLASSES)) and (p >= 1).all()

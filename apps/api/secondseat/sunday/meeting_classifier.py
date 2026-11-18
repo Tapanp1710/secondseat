@@ -179,7 +179,9 @@ def prefilter(texts: list[str]) -> np.ndarray:
     which sentences are worth embedding, so the encoder cost stays bounded on long meetings."""
     if not texts:
         return np.zeros((0, len(CLASSES)), np.float32)
-    Wh = _override["Wh"] if _override else _st()["Wh"]
+    Wh = _override.get("Wh") if _override else _st()["Wh"]
+    if Wh is None:  # no n-gram head (no artifact; only reachable with a substituted predict): filter nothing
+        return np.ones((len(texts), len(CLASSES)), np.float32)
     return softmax(features(texts, "h") @ Wh)
 
 
