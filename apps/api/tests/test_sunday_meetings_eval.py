@@ -51,6 +51,35 @@ CATEGORIES = ("decisions", "actions", "owners", "deadlines", "open_questions")
 # truth["conditional"] (by utterance id; decision_alt applies) and never in "decisions". A set without a "conditional" key has
 # no conditional gold, so a conditional predicted there counts as a false positive.
 COND = "conditional"
+# R6: blockers / dependencies ("we can't launch until the fabric arrives", "tab tak nahi jab tak ...") are scored by utterance
+# against truth["blockers"] in the meetings that label them (a meeting without the key has no blocker gold and is not scored);
+# the link to what a blocker blocks is reported as blocker_links_ok / blocker_links_n.
+BLOCK = "blockers"
+# R6 owner policy: a vague or relative deadline ("end of month", "end of week", "next week", "agle hafte") gives no due date;
+# the expression is kept as due_text. Older sets labelled some of these with a computed date; the policy overrides those
+# labels here (the fixture files are never edited). (meeting id, utterance) -> the expression, which must appear in that
+# utterance for the override to apply.
+POLICY_DUE_OVERRIDES = {
+    ("m05", 4): "by end of week",            # dev (eval): "Anita, can you prepare the stock transfer list by end of week?"
+    ("m09", 3): "by end of month",           # dev (eval): "I'll reconcile the November returns by end of month."
+    ("m20", 2): "by the end of the month",   # dev (eval): "I'll send the GST summary by the end of the month."
+    ("d6-16", 4): "by the end of the month",  # dev6
+    ("c7-04", 7): "by the end of the month",  # dev7
+    ("c7-24", 6): "end of the month lopala",  # dev7
+    ("c8-24", 8): "end of the month lopala",  # dev8
+    ("c9-08", 9): "by the end of the month",  # dev9
+}
+
+
+def _labels(m: dict, key: str) -> list[dict]:
+    """truth[key] actions with the R6 deadline policy applied (see POLICY_DUE_OVERRIDES)."""
+    out = []
+    for a in m["truth"].get(key, []):
+        exp = POLICY_DUE_OVERRIDES.get((m["id"], a["u"]))
+        if exp is not None and exp.lower() in m["utterances"][a["u"] - 1][1].lower():
+            a = {**a, "due": None, "due_text": exp}
+        out.append(a)
+    return out
 
 # Minimum precision / recall per category on this set. Set from the measured values (see the module docstring for how
 # to print them) with a small margin; a drop below means extraction regressed. Owners and deadlines must also never be
@@ -145,7 +174,7 @@ def evaluate(m: dict) -> dict:
     out, t = run(m), m["truth"]
     texts = {i + 1: text for i, (_, text) in enumerate(m["utterances"])}
     speakers = {spk for spk, _ in m["utterances"] if spk}
-    c = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND,)}
+    c = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND, BLOCK)}
     problems: list[str] = []
 
     def prf(cat, pred: set, gold: set, optional: set = frozenset()):
@@ -214,13 +243,25 @@ def evaluate(m: dict) -> dict:
     c[COND]["fn"] += len(gold_c - hit_c)
     problems.extend(f"conditional FP u{u}: {texts[u]}" for u, g in sorted(pred_c.items()) if g is None)
     problems.extend(f"conditional FN u{u}: {texts[u]}" for u in sorted(gold_c - hit_c))
-    gold_a = {a["u"]: a for a in t["actions"]}
-    opt_a = {a["u"]: a for a in t.get("actions_optional", [])}
+    gold_a = {a["u"]: a for a in _labels(m, "actions")}
+    opt_a = {a["u"]: a for a in _labels(m, "actions_optional")}
     pred_a: dict[int, list[dict]] = {}
     for a in out["action_items"]:
         pred_a.setdefault(a["utterance_id"], []).append(a)
     prf("actions", set(pred_a), set(gold_a), set(opt_a))
     prf("open_questions", {q["utterance_id"] for q in out["open_questions"]}, set(t["open_questions"]), set(t.get("questions_optional", [])))
+    blocker_links_ok = blocker_links_n = 0
+    if BLOCK in t:  # R6: blockers / dependencies, by utterance; the link to what is blocked is reported separately
+        pred_b = {b["utterance_id"]: b for b in out.get("blockers", [])}
+        gold_b = {b["u"]: b for b in t[BLOCK]}
+        prf(BLOCK, set(pred_b), set(gold_b))
+        for u, g in gold_b.items():
+            if g.get("blocks") is not None and u in pred_b:
+                blocker_links_n += 1
+                got = (pred_b[u].get("blocks") or {}).get("utterance_id")
+                blocker_links_ok += got == g["blocks"]
+                if got != g["blocks"]:
+                    problems.append(f"blocker link u{u}: want u{g['blocks']}, got u{got}")
 
     invented_owner = invented_due = wrong_owner = wrong_due = 0
     for u, preds in pred_a.items():
@@ -237,6 +278,7 @@ def evaluate(m: dict) -> dict:
                 invented_due += 1
                 problems.append(f"invented deadline {p['due']} (none stated) u{u}: {texts[u]}")
     owner_ok = due_ok = matched_a = 0
+    rel_n = rel_hit = 0  # R6: relative deadlines (gold due_text) whose expression the prediction keeps as due_text
     for u, label in gold_a.items():
         if u not in pred_a:
             continue
@@ -244,6 +286,11 @@ def evaluate(m: dict) -> dict:
         matched_a += 1
         owner_ok += p["owner"] == label["owner"]
         due_ok += p["due"] == label["due"]
+        if label.get("due_text"):
+            rel_n += 1
+            rel_hit += bool(p.get("due_text"))
+            if not p.get("due_text"):
+                problems.append(f"due_text missed (want {label['due_text']!r}) u{u}: {texts[u]}")
         for cat, key in (("owners", "owner"), ("deadlines", "due")):
             want, got = label[key], p[key]
             if want is not None and got == want:
@@ -259,7 +306,8 @@ def evaluate(m: dict) -> dict:
                     wrong_due += key == "due"
                     problems.append(f"{key} wrong (want {want}, got {got}) u{u}: {texts[u]}")
     return {"counts": c, "invented_owner": invented_owner, "invented_due": invented_due, "wrong_owner": wrong_owner,
-            "wrong_due": wrong_due, "problems": problems,
+            "wrong_due": wrong_due, "problems": problems, "relative_due_n": rel_n, "relative_due_hit": rel_hit,
+            "blocker_links_ok": blocker_links_ok, "blocker_links_n": blocker_links_n,
             "reversed_kept": sorted(set(t.get("reversed", [])) & {d["utterance_id"] for d in out["decisions"]}),
             "false_active": sum(1 for g in pred_d.values() if g is None), "evidence_ok": evidence_ok, "evidence_n": len(hit),
             "lifecycle_ok": lifecycle_ok, "lifecycle_n": lifecycle_n, "unsupported": unsupported,
@@ -269,20 +317,22 @@ def evaluate(m: dict) -> dict:
 
 @lru_cache(maxsize=16)
 def totals(which: str = "dev") -> dict:
-    tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND,)}
+    tot = {k: {"tp": 0, "fp": 0, "fn": 0} for k in CATEGORIES + (COND, BLOCK)}
     agg = {"invented_owner": 0, "invented_due": 0, "wrong_owner": 0, "wrong_due": 0, "reversed_kept": 0, "false_active": 0,
+           "relative_due_n": 0, "relative_due_hit": 0, "blocker_links_ok": 0, "blocker_links_n": 0,
            "evidence_ok": 0, "evidence_n": 0, "lifecycle_ok": 0, "lifecycle_n": 0, "unsupported": 0, "owner_ok": 0, "due_ok": 0,
            "matched_actions": 0, "strict_tp": 0, "pred_decisions": 0, "gold_decisions": 0}
     per = {}
     for m in meetings(which):
         e = evaluate(m)
         per[m["id"]] = e
-        for k in CATEGORIES + (COND,):
+        for k in CATEGORIES + (COND, BLOCK):
             for f in ("tp", "fp", "fn"):
                 tot[k][f] += e["counts"][k][f]
         for k in ("invented_owner", "invented_due", "wrong_owner", "wrong_due", "false_active", "evidence_ok", "evidence_n",
                   "lifecycle_ok", "lifecycle_n", "unsupported", "owner_ok", "due_ok", "matched_actions", "strict_tp",
-                  "pred_decisions", "gold_decisions"):
+                  "pred_decisions", "gold_decisions", "relative_due_n", "relative_due_hit", "blocker_links_ok",
+                  "blocker_links_n"):
             agg[k] += e[k]
         agg["reversed_kept"] += len(e["reversed_kept"])
     scores = {}
@@ -420,7 +470,12 @@ def report(which: str) -> dict:
             "evidence_attribution": ratio(t["evidence_ok"], t["evidence_n"]), "lifecycle_accuracy": ratio(t["lifecycle_ok"], t["lifecycle_n"]),
             "false_active_decisions": t["false_active"], "withdrawn_retained": t["reversed_kept"],
             "invented_owners": t["invented_owner"], "invented_deadlines": t["invented_due"], "unsupported_decisions": t["unsupported"],
-            "open_question_P": sc["open_questions"]["precision"], "open_question_R": sc["open_questions"]["recall"]}
+            "open_question_P": sc["open_questions"]["precision"], "open_question_R": sc["open_questions"]["recall"],
+            # R6: relative deadlines kept as due_text (gold due_text present), blockers by utterance and their links
+            "relative_due_R": ratio(t["relative_due_hit"], t["relative_due_n"]),
+            "blocker_P": sc[BLOCK]["precision"] if sc[BLOCK]["tp"] + sc[BLOCK]["fp"] + sc[BLOCK]["fn"] else None,
+            "blocker_R": sc[BLOCK]["recall"] if sc[BLOCK]["tp"] + sc[BLOCK]["fp"] + sc[BLOCK]["fn"] else None,
+            "blocker_links": ratio(t["blocker_links_ok"], t["blocker_links_n"])}
 
 
 if __name__ == "__main__":

@@ -128,9 +128,19 @@ _ORD_RE = re.compile(r"\bthe\s+(" + "|".join(sorted(map(re.escape, _ORD_WORDS), 
 
 def _ordinals_to_digits(s: str) -> str:
     return _ORD_RE.sub(lambda m: f"the {_ORD_WORDS[m.group(1).lower()]}th", s)
-_EOW = re.compile(r"\b(end of (?:the )?week|eow)\b", re.I)
-_EOM = re.compile(r"\b(end of (?:the )?month|eom)\b", re.I)
-_NEXTWEEK = re.compile(r"\b(?:next week|agle hafte|vachhe vaaram)\b", re.I)
+# R6 (owner policy): vague or relative deadlines ("next week", "agle hafte", "soon", "end of month", "vachhe vaaram", "this
+# week", "jaldi", "before Diwali") pin no day. They give no `due` date (never a made-up one, so never overdue); the expression is
+# kept verbatim as `due_text`. Only expressions that pin a day ("Friday", "kal", "the 28th", "in two days") give `due`.
+_VAGUE_DUE = re.compile(
+    r"\b(?:(?:sometime|some time|latest by|by|before|within|till|until|in)\s+)?(?:(?:the\s+)?(?:end of (?:the\s+)?(?:week|month)|"
+    r"(?:week|month)[- ]end)|eow|eom|month[- ]end|(?:next|this|the coming|coming) (?:week|month)|"
+    r"(?:agle|agla|agli|agale|is|isi|iss) (?:hafte|hafta|mahine|mahina)|mahine ke (?:aakhir|ant|end)|hafte ke (?:aakhir|end)|"
+    r"(?:vachhe|vache|vacche|vachche|vachey|ee|i) (?:vaaram|varam|nela)\w*|nela chivara|the week after next|"
+    r"(?:this|next|is|agle|ee|i|vachhe) weekend|weekend (?:pe|par|tak|lo)|"
+    r"(?<!as )soon(?! as)|as soon as possible|asap|shortly|jaldi(?: se| hi)?|tvaraga|twaraga|tondaraga|"
+    r"(?:before |after )?(?:diwali|deepavali|holi|eid|pongal|sankranti|sankranthi|dussehra|dasara|navratri|ugadi|rakhi|onam)"
+    r"(?: (?:ke baad|se pehle|tak|lopu|lopala|varaku|tarvata))?)"
+    r"(?:\s+(?:tak|lo|lopala|lopu|varaku|mein|ke andar|itself))?\b", re.I)
 _PREP = re.compile(r"\b(by|before|on|until|due|for)\s+(?:the\s+)?$", re.I)
 _POSTP = re.compile(r"^\s*(?:tak|lopala|lopu|varaku)\b", re.I)  # Hindi/Telugu postpositions: "Friday tak" = by Friday
 
@@ -228,6 +238,8 @@ _COMMIT_ELLIPTIC = re.compile(r"(?:^|[,;]\s*)(?:(?:ok|okay|sure|yes|yeah|on it|d
 _COMMIT_TE = re.compile(r"(?<![A-Za-z])[a-z]+(?:stanu|sthanu)\b|\b(?:chepta|cheptha|chesta|chestha|pampista|matladata|chusta|"
                         r"isthaa|ista|adugutha|adigi chepta|confirm chesta|update chesta)\b")  # Telugu 1st person future without "nenu": "pampistanu"
 _NOT_COMMIT_XL = re.compile(r"\b(?:nahi|nahin|mat)\s+(?:\w+\s+)?(?:dunga|dungi|karunga|karungi|lunga|lungi)\b|"
+                            # R6: a commitment quoted to refuse it ("Dekh leta hoon nahi, baat karo": not "I'll look", talk)
+                            r"\b\w+\s+(?:leta|leti|deta|deti|karta|karti|dunga|dungi|lunga|lungi)\s+(?:h(?:oo|u)n\s+)?(?:nahi|nahin)\b|"
                             r"\b(?:soch|dekh)(?:unga|ungi)\b|"  # "nahi dunga" (refusal), "sochunga" (I'll think)
                             + _REPORTED, re.I)  # "Rahul ne kaha woh dunga": someone else's promise, not the speaker's
 _WE = re.compile(r"\b(we'll|we will)\b", re.I)
@@ -235,14 +247,20 @@ _NOT_COMMIT = re.compile(r"\b(i'll|we'll|i will|we will|let me)\s+(be honest|see
                          # a group deferral is not a task: "Not now, we'll look at shipping fees in January"
                          r"\b(?:we'll|we will)\s+(?:discuss|revisit|talk about|decide|come back to)\b|"
                          r"^\W*(?:not now|not yet|abhi nahi|later)\b.*\b(?:we'll|we will)\b|"
-                         r"\b(i'm|i am|we're|we are) going to be\b", re.I)
+                         r"\b(i'm|i am|we're|we are) going to be\b|"
+                         # R6: answering later is a deferral, not a task ("I'll tell you after I see the cost sheet")
+                         r"\b(?:i'll|i will)\s+(?:tell|let)\s+(?:you|u)(?:\s+know)?\s+(?:after|once|when)\s+(?:i|we)\b|"
+                         r"^\W*(?:(?:ok|okay|haan|sare|avunu)\W+)*(?:nenu|main|i'll|i will)\s+(?:kuda\s+|bhi\s+|also\s+)?"
+                         r"(?:vasta|vastanu|vastha|vasthanu|aaunga|aaungi|aa jaunga|aa jaungi|come|join|be there)\s*(?:too|also)?\s*[.!]?\s*$|"
+                         r"\b\w+(?:aka|aaka|ayyaka)\s+(?:\w+\s+)?(?:chepta|cheptha|cheptanu|chepthanu)\b", re.I)
 _REQUEST = re.compile(r"\b(can|could|would|will) (?:you|someone|somebody|anyone|one of you)\b|\bplease\b|\baction item\b|"
                       r"\bfollow[- ]?up\b|\bto[- ]do\b", re.I)
 # a question that is really a request ("Could someone ping the vendor today?" has no owner)
 _YOU_REQ = re.compile(r"\b(can|could|would|will) (?:you|someone|somebody|anyone|one of you)\b|\bplease\b", re.I)
 # requests: questions ("kya aap ... kar sakte hain?", Telugu "-galava") and polite forms ("dijiye") are requests to someone
 _REQ_XL_ASK = re.compile(r"\bkya (?:aap|tum)\b.*\b(?:sakte|sakti|sakoge|sakogi|karenge|karengi|karoge|karogi)\b|"
-                         r"\b(?:dena|dijiye|dijiyega)\b|\b\w+(?:galava|galara|galaru)\b", re.I)
+                         r"(?<!nahi )(?<!nahin )(?<!mat )\b(?:dena|dijiye|dijiyega)\b(?!\s+(?:hai|hain|tha|thi|hoga|hogi|padega|padegi|"
+                         r"padta|chahiye))|\b\w+(?:galava|galara|galaru)\b", re.I)
 # bare imperatives (Telugu "cheyandi", Hindi "bhej do", "final kar do", "bhejo"): like English ones, a task only when addressed
 # by name or given a deadline; "Totes pe bees percent kar do" is a directive about what the business does, not a task
 _IMP_XL = re.compile(r"\b(?:cheyandi|cheyyandi|cheyyi|pampandi|ivvandi|pettandi|chudandi|cheppandi)\b|"
@@ -265,6 +283,9 @@ _OBLIGE = re.compile(r"\b(needs? to|has to|have to|must|is due|are due|deadline|
 # (it then has no owner: the name is not verified as someone in the meeting)
 # Telugu obligatives ("photos upload cheyali", must be done): a task only with a stated deadline
 _OBLIGE_TE = re.compile(r"\b(?:cheyy?|pamp|ivv|pett|march|teey|chud|chood|raay|kon|adag)a?ali\b", re.I)
+# R6: "I'll need the shirt samples by Monday, otherwise no shoot": what the speaker needs from others is not an obligation
+# (nobody is assigned; it states a dependency)
+_NEED_SELF = re.compile(r"\b(?:i|i'll|i will|i'd|we'll|we will|mujhe|naaku)\s+(?:also\s+)?(?:need|needs|chahiye|kavali)\b", re.I)
 # "Someone needs to brief the photographer", "Kisi ko supplier se baat karni hai": a task with no owner, even without a deadline
 _SOMEONE = re.compile(r"\bkoi\b(?:\s+\w+){1,8}\s+(?:de|kar de|daal de|bhej de|likh de|kare|karein|le)\s*[.!]?$|"
                       r"\b(?:someone|somebody|one of us|kisi ko|kisi ne|evaro okaru|evaraina)\b.*\b(?:needs? to|has to|have to|must|"
@@ -423,7 +444,19 @@ def _key(s: str) -> str:
 
 
 def _sentences(text: str) -> list[str]:
-    return [p.strip() for p in _SPLIT.split(" ".join(text.split())) if p.strip()]
+    out = [p.strip() for p in _SPLIT.split(" ".join(text.split())) if p.strip()]
+    # R6: "Only if Linen Mills says more than three weeks. Then we order a hundred metres from Erode." is one conditional
+    # statement: a bare condition and the "then" sentence right after it stay together
+    k = 0
+    while k + 1 < len(out):
+        if _BARE_COND.match(out[k]) and "," not in out[k] and _THEN_OPEN.match(out[k + 1]):
+            out[k:k + 2] = [out[k] + " " + out[k + 1]]
+        k += 1
+    return out
+
+
+_BARE_COND = re.compile(r"^\W*(?:only\s+)?(?:if|agar|unless)\b[^?]*[.!]$", re.I)
+_THEN_OPEN = re.compile(r"^\W*(?:then|toh|to|appudu)\b", re.I)
 
 
 def _mk(y: int, m: int, d: int):
@@ -451,6 +484,8 @@ def _candidates(s: str, today: _dt.date):
             if d:
                 c.append((m.start(), m.end(), d))
     for m in _WEEKDAY.finditer(s):
+        if re.search(r"\b(?:har|every|each|prathi|prati)\s+$", s[max(0, m.start() - 8):m.start()], re.I):
+            continue  # R6: "har Monday bhejunga" recurs: it states no single deadline
         wd = _WD[m.group(2).lower()]
         if m.group(1):
             d = today + _dt.timedelta(days=7 - today.weekday() + wd)
@@ -481,22 +516,30 @@ def _candidates(s: str, today: _dt.date):
             c.append((m.start(1) if m.group(1) else m.start(2), m.end(), d))
     for m in _TODAY.finditer(s):
         c.append((m.start(), m.end(), today))
-    for m in _EOW.finditer(s):
-        c.append((m.start(), m.end(), today + _dt.timedelta(days=(4 - today.weekday()) % 7)))
-    for m in _EOM.finditer(s):
-        c.append((m.start(), m.end(), _dt.date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])))
-    for m in _NEXTWEEK.finditer(s):
-        c.append((m.start(), m.end(), today + _dt.timedelta(days=7)))
     return c
 
 
 def _due(s: str, today: _dt.date):
+    """The exact date a sentence pins (ISO), else None. Vague expressions never give a date (see _VAGUE_DUE, _due_text)."""
     ns = _ordinals_to_digits(_norm(s))
     c = _candidates(ns, today)
     if not c:
         return None
     pref = [x for x in c if _PREP.search(ns[max(0, x[0] - 14):x[0]]) or _POSTP.match(ns[x[1]:x[1] + 10])]
     return min(pref or c, key=lambda x: x[0])[2].isoformat()
+
+
+def _due_text(s: str) -> str | None:
+    """A vague / relative deadline, verbatim from the sentence ("sometime next week", "agle hafte tak", "jaldi"), else None."""
+    m = _VAGUE_DUE.search(_norm(s))
+    return m.group(0).strip() if m else None
+
+
+@lru_cache(maxsize=8192)
+def _when(s: str, today: _dt.date) -> tuple[str | None, str | None]:
+    """(due, due_text): an exact date when the sentence pins one, otherwise the vague expression it states (due stays None)."""
+    d = _due(s, today)
+    return (d, None) if d else (None, _due_text(s))
 
 
 def is_unknown(name) -> bool:
@@ -1969,15 +2012,125 @@ def _model_actions(sents: list[dict], actions: list[dict], seen: set, today: _dt
         owner, ev = _addressee(s["text"]), "addressed"
         if owner is None and not is_unknown(s["spk"]) and _FIRST_SG.search(s["n"]) and not _WE.search(s["n"]):
             owner, ev = s["spk"], "speaker"
-        due = _due(s["text"], today) if _deadline_stated(s["n"]) else None
+        due, due_text = _when(s["text"], today) if _deadline_stated(s["n"]) else (None, None)
         if owner is None:
             continue  # an ownerless task stays with the rules (they add one only with an obligation and a stated deadline)
         s["act"], s["act_addressed"], s["model_act"] = True, ev == "addressed" and owner is not None, True
         if (_key(s["text"]), owner) not in seen:
             seen.add((_key(s["text"]), owner))
             actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev if owner else None, "due": due,
-                            "utterance_id": s["uid"], "speaker": s["spk"], "status": "open", "_s": s})
+                            "due_text": due_text, "utterance_id": s["uid"], "speaker": s["spk"], "status": "open", "_s": s})
     actions.sort(key=lambda a: a["_s"]["i"])
+
+
+_PHONE_ASIDE = re.compile(r"\[(?:phone|call|mobile)[^\]]*\]", re.I)
+_ASIDE_LINE = re.compile(r"\b(?:call (?:you )?back|one sec|hold on|hello|bolo|cheppandi|baad mein karta|baad mein call)\b", re.I)
+
+
+# ───────────── blockers and dependencies (R6, owner policy) ─────────────
+# A line stating that a task or decision cannot proceed until something else happens: "So can't buy till we get cash", "he won't
+# sign till he gets our GST certificate", "We can't launch without that fabric", "otherwise no shoot", "Exception ka logic tab tak
+# nahi ban sakta jab tak ... na kare", "jab tak naya chuna nahi aata, indigo band", "dono aa jaayenge tabhi production start, usse
+# pehle nahi", "Adi vachhe varaku rust cheyyalemu", "Photos lekunda print avvadu". It is kept with its evidence and what it waits
+# on (verbatim), and linked to the task or decision it blocks when that is clear (the nearest earlier one within three turns
+# sharing a topic word, else the one in the turn right before). A blocked task is never open or overdue (status "blocked").
+# Questions, conditions of a conditional decision ("only if ...") and reported speech are not blockers.
+_BLOCKER_PATTERNS = [
+    # English: a negated ability / will plus until / without / before
+    re.compile(r"\b(?:can't|cant|cannot|can not|won't|will not|couldn't|unable to|not able to|no way (?:to|we can))\s+"
+               r"(?:\w+\s+){0,5}?(?:till|until|unless|without|before)\s+(?P<w>[^.;!?]+)", re.I),
+    re.compile(r"\b(?:waiting (?:for|on)|blocked (?:by|on)|held up by|stuck (?:on|until|till)|depends on|dependent on)\s+"
+               r"(?P<w>[^.;!?]+)", re.I),
+    re.compile(r"(?P<w>[^.;!?]*?),?\s*\botherwise no\s+\w+", re.I),
+    re.compile(r"\b(?:can't|cannot|won't)\s+(?:\w+\s+){0,3}?(?:till|until) then\b(?P<w>)", re.I),
+    # Hindi: "tab tak nahi ... jab tak ...", "jab tak ... nahi ...", "... tabhi ..., usse pehle nahi", "nahi ho payega"
+    re.compile(r"\btab tak\b[^.;!?]*?\b(?:nahi|nahin|mat)\b[^.;!?]*?\bjab tak\s+(?P<w>[^.;!?]+)", re.I),
+    re.compile(r"\bjab tak\s+(?P<w>[^,.;!?]*?\b(?:nahi|nahin|na)\b[^,.;!?]*)", re.I),
+    re.compile(r"(?P<w>[^.;!?]*?)\btabhi\b[^.;!?]*?\b(?:usse|isse|uske|iske)\s+pehle\s+(?:nahi|nahin)\b", re.I),
+    re.compile(r"\b(?:\w+\s+)?(?:ke baad hi|aane ke baad hi|milne ke baad hi)\b(?P<w>)", re.I),
+    re.compile(r"(?P<w>[^.;!?]*?)\b(?:nahi|nahin)\s+ho\s+(?:payega|paayega|payegi|paayegi|sakta|sakti|sakega|sakegi)\b", re.I),
+    # Telugu: "<X> vachhe varaku ... cheyyalemu / cheyyakudadu", "<X> lekunda ... avvadu", "<X> taruvata ne ..."
+    re.compile(r"(?P<w>[^,.;!?]*?\b(?:vachhe|vache|vacche|ayye|ayyedaaka|aye|ichhe|iche|chese)\s+varaku)\b[^.;!?]*?"
+               r"\b\w*(?:lemu|lenu|ledu|kudadu|koodadu|avvadu|kaadu|vaddu|oddu)\b", re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?\blekunda)\b[^.;!?]*?\b\w*(?:avvadu|kaadu|ledu|lemu|kudadu|avvavu)\b", re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?\b(?:taruvata|tarvata|tarvate)\s+ne)\b", re.I),
+    re.compile(r"\bnot (?:until|till|before)\s+(?P<w>[^.;!?]+)", re.I),
+    re.compile(r"\bnothing (?:moves|happens|starts|ships)\b(?P<w>)", re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?\b\w+\s+(?:ke\s+)?bina)\b[^.;!?]*?\b(?:nahi|nahin)\b", re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?\b\w+(?:kapote|kapothe|lekapote|lekapothe))\b[^.;!?]*?\b\w*(?:lem|lemu|ledu|aru|kudadu|avvadu)\b",
+               re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?)\bgaani\b[^.;!?]*?\b\w*(?:lem|lemu|ledu|kudadu|avvadu)\b", re.I),
+    re.compile(r"\b(?:appatidaka|appati varaku|appatidaaka)\b[^.;!?]*?\b\w*(?:lem|lemu|ledu|kudadu|avvadu|oddu)\b(?P<w>)", re.I),
+    re.compile(r"(?P<w>[^,.;!?]*?\b\w+(?:aka|aaka)\s+ne)\b", re.I),
+]
+_NOT_BLOCKER = re.compile(r"^\W*(?:only if|if|agar|unless)\b|\bwhat if\b", re.I)
+
+
+# a cheap keyword test first: the patterns above scan clause starts and are only run on sentences that can match
+_BLOCKER_HINT = re.compile(r"\b(?:till|until|unless|without|before|otherwise|waiting|blocked|held up|stuck|depends|dependent|"
+                           r"tab tak|jab tak|tabhi|ke baad hi|nahi ho|nahin ho|varaku|lekunda|taruvata|tarvata|tarvate|nothing|bina|"
+                           r"gaani|appatidaka|appati|appatidaaka)\b|\w(?:kapote|kapothe|aka ne|aaka ne)\b", re.I)
+
+
+def _blocker(s: dict) -> str | None:
+    """What the sentence says it waits on (verbatim, may be ""), or None when it states no blocker."""
+    if s["q"]:
+        return None
+    return _blocker_n(s["n"])
+
+
+@lru_cache(maxsize=8192)
+def _blocker_n(n: str) -> str | None:
+    if not _BLOCKER_HINT.search(n) or _NOT_BLOCKER.search(n) or _REPORTED_RE.search(n) or _HYPO_JOKE.search(n):
+        return None
+    for rx in _BLOCKER_PATTERNS:
+        m = rx.search(n)
+        if m:
+            w = (m.group("w") or "").strip(" ,;-—")
+            return w[:200]
+    return None
+
+
+def _blockers(sents: list[dict], actions: list[dict], cands: list[dict]) -> list[dict]:
+    out, seen_u = [], set()
+    acts = {id(a["_s"]): a for a in actions}
+    for s in sents:
+        if s["uid"] in seen_u:
+            continue
+        w = _blocker(s)
+        if w is None:
+            continue
+        seen_u.add(s["uid"])
+        # what it blocks: a task or current decision in the three turns before (or this turn, earlier), about the same thing
+        # (a shared topic word or word form), else the one in the turn right before
+        pool = []
+        lo = s["i"]
+        while lo > 0 and s["u"] - sents[lo - 1]["u"] <= 3:
+            lo -= 1  # only the three turns before are scanned (was the whole meeting per blocker)
+        for x in sents[lo:s["i"]]:
+            c = x.get("cand")
+            if id(x) in acts and acts[id(x)]["status"] == "open":
+                pool.append((x, "action"))
+            elif c is not None and c["status"] == "accepted" and c["primary"] is x:
+                pool.append((x, "decision"))
+        st = set(s["topic"]) | {w_[:4] for w_ in s["topic"] if len(w_) >= 5}
+        shared = [(len(st & (set(x["topic"]) | {w_[:4] for w_ in x["topic"] if len(w_) >= 5})), x["i"], x, k) for x, k in pool]
+        about = [(x, k) for n_, _, x, k in sorted(shared, key=lambda t: (t[0], t[1])) if n_]
+        near = [(x, k) for x, k in pool if s["u"] - x["u"] == 1 and x["spk"] != s["spk"]]
+        pick = (about or near or [None])[-1]
+        rec = {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"], "waits_on": w or None,
+               "blocks": None, "blocks_kind": None}
+        if pick is not None:
+            x, k = pick
+            rec["blocks"], rec["blocks_kind"] = _ref(x), k
+            if k == "action":
+                a = acts[id(x)]
+                a["status"], x["blocked"] = "blocked", True
+                a["blocked_by"] = {"text": s["text"], "utterance_id": s["uid"], "speaker": s["spk"], "waits_on": w or None}
+            else:
+                x["blocked_by"] = rec
+        out.append(rec)
+    return out
 
 
 def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
@@ -2042,28 +2195,28 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
                         or any(not _WE.fullmatch(x.group(0)) for x in _COMMIT.finditer(n)))
             owner, is_act = (None, True) if is_unknown(spk) or not singular else (spk, True)
             ev = None if owner is None else "speaker"
-        elif name_can and not s["q"] and _deadline_stated(n) and (mm := name_can.search(n)) and _due(s["text"], today):
+        elif name_can and not s["q"] and _deadline_stated(n) and (mm := name_can.search(n)) and any(_when(s["text"], today)):
             owner, is_act, ev = mm.group(1), True, "named"
         elif name_will and not s["q"] and (mm := name_will.search(n)):
             owner, is_act, ev = mm.group(1), True, "named"
         elif name_fut and not s["q"] and (mm := name_fut.match(n)) and not _NOT_COMMIT_XL.search(n):
             owner, is_act, ev = mm.group(1), True, "named"
-        elif not s["q"] and _CAN_COMMIT.search(n) and _deadline_stated(n) and _due(s["text"], today):
+        elif not s["q"] and _CAN_COMMIT.search(n) and _deadline_stated(n) and any(_when(s["text"], today)):
             owner, is_act = (None, True) if is_unknown(spk) else (spk, True)
             ev = None if owner is None else "speaker"
         elif not s["q"] and _OBLIGE_TE.search(n) and _deadline_stated(n) and _due(s["text"], today):
             is_act = True  # "photos upload cheyali, December 9 lopala": must be done by a stated date, no owner
-        elif not s["q"] and _SOMEONE.search(n):
-            is_act = True
+        elif not s["q"] and _SOMEONE.search(n) and not re.search(r"\b(?:has|have|needs?) to be\s*[.!]?\s*$", n, re.I):
+            is_act = True  # R6: "someone has to be" with nothing after it states no task
         elif (_REQUEST.search(n) or _REQ_XL_ASK.search(n)) and (not s["q"] or _YOU_REQ.search(n) or _REQ_XL_ASK.search(n)):
             is_act = True
         elif _IMP_XL.search(n) and not s["q"] and _deadline_stated(n) and _due(s["text"], today):
             is_act = True  # "kal tak bhej do": an unaddressed Hindi / Telugu imperative with a deadline (no owner)
-        elif _COMMIT_PRES_HI.search(n) and not s["q"] and _deadline_stated(n) and _due(s["text"], today) \
+        elif _COMMIT_PRES_HI.search(n) and not s["q"] and _deadline_stated(n) and any(_when(s["text"], today)) \
                 and not _NOT_COMMIT_XL.search(n):
             owner, is_act = (None, True) if is_unknown(spk) else (spk, True)  # "Main ... rakhta hoon, Friday tak"
             ev = None if owner is None else "speaker"
-        elif not s["q"] and (_OBLIGE.search(n) or _NAMED_WILL.search(n)) and _due(s["text"], today):
+        elif not s["q"] and (_OBLIGE.search(n) or _NAMED_WILL.search(n)) and _due(s["text"], today) and not _NEED_SELF.search(n):
             is_act = True  # a deadline counts only with an obligation ("needs to be filed by Friday"), never a status
         elif not s["q"] and _IMP_BARE.match(n) and _deadline_stated(n) and _due(s["text"], today):
             is_act = True  # "Call the printer before Friday": an instruction with a deadline but no addressee has no owner
@@ -2080,13 +2233,16 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
             u_hypo[s["u"]] = _HYPO_JOKE.search(u_text[s["u"]]) is not None
         if is_act and u_hypo[s["u"]]:
             is_act = False  # a hypothetical or a joke is nobody's task ("Imagine if we got Sana to do it", "We'll freeze. Joking")
+        if is_act and _PHONE_ASIDE.search(u_text[s["u"]]) and _ASIDE_LINE.search(n):
+            is_act = False  # R6: "[phone rings] one sec, yes I'll call back": talking to the caller, not a task of the meeting
         if is_act and s["nwords"] >= 3:
             s["act"], s["act_addressed"] = True, ev == "addressed"
             s["act_we_only"] = owner is None and _WE.search(n) is not None and not (
                 _REQUEST.search(n) or _REQ_XL.search(n) or _OBLIGE.search(n) or _deadline_stated(n))
             if (_key(s["text"]), owner) not in seen_actions:  # a set: the scan over all actions so far was quadratic
                 seen_actions.add((_key(s["text"]), owner))
-                actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev, "due": _due(s["text"], today),
+                due, due_text = _when(s["text"], today)
+                actions.append({"text": s["text"], "owner": owner, "owner_evidence": ev, "due": due, "due_text": due_text,
                                 "utterance_id": s["uid"], "speaker": spk, "status": "open", "_s": s})
         if s["q"] and not s["act"] and s["nwords"] >= 3:
             questions.append(s)
@@ -2145,6 +2301,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
                     and not (repl and at & (repl - c["topic"])):
                 a["status"], a["cancelled_by"] = "cancelled", _ref(c["ended_by"])
 
+    blockers = _blockers(sents, actions, cands)
     open_q = []
     addressed_u = {x["u"] for x in sents if x["act_addressed"]}  # computed once: the per-turn scan below was quadratic
     acc_by_u: dict[int, list[dict]] = {}  # accepted decisions by the utterances of their lines (was a scan of all per question)
@@ -2247,6 +2404,7 @@ def analyse_meeting(utterances: list[dict], today: _dt.date) -> dict:
     summary = [f"{x['text']} ({x['speaker']})" for x in summary_items]
 
     out = _outputs(cands, actions, open_q, summary, summary_items, topics, tr.external, conditionals)
+    out["blockers"] = blockers
     if model_on:
         # classifier-proposed sentences that the validators did not let become decisions: for a person to resolve
         seen_u, un = set(), []
@@ -2301,6 +2459,9 @@ def _outputs(cands, actions, open_q, summary, summary_items, topics, external, c
             d["ratified_by"] = _ref(c["ratified_by"])
         if c["supersedes"] is not None:
             d["supersedes"] = {**_ref(c["supersedes"]["primary"]), "status": c["supersedes"]["status"]}
+        if c["primary"].get("blocked_by") is not None:  # R6: a blocker / dependency holds it
+            b = c["primary"]["blocked_by"]
+            d["blocked_by"] = {"text": b["text"], "utterance_id": b["utterance_id"], "speaker": b["speaker"], "waits_on": b["waits_on"]}
         if c.get("confirms") is not None:  # a conditional decision whose condition a later line confirmed
             k = c["confirms"]
             d["condition_met"] = {"condition": k["condition"], "conditional": {"text": k["text"], "utterance_id": k["utterance_id"],

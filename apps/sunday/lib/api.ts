@@ -121,7 +121,13 @@ export type MeetingInsights = {
     text: string; owner: string | null; due: string | null; utterance_id: number; status: string; cancelled_by_utterance_id?: number | null;
     /** status 'blocked': waits on this conditional decision (never open or overdue before its condition is confirmed) */
     depends_on?: (MeetingLineRef & { condition: string | null }) | null;
+    /** a vague deadline as said ("next week"): due stays null, so it is never overdue */
+    due_text?: string | null;
+    /** status 'blocked': held by a blocker / dependency line (never open or overdue) */
+    blocked_by?: (MeetingLineRef & { waits_on: string | null }) | null;
   }[];
+  /** lines saying a task or decision cannot proceed until something happens, with what it blocks */
+  blockers?: { text: string; utterance_id: number; speaker: string; waits_on: string | null; blocks: MeetingLineRef | null }[];
   conditional_decisions?: MeetingConditional[];
   condition_resolutions?: { text: string; utterance_id: number; speaker: string; status: MeetingDecisionStatus; settles: MeetingLineRef | null; condition_evidence: MeetingLineRef | null; clarification: string | null }[];
   open_questions: { text: string; utterance_id: number }[]; method: string;

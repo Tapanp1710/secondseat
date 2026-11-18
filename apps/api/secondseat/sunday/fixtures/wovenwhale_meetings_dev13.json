@@ -1,0 +1,3551 @@
+{
+ "_comment": "dev13 development set, round 6. Synthetic, hand-written by an independent evaluation author; all people, companies and figures are fictional. Utterances numbered from 1. Persona: mixed WovenWhale team (young staff in English-heavy Hinglish/Tenglish, older family members in Devanagari Hindi or Telugu script). Conventions follow AUTHOR_SPEC_R6: agreement utterance labelled with the proposal in decision_alt; conditionals never assumed met; relative due expressions in due_text with due null.",
+ "meetings": [
+  {
+   "id": "dev13m01",
+   "lang": "en",
+   "date": "2026-09-07",
+   "title": "Autumn linen kurta launch sync",
+   "utterances": [
+    [
+     "Ananya",
+     "Okay folks, let's start, we have like thirty minutes. Linen kurta launch first."
+    ],
+    [
+     "Kabir",
+     "So status — Linen Mills Co. confirmed dispatch of the 600 metres, it's in transit, should land Thursday-ish."
+    ],
+    [
+     "Sneha",
+     "Launch date, are we still saying the 25th or did that, uh, move?"
+    ],
+    [
+     "Ananya",
+     "Twenty-fifth September. That's locked, not moving."
+    ],
+    [
+     "Divya",
+     "I'll plan the lookbook shoot for the 18th then."
+    ],
+    [
+     "Divya",
+     "But honestly I can't shoot until the dyed batch is back from the washer."
+    ],
+    [
+     "Kabir",
+     "Washer said Monday. Washer bhaiya always says Monday though, every Monday he says Monday."
+    ],
+    [
+     "Sneha",
+     "lol. Should we do a pre-launch waitlist? Like, collect emails?"
+    ],
+    [
+     "Ananya",
+     "Hmm, maybe. Let me think about it."
+    ],
+    [
+     "Farhan",
+     "Rohit from the 3PL said we should move everything to their Bhiwandi warehouse."
+    ],
+    [
+     "Ananya",
+     "Not now. We're not shifting warehouses in launch month, full stop."
+    ],
+    [
+     "Sneha",
+     "Pricing — 1899 still? Some people on the beta list think it's steep."
+    ],
+    [
+     "Ananya",
+     "Keep it at 1899. And no launch discount."
+    ],
+    [
+     "Kabir",
+     "I'll send the final size chart to Divya by tomorrow."
+    ],
+    [
+     "Ananya",
+     "Someone needs to update the Shopify listings... Sneha, can you take that, sometime next week?"
+    ],
+    [
+     "Sneha",
+     "Yup, on it."
+    ],
+    [
+     "Farhan",
+     "What about the returns window for linen, same fifteen days or —?"
+    ],
+    [
+     "Ananya",
+     "Let's park that, I need to check with Vikram first."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     11,
+     13
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Divya",
+      "due": "2026-09-18",
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Kabir",
+      "due": "2026-09-08",
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "sometime next week"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 6,
+      "blocks": 5,
+      "text": "dyed batch back from the washer"
+     }
+    ],
+    "open_questions": [
+     17
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u7 is a joke about the washer, not a commitment or blocker resolution.",
+    "u9 \"maybe, let me think\" — the waitlist proposal is never accepted.",
+    "u10 is reported speech (Rohit said...), not a decision.",
+    "u18 parks the returns question; it is not a decision."
+   ]
+  },
+  {
+   "id": "dev13m02",
+   "lang": "en",
+   "date": "2026-09-14",
+   "title": "Saree restock and Varanasi pricing",
+   "utterances": [
+    [
+     "Ananya",
+     "Right, Varanasi Silk House sent the new rate card. They want eight percent more on the silk-blend."
+    ],
+    [
+     "Vikram",
+     "That puts our margin on the 4499 saree at... roughly forty-one, down from forty-seven."
+    ],
+    [
+     "Kabir",
+     "Bro that's a lot. Can't we just push back?"
+    ],
+    [
+     "Ananya",
+     "We counter at four percent. Not a rupee more."
+    ],
+    [
+     "Ananya",
+     "Kabir, call them tomorrow morning and tell them."
+    ],
+    [
+     "Kabir",
+     "Done, first thing."
+    ],
+    [
+     "Meera",
+     "Customers keep asking for the maroon one, we've been out of it for two weeks now."
+    ],
+    [
+     "Ananya",
+     "If Varanasi agrees to four percent, we reorder 40 maroon pieces."
+    ],
+    [
+     "Vikram",
+     "And if they don't?"
+    ],
+    [
+     "Ananya",
+     "Then we'll talk again. Not deciding that today."
+    ],
+    [
+     "Sneha",
+     "Can we also do a Diwali saree edit? Like a separate collection page."
+    ],
+    [
+     "Ananya",
+     "Yes, do it — Diwali edit goes live first week of October."
+    ],
+    [
+     "Sneha",
+     "Cool, I'll put the page together by end of month."
+    ],
+    [
+     "Vikram",
+     "Also the GST filing for September, I'll need the purchase invoices from Farhan."
+    ],
+    [
+     "Farhan",
+     "I'll share the invoices by Friday."
+    ],
+    [
+     "Vikram",
+     "Is the 4499 MRP going to change if cost goes up?"
+    ],
+    [
+     "Ananya",
+     "Good question. Hmm. Let's see what Varanasi says first."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 8,
+      "condition": "Varanasi agrees to four percent"
+     }
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Kabir",
+      "due": "2026-09-15",
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "by end of month"
+     },
+     {
+      "u": 15,
+      "owner": "Farhan",
+      "due": "2026-09-18",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     16
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "12": 11
+   },
+   "hard_negatives": [
+    "u3 is a question/suggestion, not a decision; the decision is u4.",
+    "u8 is conditional; the reorder is not a current decision and is not an action.",
+    "u10 explicitly defers.",
+    "u17 does not answer u16."
+   ]
+  },
+  {
+   "id": "dev13m03",
+   "lang": "en",
+   "date": "2026-09-21",
+   "title": "Shipping partner and COD review",
+   "utterances": [
+    [
+     "Farhan",
+     "Shipping update — RTO rate went to eighteen percent last month, mostly COD orders from tier-3 towns."
+    ],
+    [
+     "Ananya",
+     "That's bad. What are the options?"
+    ],
+    [
+     "Farhan",
+     "Option one, disable COD above 2000. Option two, add a 49 rupee COD fee."
+    ],
+    [
+     "Kabir",
+     "Honestly, fee is better, disabling will kill conversion."
+    ],
+    [
+     "Sneha",
+     "I'd say disable, COD conversion is fake anyway, half of it comes back."
+    ],
+    [
+     "Ananya",
+     "Okay. We add the 49 rupee COD fee, starting October first."
+    ],
+    [
+     "Farhan",
+     "Shiprocket or go Delhivery direct for this?"
+    ],
+    [
+     "Ananya",
+     "Stay on Shiprocket for now."
+    ],
+    [
+     "Farhan",
+     "I'll configure the COD fee on checkout by September 30."
+    ],
+    [
+     "Kabir",
+     "Can't configure that until the Shopify Plus upgrade goes through though, the checkout extension needs Plus."
+    ],
+    [
+     "Ananya",
+     "Ugh. Vikram, can you approve the Plus upgrade?"
+    ],
+    [
+     "Vikram",
+     "I'll approve it today itself."
+    ],
+    [
+     "Sneha",
+     "Btw my cousin said Myntra charges 99 for COD."
+    ],
+    [
+     "Ananya",
+     "[laughs] We're not Myntra."
+    ],
+    [
+     "Farhan",
+     "One more — Hyderabad warehouse rent renewal, eleven months or three?"
+    ],
+    [
+     "Ananya",
+     "Eleven. Renew for eleven months."
+    ],
+    [
+     "Farhan",
+     "Noted, I'll get the agreement drafted next week."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     6,
+     8,
+     16
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 9,
+      "owner": "Farhan",
+      "due": "2026-09-30",
+      "due_text": null
+     },
+     {
+      "u": 12,
+      "owner": "Vikram",
+      "due": "2026-09-21",
+      "due_text": null
+     },
+     {
+      "u": 17,
+      "owner": "Farhan",
+      "due": null,
+      "due_text": "next week"
+     }
+    ],
+    "actions_optional": [
+     {
+      "u": 11,
+      "owner": "Vikram",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "blockers": [
+     {
+      "u": 10,
+      "blocks": 9,
+      "text": "Shopify Plus plan upgrade going through"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "6": 3
+   },
+   "hard_negatives": [
+    "u4 and u5 are opinions on the options.",
+    "u13 is reported speech about another company; u14 is a joke.",
+    "u11 is a request; the commitment is u12."
+   ]
+  },
+  {
+   "id": "dev13m04",
+   "lang": "en",
+   "date": "2026-09-28",
+   "title": "Diwali campaign planning",
+   "utterances": [
+    [
+     "Sneha",
+     "So, Diwali campaign. I'm proposing three influencers, budget one-point-five lakh total."
+    ],
+    [
+     "Ananya",
+     "One-point-five is too much. Make it one lakh."
+    ],
+    [
+     "Sneha",
+     "With one lakh I can do two influencers max."
+    ],
+    [
+     "Ananya",
+     "Fine, two influencers."
+    ],
+    [
+     "Divya",
+     "Which products are we pushing? Saree and the Nehru jacket?"
+    ],
+    [
+     "Ananya",
+     "Saree, Nehru jacket and the stoles."
+    ],
+    [
+     "Kabir",
+     "Stole stock is thirty-five only. If it goes viral we're dead."
+    ],
+    [
+     "Ananya",
+     "If stoles sell out in the first week, we'll do a pre-order for the second batch."
+    ],
+    [
+     "Sneha",
+     "Love that."
+    ],
+    [
+     "Divya",
+     "I'll make the creatives by October 5th."
+    ],
+    [
+     "Sneha",
+     "And I'll shortlist the influencers, send you the list by Thursday."
+    ],
+    [
+     "Kabir",
+     "Who's handling the gift packaging thing? Last year it was a total mess."
+    ],
+    [
+     "Ananya",
+     "Hmm, no one yet. Let's figure that out."
+    ],
+    [
+     "Vikram",
+     "Wait — the one lakh, does that include GST or not?"
+    ],
+    [
+     "Ananya",
+     "Plus GST."
+    ],
+    [
+     "Sneha",
+     "Also, what if we did a Diwali giveaway with a saree? Just thinking out loud."
+    ],
+    [
+     "Ananya",
+     "Not this year."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     2,
+     4,
+     6
+    ],
+    "decisions_optional": [
+     15,
+     17
+    ],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 8,
+      "condition": "stoles sell out in the first week"
+     }
+    ],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Divya",
+      "due": "2026-10-05",
+      "due_text": null
+     },
+     {
+      "u": 11,
+      "owner": "Sneha",
+      "due": "2026-10-01",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     12
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u1 is a proposal that is revised by u2, not accepted.",
+    "u7 is a worry, not a blocker.",
+    "u13 leaves u12 unanswered.",
+    "u16 is a hypothetical (\"just thinking out loud\")."
+   ]
+  },
+  {
+   "id": "dev13m05",
+   "lang": "en",
+   "date": "2026-10-05",
+   "title": "Ops weekly: returns and QC",
+   "utterances": [
+    [
+     "Ananya",
+     "Returns. Meera, numbers?"
+    ],
+    [
+     "Meera",
+     "Twelve percent returns on cotton kurtas, mostly size issues. Size M runs small."
+    ],
+    [
+     "Divya",
+     "That's the Jaipur pattern, their M is basically our S."
+    ],
+    [
+     "Ananya",
+     "Then we update the size chart on the site to say M runs small."
+    ],
+    [
+     "Ananya",
+     "Meera, please do it today."
+    ],
+    [
+     "Kabir",
+     "Long-term we should ask Jaipur to re-grade the pattern."
+    ],
+    [
+     "Ananya",
+     "Agreed. Kabir, raise it with Jaipur."
+    ],
+    [
+     "Kabir",
+     "Will do, but they're shut for Navratri till the 12th, so nothing moves before that."
+    ],
+    [
+     "Meera",
+     "Also QC — loose threads in the palazzo batch."
+    ],
+    [
+     "Farhan",
+     "Last batch I checked every piece myself. This batch nobody did."
+    ],
+    [
+     "Ananya",
+     "From now on every incoming batch gets hundred percent QC before it goes to shelf."
+    ],
+    [
+     "Farhan",
+     "Then I need one more person. Can't do hundred percent alone."
+    ],
+    [
+     "Ananya",
+     "Hire a temp for Diwali season. Farhan, you find someone."
+    ],
+    [
+     "Vikram",
+     "Budget for the temp?"
+    ],
+    [
+     "Ananya",
+     "Fifteen thousand a month, max."
+    ],
+    [
+     "Meera",
+     "And the old palazzo batch, do we recheck or ship as is?"
+    ],
+    [
+     "Ananya",
+     "[phone rings] — sorry, one sec, I have to take this."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     7,
+     11,
+     13,
+     15
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Meera",
+      "due": "2026-10-05",
+      "due_text": null
+     },
+     {
+      "u": 7,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Farhan",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 8,
+      "blocks": 7,
+      "text": "Jaipur reopening after Navratri (shut till the 12th)"
+     }
+    ],
+    "open_questions": [
+     16
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "7": 6
+   },
+   "hard_negatives": [
+    "u6 is a proposal until u7 agrees.",
+    "u10 is a status update about the past.",
+    "u17 is meeting logistics."
+   ]
+  },
+  {
+   "id": "dev13m06",
+   "lang": "en",
+   "date": "2026-10-12",
+   "title": "Saree reorder: Varanasi update",
+   "utterances": [
+    [
+     "Kabir",
+     "Varanasi update: they came down to five percent, not four."
+    ],
+    [
+     "Vikram",
+     "Five is okay-ish, margin is around forty-four."
+    ],
+    [
+     "Ananya",
+     "Fine, we accept five percent."
+    ],
+    [
+     "Meera",
+     "So the maroon reorder?"
+    ],
+    [
+     "Ananya",
+     "Yes, reorder forty maroon."
+    ],
+    [
+     "Ananya",
+     "Actually, make it sixty — Diwali demand."
+    ],
+    [
+     "Kabir",
+     "Sixty at the new rate is like one-point-seven lakh outflow."
+    ],
+    [
+     "Vikram",
+     "We can't place that PO till the September receivables come in, the account is thin."
+    ],
+    [
+     "Ananya",
+     "Okay. Kabir, place the PO as soon as Vikram gives the go-ahead."
+    ],
+    [
+     "Sneha",
+     "Can I already announce the maroon is \"coming back soon\" on Insta?"
+    ],
+    [
+     "Ananya",
+     "No, not until the PO is placed."
+    ],
+    [
+     "Divya",
+     "Separately, for the jacket I'm thinking mustard instead of olive for the winter drop."
+    ],
+    [
+     "Ananya",
+     "Show me swatches first."
+    ],
+    [
+     "Divya",
+     "Will bring them Thursday."
+    ],
+    [
+     "Kabir",
+     "Also guys, courier lost two parcels to Pune, raising a claim."
+    ],
+    [
+     "Kabir",
+     "I'll file the claim by tonight."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     6
+    ],
+    "decisions_optional": [
+     11
+    ],
+    "reversed": [
+     5
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 9,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Divya",
+      "due": "2026-10-15",
+      "due_text": null
+     },
+     {
+      "u": 16,
+      "owner": "Kabir",
+      "due": "2026-10-12",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 8,
+      "blocks": 6,
+      "text": "September receivables coming in"
+     },
+     {
+      "u": 11,
+      "blocks": null,
+      "text": "PO being placed"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u2 is an opinion.",
+    "u12 is a proposal that is not accepted; u13 asks for swatches, not a decision.",
+    "u15 is a status update; the commitment is u16."
+   ]
+  },
+  {
+   "id": "dev13m07",
+   "lang": "en",
+   "date": "2026-10-19",
+   "title": "Winter drop: Nehru jacket colours",
+   "utterances": [
+    [
+     "Divya",
+     "So, swatches — mustard, olive, and a deep teal."
+    ],
+    [
+     "Sneha",
+     "Teal is so in right now. Like everyone on Pinterest."
+    ],
+    [
+     "Kabir",
+     "Mustard though. Mustard sells in the North."
+    ],
+    [
+     "Ananya",
+     "Okay, olive is out. Mustard for sure."
+    ],
+    [
+     "Divya",
+     "Teal fabric — Linen Mills said they can only confirm after their dye lab test."
+    ],
+    [
+     "Ananya",
+     "If Linen Mills confirms teal by Friday, we go with teal as well."
+    ],
+    [
+     "Kabir",
+     "Quantity — 150 each?"
+    ],
+    [
+     "Ananya",
+     "120 each."
+    ],
+    [
+     "Vikram",
+     "Price point — we're at 2299 now. Winter version with lining should be higher."
+    ],
+    [
+     "Ananya",
+     "2499 for the lined one."
+    ],
+    [
+     "Sneha",
+     "Wait, so is the old unlined one being discontinued?"
+    ],
+    [
+     "Ananya",
+     "No, we keep the unlined one too."
+    ],
+    [
+     "Divya",
+     "I'll send the tech pack to Linen Mills tomorrow."
+    ],
+    [
+     "Kabir",
+     "[inaudible] ...the buttons, horn or wood?"
+    ],
+    [
+     "Divya",
+     "Horn. Wood cracks."
+    ],
+    [
+     "Ananya",
+     "Horn buttons, fine."
+    ],
+    [
+     "Sneha",
+     "I'll start teaser posts the week after next."
+    ],
+    [
+     "Kabir",
+     "Oh and Linen Mills confirmed — the invoice I mean, not the teal."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8,
+     10,
+     12,
+     16
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 6,
+      "condition": "Linen Mills confirms teal by Friday"
+     }
+    ],
+    "actions": [
+     {
+      "u": 13,
+      "owner": "Divya",
+      "due": "2026-10-20",
+      "due_text": null
+     },
+     {
+      "u": 17,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "the week after next"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "16": 15
+   },
+   "hard_negatives": [
+    "u2 and u3 are opinions.",
+    "u6 is conditional; teal is not a current decision.",
+    "u18 shares words with the condition (\"Linen Mills confirmed\") but is about the invoice; the condition is not met."
+   ]
+  },
+  {
+   "id": "dev13m08",
+   "lang": "en",
+   "date": "2026-10-26",
+   "title": "Post-Diwali review and November plan",
+   "utterances": [
+    [
+     "Ananya",
+     "Quick recap — Diwali did eighteen lakh, stoles sold out in five days."
+    ],
+    [
+     "Sneha",
+     "So the pre-order for stoles, like we said?"
+    ],
+    [
+     "Ananya",
+     "Yes — pre-order is on. Open it on Wednesday."
+    ],
+    [
+     "Kabir",
+     "Pre-order delivery promise — three weeks?"
+    ],
+    [
+     "Ananya",
+     "Make it four weeks, Varanasi is slow."
+    ],
+    [
+     "Meera",
+     "Also the jacket teal — did Linen Mills confirm?"
+    ],
+    [
+     "Divya",
+     "Not yet, they said end of this week."
+    ],
+    [
+     "Ananya",
+     "Then for now we just plan mustard."
+    ],
+    [
+     "Vikram",
+     "Diwali bonus for the team — everyone's asking."
+    ],
+    [
+     "Ananya",
+     "One month basic for everyone who was here before August."
+    ],
+    [
+     "Kabir",
+     "Yay. Okay okay, focus."
+    ],
+    [
+     "Farhan",
+     "The temp, Raju — do we extend him past November?"
+    ],
+    [
+     "Ananya",
+     "Let's decide that next Monday."
+    ],
+    [
+     "Ananya",
+     "Actually wait — the bonus: half a month for those who joined after June, full month for the rest."
+    ],
+    [
+     "Vikram",
+     "I'll process bonuses with the November payroll."
+    ],
+    [
+     "Sneha",
+     "I'll send the pre-order email blast once the page is live."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     5,
+     14
+    ],
+    "decisions_optional": [
+     8
+    ],
+    "reversed": [
+     10
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 3,
+      "owner": null,
+      "due": "2026-10-28",
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Vikram",
+      "due": null,
+      "due_text": "with the November payroll"
+     },
+     {
+      "u": 16,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     12
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u1 is a status recap.",
+    "u7 is reported speech about Linen Mills.",
+    "u13 defers u12; it is not a decision."
+   ]
+  },
+  {
+   "id": "dev13m09",
+   "lang": "en",
+   "date": "2026-11-02",
+   "title": "Wholesale inquiry from a Jayanagar boutique",
+   "utterances": [
+    [
+     "Kabir",
+     "So this boutique in Jayanagar wants 200 cotton kurtas wholesale, at forty percent off MRP."
+    ],
+    [
+     "Vikram",
+     "Forty off 1299 is 779. Landed cost is about 520. Still positive."
+    ],
+    [
+     "Sneha",
+     "But won't it undercut our D2C? They'll sell at like 999."
+    ],
+    [
+     "Ananya",
+     "We do it only if they agree not to sell below MRP."
+    ],
+    [
+     "Ananya",
+     "Kabir, ask them that and get it in writing."
+    ],
+    [
+     "Kabir",
+     "Okay. Also they want sixty-day credit."
+    ],
+    [
+     "Vikram",
+     "No way. Thirty max."
+    ],
+    [
+     "Ananya",
+     "Thirty days credit, that's our standard."
+    ],
+    [
+     "Meera",
+     "Off-topic but — the pre-order stoles, 140 orders already!"
+    ],
+    [
+     "Sneha",
+     "Woooo."
+    ],
+    [
+     "Divya",
+     "Linen Mills confirmed teal finally, came in on Friday."
+    ],
+    [
+     "Ananya",
+     "Okay so teal is on. 120 pieces, as planned."
+    ],
+    [
+     "Kabir",
+     "I'll release the teal PO this week."
+    ],
+    [
+     "Farhan",
+     "Packaging for wholesale — our branded boxes or plain?"
+    ],
+    [
+     "Ananya",
+     "Hmm, branded costs thirty-eight a box. Let me think."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     8,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 4,
+      "condition": "they agree not to sell below MRP"
+     }
+    ],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": "this week"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     14
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u2 and u3 are analysis and opinion.",
+    "u4 is conditional; the wholesale deal is not decided.",
+    "u9 and u11 are status updates.",
+    "u15 does not answer u14."
+   ]
+  },
+  {
+   "id": "dev13m10",
+   "lang": "en",
+   "date": "2026-11-09",
+   "title": "Website revamp and hiring",
+   "utterances": [
+    [
+     "Sneha",
+     "Agency quote for the website revamp came in — four-point-five lakh."
+    ],
+    [
+     "Ananya",
+     "Too much. Get two more quotes."
+    ],
+    [
+     "Sneha",
+     "Fine, I'll get two more by next Friday."
+    ],
+    [
+     "Kabir",
+     "We also badly need a second ops person. I'm drowning, honestly."
+    ],
+    [
+     "Ananya",
+     "Okay, we hire one ops associate. Budget twenty-five k."
+    ],
+    [
+     "Vikram",
+     "Can we wait till December for the hire? Cash is tight after bonuses."
+    ],
+    [
+     "Ananya",
+     "Fine — interviews start in December, not now."
+    ],
+    [
+     "Kabir",
+     "[sighs] okay."
+    ],
+    [
+     "Meera",
+     "Returns on cotton kurtas dropped to seven percent after the size chart change."
+    ],
+    [
+     "Ananya",
+     "Nice."
+    ],
+    [
+     "Divya",
+     "Jaipur agreed to re-grade the M from the next batch."
+    ],
+    [
+     "Ananya",
+     "Then we remove the \"M runs small\" note once the new batch arrives."
+    ],
+    [
+     "Farhan",
+     "Raju the temp — extend or not?"
+    ],
+    [
+     "Ananya",
+     "Extend him till December 31."
+    ],
+    [
+     "Farhan",
+     "I'll tell him today."
+    ],
+    [
+     "Sneha",
+     "Is the brand doing a winter sale this year or no?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5,
+     7,
+     14
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 12,
+      "condition": "once the new batch arrives"
+     }
+    ],
+    "actions": [
+     {
+      "u": 3,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "by next Friday"
+     },
+     {
+      "u": 15,
+      "owner": "Farhan",
+      "due": "2026-11-09",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [
+     {
+      "u": 2,
+      "owner": null,
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "blockers": [],
+    "open_questions": [
+     16
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u6 is a request; u7 decides the timing (u5 still stands).",
+    "u9 and u11 are status updates.",
+    "u12 depends on a future event, so it is conditional, not a current decision."
+   ]
+  },
+  {
+   "id": "dev13m11",
+   "lang": "hi-en",
+   "date": "2026-09-08",
+   "title": "Jaipur block print order",
+   "utterances": [
+    [
+     "Ananya",
+     "Chalo start karte hain. Jaipur wala order — Kabir, kya scene hai?"
+    ],
+    [
+     "Kabir",
+     "Yaar unhone bola 300 kurtas teen hafte mein de denge, but advance fifty percent chahiye."
+    ],
+    [
+     "Kamla ji",
+     "पचास प्रतिशत बहुत ज़्यादा है। पिछली बार तीस दिया था।"
+    ],
+    [
+     "Ananya",
+     "Haan, tees percent advance hi denge."
+    ],
+    [
+     "Kabir",
+     "Okay main unko bol deta hoon aaj shaam tak."
+    ],
+    [
+     "Sneha",
+     "Aur colours? Indigo aur rust?"
+    ],
+    [
+     "Ananya",
+     "Indigo, rust aur ek mustard bhi daal do."
+    ],
+    [
+     "Kamla ji",
+     "मस्टर्ड पिछली बार नहीं बिका था, गोदाम में अभी तक पड़ा है।"
+    ],
+    [
+     "Ananya",
+     "Hmm... theek hai bua, mustard hata do. Sirf indigo aur rust."
+    ],
+    [
+     "Kabir",
+     "Done. Bro honestly mustard was a vibe though."
+    ],
+    [
+     "Rajesh ji",
+     "सिलाई की जाँच मैं खुद करूँगा जब माल आएगा।"
+    ],
+    [
+     "Sneha",
+     "Photoshoot ke liye samples kab tak milenge?"
+    ],
+    [
+     "Kabir",
+     "Samples agle hafte aayenge, unhone bola."
+    ],
+    [
+     "Ananya",
+     "Sneha, samples aate hi shoot plan kar lena."
+    ],
+    [
+     "Kamla ji",
+     "और भुगतान तब तक नहीं होगा जब तक बिल पर GST नंबर सही न हो।"
+    ],
+    [
+     "Kabir",
+     "Haan haan, main unse sahi bill mangwa lunga."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     9
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     7
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Kabir",
+      "due": "2026-09-08",
+      "due_text": null
+     },
+     {
+      "u": 11,
+      "owner": "Rajesh ji",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 16,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 15,
+      "blocks": 4,
+      "text": "correct GST number on the supplier's bill"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u3 is an objection/opinion; the decision is Ananya's u4.",
+    "u10 is a personal opinion after the decision.",
+    "u13 is reported speech about the supplier's timeline, not an action."
+   ]
+  },
+  {
+   "id": "dev13m12",
+   "lang": "hi-en",
+   "date": "2026-09-15",
+   "title": "Diwali stock planning",
+   "utterances": [
+    [
+     "Ananya",
+     "Diwali ke liye stock planning karni hai. Pooja, last year ke numbers?"
+    ],
+    [
+     "Pooja",
+     "Last Diwali humne 220 dupatte beche the, aur 90 sarees."
+    ],
+    [
+     "Kabir",
+     "Is baar double karte hain na, growth hai yaar."
+    ],
+    [
+     "Kamla ji",
+     "दुगना मत करो। पैसा फँस जाएगा। डेढ़ गुना ठीक रहेगा।"
+    ],
+    [
+     "Ananya",
+     "Bua sahi keh rahi hain. Dedh guna — 330 dupatte, 135 sarees."
+    ],
+    [
+     "Kabir",
+     "Okay fine. Sarees Varanasi se, dupatte Jaipur se?"
+    ],
+    [
+     "Ananya",
+     "Haan, wahi."
+    ],
+    [
+     "Pooja",
+     "Agar Varanasi time pe deliver nahi kar paaye toh? Pichli baar das din late the."
+    ],
+    [
+     "Ananya",
+     "Agar 5 October tak saree nahi aayi, toh Surat wale backup se lenge."
+    ],
+    [
+     "Kamla ji",
+     "सूरत वाले का रेट मैं कल पता कर लूँगी।"
+    ],
+    [
+     "Sneha",
+     "Aur dupatte pe Diwali offer? Buy 2 get 10 percent?"
+    ],
+    [
+     "Ananya",
+     "Nahi, discount nahi. Free gift wrap dete hain."
+    ],
+    [
+     "Sneha",
+     "Haan that's cute, okay."
+    ],
+    [
+     "Pooja",
+     "Gift wrap ka material kaun order karega?"
+    ],
+    [
+     "Ananya",
+     "Pooja tum hi kar do, is hafte."
+    ],
+    [
+     "Rajesh ji",
+     "एक बात — दर्ज़ी लोग दिवाली पर छुट्टी लेंगे, अक्टूबर के आख़िरी हफ़्ते में सिलाई नहीं होगी।"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5,
+     7,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 9,
+      "condition": "5 October tak saree nahi aayi"
+     }
+    ],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Kamla ji",
+      "due": "2026-09-16",
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Pooja",
+      "due": null,
+      "due_text": "is hafte"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "5": 4,
+    "7": 6
+   },
+   "hard_negatives": [
+    "u3 is a proposal that is not accepted (Kamla ji's counter is accepted instead).",
+    "u9 is conditional on a future event; the Surat backup is not decided.",
+    "u11 is a proposal that is rejected in u12.",
+    "u16 is information about tailor leave, not a decision or blocker on a labelled item."
+   ]
+  },
+  {
+   "id": "dev13m13",
+   "lang": "hi-en",
+   "date": "2026-09-22",
+   "title": "Marketing budget aur influencers",
+   "utterances": [
+    [
+     "Sneha",
+     "Influencer wala plan — main ek bada creator lena chahti hoon, 80k ka quote hai."
+    ],
+    [
+     "Kabir",
+     "80k for one reel? Bhai paagal hai kya."
+    ],
+    [
+     "Ananya",
+     "Haan, 80 zyada hai. Micro influencers lo, paanch log, das-das hazaar."
+    ],
+    [
+     "Sneha",
+     "Okay, paanch micro. Main list parso tak bana deti hoon."
+    ],
+    [
+     "Kamla ji",
+     "यह विज्ञापन का पैसा किस खाते से जाएगा? अभी तो दिवाली का माल भी लेना है।"
+    ],
+    [
+     "Ananya",
+     "Marketing budget se bua, alag rakha hai."
+    ],
+    [
+     "Kamla ji",
+     "ठीक है, पर पचास हज़ार से ऊपर नहीं जाना चाहिए।"
+    ],
+    [
+     "Ananya",
+     "Haan, pachaas ki limit."
+    ],
+    [
+     "Pooja",
+     "Ek influencer ne free product maanga hai, barter mein."
+    ],
+    [
+     "Ananya",
+     "Barter theek hai, but sirf ek kurta per person."
+    ],
+    [
+     "Kabir",
+     "Mere dost ka bhai bhi influencer hai, 20k followers..."
+    ],
+    [
+     "Sneha",
+     "Kabir no."
+    ],
+    [
+     "Ananya",
+     "[hasti hai] Next."
+    ],
+    [
+     "Sneha",
+     "Meta ads band karein kya? ROAS gir gaya hai."
+    ],
+    [
+     "Ananya",
+     "Ek hafte aur dekhte hain, phir decide karenge."
+    ],
+    [
+     "Pooja",
+     "Main ROAS ki report Friday ko bhej dungi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     8,
+     10
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Sneha",
+      "due": "2026-09-24",
+      "due_text": null
+     },
+     {
+      "u": 16,
+      "owner": "Pooja",
+      "due": "2026-09-25",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     14
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "8": 7
+   },
+   "hard_negatives": [
+    "u2 is a reaction, not a decision.",
+    "u6 answers Kamla ji's question (status of an existing budget), not a new decision.",
+    "u11 is a joke suggestion nobody accepts.",
+    "u15 defers the Meta ads question."
+   ]
+  },
+  {
+   "id": "dev13m14",
+   "lang": "hi-en",
+   "date": "2026-09-29",
+   "title": "Godown shifting",
+   "utterances": [
+    [
+     "Farhan",
+     "Godown ka lease 31 October ko khatam ho raha hai. Naya dekhna padega."
+    ],
+    [
+     "Kabir",
+     "Mere paas do options hain — ek Okhla mein, ek Noida sector 63."
+    ],
+    [
+     "Kamla ji",
+     "ओखला ठीक है, पास भी है और किराया भी कम है।"
+    ],
+    [
+     "Ananya",
+     "Okhla final."
+    ],
+    [
+     "Farhan",
+     "Shifting kab karein?"
+    ],
+    [
+     "Ananya",
+     "20 October se pehle shift ho jaana chahiye, Diwali rush se pehle."
+    ],
+    [
+     "Farhan",
+     "Main movers ka quote kal tak le leta hoon."
+    ],
+    [
+     "Ananya",
+     "Achha suno — Okhla ka agreement sign nahi hoga jab tak landlord fire NOC nahi dikhata."
+    ],
+    [
+     "Kabir",
+     "Woh bol raha tha NOC hai, bas copy abhi nahi hai."
+    ],
+    [
+     "Kamla ji",
+     "बिना कागज़ के एक रुपया नहीं देंगे।"
+    ],
+    [
+     "Ananya",
+     "Bilkul."
+    ],
+    [
+     "Pooja",
+     "Aur purane godown ka deposit? 1.2 lakh hai."
+    ],
+    [
+     "Farhan",
+     "Main purane landlord se baat karunga, end of the month tak."
+    ],
+    [
+     "Pooja",
+     "Inventory count shift se pehle karna chahiye na?"
+    ],
+    [
+     "Ananya",
+     "Haan, full count shift se pehle. Pooja aur Farhan milke karna."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     6,
+     15
+    ],
+    "decisions_optional": [
+     11
+    ],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Farhan",
+      "due": "2026-09-30",
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Farhan",
+      "due": null,
+      "due_text": "end of the month tak"
+     },
+     {
+      "u": 15,
+      "owner": "Pooja and Farhan",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 8,
+      "blocks": 4,
+      "text": "landlord showing the fire NOC"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "4": 3
+   },
+   "hard_negatives": [
+    "u9 is reported speech from the landlord.",
+    "u2 lists options; only Okhla is chosen."
+   ]
+  },
+  {
+   "id": "dev13m15",
+   "lang": "hi-en",
+   "date": "2026-10-06",
+   "title": "Saree delay: Surat backup",
+   "utterances": [
+    [
+     "Kabir",
+     "Bad news yaar. Varanasi wale bol rahe hain sarees 12 October tak aayengi."
+    ],
+    [
+     "Ananya",
+     "Matlab 5 tak nahi aayi. Toh Surat wale se lete hain."
+    ],
+    [
+     "Kamla ji",
+     "सूरत वाले ने रेट बताया था — अड़तीस सौ प्रति साड़ी।"
+    ],
+    [
+     "Kabir",
+     "Unse pachaas le lete hain."
+    ],
+    [
+     "Ananya",
+     "Pachaas nahi, chaalis. Baaki Varanasi se aa hi rahi hain."
+    ],
+    [
+     "Pooja",
+     "Varanasi ka order cancel karna hai kya phir?"
+    ],
+    [
+     "Ananya",
+     "Nahi, cancel nahi karenge, unka bhi lenge."
+    ],
+    [
+     "Sneha",
+     "Main Surat wali saree ki photos kab lun?"
+    ],
+    [
+     "Kabir",
+     "Surat bol raha hai parso dispatch."
+    ],
+    [
+     "Sneha",
+     "Toh main weekend pe shoot kar lungi."
+    ],
+    [
+     "Kamla ji",
+     "सूरत को पूरा पैसा पहले नहीं देंगे। आधा अभी, आधा माल आने पर।"
+    ],
+    [
+     "Ananya",
+     "Haan, aadha-aadha."
+    ],
+    [
+     "Kabir",
+     "Main PO aaj raat bana deta hoon."
+    ],
+    [
+     "Ananya",
+     "Arey ruko — Surat wala PO tab tak mat bhejna jab tak sample saree dekh na lein."
+    ],
+    [
+     "Kabir",
+     "Fair. Sample kal courier karwa deta hoon."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     2,
+     5,
+     7,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "weekend pe"
+     },
+     {
+      "u": 13,
+      "owner": "Kabir",
+      "due": "2026-10-06",
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Kabir",
+      "due": "2026-10-07",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 14,
+      "blocks": 13,
+      "text": "seeing the sample saree from Surat"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "12": 11
+   },
+   "hard_negatives": [
+    "u4 is a proposal revised by u5.",
+    "u9 is reported speech about dispatch."
+   ]
+  },
+  {
+   "id": "dev13m16",
+   "lang": "hi-en",
+   "date": "2026-10-13",
+   "title": "Customer complaints aur returns policy",
+   "utterances": [
+    [
+     "Pooja",
+     "Is hafte 23 complaints aaye, zyaadatar late delivery ke."
+    ],
+    [
+     "Farhan",
+     "Courier wale Diwali load mein hain, sab late hai."
+    ],
+    [
+     "Sneha",
+     "Customers ko proactive message bhej dete hain? \"Thoda delay ho sakta hai\" type."
+    ],
+    [
+     "Ananya",
+     "Haan, bhejo."
+    ],
+    [
+     "Sneha",
+     "Main aaj hi template bana deti hoon."
+    ],
+    [
+     "Pooja",
+     "Returns window 15 din se 7 din karein? Log pehen ke return kar rahe hain."
+    ],
+    [
+     "Kamla ji",
+     "हाँ, सात दिन काफ़ी हैं।"
+    ],
+    [
+     "Ananya",
+     "Okay, 7 din."
+    ],
+    [
+     "Sneha",
+     "Wait wait — 7 din Diwali season mein? Gift dene wale log late kholte hain."
+    ],
+    [
+     "Ananya",
+     "Hmm... sahi point hai. Chalo, 15 din hi rehne do, Diwali ke baad dekhenge."
+    ],
+    [
+     "Kabir",
+     "Aur jo pehen ke bhejte hain unka?"
+    ],
+    [
+     "Ananya",
+     "Tag hata hua ho toh return reject."
+    ],
+    [
+     "Rajesh ji",
+     "वापसी वाले कपड़े मैं देखूँगा, कौन सा फिर से बिक सकता है।"
+    ],
+    [
+     "Pooja",
+     "Refund kitne din mein ho? Abhi das din lag rahe hain."
+    ],
+    [
+     "Ananya",
+     "Hmm, woh Vikram se puchna padega."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     10,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     8
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Sneha",
+      "due": "2026-10-13",
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Rajesh ji",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     14
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "4": 3
+   },
+   "hard_negatives": [
+    "u2 is a status explanation.",
+    "u7 supports a proposal but is not the decision.",
+    "u15 does not answer u14."
+   ]
+  },
+  {
+   "id": "dev13m17",
+   "lang": "hi-en",
+   "date": "2026-10-20",
+   "title": "Naya design: lehenga line?",
+   "utterances": [
+    [
+     "Divya",
+     "Mera idea hai ki hum ek chhoti lehenga line launch karein, shaadi season ke liye."
+    ],
+    [
+     "Kabir",
+     "Bro shaadi season matlab paisa. Bilkul."
+    ],
+    [
+     "Kamla ji",
+     "लहंगे में बहुत पैसा लगता है। एक भी न बिके तो सब डूब जाएगा।"
+    ],
+    [
+     "Ananya",
+     "Hmm. Abhi lehenga line nahi. Pehle das samples banate hain, response dekhte hain."
+    ],
+    [
+     "Ananya",
+     "Agar Instagram poll mein 500 se zyada log \"haan\" bolte hain, toh 50 piece ka pehla batch karenge."
+    ],
+    [
+     "Sneha",
+     "Main poll is weekend daal deti hoon."
+    ],
+    [
+     "Divya",
+     "Samples ke liye silk chahiye. Varanasi se mangwa loon?"
+    ],
+    [
+     "Ananya",
+     "Haan, Varanasi se."
+    ],
+    [
+     "Divya",
+     "Main unko kal call karti hoon."
+    ],
+    [
+     "Rajesh ji",
+     "लहंगे की सिलाई के लिए एक कारीगर अलग से चाहिए होगा। हमारे लोग नहीं कर पाएंगे।"
+    ],
+    [
+     "Ananya",
+     "Uska baad mein dekhenge."
+    ],
+    [
+     "Kabir",
+     "Waise mera ek cousin hai, karigar hai, Lucknow mein..."
+    ],
+    [
+     "Pooja",
+     "Samples ka budget kitna?"
+    ],
+    [
+     "Ananya",
+     "Chaalis hazaar max."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8,
+     14
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 5,
+      "condition": "Instagram poll mein 500 se zyada log \"haan\" bolte hain"
+     }
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "is weekend"
+     },
+     {
+      "u": 9,
+      "owner": "Divya",
+      "due": "2026-10-21",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "8": 7
+   },
+   "hard_negatives": [
+    "u1 is a proposal; u4 rejects the full line for now.",
+    "u2 is enthusiasm, u3 an objection.",
+    "u5 is conditional; the 50-piece batch is not decided.",
+    "u11 defers; u12 is an unaccepted suggestion."
+   ]
+  },
+  {
+   "id": "dev13m18",
+   "lang": "hi-en",
+   "date": "2026-10-27",
+   "title": "Diwali ke baad review",
+   "utterances": [
+    [
+     "Ananya",
+     "Diwali achha gaya. Atharah lakh. Sabko thank you."
+    ],
+    [
+     "Kamla ji",
+     "पर सूरत वाली साड़ियों में से बारह वापस आईं। रंग अलग था।"
+    ],
+    [
+     "Kabir",
+     "Haan, photo mein maroon tha, asli mein brown-ish."
+    ],
+    [
+     "Ananya",
+     "Toh Surat se aage koi order nahi."
+    ],
+    [
+     "Pooja",
+     "Lehenga poll — 620 logon ne haan bola!"
+    ],
+    [
+     "Ananya",
+     "Toh poll 500 cross kar gaya, 50 piece ka batch karte hain."
+    ],
+    [
+     "Kamla ji",
+     "पहले पचास नहीं, तीस। जोखिम कम रखो।"
+    ],
+    [
+     "Ananya",
+     "Theek hai bua, tees."
+    ],
+    [
+     "Divya",
+     "Main design final karke Rajesh ji ko Monday tak de dungi."
+    ],
+    [
+     "Rajesh ji",
+     "कारीगर अभी तक नहीं मिला। जब तक कारीगर नहीं मिलता, सिलाई शुरू नहीं हो सकती।"
+    ],
+    [
+     "Kabir",
+     "Main Lucknow wale cousin se baat karta hoon, finally."
+    ],
+    [
+     "Sneha",
+     "Hahaha told you."
+    ],
+    [
+     "Pooja",
+     "Returns window ka kya — ab Diwali khatam, 7 din karein?"
+    ],
+    [
+     "Ananya",
+     "Haan, ab — nahi ruko, Vikram aur bua se baat karke batati hoon."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     8
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     6
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 9,
+      "owner": "Divya",
+      "due": "2026-11-02",
+      "due_text": null
+     },
+     {
+      "u": 11,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 10,
+      "blocks": 8,
+      "text": "finding a karigar for lehenga stitching"
+     }
+    ],
+    "open_questions": [
+     13
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u1 and u5 are status updates.",
+    "u7 is a counter-proposal, accepted in u8.",
+    "u14 starts to agree then withdraws; no decision on the returns window."
+   ]
+  },
+  {
+   "id": "dev13m19",
+   "lang": "hi-en",
+   "date": "2026-11-03",
+   "title": "Monthly accounts",
+   "utterances": [
+    [
+     "Kamla ji",
+     "अक्टूबर का हिसाब तैयार है। बिक्री बाईस लाख, खर्चा सोलह लाख।"
+    ],
+    [
+     "Ananya",
+     "Achha hai. Margin?"
+    ],
+    [
+     "Kamla ji",
+     "करीब सत्ताईस प्रतिशत।"
+    ],
+    [
+     "Kabir",
+     "Damn. Party?"
+    ],
+    [
+     "Ananya",
+     "Haha, party baad mein."
+    ],
+    [
+     "Kamla ji",
+     "एक समस्या है — तीन बुटीक वालों का पैसा अभी तक नहीं आया।"
+    ],
+    [
+     "Ananya",
+     "Unko reminder bhejo. Pooja, kal."
+    ],
+    [
+     "Kamla ji",
+     "और जो बुटीक पैसे नहीं देगा, उसे आगे से उधार नहीं मिलेगा।"
+    ],
+    [
+     "Ananya",
+     "Bilkul, bua. Policy bana do — 45 din ke baad credit band."
+    ],
+    [
+     "Vikram",
+     "CA side se — GST audit agle mahine hai."
+    ],
+    [
+     "Kamla ji",
+     "उसके लिए सारे बिल मैं अगले हफ़्ते तक जमा कर दूँगी।"
+    ],
+    [
+     "Kabir",
+     "Ek baat — Linen Mills ka purana bill bhi pending hai, 70k."
+    ],
+    [
+     "Ananya",
+     "Usko is Friday tak clear karo."
+    ],
+    [
+     "Kamla ji",
+     "पैसा तब तक नहीं दूँगी जब तक उनका डेबिट नोट नहीं आता, बारह कपड़े खराब थे।"
+    ],
+    [
+     "Ananya",
+     "Theek. Kabir, debit note mangwao."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     9
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Pooja",
+      "due": "2026-11-04",
+      "due_text": null
+     },
+     {
+      "u": 9,
+      "owner": "Kamla ji",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 11,
+      "owner": "Kamla ji",
+      "due": null,
+      "due_text": "अगले हफ़्ते तक"
+     },
+     {
+      "u": 13,
+      "owner": null,
+      "due": "2026-11-06",
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Kabir",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 14,
+      "blocks": 13,
+      "text": "Linen Mills debit note for the twelve damaged pieces"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "9": 8
+   },
+   "hard_negatives": [
+    "u1 and u3 are status figures.",
+    "u4/u5 are a joke about a party.",
+    "u10 is a status update about the audit."
+   ]
+  },
+  {
+   "id": "dev13m20",
+   "lang": "hi-en",
+   "date": "2026-11-10",
+   "title": "Winter collection launch date",
+   "utterances": [
+    [
+     "Sneha",
+     "Winter collection — launch 20 November rakhein?"
+    ],
+    [
+     "Divya",
+     "Teal jackets 25 tak aayenge. 20 ko launch kaise hoga?"
+    ],
+    [
+     "Ananya",
+     "Toh launch 27 November."
+    ],
+    [
+     "Kabir",
+     "Black Friday bhi wahi hai, crowded hoga."
+    ],
+    [
+     "Sneha",
+     "Black Friday pe hi launch karo na, sale ke saath?"
+    ],
+    [
+     "Ananya",
+     "Nahi, launch pe koi sale nahi."
+    ],
+    [
+     "Kamla ji",
+     "जैकेट के दाम कितने रखोगे?"
+    ],
+    [
+     "Ananya",
+     "2499, jo pehle decide hua tha."
+    ],
+    [
+     "Pooja",
+     "Pre-booking kholein launch se pehle?"
+    ],
+    [
+     "Ananya",
+     "Agar Linen Mills dispatch ka proof de de is hafte, toh 22 se pre-booking khol denge."
+    ],
+    [
+     "Kabir",
+     "Main unse dispatch proof kal maang leta hoon."
+    ],
+    [
+     "Rajesh ji",
+     "लाइनिंग वाला कपड़ा अभी आया नहीं है। उसके बिना जैकेट नहीं बनेगी।"
+    ],
+    [
+     "Divya",
+     "Lining Linen Mills wale saath bhej rahe hain, sir."
+    ],
+    [
+     "Sneha",
+     "Launch ka email main agle hafte schedule kar dungi."
+    ],
+    [
+     "Ananya",
+     "Haan, aur influencers ko jacket launch se ek hafta pehle bhej dena."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     3,
+     6
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 10,
+      "condition": "Linen Mills dispatch ka proof de de is hafte"
+     }
+    ],
+    "actions": [
+     {
+      "u": 11,
+      "owner": "Kabir",
+      "due": "2026-11-11",
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Sneha",
+      "due": null,
+      "due_text": "agle hafte"
+     },
+     {
+      "u": 15,
+      "owner": null,
+      "due": null,
+      "due_text": "launch se ek hafta pehle"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 12,
+      "blocks": null,
+      "text": "lining fabric arriving"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u1 is a proposal superseded by u3.",
+    "u5 is an unaccepted proposal.",
+    "u8 restates an earlier decision (status), not a new decision.",
+    "u10 is conditional; pre-booking is not decided.",
+    "u13 is a status update."
+   ]
+  },
+  {
+   "id": "dev13m21",
+   "lang": "te-en",
+   "date": "2026-09-10",
+   "title": "Pochampally weavers: dupatta order",
+   "utterances": [
+    [
+     "Ananya",
+     "Okay, Hyderabad team, start cheddam. Venkata Rao garu, weavers update?"
+    ],
+    [
+     "Venkata Rao",
+     "నేత కార్మికులు ఈ నెలలో రెండు వందల దుపట్టాలు ఇవ్వగలరు. కానీ నూలు ధర పెరిగింది."
+    ],
+    [
+     "Sravani",
+     "Entha perigindi garu?"
+    ],
+    [
+     "Venkata Rao",
+     "కిలోకి యాభై రూపాయలు."
+    ],
+    [
+     "Harsha",
+     "Manam per piece twenty rupees ekkuva isthe saripothundi anukunta."
+    ],
+    [
+     "Ananya",
+     "Okay, per piece twenty extra istham. Fine."
+    ],
+    [
+     "Sravani",
+     "Colours — indigo, madder red. Rendu chaalu kada?"
+    ],
+    [
+     "Ananya",
+     "Avunu, rendu chaalu."
+    ],
+    [
+     "Venkata Rao",
+     "అడ్వాన్స్ ఇవ్వకపోతే వాళ్ళు పని మొదలుపెట్టరు."
+    ],
+    [
+     "Ananya",
+     "Harsha, advance repu transfer cheyyi."
+    ],
+    [
+     "Harsha",
+     "Sare, repu morning chesta."
+    ],
+    [
+     "Sravani",
+     "Photoshoot ki dupattas eppudu vastai?"
+    ],
+    [
+     "Venkata Rao",
+     "మూడు వారాల్లో."
+    ],
+    [
+     "Sravani",
+     "Ayithe nenu shoot next month first week plan chesta."
+    ],
+    [
+     "Kiran",
+     "Btw, Pochampally lo inkoka weaver group undi, cheaper antunnaru."
+    ],
+    [
+     "Ananya",
+     "Ippudu kaadu, kotha group tho risk vaddu."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     6,
+     8,
+     16
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Harsha",
+      "due": "2026-09-11",
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Sravani",
+      "due": null,
+      "due_text": "next month first week"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 9,
+      "blocks": null,
+      "text": "advance being paid to the weavers"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "6": 5,
+    "8": 7
+   },
+   "hard_negatives": [
+    "u5 is a suggestion until u6 accepts it.",
+    "u13 is a status estimate.",
+    "u15 is reported speech about another group."
+   ]
+  },
+  {
+   "id": "dev13m22",
+   "lang": "te-en",
+   "date": "2026-09-17",
+   "title": "Tailoring unit capacity",
+   "utterances": [
+    [
+     "Padma",
+     "మా దగ్గర ఇప్పుడు ఎనిమిది మంది టైలర్లు ఉన్నారు. దీపావళికి ఇది సరిపోదు."
+    ],
+    [
+     "Harsha",
+     "Entha mandhi kavali aunty?"
+    ],
+    [
+     "Padma",
+     "ఇంకో నలుగురు కావాలి."
+    ],
+    [
+     "Ananya",
+     "Ok, four more tailors hire cheddam, temporary, December varaku."
+    ],
+    [
+     "Sravani",
+     "Salary entha?"
+    ],
+    [
+     "Padma",
+     "రోజుకి ఆరు వందలు ఇస్తేనే వస్తారు."
+    ],
+    [
+     "Ananya",
+     "Six hundred per day okay."
+    ],
+    [
+     "Harsha",
+     "Machines? Manaki unnavi nine machines matrame."
+    ],
+    [
+     "Ananya",
+     "Rent ki teesukundam, buy cheyyoddu."
+    ],
+    [
+     "Harsha",
+     "Nenu machine rental vallaki ivvala call chesta."
+    ],
+    [
+     "Padma",
+     "మెషిన్లు రాకపోతే కొత్తవాళ్ళని పెట్టుకున్నా లాభం లేదు."
+    ],
+    [
+     "Kiran",
+     "Aunty, kotha tailors ki training evaru istaru?"
+    ],
+    [
+     "Padma",
+     "నేనే ఇస్తాను. మొదటి వారం."
+    ],
+    [
+     "Sravani",
+     "Lol aunty is the boss."
+    ],
+    [
+     "Ananya",
+     "Last thing — night shift? Diwali time lo?"
+    ],
+    [
+     "Padma",
+     "రాత్రి పని వద్దు, ఆడవాళ్ళకి కష్టం."
+    ],
+    [
+     "Ananya",
+     "Correct, no night shift."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     7,
+     9,
+     17
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Harsha",
+      "due": "2026-09-17",
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Padma",
+      "due": null,
+      "due_text": "మొదటి వారం"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 11,
+      "blocks": 4,
+      "text": "rented machines arriving"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "7": 6,
+    "17": 16
+   },
+   "hard_negatives": [
+    "u8 is a status statement about machines.",
+    "u14 is a joke.",
+    "u15 is a question answered by u16/u17."
+   ]
+  },
+  {
+   "id": "dev13m23",
+   "lang": "te-en",
+   "date": "2026-09-24",
+   "title": "Hyderabad pop-up store",
+   "utterances": [
+    [
+     "Sravani",
+     "Guys, Inorbit mall lo pop-up stall available undi, Oct 10 to 12. Rent 45k."
+    ],
+    [
+     "Harsha",
+     "45k for three days? Worth aa?"
+    ],
+    [
+     "Ananya",
+     "Last year Bangalore pop-up lo two lakh sales vachayi."
+    ],
+    [
+     "Ananya",
+     "Okay, we do it. Inorbit pop-up confirm."
+    ],
+    [
+     "Venkata Rao",
+     "స్టాల్ లో నేత కార్మికుడితో లైవ్ డెమో పెడితే జనం వస్తారు."
+    ],
+    [
+     "Ananya",
+     "Super idea garu. Live loom demo pedadham."
+    ],
+    [
+     "Venkata Rao",
+     "నేను ఒక నేతగాడితో మాట్లాడతాను, ఈ వారంలోనే."
+    ],
+    [
+     "Kiran",
+     "Stall design nenu chestha, Monday ki draft."
+    ],
+    [
+     "Sravani",
+     "Booking cheyyali ante advance 20k repu lopala ivvali."
+    ],
+    [
+     "Harsha",
+     "Kani company card limit ayipoyindi, Vikram approve chesthe gaani pay cheyyalem."
+    ],
+    [
+     "Ananya",
+     "I'll message Vikram right now."
+    ],
+    [
+     "Sravani",
+     "Stock entha teesukeltham?"
+    ],
+    [
+     "Ananya",
+     "Hmm, adi next meeting lo chuddam."
+    ],
+    [
+     "Kiran",
+     "Food stall pakkane undali ani na wish, haha."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     4,
+     6
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 7,
+      "owner": "Venkata Rao",
+      "due": null,
+      "due_text": "ఈ వారంలోనే"
+     },
+     {
+      "u": 8,
+      "owner": "Kiran",
+      "due": "2026-09-28",
+      "due_text": null
+     },
+     {
+      "u": 11,
+      "owner": "Ananya",
+      "due": "2026-09-24",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 10,
+      "blocks": 4,
+      "text": "Vikram approving the card limit"
+     }
+    ],
+    "open_questions": [
+     12
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "6": 5
+   },
+   "hard_negatives": [
+    "u3 is a past figure, not a decision.",
+    "u13 defers u12.",
+    "u14 is a joke."
+   ]
+  },
+  {
+   "id": "dev13m24",
+   "lang": "te-en",
+   "date": "2026-10-01",
+   "title": "Pop-up planning, part two",
+   "utterances": [
+    [
+     "Sravani",
+     "Pop-up stock list — 60 kurtas, 30 dupattas, 10 sarees."
+    ],
+    [
+     "Ananya",
+     "Sarees 10 enduku, five chalu, mall crowd expensive konaru."
+    ],
+    [
+     "Harsha",
+     "Ok five."
+    ],
+    [
+     "Venkata Rao",
+     "నేతగాడు వస్తానన్నాడు. కానీ మగ్గం తీసుకురావడానికి టెంపో కావాలి."
+    ],
+    [
+     "Harsha",
+     "Tempo nenu book chesta, 9th ki."
+    ],
+    [
+     "Kiran",
+     "Stall design final. Bamboo theme."
+    ],
+    [
+     "Sravani",
+     "Bamboo is so pretty!"
+    ],
+    [
+     "Ananya",
+     "Approved."
+    ],
+    [
+     "Padma",
+     "పాప్-అప్ కి వెళ్ళే వాళ్ళకి భోజనం ఎవరు ఏర్పాటు చేస్తారు?"
+    ],
+    [
+     "Ananya",
+     "Company pays. Harsha, nuvvu arrange chey."
+    ],
+    [
+     "Sravani",
+     "Card payments kosam swipe machine?"
+    ],
+    [
+     "Harsha",
+     "Mana Razorpay POS vachindi, ready."
+    ],
+    [
+     "Ananya",
+     "Wait — pop-up ki discount pedadama? Ten percent?"
+    ],
+    [
+     "Sravani",
+     "Mall lo andaru discount pedtharu, manam kuda pettali."
+    ],
+    [
+     "Ananya",
+     "Sare, ten percent pop-up discount."
+    ],
+    [
+     "Venkata Rao",
+     "డిస్కౌంట్ పెడితే నేతవాళ్ళ పనికి విలువ తగ్గుతుంది అమ్మా. పెట్టొద్దు."
+    ],
+    [
+     "Ananya",
+     "Hmm... meeru cheppindi correct garu. No discount. Free tote bag istham instead."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     2,
+     8,
+     10,
+     17
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     15
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 5,
+      "owner": "Harsha",
+      "due": "2026-10-09",
+      "due_text": null
+     },
+     {
+      "u": 10,
+      "owner": "Harsha",
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "8": 6
+   },
+   "hard_negatives": [
+    "u7 is an opinion.",
+    "u12 is a status update.",
+    "u13 is a question/proposal, not a decision."
+   ]
+  },
+  {
+   "id": "dev13m25",
+   "lang": "te-en",
+   "date": "2026-10-15",
+   "title": "Pop-up review",
+   "utterances": [
+    [
+     "Sravani",
+     "Pop-up results — 1.6 lakh sales, three days lo!"
+    ],
+    [
+     "Harsha",
+     "Loom demo was the hit. Crowd antha akkade."
+    ],
+    [
+     "Ananya",
+     "Awesome. Next pop-up planning cheddam — maybe December lo."
+    ],
+    [
+     "Kiran",
+     "Forum mall December 18 to 20 available antunnaru."
+    ],
+    [
+     "Ananya",
+     "Forum lo cheddam, if rent 50k lopala unte."
+    ],
+    [
+     "Sravani",
+     "Nenu rent confirm chesi repu chepta."
+    ],
+    [
+     "Venkata Rao",
+     "నేతగాడికి మనం ఇచ్చిన డబ్బులు తక్కువ. రోజుకి వెయ్యి అడుగుతున్నాడు."
+    ],
+    [
+     "Ananya",
+     "Sare, next time nunchi thousand per day."
+    ],
+    [
+     "Padma",
+     "పాప్-అప్ నుండి తిరిగి వచ్చిన స్టాక్ లో నాలుగు కుర్తాలకి మరకలు ఉన్నాయి."
+    ],
+    [
+     "Harsha",
+     "Avi damaged section ki pampistha."
+    ],
+    [
+     "Ananya",
+     "Damaged pieces — discount sale lo pettadama ledha donate cheyyadama?"
+    ],
+    [
+     "Padma",
+     "ఉతికితే మరకలు పోతాయి, నేను చూస్తాను."
+    ],
+    [
+     "Sravani",
+     "Customer data — 140 emails collect chesam. WhatsApp group start cheddama?"
+    ],
+    [
+     "Ananya",
+     "Not yet. Email list ki add chey, WhatsApp later chuddam."
+    ],
+    [
+     "Sravani",
+     "Inorbit rent kuda 45k ne kada, 50k lopala ne undi."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     8,
+     14
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 5,
+      "condition": "rent 50k lopala unte"
+     }
+    ],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Sravani",
+      "due": "2026-10-16",
+      "due_text": null
+     },
+     {
+      "u": 10,
+      "owner": "Harsha",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 12,
+      "owner": "Padma",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": null,
+      "due": null,
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u3 \"maybe December\" is not a decision.",
+    "u5 is conditional on Forum's rent.",
+    "u15 talks about Inorbit's past rent; it shares words with the condition but does not meet it for Forum."
+   ]
+  },
+  {
+   "id": "dev13m26",
+   "lang": "te-en",
+   "date": "2026-10-22",
+   "title": "Supplier issue: Linen Mills delay",
+   "utterances": [
+    [
+     "Harsha",
+     "Linen Mills fabric — 300 metres raavali, 180 matrame vachindi."
+    ],
+    [
+     "Ananya",
+     "Migatha 120 eppudu?"
+    ],
+    [
+     "Harsha",
+     "Vaallu next week antunnaru, but fixed date ledu."
+    ],
+    [
+     "Padma",
+     "బట్ట లేకపోతే షర్ట్లు కుట్టలేం. పని ఆగిపోతుంది."
+    ],
+    [
+     "Ananya",
+     "Ok, unna 180 metres tho shirts start cheyyandi."
+    ],
+    [
+     "Kiran",
+     "180 metres ki around 75 shirts avthayi."
+    ],
+    [
+     "Ananya",
+     "Fine. And 120 metres delay ki Linen Mills ni penalty adugudham. Harsha, ivvale mail pampu."
+    ],
+    [
+     "Sravani",
+     "Penalty adigithe relation spoil avvadha? Long-term supplier kada."
+    ],
+    [
+     "Ananya",
+     "Hmm. Okay, penalty vaddu. Just formal delay note pampandi."
+    ],
+    [
+     "Harsha",
+     "Sare, delay note nene ivvala pamputha."
+    ],
+    [
+     "Venkata Rao",
+     "లినెన్ మిల్స్ కాకుండా ఇంకో సప్లయర్ ని కూడా చూసుకుంటే మంచిది."
+    ],
+    [
+     "Ananya",
+     "Backup supplier — agree garu. Kiran, two options vethuku, month end lopu."
+    ],
+    [
+     "Kiran",
+     "Done."
+    ],
+    [
+     "Sravani",
+     "Mari shirt launch date? Nov 1 ani anukunnam."
+    ],
+    [
+     "Ananya",
+     "Adi fabric vachaka decide cheddam."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5,
+     9,
+     12
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     7
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 10,
+      "owner": "Harsha",
+      "due": "2026-10-22",
+      "due_text": null
+     },
+     {
+      "u": 12,
+      "owner": "Kiran",
+      "due": null,
+      "due_text": "month end lopu"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 4,
+      "blocks": null,
+      "text": "remaining 120 metres of linen from Linen Mills"
+     }
+    ],
+    "open_questions": [
+     14
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "12": 11
+   },
+   "hard_negatives": [
+    "u3 is reported speech; \"next week\" there is the supplier's estimate, not an action due date.",
+    "u7's penalty and its mail task are withdrawn by u9, so u7 carries no action.",
+    "u15 defers u14."
+   ]
+  },
+  {
+   "id": "dev13m27",
+   "lang": "te-en",
+   "date": "2026-10-29",
+   "title": "Festival bonus and leaves",
+   "utterances": [
+    [
+     "Padma",
+     "దీపావళికి టైలర్లకి బోనస్ ఇస్తారా అమ్మా?"
+    ],
+    [
+     "Ananya",
+     "Ivvali kada. Ela isthe bagundi?"
+    ],
+    [
+     "Harsha",
+     "Last year 2000 flat icchamu."
+    ],
+    [
+     "Padma",
+     "ఈసారి పని ఎక్కువ చేశారు. మూడు వేలు ఇవ్వండి."
+    ],
+    [
+     "Ananya",
+     "3000 flat, all tailors ki."
+    ],
+    [
+     "Venkata Rao",
+     "నేతవాళ్ళకి కూడా అదేనా? వాళ్ళు మన పేరోల్ లో లేరు."
+    ],
+    [
+     "Ananya",
+     "Weavers ki separate ga 2000 gift voucher."
+    ],
+    [
+     "Sravani",
+     "Leaves — Diwali ki three days?"
+    ],
+    [
+     "Ananya",
+     "Two days, Nov 8 and 9."
+    ],
+    [
+     "Padma",
+     "రెండు రోజులు సరిపోవు. ఊరికి వెళ్ళేవాళ్ళు ఉన్నారు."
+    ],
+    [
+     "Ananya",
+     "Sare aunty, moodu rojulu — 7, 8, 9."
+    ],
+    [
+     "Harsha",
+     "Bonus transfer ki Vikram approval kavali, appatidaka pay cheyyalem."
+    ],
+    [
+     "Ananya",
+     "Nenu ivvale Vikram tho matladatha."
+    ],
+    [
+     "Kiran",
+     "Office Diwali party?"
+    ],
+    [
+     "Sravani",
+     "Yesss please."
+    ],
+    [
+     "Ananya",
+     "Chuddam... budget unte."
+    ],
+    [
+     "Harsha",
+     "Bonus Diwali mundu ivvagalama?"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5,
+     7,
+     11
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     9
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 13,
+      "owner": "Ananya",
+      "due": "2026-10-29",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 12,
+      "blocks": 5,
+      "text": "Vikram's approval for the bonus transfer"
+     }
+    ],
+    "open_questions": [
+     17
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "5": 4
+   },
+   "hard_negatives": [
+    "u3 is a past fact.",
+    "u14/u15 are a suggestion and cheering; u16 is non-committal."
+   ]
+  },
+  {
+   "id": "dev13m28",
+   "lang": "te-en",
+   "date": "2026-11-05",
+   "title": "Handloom Mark certification",
+   "utterances": [
+    [
+     "Kiran",
+     "Handloom Mark certification ki apply cheddama? Customers trust ekkuva avthundi."
+    ],
+    [
+     "Venkata Rao",
+     "దానికి నేతవాళ్ళ రిజిస్ట్రేషన్ పత్రాలు కావాలి. అందరి దగ్గర లేవు."
+    ],
+    [
+     "Ananya",
+     "Entha mandhi daggara unnayi garu?"
+    ],
+    [
+     "Venkata Rao",
+     "పదిహేను మందిలో తొమ్మిది మంది దగ్గర ఉన్నాయి."
+    ],
+    [
+     "Ananya",
+     "Ok, apply cheddam. Migatha aaru mandhiki registration lo help cheddam."
+    ],
+    [
+     "Venkata Rao",
+     "వాళ్ళ రిజిస్ట్రేషన్ నేను చూసుకుంటాను, వచ్చే నెలలోపు."
+    ],
+    [
+     "Sravani",
+     "Application fee entha?"
+    ],
+    [
+     "Kiran",
+     "Around 15k plus inspection."
+    ],
+    [
+     "Ananya",
+     "Ok. Kani application submit cheyyadam all fifteen registrations vachaka ne."
+    ],
+    [
+     "Kiran",
+     "Nenu form fill chesi ready ga pedatha."
+    ],
+    [
+     "Harsha",
+     "Separate topic — warehouse lo rats problem. Two dupattas damage ayyayi."
+    ],
+    [
+     "Sravani",
+     "Ewww."
+    ],
+    [
+     "Ananya",
+     "Pest control book chey Harsha, this weekend."
+    ],
+    [
+     "Padma",
+     "ఎలుకల మందు వద్దు, బట్టలు పాడవుతాయి. మామూలు ట్రాప్లు పెట్టండి."
+    ],
+    [
+     "Ananya",
+     "Sare aunty, chemical vaddu, traps matrame."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     5,
+     15
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 6,
+      "owner": "Venkata Rao",
+      "due": null,
+      "due_text": "వచ్చే నెలలోపు"
+     },
+     {
+      "u": 10,
+      "owner": "Kiran",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 13,
+      "owner": "Harsha",
+      "due": null,
+      "due_text": "this weekend"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 9,
+      "blocks": 5,
+      "text": "all fifteen weavers' registrations being done"
+     }
+    ],
+    "open_questions": [],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "15": 14
+   },
+   "hard_negatives": [
+    "u1 is a proposal accepted at u5.",
+    "u8 is a status estimate.",
+    "u11 is a problem report, not a decision."
+   ]
+  },
+  {
+   "id": "dev13m29",
+   "lang": "te-en",
+   "date": "2026-11-12",
+   "title": "Winter launch: Hyderabad side",
+   "utterances": [
+    [
+     "Ananya",
+     "Winter launch 27th. Hyderabad nunchi em kavali?"
+    ],
+    [
+     "Harsha",
+     "Jackets lining kosam Padma aunty team ki three days kavali."
+    ],
+    [
+     "Padma",
+     "జాకెట్లు నూట ఇరవై. మూడు రోజుల్లో అవ్వవు. ఐదు రోజులు కావాలి."
+    ],
+    [
+     "Ananya",
+     "Ok Padma garu, five days teesukondi, 21st ki finish cheyyandi."
+    ],
+    [
+     "Kiran",
+     "Jacket tags meeda 'Handwoven in Hyderabad' ani pettama?"
+    ],
+    [
+     "Sravani",
+     "Cute! Yes yes."
+    ],
+    [
+     "Ananya",
+     "Ha, pettandi."
+    ],
+    [
+     "Kiran",
+     "Tags printer tho matladi, Monday ki ready chesta."
+    ],
+    [
+     "Venkata Rao",
+     "లాంచ్ రోజు హైదరాబాద్ లో కూడా ఏదైనా చేస్తే బాగుంటుంది."
+    ],
+    [
+     "Sravani",
+     "Small store event?"
+    ],
+    [
+     "Ananya",
+     "Hmm, ee sari budget ledu. Online only."
+    ],
+    [
+     "Harsha",
+     "Dispatch — Hyderabad nunchi Delhi ki jackets courier, two days pattuddi."
+    ],
+    [
+     "Ananya",
+     "If they're not dispatched by 23rd, launch ni December 4 ki postpone cheddam."
+    ],
+    [
+     "Harsha",
+     "23 varaku pakka pampistha."
+    ],
+    [
+     "Sravani",
+     "Jackets photoshoot ekkada? Delhi aa Hyderabad aa?"
+    ],
+    [
+     "Ananya",
+     "[call drops] ...hello? Hello?"
+    ],
+    [
+     null,
+     "Ananya madam line lo leru. [inaudible]"
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     7,
+     11
+    ],
+    "decisions_optional": [],
+    "reversed": [],
+    "conditional": [
+     {
+      "u": 13,
+      "condition": "they're not dispatched by 23rd"
+     }
+    ],
+    "actions": [
+     {
+      "u": 4,
+      "owner": "Padma",
+      "due": "2026-11-21",
+      "due_text": null
+     },
+     {
+      "u": 8,
+      "owner": "Kiran",
+      "due": "2026-11-16",
+      "due_text": null
+     },
+     {
+      "u": 14,
+      "owner": "Harsha",
+      "due": "2026-11-23",
+      "due_text": null
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [],
+    "open_questions": [
+     15
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {
+    "7": 5
+   },
+   "hard_negatives": [
+    "u9 is a wish; u10 a suggestion not accepted.",
+    "u13 is conditional; the postponement is not decided.",
+    "u16 and u17 are call noise."
+   ]
+  },
+  {
+   "id": "dev13m30",
+   "lang": "te-en",
+   "date": "2026-11-16",
+   "title": "Year-end planning",
+   "utterances": [
+    [
+     "Ananya",
+     "2027 planning start cheddam. Big question — second tailoring unit?"
+    ],
+    [
+     "Harsha",
+     "Space ki Kukatpally lo oka place undi, 25k rent."
+    ],
+    [
+     "Padma",
+     "రెండో యూనిట్ పెడితే నేను రెండు చోట్లా చూడలేను."
+    ],
+    [
+     "Ananya",
+     "Correct. Second unit pettali ante kotha supervisor kavali."
+    ],
+    [
+     "Ananya",
+     "Second unit start cheddam — January lo."
+    ],
+    [
+     "Venkata Rao",
+     "తొందరపడొద్దు అమ్మా. సంక్రాంతి తర్వాత పనివాళ్ళు దొరుకుతారు."
+    ],
+    [
+     "Ananya",
+     "Hmm, Sankranti tarvata ante February. Ok, February lo start."
+    ],
+    [
+     "Ananya",
+     "Padma garu, supervisor kosam evaraina telisinavallu unte cheppandi."
+    ],
+    [
+     "Padma",
+     "నా మేనకోడలు ఉంది, ఆమె పది సంవత్సరాలు బొటిక్ లో పని చేసింది."
+    ],
+    [
+     "Sravani",
+     "2027 marketing — YouTube channel start cheddama? Weaver stories."
+    ],
+    [
+     "Kiran",
+     "Oh I love that."
+    ],
+    [
+     "Ananya",
+     "Nice idea, kani ippudu kaadu. Q2 lo chuddam."
+    ],
+    [
+     "Harsha",
+     "Second unit ki machines — rent aa buy aa?"
+    ],
+    [
+     "Ananya",
+     "Adi Vikram tho matladi cheptha."
+    ],
+    [
+     "Venkata Rao",
+     "కొత్త యూనిట్ కి స్థలం చూడటానికి నేను హర్షతో కలిసి వెళ్తాను, వచ్చే వారం."
+    ],
+    [
+     "Ananya",
+     "Supervisor confirm ayye varaku lease sign cheyyoddu."
+    ]
+   ],
+   "truth": {
+    "decisions": [
+     7
+    ],
+    "decisions_optional": [],
+    "reversed": [
+     5
+    ],
+    "conditional": [],
+    "actions": [
+     {
+      "u": 8,
+      "owner": "Padma",
+      "due": null,
+      "due_text": null
+     },
+     {
+      "u": 15,
+      "owner": "Venkata Rao",
+      "due": null,
+      "due_text": "వచ్చే వారం"
+     }
+    ],
+    "actions_optional": [],
+    "blockers": [
+     {
+      "u": 16,
+      "blocks": 7,
+      "text": "a supervisor being confirmed"
+     }
+    ],
+    "open_questions": [
+     13
+    ],
+    "questions_optional": []
+   },
+   "decision_alt": {},
+   "hard_negatives": [
+    "u2 is information about a space, not a decision to take it.",
+    "u4 states a requirement, not a decision.",
+    "u9 is a status/suggestion about a candidate.",
+    "u12 defers the YouTube idea; it is not a decision.",
+    "u14 does not answer u13."
+   ]
+  }
+ ]
+}
