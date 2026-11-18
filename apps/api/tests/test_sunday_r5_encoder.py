@@ -49,7 +49,7 @@ def test_embeddings_are_deterministic_normalised_and_cached():
     a = E.embed(s)
     E._cache.clear()
     b = E.embed(s)
-    assert a.shape == (4, E.DIM) and a.dtype == np.float32
+    assert a.shape == (4, E.dim()) and a.dtype == np.float32
     assert np.array_equal(a, b)
     assert np.allclose(np.linalg.norm(a, axis=1), 1.0, atol=1e-4)
     c = E.embed(s[:1] + s[:1])  # duplicates and cache hits give the same vectors
@@ -59,4 +59,4 @@ def test_embeddings_are_deterministic_normalised_and_cached():
 @needs_model
 def test_empty_and_long_inputs_do_not_crash():
     v = E.embed(["", "x" * 20000, "1," * 4000])
-    assert v.shape == (3, E.DIM) and np.isfinite(v).all()
+    assert v.shape == (3, E.dim()) and np.isfinite(v).all()

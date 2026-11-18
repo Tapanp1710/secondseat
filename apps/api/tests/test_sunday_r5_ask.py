@@ -7,8 +7,9 @@ Architecture (secondseat/sunday/intent.py, reasoning.ask):
      from this business's records" with no figure; ambiguous -> a clarification. Neither calls a tool, memory or the LLM.
   3. Questions about cooking / health / the owner's own money / general-assistant tasks are out of scope even when they name a
      catalogue product ("Recipe for dal makhani?" is not a Toor dal question).
-  4. With the local encoder available, a small learned layer (models/ask_intent.npz, scripts/train_ask_intent.py) votes with
-     the rules (intent.combine); without it (SUNDAY_EMBED=off) the rules verdict is returned unchanged.
+  4. With the local encoder available and a locally built artifact (round 6: `ask_intent.<encoder>.npz` in the git-ignored
+     model store, built by scripts/build_kaira_models.py; no weights in git), a small learned layer votes with the rules
+     (intent.combine); without them (SUNDAY_EMBED=off, artifact not built) the rules verdict is returned unchanged.
 
 Development data: fixtures/ask_questions_dev12.json (236 questions written for this round, all six families: out-of-scope,
 recipes naming products, personal money, antecedent-less references, recurring problems ...), dev10 (independent author,
@@ -229,12 +230,13 @@ def test_the_encoder_switched_off_means_no_model(monkeypatch):
 
 # ───────────── 5. the learned layer's files ─────────────
 
+@needs_model
 def test_weights_are_small_and_trained_on_development_data_only():
-    assert IC.MODEL_PATH.is_file() and IC.MODEL_PATH.stat().st_size < 1_500_000
-    import numpy as np
-    with np.load(IC.MODEL_PATH, allow_pickle=False) as z:
-        meta = json.loads(str(z["meta"]))
-        assert z["ng_W"].shape == (IC.NGRAM_DIM, len(IC.MODEL_CLASSES)) and z["enc_W"].shape == (768, len(IC.MODEL_CLASSES))
+    # round 6: the weights are a locally built artifact (never in git); this checks the one in use
+    assert IC.model_path().is_file() and IC.model_path().stat().st_size < 1_500_000
+    m = IC._load_model()
+    meta = m["meta"]
+    assert m["ng_W"].shape == (IC.NGRAM_DIM, len(IC.MODEL_CLASSES)) and m["enc_W"].shape == (2 * E.dim(), len(IC.MODEL_CLASSES))
     assert tuple(meta["classes"]) == IC.MODEL_CLASSES
     for s in meta["train_sets"]:
         assert s.startswith("dev") or s == "blind3", s  # blind3 is development data since round 4; never blind4 / holdout

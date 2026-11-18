@@ -2,7 +2,8 @@
 
 A small softmax-regression head over (a) the local multilingual sentence encoder (encoder.py, e5-small int8) and (b) hashed
 character / word n-grams, trained by `models/train_meeting_classifier.py` (deterministic, fixed seed) on development
-fixtures only (see that script and docs/sunday/MEETING_CLASSIFIER.md). Weights: `models/meeting_acts.npz` (about 440 KB).
+fixtures only (see that script and docs/sunday/MEETING_CLASSIFIER.md). Weights: a locally built, git-ignored artifact
+`meeting_acts.<encoder>.npz` + manifest in the model store (models/store.py; `python scripts/build_kaira_models.py`).
 
 Classes (per sentence): decision (a decision / commitment of the group, or an agreement that takes one), conditional (a
 decision that waits on a condition), proposal (a suggestion, not agreed), withdrawal (withdraws or revises a decision),
@@ -17,14 +18,14 @@ or deadline. Owners come only from the explicit-name / first-person rules and
 deadlines only from the date parser.
 
 The proposer is opt-in (SUNDAY_MEETING_ACTS=on; see enabled()). When it is off, the encoder is unavailable (SUNDAY_EMBED=off,
-files missing) or the weights are missing, `available()` is False and meeting extraction is exactly the rules (rules-only
+files missing) or the artifact is missing / corrupt / built for another encoder or script version (logged once),
+`available()` is False and meeting extraction is exactly the rules (rules-only
 mode). Inference is deterministic: each sentence is embedded on its
 own (the int8 model's dynamic quantisation makes a vector depend on what it is batched with), features are fixed hashes
 (crc32), and the head is a fixed matrix product.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -36,40 +37,61 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-WEIGHTS = Path(__file__).resolve().parent / "models" / "meeting_acts.npz"
+KIND = "meeting_acts"
+SCRIPT_VERSION = "meeting-acts/2"
 CLASSES = ("decision", "conditional", "proposal", "withdrawal", "action", "question", "other")
 HASH_DIM = 1 << 13
 _lock = threading.Lock()
-_state: dict = {"loaded": False, "W": None, "Wh": None, "mu": None, "sd": None, "meta": None, "error": None}
-_override: dict = {}  # evaluation only (the training script's cross-validation): {"W", "mu", "sd", "mode", "thresholds", "embed"}
+_states: dict[str, dict] = {}  # per encoder key
+_override: dict = {}  # evaluation only (training / comparison scripts): {"W", "Wh", "mu", "sd", "mode", "thresholds", "embed"}
 _hcache: dict[str, np.ndarray] = {}
 _H_MAX = 8192
 _CLEAN = re.compile(r"[^\w₹%' ]")
 
 
-def _load() -> None:
-    if _state["loaded"]:
-        return
+def weights_path() -> Path:
+    """Where the artifact for the configured encoder is looked up (it may not exist)."""
+    from . import encoder
+    from .models import store
+    return store.paths(KIND, encoder.key() or "unknown")[0]
+
+
+def _st() -> dict:
+    """The verified artifact for the configured encoder (loaded once per encoder and process). Never raises."""
+    from . import encoder
+    from .models import store
+    s = encoder.spec()
+    k = s.get("key") or "unknown"
+    st = _states.get(k)
+    if st is not None:
+        return st
     with _lock:
-        if _state["loaded"]:
-            return
+        st = _states.get(k)
+        if st is not None:
+            return st
+        st = {"W": None, "Wh": None, "mu": None, "sd": None, "meta": None, "error": None}
         try:
-            z = np.load(WEIGHTS, allow_pickle=False)
-            meta = json.loads(str(z["meta"]))
-            if tuple(meta["classes"]) != CLASSES or meta["hash_dim"] != HASH_DIM:
+            z, meta = store.load(KIND, k, script_version=SCRIPT_VERSION,
+                                 encoder={"repo": s.get("repo"), "revision": s.get("revision"), "file": s.get("file")})
+            d = int(s.get("dim", 0)) if "e" in meta["mode"] else 0
+            if (tuple(meta["classes"]) != CLASSES or meta["hash_dim"] != HASH_DIM
+                    or z["W"].shape != ((HASH_DIM if "h" in meta["mode"] else 0) + d + 1, len(CLASSES))
+                    or z["Wh"].shape != (HASH_DIM + 1, len(CLASSES)) or z["mu"].shape != (d,) or z["sd"].shape != (d,)):
                 raise ValueError("weights do not match this module")
-            _state.update(W=z["W"].astype(np.float32), Wh=z["Wh"].astype(np.float32), mu=z["mu"].astype(np.float32),
-                          sd=z["sd"].astype(np.float32), meta=meta)
-        except Exception as e:  # never fatal: rules only
-            _state["error"] = type(e).__name__ + ": " + str(e)[:200]
-            log.info("meeting classifier unavailable (%s); rules only", _state["error"])
-        _state["loaded"] = True
+            st.update(W=z["W"].astype(np.float32), Wh=z["Wh"].astype(np.float32), mu=z["mu"].astype(np.float32),
+                      sd=z["sd"].astype(np.float32), meta=meta)
+        except Exception as e:  # never fatal: rules only (store.load logs its own reason once)
+            st["error"] = type(e).__name__ + ": " + str(e)[:200]
+            log.info("meeting classifier unavailable (%s); rules only", st["error"])
+        _states[k] = st
+        return st
 
 
 def enabled() -> bool:
     """Opt-in: SUNDAY_MEETING_ACTS=on. Off by default because, although the development / validation numbers improve, two
     previously passing held-out aggregate floors (holdout decision precision, blind4 open-question precision; run in
-    aggregate only, never inspected) fall in model mode; see docs/sunday/MEETING_CLASSIFIER.md."""
+    aggregate only, never inspected) fall in model mode (round 5); and in round 6 it lowered decision precision on
+    first-sight dev13 with every encoder (acceptance bar P >= 0.90 not met); see docs/sunday/MEETING_CLASSIFIER.md."""
     return os.environ.get("SUNDAY_MEETING_ACTS", "off").lower() in ("on", "1", "true", "yes")
 
 
@@ -77,8 +99,7 @@ def ready() -> bool:
     """The weights and the sentence encoder are usable (whether or not the proposer is switched on)."""
     if _override:
         return True
-    _load()
-    if _state["W"] is None:
+    if _st()["W"] is None:
         return False
     from . import encoder
     return encoder.available()
@@ -90,16 +111,14 @@ def available() -> bool:
         return True
     if not enabled():
         return False
-    _load()
-    if _state["W"] is None:
+    if _st()["W"] is None:
         return False
     from . import encoder
     return encoder.available()
 
 
 def meta() -> dict:
-    _load()
-    return dict(_state["meta"] or {})
+    return dict(_st()["meta"] or {})
 
 
 def thresholds() -> dict:
@@ -160,16 +179,16 @@ def prefilter(texts: list[str]) -> np.ndarray:
     which sentences are worth embedding, so the encoder cost stays bounded on long meetings."""
     if not texts:
         return np.zeros((0, len(CLASSES)), np.float32)
-    Wh = _override["Wh"] if _override else (_load() or _state["Wh"])
+    Wh = _override["Wh"] if _override else _st()["Wh"]
     return softmax(features(texts, "h") @ Wh)
 
 
 def predict(texts: list[str]) -> np.ndarray:
-    """(n, len(CLASSES)) probabilities from the committed weights (or the evaluation override)."""
+    """(n, len(CLASSES)) probabilities from the local artifact (or the evaluation override)."""
     if not texts:
         return np.zeros((0, len(CLASSES)), np.float32)
     if _override:
         o = _override
         return softmax(features(texts, o["mode"], o.get("mu"), o.get("sd"), o.get("embed")) @ o["W"])
-    _load()
-    return softmax(features(texts, _state["meta"]["mode"], _state["mu"], _state["sd"]) @ _state["W"])
+    st = _st()
+    return softmax(features(texts, st["meta"]["mode"], st["mu"], st["sd"]) @ st["W"])

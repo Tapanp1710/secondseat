@@ -1,4 +1,74 @@
-# Meeting dialogue-act proposer (round 5)
+# Meeting dialogue-act proposer (rounds 5-6)
+
+## Round 6: weights out of git, encoder choice, measured contribution
+
+**Decision: the proposer stays OFF by default** (`SUNDAY_MEETING_ACTS=off`). On first-sight dev13 it raises decision
+recall but lowers decision precision, with every encoder; the acceptance bar (decision P >= 0.90 with a recall gain) is not
+met by any configuration. `SUNDAY_EMBED_MODEL` stays `small`: e5-base is no better on first-sight data and costs about
+twice the time and 150 MB more memory.
+
+**No weights in git.** `meeting_acts.npz` was removed from the repository (history keeps it). The committed, deterministic
+script `secondseat/sunday/models/train_meeting_classifier.py` (run by `python scripts/build_kaira_models.py`) writes
+`meeting_acts.<encoder>.npz` + a manifest into the git-ignored store (`apps/api/.kaira-models/` or `SUNDAY_MODEL_DIR`;
+`secondseat/sunday/models/store.py`). The manifest records the training files with their sha256, the encoder repo /
+revision / file, the script version (`meeting-acts/2`), hyper-parameters, thresholds and training metrics; the runtime
+accepts the artifact only if all of it matches, else rules only (logged once). Training data (development only): eval,
+dev2-dev12 (dev10 is development since round 5; dev12 is the round-6 independent set), blind3; 2,802 instances. dev13
+is never read by the trainer (asserted), holdout / blind / blind4 / blind5 never.
+
+**Comparison** (all heads trained in memory with the committed script's code and the round-5 hyper-parameters and
+thresholds; nothing tuned on dev13). Development data, synthetic. Full extractor scored by
+`tests/test_sunday_meetings_eval.totals` (strict); 95% intervals = meeting-level percentile bootstrap (5000, seed 5).
+Rules baselines are c9ced38's (the other round-6 agents change the meeting rules, so absolute numbers will move after the
+merge; read the deltas).
+
+dev13 (30 meetings, independent author), scored ONCE per configuration at first sight:
+
+| configuration | decisions P (tp/(tp+fp)) [95%] | decisions R (tp/gold) [95%] | actions P / R | withdrawn kept | false active | invented due |
+|---|---|---|---|---|---|---|
+| rules only (c9ced38) | 0.733 (22/30) [0.58, 0.89] | 0.265 (22/83) [0.17, 0.36] | 0.885 (54/61) / 0.692 (54/78) | 1 | 8 | 6 |
+| rules + n-gram head | 0.708 (34/48) [0.59, 0.83] | 0.410 (34/83) [0.29, 0.53] | same as rules | 2 | 14 | 6 |
+| rules + n-grams + e5-small | 0.679 (38/56) [0.59, 0.77] | 0.458 (38/83) [0.35, 0.57] | same | 1 | 17 | 6 |
+| rules + n-grams + e5-base | 0.696 (39/56) [0.58, 0.80] | 0.470 (39/83) [0.36, 0.58] | same | 1 | 17 | 6 |
+
+Deltas vs rules: decision precision -0.025 (n-grams), -0.054 (small), -0.037 (base); recall +0.145 / +0.193 / +0.205.
+Owners, deadlines, conditional and open-question scores are unchanged or within one item (owners 51/0/1, deadlines
+25/5/5, conditional 8/0/2 in every configuration). The action proposer adds nothing on dev13 (it only adds a task with a
+rule-found owner).
+
+Leave-one-author-file-out over the 13 training files (rules in-sample: they were developed on these files):
+
+| configuration | decisions P [95% Wilson] | decisions R [95%] | actions P / R | withdrawn kept |
+|---|---|---|---|---|
+| rules only | 0.912 (301/330) [0.88, 0.94] | 0.669 (301/450) [0.62, 0.71] | 0.950 (452/476) / 0.893 (452/506) | 12 |
+| rules + n-gram head | 0.876 (319/364) [0.84, 0.91] | 0.709 (319/450) [0.67, 0.75] | same | 13 |
+| rules + n-grams + e5-small | 0.839 (322/384) [0.80, 0.87] | 0.716 (322/450) [0.67, 0.76] | same | 13 |
+| rules + n-grams + e5-base | 0.849 (331/390) [0.81, 0.88] | 0.736 (331/450) [0.69, 0.77] | 0.952 (452/475) / 0.893 | 16 |
+
+Reading: every head trades precision for recall, in both evaluations; the encoder heads trade more than the n-gram head;
+e5-base is within noise of e5-small on precision and slightly higher on recall, at about twice the cost. None comes near
+P >= 0.90 on first-sight data, so the proposer stays an opt-in research path.
+
+Resources (development machine: i5-1135G7, 4 cores / 8 threads, Windows 11, Python 3.11, onnxruntime 1.32, encoder
+intra-op threads 2 = `SUNDAY_EMBED_THREADS` default; other agents' jobs were running, so absolute times are noisy). One fresh
+process per configuration; 20 runs; encoder cache cleared before every timed call (cold); `scripts/compare_kaira_models.py
+resources`. Peak working set measured with GetProcessMemoryInfo (separate 3-run pass; the process also holds the DB driver).
+
+| | rules only (`SUNDAY_EMBED=off`) | e5-small | e5-base |
+|---|---|---|---|
+| files on disk | 0 | 118 MB onnx + 17 MB tokenizer | 279 MB onnx + 17 MB tokenizer |
+| load (encoder session + both heads) | 0 s | 2.4 / 3.0 / 3.1 s (3 processes) | 2.1 / 3.4 s |
+| peak working set after load / end of workload | 35 / 79 MB | 466 / 498 MB | 619 / 651 MB |
+| embedding, per sentence, median / p95 (n = 1200) | - | 11.3 / 18.7 ms (rerun 12.0 / 25.6) | 25.3 / 45.0 ms |
+| Ask classification, per question, median / p95 (n = 1200) | 1.2 / 6.1 ms | 13.6 / 32.2 ms (rerun 11.8 / 29.6) | 29.1 / 94.2 ms |
+| meeting analysis with the proposer on, per meeting (18.3 utterances), median / p95 (n = 200) | 13.3 / 21.9 ms | 66.7 / 102.1 ms (rerun 71.1 / 111.3) | 139.2 / 219.8 ms |
+| determinism | identical verdicts and outputs in all 20 runs | identical in all runs; vectors of 60 sentences hash-identical across two processes (3ae676ef) | identical in all runs (6c285ae4) |
+| failure behaviour | - | encoder or artifact missing / corrupt / mismatched -> rules only, logged once (tests in `test_sunday_r6_models.py`) | same; a base setting with only small artifacts built -> rules only |
+
+Builds are deterministic: `python scripts/build_kaira_models.py` run twice into different folders gave byte-identical
+`ask_intent.e5-small.npz` and `meeting_acts.e5-small.npz` (sha256 99253293... and 6a826249...).
+
+## Round 5 (history)
 
 Status: implemented and synthetically validated on development data only. No held-out claim is made here; the round-5
 targets (decision P >= 0.90 / R >= 0.80, action P/R >= 0.90 on an unseen set) are **not met** on the validation set (dev10).
@@ -17,9 +87,10 @@ evidence does not justify turning it on by default. Default behaviour is therefo
 `withdrawal` (withdrawals and revisions; too few examples to learn apart), `action`, `question`, `other` (statements,
 reported speech, hopes, jokes, hypotheticals, logistics). Features: hashed character 2-5-grams and word uni/bigrams
 (crc32, 8192 buckets) plus the standardised 384-d embedding of the local encoder (`encoder.py`, multilingual-e5-small int8).
-A second, n-gram-only head is the cheap prefilter of a cascade. Weights: `secondseat/sunday/models/meeting_acts.npz`
-(about 440 KB), produced by `secondseat/sunday/models/train_meeting_classifier.py` (deterministic: fixed file list, fixed
-label rules, zero-initialised full-batch Adam, 400 steps, seed recorded).
+A second, n-gram-only head is the cheap prefilter of a cascade. Weights: in round 5 `secondseat/sunday/models/meeting_acts.npz`
+(about 440 KB; since round 6 a locally built artifact, see above), produced by
+`secondseat/sunday/models/train_meeting_classifier.py` (deterministic: fixed file list, fixed label rules,
+zero-initialised full-batch Adam, 400 steps, seed recorded).
 
 The classifier **proposes**; `meeting_extract.py` **validates** (`_model_acts`, `_promotion_block`, `_model_actions`):
 
