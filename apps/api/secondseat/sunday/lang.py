@@ -299,7 +299,8 @@ VOCAB: dict[str, list[str]] = {
     "pending approval": ["oppukoni", "ఒప్పుకోని", "oppukoledu", "ఒప్పుకోలేదు", "manzoor nahi", "मंज़ूर नहीं", "मंजूर नहीं",
                          "approve nahi", "amodinchani", "ఆమోదించని", "amodinchalsina", "aamodinchalsina", "ఆమోదించాల్సిన",
                          "approve cheyalsina", "approve cheyyalsina", "manzoor hone", "मंज़ूर होने", "मंजूर होने", "approve hone"],
-    "rejected": ["khaarij", "kharij", "ख़ारिज", "खारिज", "naamanzoor", "namanzoor", "नामंज़ूर", "नामंजूर", "tiraskarana", "తిరస్కరణ", "radd", "रद्द", "radd kiye", "radd kiya", "रद्द किए", "रद्द किया", "reject kiye", "reject kiya", "mana kiya", "manaa kiya",
+    "rejected": ["తిరస్కరించాము", "తిరస్కరించాం", "తిరస్కరించిన", "tiraskarinchamu", "tiraskarinchaamu", "tiraskarinchina", "khaarij", "kharij",
+ "ख़ारिज", "खारिज", "naamanzoor", "namanzoor", "नामंज़ूर", "नामंजूर", "tiraskarana", "తిరస్కరణ", "radd", "रद्द", "radd kiye", "radd kiya", "रद्द किए", "रद्द किया", "reject kiye", "reject kiya", "mana kiya", "manaa kiya",
                  "मना किया", "tiraskarinchina", "తిరస్కరించిన", "tiraskarinchanu", "తిరస్కరించాను", "reject chesina", "reject chesanu",
                  "vaddannanu", "వద్దన్నాను",
                  # refused / turned down (a price, a proposal): "bhaav mana kiye", "vaddanna dharalu", "प्रस्ताव ठुकराए"

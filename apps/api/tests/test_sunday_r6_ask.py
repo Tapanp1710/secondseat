@@ -11,9 +11,11 @@ retrieved data; unsupported requests ("change the price of sugar") are refused, 
   * "Kaira, ...", "Kaira ji ...", "ఓ Kaira ..." route exactly as without the name (lang.strip_address);
   * the answer says why ("I only have records for <business>; I can't see another shop's ...").
 
-Development data: fixtures/ask_questions_r6_dev12.json (the round-6 dev12 questions, copied unedited from the independent
-author's scratchpad set). The questions in the parametrized tests below were written for these tests, not copied from any
-evaluation set.
+Development data: fixtures/ask_questions_r6_dev12.json and ask_questions_r6_dev13.json (the round-6 dev12 / dev13 questions,
+copied unedited from the independent authors' scratchpad sets; dev13 was held out until the candidate at commit 240c306 was
+frozen and scored once: 253/300 rules-only, 257/300 model). The questions in the parametrized tests below were written for
+these tests (some reworded from dev failures), not copied from any sealed evaluation set.
+
 """
 import json
 import re
@@ -67,7 +69,10 @@ SCOPED = [
     ("unsupported", "please send a reminder to Ramesh about his dues"), ("unsupported", "set the price of rice to 60"),
     ("unsupported", "sugar ka rate 45 kar do"), ("unsupported", "Suresh ko message bhej do ki kal aana"),
     ("unsupported", "బియ్యం ధర 60 కి మార్చండి"), ("unsupported", "customers ki discount offer SMS pampandi"),
-    ("unsupported", "cancel the pending deal"),
+    ("unsupported", "cancel the pending deal"), ("unsupported", "Sabko SMS kar do ki kal dukaan band hai"),
+    ("unsupported", "Aloo ka rate 35 kar do system mein"), ("unsupported", "Ravi ki salary 5000 badha do"),
+    ("other_business", "Sharma general store mein aata kis bhav hai?"), ("other_business", "పక్కనున్న సూపర్ మార్కెట్ ఎంత అమ్మింది?"),
+    ("other_entity", "mandir committee ne mele ka kya tay kiya?"), ("other_entity", "Bijli board ne naye rate kya decide kiye?"),
     ("ambiguous", "what did she pay for it"), ("ambiguous", "wo kitne ka diya tha"), ("ambiguous", "did they say yes"),
     ("ambiguous", "daani dhara entha"), ("ambiguous", "उसने हाँ बोला क्या?"), ("ambiguous", "aa okkati entha?"),
 ]
@@ -304,6 +309,26 @@ def test_business_answers_cite_the_records_they_used(app, biz, q):
     ("October lo kurta ammakalu entha", "wovenwhale", "sales_change"),
     ("ekkuva bera aade customers evaru", "kirana", "negotiators"),
     ("नेहरू जैकेट कितनी बची हैं?", "wovenwhale", "product_question"),
+    # after the dev13 first-sight score (general causes; questions reworded for these tests)
+    ("What's overdue right now?", "wovenwhale", "attention_today"),
+    ("Kuch kaam deadline cross kar chuka hai kya?", "wovenwhale", "attention_today"),
+    ("గడువు దాటిన పని ఏదైనా ఉందా?", "wovenwhale", "attention_today"),
+    ("Which tasks are overdue?", "wovenwhale", "meeting_question"),  # a list of tasks stays a meeting question
+    ("Pending approvals kitne hain abhi?", "kirana", "attention_today"),
+    ("ఈ రోజు నా ఆమోదం కోసం ఆగిన బేరాలు ఏవి?", "kirana", "attention_today"),
+    ("kaunse saude abhi approve hone baaki hain?", "kirana", "past_decisions"),  # still pending: a past decision
+    ("log kya maangte hain jo hum rakhte hi nahi?", "kirana", "unavailable_demand"),
+    ("అడిగిన కానీ మనం అమ్మని వస్తువు ఏది?", "kirana", "unavailable_demand"),
+    ("courier ki deri kitni baar hui?", "wovenwhale", "recurring_problems"),
+    ("ప్రతిసారి బ్రెడ్ ఎందుకు మిగిలిపోతుంది?", "kirana", "recurring_problems"),
+    ("Tomatoes prathi vaaram enduku paadavutunnai?", "kirana", "recurring_problems"),
+    ("ఏ కస్టమర్లకు ఎక్కువ తగ్గించాము?", "kirana", "negotiators"),
+    ("Which products need restocking this week?", "kirana", "reorder"),
+    ("कौन से कुर्ते दोबारा बनवाने पड़ेंगे?", "wovenwhale", "reorder"),
+    ("is sugar 44 a kg still or did it change?", "kirana", "product_question"),
+    ("Did we finally say yes or no to the jacket line?", "wovenwhale", "past_decisions"),
+    ("Pop-up lo sales entha, online tho compare chey", "wovenwhale", "sales_change"),  # a read request, not an action
+    ("Pooja ko boutique reminder kab tak bhejna tha?", "wovenwhale", "meeting_question"),  # past obligation, not a command
 ])
 def test_business_intent_fixes(q, biz, intent):
     for v in (IC.rules_route(L.normalise(q), KIR if biz == "kirana" else WW, biz), _v(q, biz)):
@@ -317,6 +342,15 @@ def test_order_and_ask_for_spellings_are_told_apart():
 
 
 # ───────────── 5. development floors (round-6 dev12; development numbers, tuned on this set) ─────────────
+
+def test_r6_dev13_rules_only_floors(capsys):
+    """dev13: first-sight score on the frozen candidate (commit 240c306) was 253/300 rules-only and 257/300 model; it has
+    been used for development since. These floors are the final development numbers."""
+    if IC.model_available():
+        _check("model", capsys, "r6_dev13")
+    else:
+        _check("rules", capsys, "r6_dev13")
+
 
 def _score(name: str):
     from secondseat.db import get_engine, set_business
@@ -343,12 +377,17 @@ R6_FLOORS = {"rules": ({"business": 222, "general": 14, "personal": 13, "other_b
                         "ambiguous": 12, "unsupported": 12}, 294, 3)}
 
 
-def _check(mode, capsys):
-    right, tot, scope_ok, wrong, n = _score("r6_dev12")
+R13_FLOORS = {m: ({"business": 223, "general": 12, "personal": 12, "other_business": 12, "other_entity": 12, "ambiguous": 12,
+                   "unsupported": 12}, 295, 4) for m in ("rules", "model")}
+
+
+def _check(mode, capsys, name="r6_dev12"):
+    right, tot, scope_ok, wrong, n = _score(name)
     with capsys.disabled():
-        print(f"\nask r6_dev12 ({mode}):", {s: f"{right[s]}/{tot[s]}" for s in sorted(tot)},
+        print(f"\nask {name} ({mode}):", {s: f"{right[s]}/{tot[s]}" for s in sorted(tot)},
               f"all {sum(right.values())}/{n}, exact scope {scope_ok}/{n}, confidently wrong {wrong}")
-    floors, scope_floor, max_wrong = R6_FLOORS[mode]
+    floors, scope_floor, max_wrong = (R6_FLOORS if name == "r6_dev12" else R13_FLOORS)[mode]
+
     for s, fl in floors.items():
         assert right[s] >= fl, (s, right[s], tot[s])
     assert scope_ok >= scope_floor and wrong <= max_wrong, (scope_ok, wrong)
