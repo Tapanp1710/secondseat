@@ -197,7 +197,7 @@ class RedactIn(BaseModel):
 
 @router.post("/b/{biz}/conversations/{cid}/redact")
 def redact_conv(biz: str, cid: str, body: RedactIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    """Consent withdrawn: remove this conversation's words everywhere Sunday copied them (owner only; sunday/privacy.py)."""
+    """Consent withdrawn: remove this conversation's words everywhere Kaira copied them (owner only; sunday/privacy.py)."""
     from ..sunday import privacy as P
     m = _m(conn, user, biz)
     core.require_owner(m)

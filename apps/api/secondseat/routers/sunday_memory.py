@@ -18,7 +18,7 @@ from ..sunday import memory_engine as ME
 
 router = APIRouter(prefix="/api/sunday")
 
-DATA_LABEL = ("Business memory: facts Sunday learned from this business's conversations, decisions, orders and meetings, "
+DATA_LABEL = ("Business memory: facts Kaira learned from this business's conversations, decisions, orders and meetings, "
               "and what people told it. Each item shows its source and whether it is verified, user-provided or inferred.")
 Kind = Literal["customer_preference", "negotiation_outcome", "supplier", "owner_decision", "transaction", "inventory_change",
                "operational_issue", "recurring_problem", "approved_recommendation", "decision_outcome", "meeting", "note"]

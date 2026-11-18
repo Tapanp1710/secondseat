@@ -97,9 +97,9 @@ def test_dev_fixture_and_local_database_refused_in_production():
 def test_llm_and_cron_states():
     _r, _p, s = env_check.check(_env(SUNDAY_LLM_PROVIDER="none", SUNDAY_CRON_TOKEN=""), production=False)
     s = dict(s)
-    assert s["LLM (Sunday)"].startswith("deterministic") and s["Scheduled jobs endpoint"].startswith("disabled")
+    assert s["LLM (Kaira)"].startswith("deterministic") and s["Scheduled jobs endpoint"].startswith("disabled")
     _r, _p, s = env_check.check(_env(SUNDAY_LLM_PROVIDER="openai_compatible", SUNDAY_LLM_BASE_URL=""), production=False)
-    assert "BLOCKED" in dict(s)["LLM (Sunday)"]
+    assert "BLOCKED" in dict(s)["LLM (Kaira)"]
 
 
 def test_blank_values_mean_unset_for_the_api(monkeypatch):

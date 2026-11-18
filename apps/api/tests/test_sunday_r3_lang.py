@@ -200,7 +200,7 @@ def test_clarification_preserves_the_question_offers_options_and_changes_nothing
         fam = out["language"]["reply_family"]
         assert fam == {"hi-deva": "hi-deva", "hi-rom": "hi-rom", "te-tel": "te-tel", "te-rom": "te-rom"}[item["family"]], (item, fam)
         assert RZ._CLARIFY_HEADER[fam] in out["answer"] and all(o["question"] in out["answer"] for o in opts)
-        assert "Sunday did not guess" in out["uncertainty"]
+        assert "Kaira did not guess" in out["uncertainty"] and "Sunday" not in out["uncertainty"]
     assert decision_state() == before
 
 
@@ -288,10 +288,10 @@ def test_monna_and_parso_answer_with_the_day_before_yesterday(kirana_setup):
     assert "read it as the day before yesterday" in _direct("kirana", "parso kitni bikri hui thi?", None)["uncertainty"]
 
 
-def test_credit_and_expense_questions_say_sunday_has_no_such_records():
+def test_credit_and_expense_questions_say_kaira_has_no_such_records():
     for q in ("उधार कितना बाकी है?", "appu entha raavali?", "is mahine kharcha kitna hua?"):
         out = _direct("kirana", q, None)
-        assert out["intent"] == "unknown" and "Sunday keeps no records of" in out["answer"] and not out["figures"], out
+        assert out["intent"] == "unknown" and "Kaira keeps no records of" in out["answer"] and not out["figures"], out
 
 
 def test_unavailable_demand_cues_are_all_active():

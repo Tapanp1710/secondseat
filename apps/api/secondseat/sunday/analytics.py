@@ -357,7 +357,7 @@ def reorder_calc(*, stock_milli: int, low_stock_milli: int, sold_milli: int, his
                      + f": the daily rate uses those {history_days} day(s), not {window_days}.")
     if draft_po_milli:
         notes.append(f"Draft purchase orders ({qty(draft_po_milli, unit)} in {draft_po_count} draft(s)) are not subtracted: "
-                     "Sunday never sends them, so nothing is confirmed incoming.")
+                     "Kaira never sends them, so nothing is confirmed incoming.")
     q = lambda m: qty(m, unit)
     rate_txt = (f"daily rate {q(rate)}/day = {q(sold_milli)} sold ÷ {history_days} day(s) of history (window {window_days} days)"
                 if basis != "no_sales_history" else f"daily rate 0 (no completed sales in the last {window_days} days)")
@@ -394,7 +394,7 @@ def reorder_rule(d: int = REORDER_WINDOW_DAYS, cover_days: int = DEFAULT_COVER_D
             f"target = the larger of {cover_days} days of demand and {mult} × your low-stock level; "
             f"order = target − usable stock − confirmed incoming stock, never below 0, rounded up to the pack size "
             f"(pieces and packs to whole units; kg and litres exact); "
-            "draft purchase orders are shown but not subtracted because Sunday never sends them, and no supplier lead time is used")
+            "draft purchase orders are shown but not subtracted because Kaira never sends them, and no supplier lead time is used")
 
 
 def reorder_settings(conn: Connection, b: str) -> dict:

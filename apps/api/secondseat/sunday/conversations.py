@@ -29,7 +29,7 @@ MAX_QTY_MILLI = 1_000_000       # 1,000 units
 
 def create(conn: Connection, m: Member, kind: str, title: str | None, consent: bool, source: str = "typed") -> dict:
     if not consent:
-        raise ApiError(422, "consent_required", "Confirm that everyone who will be heard has been told Sunday is listening.")
+        raise ApiError(422, "consent_required", "Confirm that everyone who will be heard has been told Kaira is listening.")
     if kind == "counter" and m.kind != "kirana":
         raise ApiError(422, "invalid_request", "Counter conversations are for a shop.")
     cid = conn.execute(text("""insert into sd.conversations(business_id, kind, title, consent, source, started_by)

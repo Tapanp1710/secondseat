@@ -281,7 +281,7 @@ def scan(conn: Connection, business_id: str) -> dict:
             if f["qty"] > 0:
                 payload, _t, _r, ev, _d = A.normalise(conn, business_id, "purchase_order_draft",
                                                       {"supplier_id": p["supplier_id"], "lines": [{"product_id": p["id"], "qty_milli": f["qty"]}],
-                                                       "note": "Suggested by Sunday from the low-stock rule."})
+                                                       "note": "Suggested by Kaira from the low-stock rule."})
                 proposed(A.propose(conn, business_id, "purchase_order_draft", f"Restock {p['name']}: draft purchase order",
                                    f"{f['body']} {f['qty_rule']} Draft only: never sent.",
                                    f["evidence"], payload, detector="low_stock", dedupe_key=f"low_stock:{p['id']}", quiet_after_close_hours=cd))

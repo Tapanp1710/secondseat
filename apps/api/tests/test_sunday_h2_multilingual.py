@@ -369,7 +369,7 @@ def test_meeting_topic_search_matches_english(wovenwhale_setup):
         except AssertionError as e:
             raise AssertionError(f"{q!r}\n{out['answer']}\n--- English ---\n{eng['answer']}") from e
         # the memory-notes line depends on the subject (see above), the meeting lines must be identical
-        body = lambda a: a.split("\nRelated notes from Sunday's memory")[0]  # noqa: E731
+        body = lambda a: a.split("\nRelated notes from Kaira's memory")[0]  # noqa: E731
         assert body(out["answer"]) == body(eng["answer"]) and "From your meetings:" in out["answer"], (q, out["answer"])
         _grounded(out, "wovenwhale")
 

@@ -823,13 +823,13 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
         day = _today(conn) + timedelta(days=1 if n.kal == "tomorrow" else -1)
         r.uncertainty.append(f"“kal” can mean yesterday or tomorrow; I read it as {n.kal} ({day:%Y-%m-%d} IST)"
                              + (" because nothing else in the question gives the tense." if n.kal_ambiguous else " from the tense of the question.")
-                             + (" Sunday does not forecast sales; the figures are recorded sales." if n.kal == "tomorrow" and intent == "sales_change" else ""))
+                             + (" Kaira does not forecast sales; the figures are recorded sales." if n.kal == "tomorrow" and intent == "sales_change" else ""))
     if n.parso and intent != "unknown":  # "parso": day before yesterday or day after tomorrow, by tense
         day = _today(conn) + timedelta(days=2 if n.parso == "day after tomorrow" else -2)
         r.uncertainty.append(f"“parso” can mean the day before yesterday or the day after tomorrow; I read it as the {n.parso} "
                              f"({day:%Y-%m-%d} IST)"
                              + (" because nothing else in the question gives the tense." if n.parso_ambiguous else " from the tense of the question.")
-                             + (" Sunday does not forecast sales; the figures are recorded sales." if n.parso == "day after tomorrow" and intent == "sales_change" else ""))
+                             + (" Kaira does not forecast sales; the figures are recorded sales." if n.parso == "day after tomorrow" and intent == "sales_change" else ""))
     label = A.data_label(conn, m.business_id)
     if label == "synthetic_demo" and intent != "unknown":
         r.uncertainty.append("This business's records are synthetic demo data; patterns are illustrative.")
@@ -837,7 +837,7 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     unverified = sum(1 for x in memories if x["treat_as"] == "unverified")
     answer = "\n".join(r.lines)
     if memories:
-        answer += f"\nRelated notes from Sunday's memory: {len(memories)}" + (f" ({unverified} unverified — not treated as fact)." if unverified else ".")
+        answer += f"\nRelated notes from Kaira's memory: {len(memories)}" + (f" ({unverified} unverified — not treated as fact)." if unverified else ".")
     conflicted = sorted({str(x.get("subject")) for x in memories if x.get("conflict")})
     if conflicted:
         r.uncertainty.append("Saved notes disagree about " + ", ".join(conflicted) + "; the most recent one is used and the older one is "
@@ -861,7 +861,7 @@ def _out_of_scope(conn: Connection, m: Member, q: str, rt: Route, lang_info: dic
     no memory, no retrieval tool and no LLM call (the catalogue / data label are the only reads)."""
     lines = []
     if rt.n.unsupported:
-        lines.append("Sunday keeps no records of " + " or ".join(_UNSUPPORTED_LABEL[u] for u in rt.n.unsupported)
+        lines.append("Kaira keeps no records of " + " or ".join(_UNSUPPORTED_LABEL[u] for u in rt.n.unsupported)
                      + ", so I can't answer that from this business's data.")
     lines.append(_OUT_OF_SCOPE_ANSWER)
     return {"question": q, "answer": "\n".join(lines), "intent": "unknown", "subject": None,
@@ -991,7 +991,7 @@ def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: di
         readings = ", ".join(o["intent"].replace("_", " ") for o in opts) or "a product, person or record it does not name"
         return {"question": q, "answer": "\n".join(lines), "intent": "clarify", "subject": None,
                 "figures": [], "evidence": [], "memories": [],
-                "uncertainty": f"The question refers to {readings}; Sunday did not guess ({rt.reason}).",
+                "uncertainty": f"The question refers to {readings}; Kaira did not guess ({rt.reason}).",
                 "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
                 "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}
     lines = [_CLARIFY_HEADER[fam]] + [f"{i}. {o['label']} — “{o['question']}”" for i, o in enumerate(opts, 1)]
@@ -1002,6 +1002,6 @@ def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: di
     return {"question": q, "answer": "\n".join(lines), "intent": "clarify",
             "subject": {"product_id": rt.product["id"], "name": rt.product["name"]} if rt.product else None,
             "figures": [], "evidence": [], "memories": [],
-            "uncertainty": f"The question could mean {readings}; Sunday did not guess ({rt.reason}).",
+            "uncertainty": f"The question could mean {readings}; Kaira did not guess ({rt.reason}).",
             "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
             "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}

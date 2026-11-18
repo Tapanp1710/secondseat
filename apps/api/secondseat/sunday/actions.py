@@ -47,7 +47,7 @@ USER_KINDS = ("daily_report", "purchase_order_draft", "reminder", "inventory_adj
 OPEN = ("proposed", "approved", "executing")
 IST = ZoneInfo("Asia/Kolkata")  # no DST: the same instants as UTC+05:30
 TZ = "Asia/Kolkata"
-DRAFT_LABEL = "DRAFT: not sent. Sunday never sends messages or orders to suppliers."
+DRAFT_LABEL = "DRAFT: not sent. Kaira never sends messages or orders to suppliers."
 
 
 class ExecError(Exception):
@@ -203,7 +203,7 @@ def normalise(conn: Connection, business_id: str, kind: str, params: dict) -> tu
         body = "\n".join(f"- {x['name']}: {x['qty_milli'] / 1000:g} {x['unit']}" for x in lines)
         draft = f"Hello {sup['name']},\nPlease share availability and price for:\n{body}\nThank you."
         payload = {"supplier_id": sup["id"], "supplier_name": sup["name"], "lines": lines, "draft_text": draft, "draft_only": True}
-        return payload, f"Draft message to {sup['name']}"[:200], "A text draft only: Sunday never sends it.", \
+        return payload, f"Draft message to {sup['name']}"[:200], "A text draft only: Kaira never sends it.", \
             [{"type": "supplier", "id": sup["id"], "label": sup["name"]}], None
     if kind == "price_flag":
         return params, params.get("title", "Price flag"), params.get("rationale", ""), params.get("evidence", []), None
@@ -428,7 +428,7 @@ def approve(conn: Connection, m: Member, aid: int, key: str, expected_version: i
         if a["too_old"]:
             _expire(conn, a)
             conn.commit()
-            raise ApiError(409, "expired", "This proposal expired. Ask Sunday to look again.")
+            raise ApiError(409, "expired", "This proposal expired. Ask Kaira to look again.")
         if expected_version != a["version"]:
             raise ApiError(409, "version_mismatch", "This proposal changed since you looked at it. Review it again.")
         if expected_payload_hash != a["payload_hash"] or payload_hash(a["kind"], a["payload"]) != a["payload_hash"]:
@@ -437,7 +437,7 @@ def approve(conn: Connection, m: Member, aid: int, key: str, expected_version: i
         if stale:  # never approve terms computed from data that has changed since: the owner must look again
             _expire(conn, a, stale)
             conn.commit()
-            raise ApiError(409, "stale", f"This proposal is out of date: {stale}. Ask Sunday to look again.")
+            raise ApiError(409, "stale", f"This proposal is out of date: {stale}. Ask Kaira to look again.")
         n = conn.execute(text("""update sd.actions set status = 'approved', approved_by = cast(:u as uuid), approved_at = now(), updated_at = now()
                                  where id = :a and status = 'proposed' and version = :v and payload_hash = :h"""),
                          {"u": m.user_id, "a": aid, "v": expected_version, "h": expected_payload_hash}).rowcount

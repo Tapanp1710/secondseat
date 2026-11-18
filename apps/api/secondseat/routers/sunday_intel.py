@@ -41,5 +41,5 @@ def ask(biz: str, body: AskIn, conn: Connection = Depends(get_conn), user: dict 
 
 @router.get("/intel/llm")
 def llm_status(user: dict = Depends(current_user)):
-    """Which Sunday LLM provider/models are configured and usage counters. No keys, no prompts."""
+    """Which Kaira LLM provider/models are configured and usage counters. No keys, no prompts."""
     return L.llm_status()

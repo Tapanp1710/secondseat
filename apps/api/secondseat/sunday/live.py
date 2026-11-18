@@ -214,7 +214,7 @@ MANAGER.persist = _persist
 
 def start(conn, m: Member, cid: str, consent: bool) -> dict:
     if not consent:
-        raise ApiError(422, "consent_required", "Confirm that everyone who will be heard has been told Sunday is listening.")
+        raise ApiError(422, "consent_required", "Confirm that everyone who will be heard has been told Kaira is listening.")
     c = C._conv(conn, m, cid)
     if c["status"] != "active":
         raise ApiError(409, "not_active", "This conversation has ended.")

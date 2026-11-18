@@ -31,7 +31,7 @@ SECTIONS = [
     ("Background processing", ("SUNDAY_WORKER", "SUNDAY_JOB", "SUNDAY_CRON", "SUNDAY_SCAN", "SUNDAY_MEMORY", "SUNDAY_DAILY",
                                "SUNDAY_PROPOSAL", "ALERT_")),
 ]
-FRONTEND = {"API_ORIGIN": "Sunday web (Vercel): server-side rewrite target for /api/* (the API's public https URL)."}
+FRONTEND = {"API_ORIGIN": "Kaira web (Vercel): server-side rewrite target for /api/* (the API's public https URL)."}
 
 
 def is_secret(name: str) -> bool:
@@ -140,7 +140,7 @@ def check(env: dict[str, str], production: bool) -> tuple[list[tuple[str, str, s
     # LLM
     prov = (g("SUNDAY_LLM_PROVIDER") or "").lower()
     if prov in ("", "none"):
-        services.append(("LLM (Sunday)", "deterministic mode (no LLM; answers computed from records)"))
+        services.append(("LLM (Kaira)", "deterministic mode (no LLM; answers computed from records)"))
     else:
         need_key = prov in ("openai_compatible", "anthropic", "xai", "gemini")
         has_key = bool(g("SUNDAY_LLM_API_KEY") or (prov == "xai" and g("XAI_API_KEY")) or (prov == "gemini" and g("GEMINI_API_KEY")))
@@ -148,9 +148,9 @@ def check(env: dict[str, str], production: bool) -> tuple[list[tuple[str, str, s
         has_url = bool(g("SUNDAY_LLM_BASE_URL") or (prov == "local" and g("LOCAL_LLM_BASE_URL")))
         if (need_key and not has_key) or (need_url and not has_url):
             missing = [x for x, bad in (("SUNDAY_LLM_API_KEY", need_key and not has_key), ("SUNDAY_LLM_BASE_URL", need_url and not has_url)) if bad]
-            services.append(("LLM (Sunday)", f"BLOCKED: provider {prov} needs {', '.join(missing)}; falls back to deterministic answers"))
+            services.append(("LLM (Kaira)", f"BLOCKED: provider {prov} needs {', '.join(missing)}; falls back to deterministic answers"))
         else:
-            services.append(("LLM (Sunday)", f"configured: {prov} (not verified until a real call succeeds)"))
+            services.append(("LLM (Kaira)", f"configured: {prov} (not verified until a real call succeeds)"))
         if g("SUNDAY_LLM_FALLBACK_PROVIDER"):
             services.append(("LLM fallback", f"configured: {g('SUNDAY_LLM_FALLBACK_PROVIDER')}"))
     # Worker + scheduler
@@ -197,7 +197,7 @@ def main(argv=None) -> int:
                 print(f"\n[{sec}]")
                 cur = sec
             print(f"  {name:32} {state}")
-        print("\n[Sunday web (apps/sunday, set in Vercel)]")
+        print("\n[Kaira web (apps/sunday, set in Vercel)]")
         for k, why in FRONTEND.items():
             print(f"  {k:32} {'= ' + env[k] if env.get(k) else 'not set here'}  ({why})")
     print("\nServices")

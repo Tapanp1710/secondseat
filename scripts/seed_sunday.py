@@ -20,10 +20,14 @@ BUSINESSES = [
     ("kirana", "Sharma Kirana Store", "kirana", "Neighbourhood grocery, Indiranagar (demo)"),
     ("wovenwhale", "WovenWhale", "fashion", "Contemporary Indian fashion retail (demo)"),
 ]
+# Round 6: the product formerly called Sunday is named Kaira. The demo login e-mails (@demo.sunday.app) stay as they are
+# (stored accounts, docs and tests use them); only the names people see change. The seeder role cannot update stored rows,
+# so a database seeded before the rename keeps the old demo founder name and supplier note until it is re-created.
+SUPPLIER_NOTE = "Synthetic demo supplier. Kaira never contacts suppliers."
 USERS = [  # email, display name, memberships
     ("ravi.kirana@demo.sunday.app", "Ravi Sharma (Kirana owner)", [("kirana", "owner")]),
     ("ananya.wovenwhale@demo.sunday.app", "Ananya Iyer (WovenWhale)", [("wovenwhale", "owner")]),
-    ("founder@demo.sunday.app", "Sunday Demo Founder", [("kirana", "owner"), ("wovenwhale", "owner")]),
+    ("founder@demo.sunday.app", "Kaira Demo Founder", [("kirana", "owner"), ("wovenwhale", "owner")]),
 ]
 # sku, name, category, unit, price ₹/unit, stock (units), low stock (units), aliases
 KIRANA = [
@@ -130,7 +134,7 @@ def seed_suppliers(conn) -> None:
         for name, phone, email, cats in sups:
             conn.execute("""insert into sd.suppliers(business_id, name, phone, email, notes, synthetic) values (%s, %s, %s, %s, %s, true)
                             on conflict (business_id, name) do nothing""",
-                         (bid, name, phone, email, "Synthetic demo supplier. Sunday never contacts suppliers."))
+                         (bid, name, phone, email, SUPPLIER_NOTE))
             sid = conn.execute("select id from sd.suppliers where business_id = %s and name = %s", (bid, name)).fetchone()[0]
             conn.execute("""update sd.products set supplier_id = %s where business_id = %s and supplier_id is null and category = any(%s)""",
                          (sid, bid, cats))
@@ -145,7 +149,7 @@ def guard(url: str, allow_host: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Seed Sunday SYNTHETIC demo data")
+    ap = argparse.ArgumentParser(description="Seed Kaira SYNTHETIC demo data (businesses Kirana and WovenWhale)")
     ap.add_argument("--allow-remote-host", help="the exact non-local database host you deliberately want to seed")
     a = ap.parse_args(argv)
     url, pw = os.environ.get("SEED_DATABASE_URL"), os.environ.get("DEMO_USER_PASSWORD")
