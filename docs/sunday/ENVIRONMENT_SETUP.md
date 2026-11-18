@@ -248,27 +248,43 @@ local speech recognition:
    `e2e/demo-recording.spec.ts` and the upload step in `e2e/workflows.spec.ts` use the same WAVs (`NEGOTIATION_WAV`
    overrides the latter).
 
-### 6b. Optional local encoder (round 5)
-The Ask model layer and the opt-in meeting proposer use a local sentence encoder: multilingual-e5-small (MIT), int8
-ONNX, 136 MB. It is optional. Without it, Kaira uses its rules, and every test passes in both modes.
+### 6b. Optional local encoder and trained heads (rounds 5-6)
+The Ask model layer and the opt-in meeting proposer use a local sentence encoder (multilingual-e5, MIT, int8 ONNX) plus
+small trained heads. Both are optional. Without them, Kaira uses its rules, and every test passes in both modes.
+**No model weights are kept in git** (round 6): the heads are built locally by a committed, deterministic script.
 
 1. Install the packages: `pip install -r apps/api/requirements-intel.txt` (onnxruntime, tokenizers, huggingface_hub).
-2. Fetch the model once, using the command in that file (pinned revision 614241f). It lands in the Hugging Face cache.
-   You can instead put the files in a folder and set `SUNDAY_EMBED_MODEL_DIR`.
-3. Nothing is ever downloaded at run time.
+2. Fetch the encoder once, using the command in that file (e5-small, pinned revision 614241f, 136 MB; e5-base d128750,
+   296 MB, only if you set `SUNDAY_EMBED_MODEL=base`). It lands in the Hugging Face cache. You can instead put the files in
+   a folder and set `SUNDAY_EMBED_MODEL_DIR`.
+3. Build the trained heads (one command, from the repo root; 1-3 minutes per encoder):
+   ```bash
+   python scripts/build_kaira_models.py                 # the configured encoder (default small)
+   python scripts/build_kaira_models.py --encoder all   # small and base
+   ```
+   This writes `ask_intent.<encoder>.npz` and `meeting_acts.<encoder>.npz`, each with a `.manifest.json` (training files
+   and their sha256, encoder repo / revision, script version, metrics), to `apps/api/.kaira-models/` (git-ignored) or
+   `SUNDAY_MODEL_DIR`. Same data + same script + same encoder files = byte-identical artifacts on the same machine.
+4. Nothing is ever downloaded at run time. At start-up each artifact is checked against its manifest (sha256, format,
+   script version, encoder identity); a missing, corrupt or mismatched artifact means rules-only behaviour for that
+   component, logged once (`kaira model artifact ... unavailable: ...`), never an error.
 
 Settings:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SUNDAY_EMBED` | `on` | `off` forces rules-only mode |
+| `SUNDAY_EMBED_MODEL` | `small` | `small` (e5-small, 384-d) or `base` (e5-base, 768-d); heads must be built for the chosen one |
 | `SUNDAY_EMBED_THREADS` | `2` | CPU threads for the encoder |
 | `SUNDAY_EMBED_MODEL_DIR` | — | folder holding `onnx/model_qint8_avx512_vnni.onnx` and `onnx/tokenizer.json` |
-| `SUNDAY_MEETING_ACTS` | `off` | `on` enables the learned meeting proposer; it lowered held-out precision, so it is off by default |
+| `SUNDAY_MODEL_DIR` | `apps/api/.kaira-models` | where the built heads live |
+| `SUNDAY_MEETING_ACTS` | `off` | `on` enables the learned meeting proposer; it did not meet its acceptance bar, so it is off by default |
 
-Cost: about 450 MB of extra memory per process, 2.5 s to load, and 4–8 ms per sentence.
+Cost (measured, see docs/sunday/MEETING_CLASSIFIER.md, Round 6): e5-small about 450 MB extra memory per process and a
+few ms per sentence; e5-base roughly double the memory and latency.
 
-Run the rules-only test pass with `SUNDAY_EMBED=off python -m pytest ...`.
+Run the rules-only test pass with `SUNDAY_EMBED=off python -m pytest ...`. Tests that need built heads skip when they are
+absent; the build and manifest tests train small artifacts in a temporary folder.
 
 ### 7. Sarvam probe (owner only; billed; needs a real key and consented or self-recorded clips)
 Never part of the automated suite (every Sarvam test uses a mocked transport). Procedure: SARVAM.md "Live verification

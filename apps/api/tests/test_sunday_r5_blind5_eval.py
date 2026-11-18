@@ -23,7 +23,6 @@ import test_sunday_kirana_fixtures as KF
 import test_sunday_meetings_eval as ME
 from conftest import requires_db
 
-from secondseat.sunday import encoder
 
 FIXTURES = Path(__file__).resolve().parents[1] / "secondseat" / "sunday" / "fixtures"
 ME.SETS.setdefault("blind5", FIXTURES / "wovenwhale_meetings_blind5.json")
@@ -60,7 +59,10 @@ def test_blind5_questions_route_at_or_above_their_floors():
     from secondseat.sunday import reasoning as R
     qs = json.loads((FIXTURES / "ask_questions_blind5.json").read_text(encoding="utf-8"))
     assert len(qs) == 200
-    floors = QUESTION_FLOORS if encoder.available() else QUESTION_FLOORS_RULES_ONLY
+    # round 6: the learned layer runs only with the encoder AND a built artifact (no weights in git); choose the floors of
+    # the configuration actually in use (was encoder.available(), which assumed committed weights)
+    from secondseat.sunday import intent as IC
+    floors = QUESTION_FLOORS if IC.model_available() else QUESTION_FLOORS_RULES_ONLY
     right: dict[str, int] = {}
     wrong_confident = 0
     with get_engine().connect() as conn:

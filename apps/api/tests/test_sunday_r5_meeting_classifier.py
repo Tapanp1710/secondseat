@@ -5,8 +5,9 @@ Three groups:
 - validator tests with a FAKE classifier (fixed probabilities, monkeypatched): they run in both modes and pin the rules
   "the classifier proposes, deterministic code validates" (questions, conditions, reported speech, unknown speakers and
   same-speaker agreements never become decisions; owners and deadlines only from the explicit rules);
-- model-mode tests with the committed weights, switched on per test (model mode is opt-in: SUNDAY_MEETING_ACTS=on;
-  skipped when the encoder or weights are unavailable, e.g. SUNDAY_EMBED=off);
+- model-mode tests with the locally built artifact (round 6: no weights in git; scripts/build_kaira_models.py), switched
+  on per test (model mode is opt-in: SUNDAY_MEETING_ACTS=on; skipped when the encoder or the artifact is unavailable, e.g.
+  SUNDAY_EMBED=off or not built);
 - rules-only tests (the classifier switched off) that hold in either mode.
 dev10 (fixtures/wovenwhale_meetings_dev10.json) was the model-selection validation set; its floors are the measured values
 (development data, synthetic; not a held-out estimate)."""
@@ -194,7 +195,7 @@ def test_classifier_failure_falls_back_to_rules(monkeypatch):
     assert "unresolved_candidates" not in r and len(r["decisions"]) == 1
 
 
-# ───────────── model mode (committed weights) ─────────────
+# ───────────── model mode (locally built artifact) ─────────────
 
 @needs_model
 def test_model_mode_is_deterministic_on_a_dev_meeting(acts_on):

@@ -170,7 +170,7 @@ plurals of names match ("Nehru jackets"). (e) Something pending for me / today i
 task, is a meeting question (skipped for customers, out-of-scope topics, unnamed references, stock questions).
 (g) References: "usne / उसने" join the antecedent-less pronouns.
 
-**Learned layer (optional).** `models/ask_intent.npz` (235 KB) holds two multinomial logistic-regression heads over 10
+**Learned layer (optional).** The artifact `ask_intent.<encoder>.npz` (about 235 KB; round 6: built locally by `python scripts/build_kaira_models.py` into the git-ignored model store, never committed) holds two multinomial logistic-regression heads over 10
 classes (nine intents + `none` = clarify / unknown): hashed character 2–5-grams of the question and its gloss (16,384
 dims, idf, L2) and the local multilingual-e5-small vectors of the question and its gloss (768 dims). Their probabilities
 are averaged. `intent.combine` (final, **rules first**): a rules business intent always stands (the model never overrides
@@ -179,7 +179,8 @@ stand; every other rules abstention (no cue at all, a tie, only a broad topic, w
 topics) goes to a vote of model probability + 0.2 for `none` (the abstention): a business intent that wins by ≥ 0.05
 becomes the answer (confidence = its probability, `source: "model"`), otherwise the rules' unknown / clarification stands.
 The model never sees or returns data; it only proposes an intent. When the encoder is unavailable (`SUNDAY_EMBED=off`,
-files or packages missing) or the weights are missing, `classify` returns the rules verdict unchanged.
+files or packages missing) or the artifact is missing, corrupt or built for another encoder / script version, `classify`
+returns the rules verdict unchanged.
 Training: `python scripts/train_ask_intent.py` (deterministic: zero init, full-batch Adam, fixed iterations, seed recorded;
 class-balanced; L2 1e-5; 400 iterations). Data: development question sets only — `ask_questions_dev` (288), `dev5` (240),
 `dev6` (319), `blind3` (160, development since round 4), `dev10` (240, after model selection), `dev11` (240), `dev12`
@@ -340,6 +341,66 @@ dev13 first sight per scope (model): business 192/228, general 12/12, personal 1
 the first-sight dev13 figure (85.7%) is the honest estimate. Remaining dev conflicts are label conventions that differ
 between authors (Hindi impersonal "kya decide hua": meeting in one item, past decision in another; "meeting lo decisions
 enti": meeting in dev6, past decision in dev12/13).
+
+### Round 6: model artifacts out of git; e5-small vs e5-base; what the learned layer actually adds
+**No weights in git.** `ask_intent.npz` was removed from the repository (history keeps it). `scripts/train_ask_intent.py`
+(run by `python scripts/build_kaira_models.py`) writes `ask_intent.<encoder>.npz` + manifest into the git-ignored model
+store (`apps/api/.kaira-models/` or `SUNDAY_MODEL_DIR`; `secondseat/sunday/models/store.py`). The manifest records the
+training files with full sha256, the encoder (repo, revision, file, dim), the script version (`ask-intent/2`), seed,
+hyper-parameters, rules_weight / margin and training accuracy. `intent._load_model` accepts the artifact only when the
+manifest, the sha256s, the script version, the configured encoder and the array shapes all match; otherwise the learned
+layer is off and `classify` returns the rules verdict (logged once). Same data + script + encoder files = byte-identical
+artifact. Training sets: dev, dev5, dev6, blind3, dev10, dev11, dev12 (round 5), dev12r6 (round-6 dev12, stored under
+that name because `ask_questions_dev12.json` is the round-5 set), devtests: 2,320 questions. dev13 is held out (asserted).
+
+**Encoder** (`SUNDAY_EMBED_MODEL=small|base`, default small; `encoder.py`): intfloat/multilingual-e5-small @ 614241f
+(384-d) or intfloat/multilingual-e5-base @ d128750 (768-d), both MIT, int8 ONNX, offline only (`local_files_only`), one
+text per ONNX run (batch-independent vectors), vectors cached per (model, text). An unknown name, missing files or
+`SUNDAY_EMBED=off` (honoured at call time) mean rules only.
+
+**Comparison** (development data, synthetic; heads trained in memory with the committed script's code and the round-5
+hyper-parameters, rules_weight 0.2, margin 0.05; nothing tuned on dev13; `scripts/compare_kaira_models.py`). Scoring =
+the coordinator's scorer (correct = gold intent, or gold clarify routed to unknown / clarify); 95% Wilson intervals.
+"Answered precision" = correct among questions routed to a business intent; "business recall" = gold business questions
+routed to the right intent. Rules = c9ced38 (other round-6 agents change the Ask rules; read the deltas).
+
+dev13 questions (300; 50 per family; 228 business, 72 non-business), scored ONCE per configuration at first sight:
+
+| configuration | accuracy [95%] | answered precision | business recall | confidently wrong | vs rules fixed / broken |
+|---|---|---|---|---|---|
+| rules only | 235/300 = 0.783 [0.733, 0.826] | 183/233 = 0.785 | 183/228 = 0.803 | 30 | - |
+| rules + n-gram head | 239/300 = 0.797 [0.748, 0.838] | 187/238 = 0.786 | 187/228 = 0.820 | 31 | 4 / 0 |
+| rules + n-gram + e5-small heads (shipped design) | 240/300 = 0.800 [0.751, 0.841] | 188/240 = 0.783 | 188/228 = 0.825 | 32 | 5 / 0 |
+| rules + n-gram + e5-base heads | 239/300 = 0.797 [0.748, 0.838] | 188/240 = 0.783 | 188/228 = 0.825 | 31 | 5 / 1 |
+| rules + e5-small head only | 243/300 = 0.810 [0.762, 0.850] | 192/247 = 0.777 | 192/228 = 0.842 | 34 | 9 / 1 |
+| rules + e5-base head only | 241/300 = 0.803 [0.755, 0.844] | 191/244 = 0.783 | 191/228 = 0.838 | 31 | 8 / 2 |
+
+Per family (correct / 50): rules en 40, hi-deva 36, hi-rom 42, mix 39, te-rom 40, te-tel 38; n-gram 42, 36, 42, 39, 41,
+39; small 42, 36, 42, 39, 41, 40; base 42, 36, 42, 38, 41, 40 (each family's 95% interval is about +-0.11). Per scope the
+non-business scopes are identical across configurations except other_entity (rules 6/12, base 5/12) and unsupported
+(e5-small-only 6/12 vs 7/12). (c9ced38's shipped model mode, the round-5 weights, scored 239/300 on dev13 at first sight.)
+
+Leave-one-set-out over the 9 training sets (2,320 questions; the rules are in-sample there, so this mainly shows
+interference): rules 2247/2320 (0.969 [0.961, 0.975], confidently wrong 35); n-gram 2247 (fixed 7 / broken 7); n-gram +
+e5-small 2246 (8 / 9); n-gram + e5-base 2246 (7 / 8); e5-small only 2241 (10 / 16); e5-base only 2245 (12 / 14).
+
+**Decision.** The learned layer's contribution is small: +5 of 300 on first-sight dev13 (+1.7 points, intervals overlap
+fully, answered precision unchanged at 0.78, confidently-wrong +2), and net -1 of 2,320 in cross-validation. e5-base is
+not better than e5-small (239 vs 240 on dev13, one extra break) and costs about twice the latency and 150 MB more memory,
+so **the default stays e5-small**; e5-base remains selectable. The n-gram head alone gives 4 of the 5 dev13 gains with no
+encoder (about 0.1 ms, no 450 MB), which suggests the encoder is not what helps; on this evidence a rules-only deployment
+(not installing `requirements-intel.txt`) loses about 1-2 points of development accuracy and nothing in precision. We
+keep the shipped design unchanged (it is used only when the encoder is installed and the artifacts are built) and
+recommend rules-only for production unless later first-sight data shows a clear gain. Resources: see
+docs/sunday/MEETING_CLASSIFIER.md, Round 6 (e5-small: about 12 ms a question, ~470 MB, 2-3 s load; e5-base about 29 ms,
+~620 MB).
+
+**Change after the first-sight scoring (not re-scored on dev13).** The retrained heads answered "discount aur stock
+batao" (two topics joined; the rules offer a clarification with both readings) as `negotiators`, dropping the stock half
+(caught by `test_sunday_r3_lang.test_ties_between_unrelated_intents_clarify_instead_of_guessing`). "two topics joined" is
+now a final rules abstention (`_RULES_FINAL`) the model cannot override (regression test
+`test_sunday_r6_models.test_model_never_picks_one_of_two_joined_topics`). It can only turn model answers back into the
+rules' clarification, so the model rows above are an upper bound for the shipped configuration.
 
 ### LLM phrasing safety
 

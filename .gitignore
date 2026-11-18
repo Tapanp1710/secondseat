@@ -22,3 +22,6 @@ test-results/
 .DS_Store
 *.tsbuildinfo
 .demo/
+# Kaira trained heads: built locally by scripts/build_kaira_models.py, never committed (round 6)
+apps/api/.kaira-models/
+*.npz

@@ -1,10 +1,16 @@
 -r requirements.txt
-# Optional (round 5): local sentence encoder for Sunday's meeting and question classifiers (secondseat/sunday/encoder.py).
-# CPU only, no API key, no per-use cost. Without these packages, or without the model files, Sunday falls back to its
-# deterministic rules. Model: intfloat/multilingual-e5-small (MIT), int8 ONNX, revision 614241f; fetch once with
-#   python -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3', allow_patterns=['onnx/model_qint8_avx512_vnni.onnx','onnx/tokenizer.json'])"
-# (136 MB) or set SUNDAY_EMBED_MODEL_DIR. Measured locally (i5-1135G7, 2 threads): load 2.5 s, ~430-470 MB extra RSS
-# (the 250k-entry tokenizer is ~260 MB of it), 6.8-8.4 ms per sentence. NOT installed in production.
+# Optional: local sentence encoder for Kaira's meeting and question classifiers (secondseat/sunday/encoder.py).
+# CPU only, no API key, no per-use cost. Without these packages, the model files, or the locally built heads, Kaira uses
+# its deterministic rules. Nothing is downloaded at run time.
+#
+# Encoder (SUNDAY_EMBED_MODEL, default small), both MIT, int8 ONNX; fetch once into the Hugging Face cache (or set
+# SUNDAY_EMBED_MODEL_DIR to a folder holding onnx/model_qint8_avx512_vnni.onnx and onnx/tokenizer.json):
+#   small: python -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3', allow_patterns=['onnx/model_qint8_avx512_vnni.onnx','onnx/tokenizer.json'])"
+#          (136 MB)
+#   base:  python -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-base', revision='d128750597153bb5987e10b1c3493a34e5a4502a', allow_patterns=['onnx/model_qint8_avx512_vnni.onnx','onnx/tokenizer.json'])"
+#          (296 MB; evaluated in round 6, not the default: see docs/sunday/INTELLIGENCE_AND_REASONING.md, Round 6)
+# Then build the trained heads (no weights are kept in git):  python scripts/build_kaira_models.py
+# Resource figures per encoder: docs/sunday/MEETING_CLASSIFIER.md (Round 6). NOT installed in production.
 onnxruntime==1.32.0
 tokenizers==0.23.3
 huggingface_hub==2.4.0

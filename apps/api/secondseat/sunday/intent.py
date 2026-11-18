@@ -8,7 +8,8 @@ retrieval tool; out-of-scope and ambiguous verdicts are answered without any fig
 Two layers (docs/sunday/INTELLIGENCE_AND_REASONING.md, "Round 5", has the option comparison that chose this):
   * rules (rounds 1-4, moved here unchanged from reasoning.py): keyword cues, Hindi / Telugu weighting rules, out-of-scope
     topics, references without an antecedent, two joined topics;
-  * an optional learned layer (models/ask_intent.npz) over the local sentence encoder (encoder.py). It only proposes; the
+  * an optional learned layer (a locally built artifact `ask_intent.<encoder>.npz`, see models/store.py; never in git) over
+    the local sentence encoder (encoder.py). It only proposes; the
     combination in `classify` decides when it may change the rules' verdict. With the encoder unavailable (SUNDAY_EMBED=off,
     files missing) the rules verdict is returned unchanged.
 """
@@ -932,17 +933,25 @@ def _route(n: NL.Normalised, prods: list[dict], business: str | None = None) -> 
 
 
 # ───────────── learned layer (optional): char n-grams + sentence-encoder vectors -> softmax heads ─────────────
-# Trained by scripts/train_ask_intent.py (fixed seed, development data only) into models/ask_intent.npz. The model PROPOSES an
-# intent (or "none": not a business question / not answerable without a clarification); `classify` decides. It is used only
-# when the local encoder is available (encoder.available()); otherwise the rules verdict is returned unchanged.
+# Trained by scripts/train_ask_intent.py (fixed seed, development data only) into the local, git-ignored artifact store
+# (models/store.py: SUNDAY_MODEL_DIR or apps/api/.kaira-models, `ask_intent.<encoder>.npz` + manifest; build with
+# `python scripts/build_kaira_models.py`). The model PROPOSES an intent (or "none": not a business question / not answerable
+# without a clarification); `classify` decides. It is used only when the local encoder is available (encoder.available())
+# and a verified artifact for that encoder exists; otherwise (missing, corrupt, built for another encoder or script
+# version: logged once) the rules verdict is returned unchanged.
 MODEL_CLASSES = (*BUSINESS_INTENTS, "none")
-MODEL_PATH = Path(__file__).parent / "models" / "ask_intent.npz"
+MODEL_KIND = "ask_intent"
+MODEL_SCRIPT_VERSION = "ask-intent/2"
 NGRAM_DIM = 1 << 14
 _model_state: dict = {}
 # rules abstentions that are high-precision by construction and always stand, whatever the model proposes
 # (and every scope-step verdict: general / personal / other business / other entity / unsupported, except "no business topic
 # recognised", which the model may still resolve)
-_RULES_FINAL = ("outside the business", "reference without antecedent", "no product named",
+# Round 6: "two topics joined" added. The question names two topics ("discount aur stock batao"); the model can only pick
+# one of them, which silently drops the other. With the round-6 retrained heads it answered that question as negotiators
+# (test_sunday_r3_lang.test_ties_between_unrelated_intents_clarify_instead_of_guessing), so the rules' clarification
+# offering both readings now always stands.
+_RULES_FINAL = ("outside the business", "reference without antecedent", "no product named", "two topics joined",
                 *(v for k, v in SCOPE_REASONS.items() if k != "no_topic"))
 
 
@@ -969,24 +978,51 @@ def _softmax(z: np.ndarray) -> np.ndarray:
     return e / e.sum(-1, keepdims=True)
 
 
+def model_path() -> Path:
+    """Where the artifact for the configured encoder is looked up (it may not exist)."""
+    from . import encoder
+    from .models import store
+    return store.paths(MODEL_KIND, encoder.key() or "unknown")[0]
+
+
 def _load_model() -> dict | None:
-    if "m" not in _model_state:
+    """The verified artifact for the configured encoder, or None (rules only). Loaded once per encoder and process."""
+    from . import encoder
+    from .models import store
+    s = encoder.spec()
+    k = s.get("key") or "unknown"
+    if k not in _model_state:
         m = None
         try:
-            with np.load(MODEL_PATH, allow_pickle=False) as z:
-                m = {k: z[k] for k in z.files}
-            m["meta"] = json.loads(str(m["meta"]))
-            if tuple(m["meta"]["classes"]) != MODEL_CLASSES or m["ng_W"].shape[0] != NGRAM_DIM:
+            arrays, meta = store.load(MODEL_KIND, k, script_version=MODEL_SCRIPT_VERSION,
+                                      encoder={"repo": s.get("repo"), "revision": s.get("revision"), "file": s.get("file")})
+            m = dict(arrays, meta=meta)
+            ok = (tuple(meta.get("classes", ())) == MODEL_CLASSES and m["ng_W"].shape == (NGRAM_DIM, len(MODEL_CLASSES))
+                  and m["ng_idf"].shape == (NGRAM_DIM,)
+                  and m["enc_W"].shape == (2 * int(s.get("dim", 0)), len(MODEL_CLASSES))
+                  and 0 <= float(meta["rules_weight"]) <= 1 and 0 <= float(meta["margin"]) <= 0.5)
+            if not ok:
+                store._log_once(f"ask-shape-{k}", f"kaira ask_intent.{k}: weights do not match this code; using rules only")
                 m = None
-        except Exception:  # missing / unreadable weights: rules only
+        except Exception:  # missing / unreadable / mismatched artifact: rules only (store logs the reason once)
             m = None
-        _model_state["m"] = m
-    return _model_state["m"]
+        _model_state[k] = m
+    return _model_state[k]
 
 
 def model_available() -> bool:
     from . import encoder
-    return _load_model() is not None and encoder.available()
+    return encoder.available() and _load_model() is not None
+
+
+def model_status() -> dict:
+    """Diagnostics: whether the learned layer is in use, and why not."""
+    from . import encoder
+    from .models import store
+    s = encoder.spec()
+    st = store.status(MODEL_KIND, s.get("key") or "unknown", script_version=MODEL_SCRIPT_VERSION,
+                      encoder={"repo": s.get("repo"), "revision": s.get("revision"), "file": s.get("file")})
+    return {"in_use": model_available(), "encoder": encoder.status(), "artifact": st}
 
 
 def model_proba(n: NL.Normalised) -> np.ndarray | None:
@@ -995,12 +1031,15 @@ def model_proba(n: NL.Normalised) -> np.ndarray | None:
         return None
     from . import encoder
     m = _load_model()
-    x = ngram_features(n) * m["ng_idf"]
-    x /= max(float(np.linalg.norm(x)), 1e-9)
-    p_ng = _softmax(x @ m["ng_W"].astype(np.float32) + m["ng_b"])
-    e = encoder.embed(encoder_texts(n)).reshape(-1)
-    e /= max(float(np.linalg.norm(e)), 1e-9)
-    p_enc = _softmax(e @ m["enc_W"].astype(np.float32) + m["enc_b"])
+    try:
+        x = ngram_features(n) * m["ng_idf"]
+        x /= max(float(np.linalg.norm(x)), 1e-9)
+        p_ng = _softmax(x @ m["ng_W"].astype(np.float32) + m["ng_b"])
+        e = encoder.embed(encoder_texts(n)).reshape(-1)
+        e /= max(float(np.linalg.norm(e)), 1e-9)
+        p_enc = _softmax(e @ m["enc_W"].astype(np.float32) + m["enc_b"])
+    except Exception:  # an encoder failure mid-run is never fatal: the rules verdict stands
+        return None
     return (p_ng + p_enc) / 2
 
 
@@ -1008,9 +1047,8 @@ def combine(rules: Route, p: np.ndarray, w: float, margin: float) -> Route:
     """Rules first; the model resolves only what the rules leave open.
       * a rules business intent stands (the model never overrides it, and never turns it into a figure-free answer);
       * a high-precision rules abstention (_RULES_FINAL: outside the business, a reference without antecedent, no product
-        named) stands;
-      * any other rules abstention (no cue at all, a tie, only a broad topic, weak Hindi / Telugu evidence, two joined
-        topics) goes to a vote: model probability, + w for "none" (the rules' abstention). The winner must lead by `margin`
+        named, two topics joined (round 6)) stands;
+      * any other rules abstention (no cue at all, a tie, only a broad topic, weak Hindi / Telugu evidence) goes to a vote: model probability, + w for "none" (the rules' abstention). The winner must lead by `margin`
         and be a business intent; otherwise the rules' unknown / clarification stands. The rules' product stays the subject.
     Chosen over a full rules + model vote after model selection: with the round-5 rules the vote let the model overturn
     correct rules answers (see docs/sunday/INTELLIGENCE_AND_REASONING.md, Round 5)."""
