@@ -1,5 +1,7 @@
 # Security
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 ## Controls implemented
 | Area | Control | Where |
 |---|---|---|
@@ -74,7 +76,7 @@ permission tests in `tests/test_intelligence.py`.
 | Audit | `meeting.live_*` and `meeting.speaker_mapped` hold ids, counts and reason codes, never transcript text. |
 | Tenancy | Unchanged: single tenant per database. The in-process stream registry is keyed by unguessable UUIDs and every access is checked against the database row. |
 
-## Sunday database scoping (migrations 0029–0030, 0036–0037, docs/sunday/FINAL_SECURITY_REVIEW.md)
+## Kaira database scoping (migrations 0029–0030, 0036–0037, docs/sunday/FINAL_SECURITY_REVIEW.md)
 | Area | Control |
 |---|---|
 | Per-business RLS | Every `sd` business table: `ss_api` policy `business_id = sd.current_business()` (transaction-local `sunday.business_id`, set by `core.member()`, per job and per business in sweeps; no setting = no rows). `businesses`/`business_members` read-only unscoped; `worker_heartbeats`/`scheduler_slots` open; `jobs` scoped inside a business scope, all rows with none (worker). `ss_seeder` keeps permissive `seeder_all`. |

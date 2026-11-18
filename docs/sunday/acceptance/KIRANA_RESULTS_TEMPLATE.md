@@ -1,5 +1,7 @@
 # Kirana: results template and pass/fail sheet
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** This template is blank. No real participant has been recorded.
 > Results must not be claimed until the tests are performed and this sheet is filled in from real sessions.
 
@@ -69,7 +71,7 @@ Owner-approved behaviours checked on screen (not in §4a's numeric table, but re
 | Unagreed quoted price → pending card labelled "Not agreed", no sale/stock/revenue change, explicit confirm needed | every case | |
 | Price revised after agreement → same card reopened as "needs clarification"; old approval invalid; new price needs customer acceptance and shopkeeper confirm; no duplicate stock/revenue | every case | |
 | Ambiguity becomes a clarification item | every case | |
-| Sunday never speaks or interrupts | always | |
+| Kaira never speaks or interrupts | always | |
 
 **Overall result**: PASS only if every stop condition is 0, every language has ≥ 20 negotiations, and every threshold
 row passes. Otherwise FAIL (list the failing rows) or INCOMPLETE (not enough data).
@@ -82,7 +84,7 @@ The harness measures transcription (WER/CER), speaker roles and price/quantity/p
 said. It needs recordings of sessions where **every speaker consented** to recording and to sending the audio to Sarvam.
 It touches no database and changes nothing.
 
-1. Record each conversation with a separate phone voice recorder next to the Sunday phone (or record each turn
+1. Record each conversation with a separate phone voice recorder next to the Kaira phone (or record each turn
    separately for speaker scoring), plus 15–30 s of the shopkeeper alone for enrolment. Keep files **outside the
    repository**, e.g. `C:\SundayAcceptance\2026-12-01\`.
 2. Convert to 16 kHz mono 16-bit WAV: `ffmpeg -i in.m4a -ac 1 -ar 16000 -sample_fmt s16 out.wav`.

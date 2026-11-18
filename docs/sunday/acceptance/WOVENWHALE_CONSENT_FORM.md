@@ -1,5 +1,7 @@
 # WovenWhale: participant consent form (template)
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** No meeting participant has been recorded. Results must not be
 > claimed until the tests are performed.
 
@@ -12,7 +14,7 @@ before use; the translated form must say the same things.
 
 ---
 
-**Consent to take part in a test of a meeting-notes app ("Sunday")**
+**Consent to take part in a test of a meeting-notes app ("Kaira")**
 
 Organiser: [owner name, role]                       Contact: [phone / email]
 Meeting(s): [title or description, dates]            Participant code: P__ (the organiser fills this in)

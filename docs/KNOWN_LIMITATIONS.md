@@ -1,4 +1,6 @@
-# Sunday: known limitations (honest)
+# Kaira: known limitations (honest)
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 ## Speech and voice
 - **Speech recognition**: real recognition is local Whisper (`faster_whisper`, `tiny.en`), English only. Verified on
@@ -28,7 +30,7 @@
   An optional local LLM may rewrite the summary only; it is off by default and labelled when used.
 
 ## Business platform
-- Payments, delivery, GST invoices: not built (out of scope). Suppliers exist for purchase-order drafts (synthetic in the demo); Sunday never contacts them.
+- Payments, delivery, GST invoices: not built (out of scope). Suppliers exist for purchase-order drafts (synthetic in the demo); Kaira never contacts them.
 - Customer records: a name on the order only.
 - One owner role per business plus "staff" in the schema; no staff UI.
 - Decisions older than 48 hours become stale on confirm and must be edited or rejected.

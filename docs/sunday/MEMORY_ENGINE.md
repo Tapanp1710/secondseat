@@ -1,4 +1,6 @@
-# Sunday business memory engine
+# Kaira business memory engine
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Persistent, searchable, per-business memory. Migration `database/migrations/0025_sunday_memory.sql`, engine
 `apps/api/secondseat/sunday/memory_engine.py`, routes `apps/api/secondseat/routers/sunday_memory.py`, tests
@@ -15,7 +17,7 @@ The older ranked meeting search (`GET /api/sunday/b/{biz}/memory`, `conversation
 | `business_id` | `sd.businesses.id` (text slug). Every query is scoped by it. |
 | `kind` | customer_preference, negotiation_outcome, supplier, owner_decision, transaction, inventory_change, operational_issue, recurring_problem, approved_recommendation, decision_outcome, meeting, note |
 | `subject`, `content` | short subject (product / customer / supplier / meeting title, ≤200) and the fact (≤4000) |
-| `status` | `verified` (a person confirmed it, or a recorded system fact: an order, a decided decision), `user_provided` (a person told Sunday, or said it explicitly in a meeting), `inferred` (rule-extracted from a transcript), `hypothesis` (weak inference), `outdated` |
+| `status` | `verified` (a person confirmed it, or a recorded system fact: an order, a decided decision), `user_provided` (a person told Kaira, or said it explicitly in a meeting), `inferred` (rule-extracted from a transcript), `hypothesis` (weak inference), `outdated` |
 | `confidence` | 0..1 |
 | `source_type`, `source_id`, `source_label` | provenance of the first observation: conversation / utterance / decision / order / meeting / action / user / system |
 | `observed_at`, `valid_until` | when it was observed; optional expiry. A memory past `valid_until` is treated as outdated everywhere. |

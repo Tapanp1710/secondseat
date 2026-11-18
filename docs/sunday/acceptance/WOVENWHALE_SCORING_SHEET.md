@@ -1,5 +1,7 @@
 # WovenWhale: scoring sheet
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** This sheet is blank. No meeting participant has been recorded.
 > Results must not be claimed until the tests are performed.
 
@@ -7,7 +9,7 @@ Thresholds come from [WOVENWHALE_REAL_WORLD_VALIDATION.md](../WOVENWHALE_REAL_WO
 are **proposed** until the owner confirms them:
 Owner confirms the thresholds as written: [ ] yes   Signed ______________ Date ________
 
-Definitions (same as the pass criteria): precision = correct ÷ found by Sunday; recall = correct ÷ in the reference;
+Definitions (same as the pass criteria): precision = correct ÷ found by Kaira; recall = correct ÷ in the reference;
 "invented" = no supporting transcript line. Each reviewer fills §1–§2 alone; §3 is filled after the comparison in
 [WOVENWHALE_MEETING_PROCEDURE.md](WOVENWHALE_MEETING_PROCEDURE.md) §5.
 
@@ -17,9 +19,9 @@ Definitions (same as the pass criteria): precision = correct ÷ found by Sunday;
 |---|---|---|---|---|---|---|---|---|---|
 | M01 | | | | | | | | | |
 
-## 2. Item-by-item (one row per item in the reference **or** in Sunday's output)
+## 2. Item-by-item (one row per item in the reference **or** in Kaira's output)
 
-| # | Reference item (time, speaker code, short description) | Reference status (accepted / proposed / rejected / withdrawn / superseded / needs clarification; or action / question) | Sunday section (Decisions / Proposals / Withdrawn / Action items / Open questions / absent) | Status correct? | Owner: said aloud? / Sunday's / correct? | Deadline: said aloud? / Sunday's / correct? | Source line exists, time OK, supports item? | Invented? | Error form no. |
+| # | Reference item (time, speaker code, short description) | Reference status (accepted / proposed / rejected / withdrawn / superseded / needs clarification; or action / question) | Kaira section (Decisions / Proposals / Withdrawn / Action items / Open questions / absent) | Status correct? | Owner: said aloud? / Kaira's / correct? | Deadline: said aloud? / Kaira's / correct? | Source line exists, time OK, supports item? | Invented? | Error form no. |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | | | | | | | | | |
 | 2 | | | | | | | | | |
@@ -32,16 +34,16 @@ Speaker names nobody typed: ____ (must be 0).
 
 | Item | Count |
 |---|---|
-| Decisions: in reference (accepted) / found by Sunday in Decisions / correct / invented | |
+| Decisions: in reference (accepted) / found by Kaira in Decisions / correct / invented | |
 | Decisions shown in Decisions whose real status was proposed / rejected / withdrawn / superseded / needs clarification | |
 | Withdrawn and superseded decisions in reference / shown in "Withdrawn decisions" | |
 | Proposals in reference / shown in "Proposals, not agreed" | |
 | Action items: in reference / found / correct / invented | |
-| Owners said aloud / Sunday correct | |
-| Owners Sunday assigned that were **not** said aloud (must be 0) | |
-| Deadlines said aloud / Sunday correct | |
-| Deadlines Sunday stated that were **not** said aloud (must be 0) | |
-| Speaker names Sunday invented (must be 0) | |
+| Owners said aloud / Kaira correct | |
+| Owners Kaira assigned that were **not** said aloud (must be 0) | |
+| Deadlines said aloud / Kaira correct | |
+| Deadlines Kaira stated that were **not** said aloud (must be 0) | |
+| Speaker names Kaira invented (must be 0) | |
 | Speaker lines wrong (diarised) / 30 | |
 | Open questions in reference / found | |
 | Items with a traceable source line / items shown | |

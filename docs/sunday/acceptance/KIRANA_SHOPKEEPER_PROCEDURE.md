@@ -1,5 +1,7 @@
 # Kirana: shopkeeper test procedure
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** No real shopkeeper or customer has been recorded. Results must not
 > be claimed until the tests are performed and the result sheets are filled in.
 
@@ -26,7 +28,7 @@ about 1 hour. Screen labels below are the ones in the app at the time of writing
 
 1. Put up the **counter notice** where a customer standing at the counter can read it before they speak.
 2. Phone: charged (or on a charger), Wi-Fi or mobile data working, screen timeout set to the longest value, volume
-   irrelevant (Sunday never speaks).
+   irrelevant (Kaira never speaks).
 3. Open the app in the phone browser, sign in, open the test business, go to **Counter**. Allow microphone access when
    asked. If access was denied earlier, allow it in the browser's site settings.
 4. Check the line "Speech recognition:" on the Counter page shows Sarvam as ready. If it says not available, **stop**:
@@ -65,10 +67,10 @@ For each customer:
 1. **Consent first.** Before the customer starts talking about purchases, the shopkeeper says the consent script (or
    points to the notice and asks "is that OK?"). If the customer says no, **do not start** (or end the conversation at
    once) and serve them normally. See [KIRANA_CUSTOMER_CONSENT.md](KIRANA_CUSTOMER_CONSENT.md).
-2. Tick the box "I confirm that people at this counter know Sunday may transcribe the conversation, and I agree to it",
+2. Tick the box "I confirm that people at this counter know Kaira may transcribe the conversation, and I agree to it",
    tap **Start counter conversation**, then **Start listening**.
 3. Serve the customer normally. Do not speak to the phone, do not repeat things for the app, do not look at the screen
-   during the haggling. Sunday never speaks; if it ever makes a sound or interrupts, fill in an error form.
+   during the haggling. Kaira never speaks; if it ever makes a sound or interrupts, fill in an error form.
 4. The observer writes, on the scenario sheet or a blank log line: customer code (C01, C02 …), language, what was really
    agreed (product, quantity, price) or "no sale", and the clock time when the agreement was said.
 5. When the customer leaves: **Stop listening**, then **End conversation**.
@@ -98,5 +100,5 @@ Stop the session, write an error form with severity **Critical**, and do not con
 - a card with a price nobody agreed to shown as agreed (an "extra agreed sale");
 - an old confirmation completing a sale at a changed price;
 - data from another business visible;
-- Sunday speaks, beeps or otherwise interrupts a customer;
+- Kaira speaks, beeps or otherwise interrupts a customer;
 - a transcript shown as live that came from a recording or the development adapter.

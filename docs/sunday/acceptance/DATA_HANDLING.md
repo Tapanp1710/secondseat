@@ -1,14 +1,16 @@
 # Data handling for acceptance tests
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** No real participant has been recorded. Results must not be claimed
 > until the tests are performed.
 
-## 1. What Sunday stores and what it does not
+## 1. What Kaira stores and what it does not
 
 | Item | Stored? | Where / how long |
 |---|---|---|
 | Raw audio from the counter or meeting microphone | **No.** Audio is processed in memory and discarded. There is no audio column in the database (security review §7, `test_no_audio_is_stored_anywhere`). | — |
-| Audio sent for transcription | Sent to Sarvam (speech-to-text service) over HTTPS when Sarvam is the provider. Sarvam's own terms apply to what they keep. | Outside Sunday's control |
+| Audio sent for transcription | Sent to Sarvam (speech-to-text service) over HTTPS when Sarvam is the provider. Sarvam's own terms apply to what they keep. | Outside Kaira's control |
 | Transcript text (the written words, with speaker label and time) | **Yes**, in the business's database. | Kept until the owner removes one conversation (section 3), or redacted after `SUNDAY_TRANSCRIPT_RETENTION_DAYS` days if that setting is configured (off by default) |
 | Pending decisions, sales, stock changes, meeting decisions and action items | **Yes**. Decision cards and meeting items quote short pieces of the transcript as evidence. | Kept. Removing a conversation (section 3) removes every quote of it. Retention also replaces the decision cards' evidence quotes of the utterances it redacts; meeting items and memories keep their wording under retention |
 | Usage counters (how many seconds of audio were transcribed) | Yes, durations only, no audio or text | Kept |
@@ -45,7 +47,7 @@ when the test ends") and writes it into the consent texts where they say `[N day
 
 Withdrawal of consent no longer depends on a database administrator: the owner removes the conversation in the app
 (above). What it keeps: the speaker labels of the lines, meeting item owners and due dates, product, quantity and price
-of decisions, and the conversation's title (typed by the owner, not heard). Outside Sunday's database, copies the owner
+of decisions, and the conversation's title (typed by the owner, not heard). Outside Kaira's database, copies the owner
 must still handle by hand: recordings and harness result files on the laptop (rows above) and anything Sarvam retains
 (its own terms).
 

@@ -1,4 +1,6 @@
-# Sunday: demo guide
+# Kaira: demo guide
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Everything below runs locally. All business data is **synthetic demo data** and is labelled as such in the app.
 Nothing here deploys anything or touches production.
@@ -42,7 +44,7 @@ Open http://localhost:3200. Microphone access needs `localhost` or HTTPS.
 | `ananya.wovenwhale@demo.sunday.app` | WovenWhale only |
 
 ## 4. The demo, step by step (≈ 6 minutes)
-1. **Home**: the Sunday orb, idle, and a quiet "Sign in". Nothing else, by design.
+1. **Home**: the Kaira orb, idle, and a quiet "Sign in". Nothing else, by design.
 2. **Sign in** as `founder@…` → choose **Sharma Kirana Store** → the dashboard (revenue, low stock, top products, pending decisions).
 3. **Store**: search "atta", add 2 kg, check out. Show **Inventory**: stock fell by exactly 2 kg; **Orders** shows the sale.
 4. **Counter** (the key moment):

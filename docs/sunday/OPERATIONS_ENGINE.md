@@ -1,4 +1,6 @@
-# Sunday operations engine
+# Kaira operations engine
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Jobs, the autonomous action engine and proactive notifications. Migration `0026_sunday_operations.sql`; code in
 `apps/api/secondseat/sunday/{jobs,worker,actions,proactive}.py`; routes in `apps/api/secondseat/routers/sunday_ops.py`.
@@ -149,7 +151,7 @@ OBSERVE → UNDERSTAND → RECOMMEND → APPROVE → EXECUTE → VERIFY → RECO
   still open and overdue). Every user-requestable kind: `normalise` recomputes the terms (ids must still exist in this
   business; names, units, list prices and supplier are re-read) and the payload hash must be identical. If anything
   changed, the proposal becomes `expired` (an `expired` event with `stale: true` and the reason) and the approval is
-  refused with `409 stale` ("This proposal is out of date: <reason>. Ask Sunday to look again."); nothing executes. Tests:
+  refused with `409 stale` ("This proposal is out of date: <reason>. Ask Kaira to look again."); nothing executes. Tests:
   `test_low_stock_po_restocked_before_any_scan_is_stale_at_approval`, `test_low_stock_po_whose_price_changed_is_stale_and_an_unchanged_one_executes`,
   `test_user_po_request_whose_list_price_changed_is_stale`, `test_price_flag_whose_decision_price_was_corrected_is_stale`,
   `test_expired_proposal_is_409_expired_and_never_executes` (`test_sunday_r3_automation.py`).
@@ -203,7 +205,7 @@ Settings defaults: all kinds enabled, `low_stock_days_cover 3`, `sales_change_pc
 
 ### Reorder calculation (owner decision 3)
 
-One deterministic function, `analytics.reorder_calc`, computes every purchase quantity in Sunday; `analytics.reorder_plan`
+One deterministic function, `analytics.reorder_calc`, computes every purchase quantity in Kaira; `analytics.reorder_plan`
 feeds it from the database for every active product. Insights (`GET /insights`: `reorder[]`, `low_stock[]`), `/analytics`
 (`reorder[]`), Ask (`reorder` intent), the proactive `low_stock` proposal and a `purchase_order_draft` requested without lines
 all read `reorder_plan`; nothing else computes a quantity.
@@ -211,17 +213,17 @@ all read `reorder_plan`; nothing else computes a quantity.
 ```
 rate         = completed sales in the last 14 IST calendar days (incl. today) ÷ history days        (floored, milli-units/day)
 history days = IST days from the product's first record (earliest stock movement or completed sale) to today, at most 14;
-               0 when the product has no record at all (Sunday stores no product creation date)
+               0 when the product has no record at all (Kaira stores no product creation date)
 demand       = rate × cover days                                                           cover days: default 14
 level target = ⌈low-stock level × multiplier⌉                                              multiplier: default 2.0
 target       = max(demand, level target)
-usable stock = on-hand stock − reserved stock            reserved = 0: Sunday has no reservations (orders are only completed
+usable stock = on-hand stock − reserved stock            reserved = 0: Kaira has no reservations (orders are only completed
                or cancelled and stock moves at completion; an open sale decision is not an agreement to deliver)
 need         = max(target − usable stock − confirmed incoming, 0)
 order        = need rounded UP to the product's pack size if set, else to whole units for piece/pack, else exact (kg, g, l, ml)
 ```
 
-* **Confirmed incoming = 0.** `reorder_calc` takes it as an explicit input, but Sunday's purchase orders are stored drafts
+* **Confirmed incoming = 0.** `reorder_calc` takes it as an explicit input, but Kaira's purchase orders are stored drafts
   (`sd.purchase_orders.status` can only be `draft`): never sent, never confirmed by a supplier, never received. Draft purchase
   orders of the last 14 days are reported (`draft_po_milli`, `draft_po_count`, a note in the explanation) and NOT subtracted,
   so a draft can never hide a real shortage.
@@ -230,7 +232,7 @@ order        = need rounded UP to the product's pack size if set, else to whole 
 * **Short history** (first record less than 14 days ago): the rate divides by the days that exist, and the explanation says
   "Only N day(s) of history (first record YYYY-MM-DD)". Dividing a 3-day-old product's sales by 14 understated its demand
   almost 5× (regression test `test_short_history_is_not_diluted_over_fourteen_days`).
-* **No lead time.** Sunday records no supplier lead time and uses none. The 5-day horizon (`REORDER_HORIZON_DAYS`) only decides
+* **No lead time.** Kaira records no supplier lead time and uses none. The 5-day horizon (`REORDER_HORIZON_DAYS`) only decides
   which products the Insights/Ask lists show (stock < rate × 5, or at/below the low-stock level); the proactive alert uses the
   owner's `low_stock_days_cover`. Neither changes the quantity.
 * **Configuration.** Business: `reorder_cover_days` (1–90) and `reorder_level_multiplier` (1.0–10.0, one decimal) in
@@ -295,7 +297,7 @@ New: `sd.jobs`, `sd.worker_heartbeats`, `sd.scheduler_slots`, `sd.suppliers` (+ 
 heartbeats, slots, action state, `notifications.read_at` and alert settings. No DELETE anywhere. Append-only (trigger
 `ss.tg_reject_mutation`): `action_events`, `purchase_orders`, `purchase_order_lines`, `reports`. `ss_seeder`: insert
 suppliers, update `products.supplier_id`. Suppliers in the seed are synthetic (`synthetic = true`, fake `+91 00000 …`
-numbers, `.invalid` e-mail domains); Sunday never contacts anyone.
+numbers, `.invalid` e-mail domains); Kaira never contacts anyone.
 
 ## 6. Settings
 

@@ -1,4 +1,6 @@
-# Sunday voice pipeline
+# Kaira voice pipeline
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 How speech becomes a sale, what each step guarantees, and what has (and has not) been verified. Sarvam was never called live
 (no key): every Sarvam behaviour below is tested against a mocked HTTP transport only. Details of the Sarvam API: SARVAM.md.
@@ -128,11 +130,11 @@ Checked: no migration declares a `bytea`/blob column (`ss.meeting_audio_streams.
 `memory_only_until_transcribed`); the audio code (`live/*.py`, `sunday/live.py`, `sunday/speaker.py`) opens no files
 (WAV encoding uses in-memory buffers); speaker enrolment stores derived features only. A test enforces both.
 
-### Sunday never speaks to customers: one violation found, fixed in round 3
+### Kaira never speaks to customers: one violation found, fixed in round 3
 The backend has no text-to-speech. The audio workstream found that `apps/sunday/app/b/[biz]/counter/page.tsx`,
 `askPending()`, read the oldest pending decision aloud with the browser's `speechSynthesis` ("Ask me about the oldest
 one"); at a Kirana counter the customer would hear it, and the live microphone could pick it up as speech. **Fixed** by the
 round-3 frontend merge (r3b/frontend): the question is shown as text only and no app, component or lib file uses speech
 synthesis. Guarded by `apps/sunday/tests/neverSpeaks.test.ts` (no `speechSynthesis` / `SpeechSynthesisUtterance` anywhere
 in `app`, `components`, `lib`; no speaking path on the counter page) and e2e test 4b in `apps/sunday/e2e/sunday.spec.ts`
-("the oldest waiting sale is shown as text when the shopkeeper chooses; Sunday never speaks").
+("the oldest waiting sale is shown as text when the shopkeeper chooses; Kaira never speaks").

@@ -1,5 +1,7 @@
 # Business intelligence and memory: validation
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 **Scope of this round (2026-11-16): a controlled business on the LOCAL stack** (API on 127.0.0.1:8010, Postgres 17 in
 Docker, `LIVE_STT_PROVIDER=none`, no LLM). Not a deployed environment and not real shop data. Real-data validation
 follows deployment (VALIDATION_READINESS_CHECKLIST.md).
@@ -14,7 +16,7 @@ follows deployment (VALIDATION_READINESS_CHECKLIST.md).
 4. Read `/summary`, `/analytics?days=7`, `/products` and asked `/ask` questions with known answers. Compared field by field.
 
 ## Results
-| Check | Expected | Sunday | Result |
+| Check | Expected | Kaira | Result |
 |---|---|---|---|
 | Revenue today / 7 days | ₹230 / ₹230 | 23000 / 23000 paise | pass |
 | Orders today | 3 | 3 | pass |

@@ -1,7 +1,9 @@
-# Sunday (hackathon build) — on branch `hackathon/sunday-autonomous-build`
+# Kaira (hackathon build) — on branch `hackathon/sunday-autonomous-build`
 
-**Sunday understands business activity and turns it into operations, decisions and intelligence.** One platform, two
-synthetic demo businesses: **Kirana** (grocery counter: Sunday quietly follows the shopkeeper's negotiation, extracts the
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
+**Kaira understands business activity and turns it into operations, decisions and intelligence.** One platform, two
+synthetic demo businesses: **Kirana** (grocery counter: Kaira quietly follows the shopkeeper's negotiation, extracts the
 final agreed sale, and queues it for an explicit confirmation before stock or revenue change) and **WovenWhale** (fashion:
 meeting transcripts become summaries, decisions, action items and searchable memory).
 

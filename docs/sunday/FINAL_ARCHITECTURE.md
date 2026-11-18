@@ -1,6 +1,8 @@
-# Sunday: final architecture
+# Kaira: final architecture
 
-Sunday is one FastAPI service, one Next.js web app and one Postgres database, plus remote AI providers. Background work
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
+Kaira is one FastAPI service, one Next.js web app and one Postgres database, plus remote AI providers. Background work
 runs from a Postgres-backed queue. Nothing in the core path depends on the owner's laptop: once deployed, the web app
 (Vercel), the API and worker (Render), the database (Supabase) and the scheduler (GitHub Actions cron) all run in the cloud.
 
@@ -9,7 +11,7 @@ runs from a Postgres-backed queue. Nothing in the core path depends on the owner
    │  orb, sign-in, business selection, mic permission, VAD + 300 ms pre-roll, 500 ms PCM chunks, approvals, notifications
    │  same-origin /api/* → Next.js rewrite (server side) → API_ORIGIN          (no provider key ever reaches the browser)
    ▼
- Sunday API (FastAPI, apps/api, Render web service)                         ┌──────────────────────────────────────┐
+  Kaira API (FastAPI, apps/api, Render web service)                         ┌──────────────────────────────────────┐
    auth (httpOnly JWT cookie) · membership → 404 · owner checks · rate limits│ AI providers (server side only)      │
    ├─ routers/sunday.py         catalogue, orders, conversations, decisions  │  Sarvam STT  (REST per segment;      │
    ├─ routers/sunday_voice.py   provider health, usage                       │   batch diarisation for uploads)     │
@@ -58,7 +60,7 @@ decision_events (append-only) and memory.
 ## Action lifecycle (operations engine)
 Detectors (SQL, evidence attached) or a user request → `sd.actions` proposal with exact payload and hash → owner approve
 (expected_version + payload hash + idempotency key) → deterministic executor per kind → verify by re-reading the effect →
-`action_events`. Drafts (purchase orders, supplier messages) are stored and labelled; Sunday never sends anything.
+`action_events`. Drafts (purchase orders, supplier messages) are stored and labelled; Kaira never sends anything.
 
 ## Memory
 `sd.memories` with status (verified, user_provided, inferred, hypothesis, outdated), confidence, provenance

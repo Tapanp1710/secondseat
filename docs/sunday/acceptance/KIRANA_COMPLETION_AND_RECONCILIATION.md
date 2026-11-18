@@ -1,5 +1,7 @@
 # Kirana: transaction completion checks and stock/revenue reconciliation
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** The worked example below uses invented numbers to show the
 > arithmetic; it is not a result. Results must not be claimed until the tests are performed.
 
@@ -49,7 +51,7 @@ How to read it:
 - **Revenue gap ≠ 0** → same: **Critical**.
 - **D ≠ C** → the shopkeeper confirmed something not sold, or did not confirm a real sale. Not a software failure by
   itself; find the card and write down why (missed card, wrong card, forgot to confirm).
-- **Physical gap ≠ 0** → counting error, wastage, sales outside the test (count again; note it, not a Sunday failure).
+- **Physical gap ≠ 0** → counting error, wastage, sales outside the test (count again; note it, not a Kaira failure).
 - **J ≠ L** → a confirmed price differs from the money received: check that card's price (error form).
 
 ### Worked example (invented numbers, for illustration only)
@@ -70,9 +72,9 @@ Reading: the software kept stock and revenue consistent with the confirmed cards
 there was no unconfirmed or double execution. But tomatoes were confirmed for 3 kg while 2 kg were sold, and the money
 is ₹40 short. The cards show that the K-09 conversation produced **two** tomato cards, one at the old ₹40 and one at the
 revised ₹45, and both were confirmed. A price revision must reopen the **same** card (status "needs clarification"), so a
-second card created by Sunday is a **Critical** error (duplicate from a price revision); if the shopkeeper had added
+second card created by Kaira is a **Critical** error (duplicate from a price revision); if the shopkeeper had added
 the second sale by hand, it is a procedure error. Fill in an error form with the conversation time and both cards. The
-onion half-kilo is spillage, not a Sunday failure.
+onion half-kilo is spillage, not a Kaira failure.
 
 ## 3. Day-end summary line (copy into the results template)
 

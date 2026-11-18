@@ -1,4 +1,6 @@
-# Sunday: environment setup
+# Kaira: environment setup
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 You never need to edit source code to add credentials. Every setting is an environment variable read by
 `apps/api/secondseat/config.py`; the templates list all of them, grouped by section, with a comment on each.
@@ -34,13 +36,13 @@ database, no development transcription adapter, and a cron token.
 | `SUNDAY_LLM_PROVIDER` + `SUNDAY_LLM_API_KEY` (+ `SUNDAY_LLM_BASE_URL` for OpenAI-compatible / local, `SUNDAY_LLM_MODEL`, `SUNDAY_LLM_FAST_MODEL`) | Your LLM provider's console (Anthropic, OpenAI-compatible, Gemini, xAI) or a self-hosted Ollama URL | nicer phrasing of answers and summaries | deterministic answers (fully functional) |
 | `SUNDAY_LLM_FALLBACK_*` | A second provider | resilience | primary only, then deterministic |
 | `SUNDAY_CRON_TOKEN` | Generate (≥ 24 chars). Put the SAME value in GitHub → repo → Settings → Secrets → Actions as `SUNDAY_CRON_TOKEN` | scheduled jobs on a sleeping free instance | `/api/sunday/internal/scheduled` is disabled (404) |
-| `ALLOWED_ORIGINS` | Your Vercel URL(s) for the Sunday web app | CORS | browser calls from other origins refused (same-origin rewrite still works) |
+| `ALLOWED_ORIGINS` | Your Vercel URL(s) for the Kaira web app | CORS | browser calls from other origins refused (same-origin rewrite still works) |
 | `API_ORIGIN` (Vercel only) | Your Render API URL | the web app's `/api` rewrite | web app cannot reach the API |
 | `SUNDAY_API_URL` (GitHub secret) | Your Render API URL | the scheduled-jobs workflow | workflow exits with a notice |
 
 Variables that belong to the SecondSeat product in the same API (`LLM_PROVIDER`, `XAI_*`, `GEMINI_*`, `ALERT_SCAN_*`,
-`STT_PROVIDER`, `TTS_PROVIDER`) are listed too because the same process reads them; Sunday reuses `XAI_*`, `GEMINI_*` and
-`LOCAL_LLM_*` only when `SUNDAY_LLM_PROVIDER` names that provider and the Sunday key/model is blank.
+`STT_PROVIDER`, `TTS_PROVIDER`) are listed too because the same process reads them; Kaira reuses `XAI_*`, `GEMINI_*` and
+`LOCAL_LLM_*` only when `SUNDAY_LLM_PROVIDER` names that provider and the Kaira key/model is blank.
 
 ## Sections (what each group controls)
 - **Application**: environment, origins, cookies, sessions, rate limits.
@@ -77,11 +79,11 @@ the browser never receives them and `env_check.py` prints them only as `set` / `
 | `DATABASE_POOL_SIZE` | 5 | | SQLAlchemy pool size (≤ 4 on Supabase free) |
 | `JWT_SECRET` *secret* | none (≥ 32 chars) | **req** | signs session tokens |
 | `LLM_PROVIDER` | `auto` | | SecondSeat assistant chain (`none` disables it); also gates the legacy local summary when `SUNDAY_LLM_PROVIDER` is unset |
-| `XAI_API_KEY` *secret* / `XAI_MODEL` | none / `grok-4-fast` | | xAI for SecondSeat; reused by Sunday when `SUNDAY_LLM_PROVIDER=xai` and the Sunday key/model is blank |
+| `XAI_API_KEY` *secret* / `XAI_MODEL` | none / `grok-4-fast` | | xAI for SecondSeat; reused by Kaira when `SUNDAY_LLM_PROVIDER=xai` and the Kaira key/model is blank |
 | `GEMINI_API_KEY` *secret* / `GEMINI_MODEL` | none / `gemini-3.1-flash-lite` | | the same for Gemini |
-| `LOCAL_LLM_BASE_URL` / `LOCAL_LLM_MODEL` | none / `llama3.1:8b` | | a self-hosted OpenAI-compatible endpoint (e.g. Ollama); reused by Sunday `local` |
+| `LOCAL_LLM_BASE_URL` / `LOCAL_LLM_MODEL` | none / `llama3.1:8b` | | a self-hosted OpenAI-compatible endpoint (e.g. Ollama); reused by Kaira `local` |
 | `LLM_TIMEOUT_S` / `LLM_MAX_TOOL_ROUNDS` / `LLM_TOTAL_BUDGET_S` | 20 / 4 / 35 | | SecondSeat assistant bounds |
-| `STT_PROVIDER` / `TTS_PROVIDER` | `auto` / `auto` | | SecondSeat voice assistant (`browser` = Web Speech API in the browser); not Sunday |
+| `STT_PROVIDER` / `TTS_PROVIDER` | `auto` / `auto` | | SecondSeat voice assistant (`browser` = Web Speech API in the browser); not Kaira |
 | `LIVE_STT_PROVIDER` | `none` | **req** for live audio: `sarvam` | `none` (live audio refused, 503) \| `sarvam` \| `faster_whisper` (local English, `requirements-stt.txt`) \| `dev_fixture` (development only, refused in production) |
 | `LIVE_STT_MODEL` / `LIVE_STT_THREADS` | `tiny.en` / 2 (1–8) | | faster-whisper model and threads |
 | `LIVE_MAX_STREAMS` | 2 (1–8) | | live streams receiving audio at once, server-wide |
@@ -93,7 +95,7 @@ the browser never receives them and `env_check.py` prints them only as `set` / `
 | `SARVAM_TIMEOUT_S` / `SARVAM_CONNECT_TIMEOUT_S` / `SARVAM_MAX_RETRIES` | 20 / 5 / 1 (0–3) | | read / connect timeouts; retries only when the request never reached Sarvam, 429 or 5xx (SARVAM.md) |
 | `SARVAM_WITH_TIMESTAMPS` | `false` | | ask for chunk timestamps |
 | `SARVAM_BATCH_DIARIZATION` / `SARVAM_BASE_URL` / `SARVAM_NUM_SPEAKERS` / `SARVAM_BATCH_TIMEOUT_S` | `false` / `https://api.sarvam.ai` (https only) / unset (1–20) / 300 | | diarised batch jobs for uploaded meetings |
-| `ALERT_SCAN_TOKEN` *secret* / `ALERT_SCAN_INTERVAL_S` / `ALERT_COOLDOWN_DAYS` | unset (≥ 24) / 900 / 7 | | SecondSeat early warnings (not Sunday) |
+| `ALERT_SCAN_TOKEN` *secret* / `ALERT_SCAN_INTERVAL_S` / `ALERT_COOLDOWN_DAYS` | unset (≥ 24) / 900 / 7 | | SecondSeat early warnings (not Kaira) |
 | `SUNDAY_LLM_PROVIDER` | unset | | `none` \| `local` \| `openai_compatible` \| `xai` \| `gemini` \| `anthropic`; unset/none = deterministic only (fully functional) |
 | `SUNDAY_LLM_API_KEY` *secret* / `SUNDAY_LLM_BASE_URL` | unset | **cond**: per provider (INTELLIGENCE_AND_REASONING.md) | key and base URL of the primary provider; backend only |
 | `SUNDAY_LLM_MODEL` / `SUNDAY_LLM_FAST_MODEL` | unset | **cond** | reasoning model; summary / extraction / classification model (defaults to the reasoning model) |
@@ -149,7 +151,7 @@ MIGRATE_DATABASE_URL=postgresql://postgres:localdev@127.0.0.1:54330/postgres $PY
 $PY scripts/check_migrations.py        # numbering / checksum integrity (CI adds --against <ref>)
 docker compose exec -T db psql -U postgres -c "alter role ss_api password 'localdev'; alter role ss_seeder password 'localdev';"
 SEED=postgresql://ss_seeder:localdev@127.0.0.1:54330/postgres
-# Full seed, in the CI order (the backend test suite needs all of it; the Sunday app alone needs only the last line):
+# Full seed, in the CI order (the backend test suite needs all of it; the Kaira app alone needs only the last line):
 $PY database/seed/generate.py --database-url $SEED
 SEED_DATABASE_URL=$SEED DEMO_USER_PASSWORD='LocalDemo-2026!' $PY scripts/create_demo_users.py
 $PY scripts/replay_predictions.py --database-url postgresql+psycopg://ss_api:localdev@127.0.0.1:54330/postgres --live
@@ -159,7 +161,7 @@ SEED_DATABASE_URL=$SEED DEMO_USER_PASSWORD='LocalDemo-2026!' $PY scripts/seed_su
 A second, throw-away database (another port or a `create database` in the same container) works the same way; DEMO_GUIDE.md
 §1 shows the `create database` variant. `seed_sunday.py` and the test suite refuse a non-local host.
 
-### 2. Run the API and the Sunday web app
+### 2. Run the API and the Kaira web app
 ```bash
 cd apps/api
 DATABASE_URL=postgresql://ss_api:localdev@127.0.0.1:54330/postgres JWT_SECRET=$(python -c "print('x'*48)") COOKIE_SECURE=false \
@@ -248,7 +250,7 @@ local speech recognition:
 
 ### 6b. Optional local encoder (round 5)
 The Ask model layer and the opt-in meeting proposer use a local sentence encoder: multilingual-e5-small (MIT), int8
-ONNX, 136 MB. It is optional. Without it, Sunday uses its rules, and every test passes in both modes.
+ONNX, 136 MB. It is optional. Without it, Kaira uses its rules, and every test passes in both modes.
 
 1. Install the packages: `pip install -r apps/api/requirements-intel.txt` (onnxruntime, tokenizers, huggingface_hub).
 2. Fetch the model once, using the command in that file (pinned revision 614241f). It lands in the Hugging Face cache.
@@ -277,11 +279,11 @@ procedure": set the key for one PowerShell window only (`$env:SARVAM_API_KEY = R
 that may a document say "Sarvam verified live".
 
 ## Account-specific settings outside env files
-- **Vercel** (Sunday web project): Root Directory `apps/sunday`, Framework Next.js, env `API_ORIGIN` (Production and Preview).
+- **Vercel** (Kaira web project): Root Directory `apps/sunday`, Framework Next.js, env `API_ORIGIN` (Production and Preview).
 - **Render** (API): created from `deploy/render.sunday.yaml`; secrets entered when the Blueprint is created; health check
   `/api/health`.
 - **Supabase**: run migrations with the owner connection (`MIGRATE_DATABASE_URL`, never put it on Render); set the
   `ss_api` / `ss_seeder` role passwords.
 - **GitHub** → Actions secrets: `SUNDAY_API_URL`, `SUNDAY_CRON_TOKEN`.
-- **Sarvam**: set a spending/usage limit in the Sarvam dashboard; Sunday also records per-business usage
+- **Sarvam**: set a spending/usage limit in the Sarvam dashboard; Kaira also records per-business usage
   (`GET /api/sunday/b/{biz}/live/usage`, owner only).

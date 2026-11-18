@@ -1,5 +1,7 @@
 # Sarvam speech-to-text integration
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 Status: checked against Sarvam's published docs and the official `sarvamai` Python SDK source on 2026-11-16. **Never run against the live service**: no API key was available. Every HTTP behaviour is tested only with `httpx.MockTransport`. Nothing here says anything about recognition quality, latency or cost.
 
 ## Sources used (exact URLs)
@@ -76,7 +78,7 @@ Compared `SarvamProvider` with docs.sarvam.ai `speech-to-text/transcribe` as pub
 audio under 30 s and longer segments are refused, never truncated; response fields `transcript`, `language_code`,
 `request_id`, optional `timestamps`, `language_probability`; errors 400/403/422/429/500/503: 401/403 are reported as an
 authentication failure, 429 and 5xx are retried with backoff, others fail the segment. The docs now also list a
-`keyterms` field (saaras:v4, up to 50 terms) that Sunday does not send; it could later carry catalogue names (not added:
+`keyterms` field (saaras:v4, up to 50 terms) that Kaira does not send; it could later carry catalogue names (not added:
 no defect, and unmeasured). Diarisation is batch-only, as implemented.
 Observation (Low, D-15): WAV uploads at 44.1/48 kHz were resampled to 16 kHz by linear interpolation without a low-pass
 filter, aliasing energy above 8 kHz into the speech band. **Fixed in round 3** (see "Round 3" below); the CER comparison

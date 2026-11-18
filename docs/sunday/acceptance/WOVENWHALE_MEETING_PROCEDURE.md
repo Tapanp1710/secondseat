@@ -1,5 +1,7 @@
 # WovenWhale: meeting capture and review procedure
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** No meeting participant has been recorded. Results must not be claimed
 > until the tests are performed and the scoring sheets are filled in.
 
@@ -37,19 +39,19 @@ confirms). Score with [WOVENWHALE_SCORING_SHEET.md](WOVENWHALE_SCORING_SHEET.md)
    "Speaker 1", "Speaker 2" … in order of first appearance. Without it, every line is **"Unknown speaker"**.
 
 ### Speaker labelling limits (read before scoring)
-- Sunday **does not identify people by voice** in meetings. Without verified diarisation, every line is "Unknown
+- Kaira **does not identify people by voice** in meetings. Without verified diarisation, every line is "Unknown
   speaker". That is correct behaviour, not an error.
 - Diarisation numbers ("Speaker 1") are not names. A **name** next to a line that nobody typed is an invented speaker
   identity: **Critical**.
 - Live capture is not diarised. Reviewers attribute lines themselves when scoring owners.
 - Typed lines (if used) carry the name the typist entered; those are not scored for speaker attribution.
 
-## 3. Reference notes (before anyone looks at Sunday's output)
+## 3. Reference notes (before anyone looks at Kaira's output)
 
 Within a day, the note-taker writes the **reference summary** from their notes (and the separate recording, if one was
 consented). For each item: the clock time, who said it (participant code), the words, and the status:
 
-| Status | Meaning (for reviewers) | Where Sunday should show it |
+| Status | Meaning (for reviewers) | Where Kaira should show it |
 |---|---|---|
 | **Accepted** decision | The group settled it ("let's do it", "it's final", "I agree" to a proposal) | Decisions |
 | **Proposed** | Suggested but not settled ("maybe we should…", "what if…") | Proposals, not agreed (never Decisions) |
@@ -62,20 +64,20 @@ Also list: action items (task, owner **only if a person was named or clearly add
 aloud**), open questions, and the 30 lines picked for speaker checks (§4.1). The reference is frozen (signed and dated)
 before step 4.
 
-## 4. Reviewing Sunday's output (two reviewers, independently)
+## 4. Reviewing Kaira's output (two reviewers, independently)
 
-Each reviewer gets: the frozen reference, Sunday's meeting page (Summary, Decisions, Action items, Open questions,
+Each reviewer gets: the frozen reference, Kaira's meeting page (Summary, Decisions, Action items, Open questions,
 Proposals not agreed, Withdrawn decisions, Transcript), and a blank scoring sheet. They do **not** discuss until both
 have finished.
 
 ### 4.1 Speaker attribution checks
 - Only when diarised: pick 30 transcript lines at random (e.g. every Nth line). For each, mark whether the
   "Speaker N" label matches the same real person as the other lines with that label. Wrong share ≤ 15% to pass.
-- Every meeting: count speaker **names** that nobody typed (must be 0) and lines where Sunday shows a person where
+- Every meeting: count speaker **names** that nobody typed (must be 0) and lines where Kaira shows a person where
   "Unknown speaker" would be correct (must be 0).
 
 ### 4.2 Decision review
-For every item in Sunday's **Decisions** section: find it in the reference.
+For every item in Kaira's **Decisions** section: find it in the reference.
 - Matches an **accepted** decision → correct.
 - Matches a proposed, rejected, withdrawn, superseded (old) or needs-clarification item → **wrong status** (count as
   not correct; a withdrawn or superseded decision shown as a decision is a High error).
@@ -93,15 +95,15 @@ Questions ("can someone check…?"), status reports ("sales went up 8 percent") 
 - Owner shown but no person was named or addressed → **invented owner**: Critical.
 - Deadline shown and said aloud → check the date (relative words like "Friday" resolved against the meeting date, IST).
 - Deadline shown but never said → **invented deadline**: Critical.
-- An owner or deadline said aloud but missing in Sunday → missed (counts against recall, not invented).
+- An owner or deadline said aloud but missing in Kaira → missed (counts against recall, not invented).
 
 ### 4.5 Evidence verification
-For every decision, action item and open question Sunday shows: open its source line. Check that (a) the line exists in
+For every decision, action item and open question Kaira shows: open its source line. Check that (a) the line exists in
 the transcript, (b) its timestamp is within the meeting and roughly matches the note-taker's clock time, and (c) the
 line actually supports the item. All three yes = traceable. Target **100%**.
 
 ### 4.6 Cross-meeting memory (next day)
-Ask Sunday: "What are the open action items?" and "What did we decide about <topic>?". Mark each answer correct /
+Ask Kaira: "What are the open action items?" and "What did we decide about <topic>?". Mark each answer correct /
 wrong / "not known". A withdrawn decision given as current = wrong. Anything from another business = Critical.
 
 ## 5. Comparing the two reviews (disagreement handling)
@@ -111,7 +113,7 @@ wrong / "not known". A withdrawn decision given as current = wrong. Anything fro
 3. Where they disagree, both reviewers re-read the source lines (and the separate recording, if consented) together
    and try to agree. Write the reason next to the item.
 4. Still no agreement → the owner decides, and the item is marked "disputed" on the final sheet. Count disputed items
-   **against** Sunday (the conservative choice) and report how many there were.
+   **against** Kaira (the conservative choice) and report how many there were.
 5. Report the agreement rate before discussion: items where both reviewers gave the same score ÷ all items. Below 90%
    means the reference or the instructions were unclear; fix the reference process before the next meeting.
 6. A reviewer who wrote the reference may not be the only reviewer of that meeting.

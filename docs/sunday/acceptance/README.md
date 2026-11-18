@@ -1,4 +1,6 @@
-# Sunday: real-world acceptance test pack
+# Kaira: real-world acceptance test pack
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 > **Status: these tests have NOT been performed.** No real participant has been recorded, no real shop or meeting
 > has been used, and live Sarvam speech recognition has not been verified. Nothing in this folder is a result.
@@ -35,7 +37,7 @@ here: they live in [KIRANA_REAL_WORLD_VALIDATION.md](../KIRANA_REAL_WORLD_VALIDA
 | Role | Kirana | WovenWhale |
 |---|---|---|
 | **Owner** (runs the test) | Briefs the shopkeeper, keeps the consent log, fills in the results, decides pass/fail | Collects consent forms, runs capture, organises the review |
-| **Shopkeeper** | Serves customers normally, asks for consent, confirms or rejects Sunday's cards | — |
+| **Shopkeeper** | Serves customers normally, asks for consent, confirms or rejects Kaira's cards | — |
 | **Observer** (one helper) | Stands near the counter with the scenario sheet and a watch; writes down what was really said and agreed | Takes the written reference notes during the meeting |
 | **Reviewers** (two people) | Optional second check of the error forms | Score each meeting independently, then compare (see the meeting procedure) |
 | **Technical helper** | Runs `scripts/validate_recordings.py` if recordings were made for scoring; deletes test data | Same; enables diarised upload if used |
@@ -57,11 +59,11 @@ here: they live in [KIRANA_REAL_WORLD_VALIDATION.md](../KIRANA_REAL_WORLD_VALIDA
 |---|---|
 | Quoted price | A price someone said. It is **not** an agreed price. |
 | Agreed price | A price both sides accepted out loud. It is still **not** a sale. |
-| Pending decision / card | What Sunday shows the shopkeeper after a conversation: product, quantity, price, the lines it heard. Nothing changes until the shopkeeper confirms. |
+| Pending decision / card | What Kaira shows the shopkeeper after a conversation: product, quantity, price, the lines it heard. Nothing changes until the shopkeeper confirms. |
 | Completed sale | A card the shopkeeper confirmed. Only now do stock and revenue change, exactly once. |
 | "Not agreed" | Label on a card where a price was quoted but never accepted. Must never become a sale without an explicit confirm. |
 | "Needs clarification" | Status of a card whose price changed after an earlier agreement. The old confirmation no longer counts; the customer must accept the new price and the shopkeeper must confirm again. |
-| Unknown speaker | Sunday could not tell who spoke. It must stay "unknown"; it is never guessed. |
+| Unknown speaker | Kaira could not tell who spoke. It must stay "unknown"; it is never guessed. |
 
 Note on labels: the "Not agreed" label and the "needs clarification" status are the owner-approved behaviour for round 3.
 If the screen shows different wording (for example "final price was not agreed" in the card's notes), record exactly

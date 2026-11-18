@@ -1,4 +1,6 @@
-# Sunday: deployment approval checklist
+# Kaira: deployment approval checklist
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Production deployment happens only after the owner signs section F. Every line says who closes it and how it is
 verified. Status as of 2026-11-16 (next execution mission); the procedure itself is FINAL_DEPLOYMENT_GUIDE.md.
@@ -29,7 +31,7 @@ Statuses: VERIFIED · VERIFIED LOCALLY · BLOCKED · NOT TESTED · REQUIRES APPR
 |---|---|---|---|
 | C1 | Render account connected; Blueprint `deploy/render.sunday.yaml` | BLOCKED | Render not authenticated in this environment; owner creates the Blueprint |
 | C2 | Secrets entered in Render (`DATABASE_URL`, `JWT_SECRET`, `ALLOWED_ORIGINS`, `SARVAM_API_KEY`, `SUNDAY_CRON_TOKEN`) | NOT TESTED | `python scripts/env_check.py --env-file .env.production --production` passes first (prints names, never values) |
-| C3 | Vercel account confirmed (connector shows team "vikramdevunuri6's projects", no Sunday project) | REQUIRES APPROVAL | owner confirms or connects the intended account |
+| C3 | Vercel account confirmed (connector shows team "vikramdevunuri6's projects", no Kaira project) | REQUIRES APPROVAL | owner confirms or connects the intended account |
 | C4 | Vercel project: root `apps/sunday`, env `API_ORIGIN` only (no secrets in the web project) | NOT TESTED | guide §3 |
 | C5 | Health checks: `/api/health` (Render health check), `/api/sunday/health/worker` | VERIFIED LOCALLY | smoke test 12/12 locally (PHASE_2_SMOKE_TEST_REPORT.md) |
 | C6 | Live transport through Vercel | VERIFIED LOCALLY (design) | no WebSockets: audio is cookie-authenticated HTTP chunk POSTs plus long-polling through the same-origin `/api` rewrite, which Vercel supports. Hosted run NOT TESTED |

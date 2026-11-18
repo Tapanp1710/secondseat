@@ -1,5 +1,7 @@
 # Kirana: real-world validation
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **These tests have NOT been performed. No real participant has been recorded. Results must not be claimed until
 > they are performed** with consenting participants and the filled-in sheets exist. All thresholds below are
 > **proposed** until the owner confirms them in writing.
@@ -34,7 +36,7 @@ the exact `validate_recordings.py` commands. The summary below is unchanged.
 4. Write the expected sale(s): product as in the catalogue, `qty_milli`, `price_paise` (per unit), state.
 5. Keep recordings outside the repository; delete them when the evaluation is done unless participants agreed otherwise.
    Never commit recordings, real manifests, filled consent forms or real transcript excerpts to git. Raw audio is not
-   stored by Sunday; transcripts are (see acceptance/DATA_HANDLING.md for retention and deleting the test business).
+   stored by Kaira; transcripts are (see acceptance/DATA_HANDLING.md for retention and deleting the test business).
 
 ## 3. Matrix to cover (minimum 20 negotiations per language before real use)
 | Dimension | Values |

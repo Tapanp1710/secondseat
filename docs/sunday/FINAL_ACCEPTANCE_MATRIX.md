@@ -1,4 +1,6 @@
-# Sunday: final acceptance matrix
+# Kaira: final acceptance matrix
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Date 2026-11-18, after round 5 (intelligence architecture and acceptance). Every feature has exactly one classification:
 
@@ -58,7 +60,7 @@ scored once, after the code was frozen at c401835, and nothing was changed after
 | Withdrawal after agreement | Locally verified |
 | Exact-terms confirm; old approvals refused; exactly-once under concurrency; idempotent retries | Locally verified |
 | Sale → order, stock movement, revenue, history reconcile | Locally verified |
-| Sunday never speaks at the counter | Locally verified |
+| Kaira never speaks at the counter | Locally verified |
 | Real shop accuracy | Blocked by owner (consenting participants) |
 
 ## WovenWhale meetings
@@ -80,7 +82,7 @@ scored once, after the code was frozen at c401835, and nothing was changed after
 | Meeting search isolated across businesses and meetings | Locally verified |
 | Real meeting accuracy | Blocked by owner (consenting participants) |
 
-## Ask Sunday, memory and actions
+## Ask Kaira, memory and actions
 
 | Feature | Classification |
 |---|---|
@@ -102,7 +104,7 @@ scored once, after the code was frozen at c401835, and nothing was changed after
 | Feature | Classification |
 |---|---|
 | One reorder calculation for Insights, Ask, PO proposals and approval revalidation (14 days, 2× level, configurable, pack sizes, explained, history fallback) | Locally verified (both businesses, every surface, before and after sale and restock; 8,400-case property grid) |
-| Confirmed incoming stock and reservations | Locally verified as explicit inputs that are always 0 (Sunday has neither) |
+| Confirmed incoming stock and reservations | Locally verified as explicit inputs that are always 0 (Kaira has neither) |
 
 ## Automation
 
@@ -115,7 +117,7 @@ scored once, after the code was frozen at c401835, and nothing was changed after
 | Daily report retry, one report per business-day, original IST date | Locally verified |
 | Hosted scheduler (GitHub Actions on `main`) | Blocked by owner |
 
-## Interface (Sunday web and SecondSeat web)
+## Interface (Kaira web and SecondSeat web)
 
 | Feature | Classification |
 |---|---|

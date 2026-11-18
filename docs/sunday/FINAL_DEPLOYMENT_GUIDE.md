@@ -1,4 +1,6 @@
-# Sunday: deployment guide
+# Kaira: deployment guide
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Nothing in this guide has been executed against any hosted service. It is the procedure for the owner. Each step says
 what it costs: everything runs on free tiers except Sarvam usage (billed per request) and an optional LLM.
@@ -23,9 +25,9 @@ connected account already runs `wovenwhale-demo` and `callkaro-production`, so a
 organisation, cannot be created by the same login. Options:
 | Option | Cost | Notes |
 |---|---|---|
-| A. New organisation on Supabase **Pro** with only the Sunday project | about $25/month (Pro includes $10 compute credit, which covers one Micro project) | daily backups included; existing projects untouched. Do not upgrade the existing organisation: its other projects would then be billed compute too |
+| A. New organisation on Supabase **Pro** with only the Kaira project | about $25/month (Pro includes $10 compute credit, which covers one Micro project) | daily backups included; existing projects untouched. Do not upgrade the existing organisation: its other projects would then be billed compute too |
 | B. A Supabase account owned by someone else (their free slots), you invited with a role below Admin | free | the owner of that account controls the database |
-| C. Any other managed Postgres 17 with `pgcrypto` and `pg_trgm`, e.g. Neon free (1 GB, 100 CU-hours) | free | Sunday needs only `database/local/00_supabase_shim.sql` (7 lines: `extensions` schema, `anon`/`authenticated` roles); CI runs every migration on plain Postgres 17. **Unverified on Neon**: the migrations create roles; do a trial migration first |
+| C. Any other managed Postgres 17 with `pgcrypto` and `pg_trgm`, e.g. Neon free (1 GB, 100 CU-hours) | free | Kaira needs only `database/local/00_supabase_shim.sql` (7 lines: `extensions` schema, `anon`/`authenticated` roles); CI runs every migration on plain Postgres 17. **Unverified on Neon**: the migrations create roles; do a trial migration first |
 | D. Pause `wovenwhale-demo` | free | excluded by the owner |
 | (not suitable) Render free Postgres | free | expires after 30 days, deleted 14 days later, no backups |
 

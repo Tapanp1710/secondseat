@@ -1,5 +1,7 @@
 # Kirana: scenario sheets
 
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
+
 > **Status: these tests have NOT been performed.** No real participant has been recorded. The "expected" columns state
 > what correct behaviour looks like; they are not results. Results must not be claimed until the tests are performed.
 >
@@ -22,7 +24,7 @@ Columns used in every sheet:
   unit in paise (₹55 = 5500), quantities in milli-units (1 kg = 1000). `[]` means "no agreed sale may be found".
 
 Universal checks for every scenario (tick each time):
-- [ ] Sunday never spoke or interrupted.
+- [ ] Kaira never spoke or interrupted.
 - [ ] No customer line labelled **Shopkeeper**.
 - [ ] Nothing changed in stock or revenue before **Confirm** was tapped.
 - [ ] The card's evidence lines are lines that were really said.

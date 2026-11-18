@@ -1,4 +1,6 @@
-# Sunday: final product status
+# Kaira: final product status
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Date 2026-11-18, after round 5 (intelligence architecture and acceptance). Round 4 was acceptance gap closure; round 3
 was the final product completion. Branch `hackathon/sunday-autonomous-build`.
@@ -7,7 +9,7 @@ FINAL_EXECUTION_REPORT.md.
 
 ## 1. Readiness assessment
 
-Sunday is **not production-ready**, and it has **not been validated in the real world**.
+Kaira is **not production-ready**, and it has **not been validated in the real world**.
 
 What is true:
 - Both demonstration businesses complete their full workflows **on an isolated local stack** with synthetic inputs.
@@ -34,7 +36,7 @@ What is not true yet:
 |---|---|---|
 | 1 | A price quoted but never agreed stays a pending decision marked **Not agreed** | `agreement = "not_agreed"`, "Not agreed: …" label, quoted price and evidence kept; confirming needs the exact product, quantity, price and total (422 `terms_required` otherwise); no stock or revenue change before confirmation |
 | 2 | A price revised after an agreement needs new explicit acceptance | the same decision is reopened (new version, `needs_clarification`, `agreement = "revised_unaccepted"`); every earlier approval is refused; it **cannot be confirmed** (409 `revision_not_accepted`) until the customer accepts in the conversation; full price history kept; a revision after a completed sale changes nothing and is recorded as a clarification |
-| 3 | Reorder: 14 days of demand, at least twice the low-stock level | one calculation (`analytics.reorder_plan`) for Insights, Ask, purchase-order proposals and approval revalidation. Order = max(14-day demand, 2 × level) − usable stock − confirmed incoming, never negative, rounded up to pack size. Defaults are configurable per business and per product. Every recommendation explains its inputs. Usable stock = stock (Sunday has no reservations). Confirmed incoming = 0, because purchase orders are drafts only, never sent or received. With no history, the 2 × level fallback is used and says so |
+| 3 | Reorder: 14 days of demand, at least twice the low-stock level | one calculation (`analytics.reorder_plan`) for Insights, Ask, purchase-order proposals and approval revalidation. Order = max(14-day demand, 2 × level) − usable stock − confirmed incoming, never negative, rounded up to pack size. Defaults are configurable per business and per product. Every recommendation explains its inputs. Usable stock = stock (Kaira has no reservations). Confirmed incoming = 0, because purchase orders are drafts only, never sent or received. With no history, the 2 × level fallback is used and says so |
 | 4 | Request body limit 1 MB | 1 MiB default (`MAX_REQUEST_BYTES`), larger caps only on validated audio-upload and import routes (25 MB upload limit kept), a JSON 413 readable by clients, nothing truncated; a reverse-proxy limit is documented for deployment (FINAL_DEPLOYMENT_GUIDE.md) |
 | 5 | Conditional decisions (round 5): "If the samples look good, we're going with Jaipur" | recorded as a conditional decision with the condition verbatim, the consequence and the speaker; never an accepted decision; dependent tasks `blocked` (never open or overdue, never in memory as facts); becomes accepted only when a later line (same or later meeting) states the condition is met **and** commits, with that evidence; `condition_failed` or `withdrawn` recorded with evidence; ambiguous confirmation → `needs_clarification`; satisfaction never inferred; redacting a confirming meeting reverts it. Migration 0038 |
 
@@ -188,7 +190,7 @@ te-rom 27 → 28/30, te-tel 28 → 28/30. No family regressed.
 | Item | What it blocks |
 |---|---|
 | A Sarvam key with a usage limit, provided securely (never in chat) | Live Sarvam transcription and diarisation accuracy; the CER comparison of the new resampler on real recordings (SARVAM.md procedure) |
-| An optional LLM key | Live LLM wording; Sunday works fully without one |
+| An optional LLM key | Live LLM wording; Kaira works fully without one |
 | Consenting shop staff, customers and meeting participants | All real-world validation. Protocols, consent scripts and scoring sheets are ready in `docs/sunday/acceptance/` |
 | Native Hindi and Telugu reviewers | Review of the curated vocabulary, consent translations and Telugu negotiation forms |
 | Hosting, CI visibility and deployment authorisation (a separate future phase) | Any hosted operation; GitHub CI on these commits has not been read from this environment |

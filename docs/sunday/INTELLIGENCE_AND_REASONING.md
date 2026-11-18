@@ -1,4 +1,6 @@
-# Sunday — Business Intelligence, Reasoning and the LLM layer
+# Kaira — Business Intelligence, Reasoning and the LLM layer
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 Code: `apps/api/secondseat/sunday/analytics.py`, `reasoning.py`, `llm.py`, `insights.py`; routes in
 `apps/api/secondseat/routers/sunday_intel.py`. Language routing: `lang.py`. Tests: `test_sunday_analytics.py`,
@@ -99,9 +101,9 @@ Pipeline (`reasoning.ask`):
   tense: Hindi "kal" (yesterday or tomorrow) and "parso" (day before yesterday or day after tomorrow) are read from the
   verbs of the question (becha / hua / tha → past; hoga / karna / chahiye → future; no tense cue → past, flagged
   ambiguous) and the answer's `uncertainty` states the IST date used; Telugu "monna" (day before yesterday), "ninna",
-  "repu" and "ellundi" are unambiguous. Sunday never forecasts: when "kal" / "parso" is read as a future day in a sales
-  question, the answer gives recorded sales and says so. Topics Sunday keeps no records of (credit / udhaar, expenses / kharcha) are recognised and answered
-  as "Sunday keeps no records of …". English questions are left byte-for-byte unchanged (a gloss is applied only when a
+  "repu" and "ellundi" are unambiguous. Kaira never forecasts: when "kal" / "parso" is read as a future day in a sales
+  question, the answer gives recorded sales and says so. Topics Kaira keeps no records of (credit / udhaar, expenses / kharcha) are recognised and answered
+  as "Kaira keeps no records of …". English questions are left byte-for-byte unchanged (a gloss is applied only when a
   Hindi / Telugu word was recognised). A catalogue product named in the question (name or alias; for Hindi / Telugu
   questions also by skeleton, e.g. "प्याज़" = "pyaaz", and a two-word name written as one compound word, "కందిపప్పు" =
   "kandi pappu") becomes the subject.
@@ -122,7 +124,7 @@ Pipeline (`reasoning.ask`):
   when it joins two topics ("stock aur sales"), when it names only a broad topic ("orders?"), or when the only Hindi /
   Telugu evidence is fuzzy and the intent is weak and contested. The answer is then `intent: "clarify"` with
   `clarification: {options: [{intent, label, question}], reason}`: 2–3 likely readings in the asker's language family
-  (Devanagari / romanised Hindi, Telugu script / romanised Telugu, English), each with an example question that Sunday
+  (Devanagari / romanised Hindi, Telugu script / romanised Telugu, English), each with an example question that Kaira
   routes to it, plus an English line for non-English replies. Nothing beyond the catalogue and data label is read and no
   LLM is called. English questions are sent to clarification only by the round-4 rules below or two joined topics.
 * *Round-4 rules (every language, English included)*: (a) a reference with nothing to refer to ("that one", "woh wala",
@@ -255,7 +257,7 @@ Intents: `sales_change`, `unavailable_demand`, `reorder`, `negotiators`, `past_d
 meeting decisions in the window), `recurring_problems` (repeated stock-outs, repeated unavailable requests, repeated discounting,
 2+ stale decisions, repeatedly deferred decisions, 2+ overdue meeting actions), `attention_today`, `product_question`,
 `meeting_question` (search over this business's meeting outputs via `conversations.memory`, else the latest analysed meeting's
-decisions / action items / open questions; read-only), `unknown` (lists what Sunday can answer, or says the topic is
+decisions / action items / open questions; read-only), `unknown` (lists what Kaira can answer, or says the topic is
 outside the business or not recorded; no data, no LLM), `clarify` (see step 1; no data, no LLM). Meeting answers use only
 accepted, current meeting decisions (MEMORY_ENGINE.md, API.md "Meetings"); withdrawn or superseded decisions appear only
 when the question asks what changed ("which decisions were withdrawn / replaced / changed"), labelled `[withdrawn]` /
@@ -349,7 +351,7 @@ LLM classification is not implemented: intent classification is deterministic on
 
 ## Limits
 
-* Analytics reflect only what Sunday recorded: storefront orders, confirmed counter decisions, the stock ledger, counter
+* Analytics reflect only what Kaira recorded: storefront orders, confirmed counter decisions, the stock ledger, counter
   conversations and analysed meetings. Stock edited outside the ledger is not seen by stock-out detection.
 * "Why" answers report recorded changes and co-occurring facts (e.g. a driver product ran out); they are labelled as not proof.
 * On the seeded demo businesses all figures are synthetic and labelled so.

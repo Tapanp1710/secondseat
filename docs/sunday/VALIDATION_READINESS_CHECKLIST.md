@@ -1,4 +1,6 @@
-# Sunday: validation readiness checklist
+# Kaira: validation readiness checklist
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 > **These tests have NOT been performed. No real participant has been recorded. Results must not be claimed until
 > they are performed** with consenting participants and the filled-in sheets exist. All thresholds referenced here are
@@ -67,4 +69,4 @@ Stop and file a defect if any of these happen: a sale recorded without a confirm
 another business's data visible; a customer voice labelled as the shopkeeper; a transcript shown as live when it came
 from a recording or the development adapter; an old confirmation completing a revised price; a "Not agreed" quoted
 price becoming a sale without an explicit confirmation; an invented owner, deadline, decision or speaker identity in a
-meeting; Sunday speaking to a customer.
+meeting; Kaira speaking to a customer.

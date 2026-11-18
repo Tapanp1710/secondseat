@@ -1,4 +1,6 @@
-# Sunday API contract (v0, hackathon)
+# Kaira API contract (v0, hackathon)
+
+> Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 All routes are under `/api/sunday`, same FastAPI process and same session cookie as SecondSeat (`POST /api/auth/login`,
 `GET /api/auth/me`, `POST /api/auth/logout`). The browser reaches them through the same-origin `/api` rewrite.
@@ -75,7 +77,7 @@ Business isolation is enforced on the server: a caller who is not a member of `{
 - `GET /b/{biz}/conversations/{cid}` → `Conversation & {utterances: [Utterance], transactions: [Txn], decisions: [Decision]}`
 - `POST /b/{biz}/conversations/{cid}/utterances` `{text, speaker_role: "shopkeeper"|"customer"|"unknown"|"participant", client_key,
    speaker_confidence?, speaker_label?, origin?: "typed"|"demo_script"}` → `{utterance, duplicate, transactions: [Txn], decisions: [Decision],
-   conversation_state, commands, unresolved: [{utterance_id, reason, text}]}` (unresolved = mentions Sunday could not tie to a
+   conversation_state, commands, unresolved: [{utterance_id, reason, text}]}` (unresolved = mentions Kaira could not tie to a
    product, e.g. "woh wala"; never turned into a transaction; also a price correction or revision that names no product
    while several products are under discussion, a withdrawal ("rehne do") with several agreed products, and a price
    revision heard after the sale was already recorded: `{utterance_id, price_paise, text, reason: "price revised after the
@@ -132,7 +134,7 @@ an explicit `confirm`.
      the price was revised after an earlier agreement and the customer has not accepted the new price. When it is not
      `agreed`, `uncertainty[0]` starts with "Not agreed:" (the label shown first) and `requires_explicit_terms` is true.
    - `stale_reason`: the reason of a `stale` decision, or "older than 48 hours" for an open one past its window; else null.
-- `DecisionEvent = {action, detail, at, actor}` (`actor` = display name, null for Sunday itself; `detail` is an object or
+- `DecisionEvent = {action, detail, at, actor}` (`actor` = display name, null for Kaira itself; `detail` is an object or
    null). There is no `kind` or `type` field. `action` ∈ `created`, `updated_by_conversation` (the conversation changed the
    terms or the agreement; `detail.withdrawn: true` when the customer withdrew), `deferred`, `clarification_requested`,
    `edited`, `confirmed`, `rejected`, `stale`, `superseded`, `price_revised`, `revision_accepted`,
@@ -289,7 +291,7 @@ an explicit `confirm`.
 method, data_label, clarification, language}`.
 - `intent` ∈ `sales_change`, `unavailable_demand`, `reorder`, `negotiators`, `past_decisions`, `recurring_problems`,
   `attention_today`, `product_question`, `meeting_question`, `unknown`, `clarify`.
-- `clarify`: Sunday did not guess. `clarification = {options: [{intent, label, question}] (2–3, in the asker's language
+- `clarify`: Kaira did not guess. `clarification = {options: [{intent, label, question}] (2–3, in the asker's language
   family), reason: "tie"|"two topics joined"|"only a broad topic"|"low language confidence"}`; `figures`, `evidence` and
   `memories` are empty, `method` is `deterministic`, no data beyond the catalogue is read and no LLM is called. On every
   other intent `clarification` is null.
