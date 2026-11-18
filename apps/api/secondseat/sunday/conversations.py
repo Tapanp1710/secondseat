@@ -342,18 +342,19 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
 
     def ins(kind, text_, speaker=None, owner=None, due=None, uid=None, method=L.RULE_METHOD, ev=None, ref=None, status=None,
             evidence=None, supersedes=None, superseded_by=None, condition=None, cond_ev=None, resolved_by=None, depends_on=None,
-            clarification=None):
+            clarification=None, due_text=None):
         conn.execute(text("""insert into sd.meeting_outputs(business_id, conversation_id, kind, text, speaker, owner, due_on, utterance_id, generation,
                                                             method, owner_evidence, ref_utterance_id, status, evidence_utterance_ids,
                                                             supersedes_utterance_id, superseded_by_utterance_id, condition_text,
                                                             condition_evidence_utterance_id, resolved_by_utterance_id,
-                                                            depends_on_utterance_id, clarification)
+                                                            depends_on_utterance_id, clarification, due_text)
                              values (:b, :c, :k, :t, :s, :o, :d, :u, :g, :me, :ev, :ref, :st, cast(:evi as bigint[]), :sup, :supby,
-                                     :cond, :cev, :rby, :dep, :clar)"""),
+                                     :cond, :cev, :rby, :dep, :clar, :dt)"""),
                      {"b": m.business_id, "c": c["id"], "k": kind, "t": text_[:2000], "s": speaker, "o": owner, "d": due, "u": uid, "g": gen,
                       "me": method, "ev": ev, "ref": ref, "st": status, "evi": list(evidence or ([uid] if uid else [])),
                       "sup": supersedes, "supby": superseded_by, "cond": condition[:2000] if condition else None, "cev": cond_ev,
-                      "rby": resolved_by, "dep": depends_on, "clar": clarification[:300] if clarification else None})
+                      "rby": resolved_by, "dep": depends_on, "clar": clarification[:300] if clarification else None,
+                      "dt": due_text[:200] if due_text and not due else None})
     rid = lambda x: (x or {}).get("utterance_id")
     if s_method == L.RULE_METHOD:
         for it in items:
@@ -371,10 +372,15 @@ def analyse_meeting(conn: Connection, m: Member, cid: str, llm=None) -> dict:
         ins("conditional_decision", k["text"], k.get("speaker"), uid=k.get("utterance_id"), ref=rid(k.get("ratified_by")),
             status=k["status"], evidence=k.get("evidence"), condition=k["condition"], cond_ev=rid(k.get("condition_evidence")),
             resolved_by=rid(k.get("resolved_by")), clarification=k.get("clarification"))
-    for a in out.get("action_items", []):  # open, blocked by a conditional decision, or cancelled with the decision it served
+    for a in out.get("action_items", []):  # open, blocked (a conditional decision or a blocker), or cancelled with its decision
+        # R6: a vague deadline is kept as due_text with no date (migration 0039); a task a blocker holds depends on that line
+        dep = a.get("depends_on") or a.get("blocked_by")
         ins("action_item", a["text"], a.get("speaker"), owner=a.get("owner"), due=a.get("due"), uid=a.get("utterance_id"),
             ev=a.get("owner_evidence") if a.get("owner") else None, status=a.get("status") or "open", ref=rid(a.get("cancelled_by")),
-            depends_on=rid(a.get("depends_on")), condition=(a.get("depends_on") or {}).get("condition"))
+            depends_on=rid(dep), condition=(dep or {}).get("condition") or (dep or {}).get("waits_on"),
+            due_text=a.get("due_text"))
+    for b in out.get("blockers", []):  # R6: what a task or decision waits on (migration 0039); ref = what it blocks
+        ins("blocker", b["text"], b.get("speaker"), uid=b.get("utterance_id"), ref=rid(b.get("blocks")), condition=b.get("waits_on"))
     for q in out.get("open_questions", []):
         ins("open_question", q["text"], q.get("speaker"), uid=q.get("utterance_id"))
     for p in out.get("proposals", []):  # suggested (or a correction awaiting confirmation), not agreed: never a fact
@@ -644,7 +650,8 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
     c = _conv(conn, m, cid)
     rs = rows(conn, """select kind, text, speaker, owner, due_on, utterance_id, generation, method, owner_evidence, ref_utterance_id,
                               status, evidence_utterance_ids, supersedes_utterance_id, superseded_by_utterance_id, condition_text,
-                              condition_evidence_utterance_id, resolved_by_utterance_id, depends_on_utterance_id, clarification
+                              condition_evidence_utterance_id, resolved_by_utterance_id, depends_on_utterance_id, clarification,
+                              due_text
                        from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid) order by id""",
               b=m.business_id, c=cid)
     pick = lambda k: [r for r in rs if r["kind"] == k]
@@ -687,6 +694,10 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
                 "blocked_actions": [a["utterance_id"] for a in act if a["depends_on_utterance_id"] == r["utterance_id"]]}
     conds = [conditional(r) for r in pick("conditional_decision")]
     cond_by_uid = {r["utterance_id"]: r["condition_text"] for r in pick("conditional_decision")}
+    blocker_rows = pick("blocker")
+    blocker_by_uid = {r["utterance_id"]: r for r in blocker_rows}
+    blockers = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "waits_on": r["condition_text"],
+                 "blocks": ref(r["ref_utterance_id"]), "evidence": ev(r)} for r in blocker_rows]
     resolutions = [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"], "status": r["status"],
                     "settles": ref(r["supersedes_utterance_id"]), "condition_evidence": ref(r["condition_evidence_utterance_id"]),
                     "clarification": r["clarification"]} for r in pick("condition_resolution")]
@@ -708,15 +719,21 @@ def insights(conn: Connection, m: Member, cid: str) -> dict:
             "decisions": decisions,
             "action_items": [{"text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"], "speaker": r["speaker"],
                               "due": r["due_on"].isoformat() if r["due_on"] else None, "utterance_id": r["utterance_id"],
+                              # R6: a vague deadline as said ("next week"); never a date and never overdue (migration 0039)
+                              "due_text": r["due_text"],
+                              # R6: held by a blocker / dependency line (status 'blocked': never open or overdue)
+                              "blocked_by": {**(ref(r["depends_on_utterance_id"]) or {}),
+                                             "waits_on": blocker_by_uid[r["depends_on_utterance_id"]]["condition_text"]}
+                              if r["depends_on_utterance_id"] in blocker_by_uid else None,
                               "status": r["status"] or "open", "cancelled_by_utterance_id": r["ref_utterance_id"] if r["status"] == "cancelled" else None,
                               # blocked until the conditional decision it depends on is confirmed (never open or overdue before)
                               "depends_on": {**(ref(r["depends_on_utterance_id"]) or {}),
                                              "condition": cond_by_uid.get(r["depends_on_utterance_id"]) or r["condition_text"]}
-                              if r["depends_on_utterance_id"] else None,
+                              if r["depends_on_utterance_id"] and r["depends_on_utterance_id"] not in blocker_by_uid else None,
                               "related": rel_a[i]} for i, r in enumerate(act)],
             "open_questions": [{"text": r["text"], "speaker": r["speaker"], "utterance_id": r["utterance_id"]} for r in pick("open_question")],
             "proposals": props, "withdrawn_decisions": wd, "disputed_decisions": disputed, "withdrawals": withdrawals,
-            "conditional_decisions": conds, "condition_resolutions": resolutions,
+            "conditional_decisions": conds, "condition_resolutions": resolutions, "blockers": blockers,
             "decision_history": history,
             "topics": [r["text"] for r in pick("topic")], "analysed": bool(rs),
             "method": summ[0]["method"] if summ else "rule-based-v2", "decisions_method": "rule-based-v2"}
@@ -802,13 +819,15 @@ def open_actions(conn: Connection, m: Member, today: date | None = None) -> list
     whose condition has not been confirmed (migration 0038): it is not a current commitment and never overdue."""
     today = today or ist_date()
     rs = rows(conn, """select o.id, o.conversation_id::text conversation_id, c.title, c.started_at, o.text, o.owner, o.owner_evidence, o.due_on,
-                              o.utterance_id, o.speaker
+                              o.utterance_id, o.speaker, o.due_text
                        from sd.meeting_outputs o join sd.conversations c on c.id = o.conversation_id
                        where o.business_id = :b and o.kind = 'action_item' and coalesce(o.status, 'open') = 'open'
                          and c.redacted_at is null  -- consent withdrawn: its items are no longer listed (like the follow-up detector)
                        order by o.id""", b=m.business_id)
     items = [{"id": r["id"], "text": r["text"], "owner": r["owner"], "owner_evidence": r["owner_evidence"],
-              "due": r["due_on"].isoformat() if r["due_on"] else None, "overdue": bool(r["due_on"] and r["due_on"] < today),
+              "due": r["due_on"].isoformat() if r["due_on"] else None, "due_text": r["due_text"],
+              # only a stated date can be passed: a vague deadline ("next week", due_text) is never overdue
+              "overdue": bool(r["due_on"] and r["due_on"] < today),
               "days_overdue": (today - r["due_on"]).days if r["due_on"] and r["due_on"] < today else 0,
               "source": {"conversation_id": r["conversation_id"], "title": r["title"], "utterance_id": r["utterance_id"],
                          "speaker": r["speaker"], "meeting_at": r["started_at"].isoformat()}} for r in rs]

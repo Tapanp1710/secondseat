@@ -66,10 +66,11 @@ def test_fixture_action_items_owner_and_due():
     assert (a["owner"], a["due"]) == ("Priya", "2026-11-18")
     a = find("influencer shortlist")
     assert (a["owner"], a["due"]) == ("Priya", "2026-11-25")
+    # R6 owner policy: "by end of week" / "next week" pin no day: no date (never overdue), the expression kept as due_text
     a = find("restock banner")
-    assert (a["owner"], a["due"]) == ("Meera", "2026-11-20")
+    assert (a["owner"], a["due"], a["due_text"]) == ("Meera", None, "by end of week")
     a = find("follow up on the restock")
-    assert (a["owner"], a["due"]) == (None, "2026-11-23")  # "we'll follow up" names no single owner
+    assert (a["owner"], a["due"], a["due_text"]) == (None, None, "next week")  # "we'll follow up" names no single owner
     assert len(r["action_items"]) == 7
 
 
@@ -144,8 +145,9 @@ def test_relative_dates():
     assert due("I'll send the report by Friday.") == "2026-11-20"
     assert due("I'll send the report by Monday.") == "2026-11-23"  # strictly after today
     assert due("I'll send the report by next Friday.") == "2026-11-27"
-    assert due("I'll send the report by end of week.") == "2026-11-20"
-    assert due("I'll send the report next week.") == "2026-11-23"
+    # R6 owner policy: vague / relative deadlines give no date; the expression is kept verbatim as due_text
+    assert due("I'll send the report by end of week.") is None
+    assert due("I'll send the report next week.") is None
     assert due("I'll send the report by 25 Nov.") == "2026-11-25"
     assert due("I'll send the report by November 25.") == "2026-11-25"
     assert due("I'll send the report by 3rd Jan.") == "2027-01-03"  # rolls to next year

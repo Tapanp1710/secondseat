@@ -362,13 +362,14 @@ def _about(rec: dict, s: dict) -> bool:
 
 def polarity(rec: dict, s: dict) -> str | None:
     """'met' | 'failed' | 'unclear' when the line states something about the condition, else None (not evidence)."""
+    # R6 (speed, same result): the cheap subject test first; a line about something else is never evidence
+    if s["q"] or not _about(rec, s):
+        return None
     n = _translit_text(s["n"])
-    if s["q"] or _HYPO.search(n) or X._HEDGE.search(n) or X._TENTATIVE.search(n) or X._HOPE_JOKE.search(n):
+    if _HYPO.search(n) or X._HEDGE.search(n) or X._TENTATIVE.search(n) or X._HOPE_JOKE.search(n):
         return None
     if parse(s["text"]) is not None or re.search(r"\b(?:if|agar|unless|jab)\b", n):
         return None  # another conditional (a restatement or a different condition) states no outcome
-    if not _about(rec, s):
-        return None
     if _FUTURE.search(n) and not re.search(r"\b(?:already|abhi|just|ippude)\b", n):
         return None  # "the samples should come Thursday", "I'll get samples by the 25th": not an outcome yet
     if rec["_negated"]:
@@ -416,6 +417,10 @@ def commits(rec: dict, s: dict, anaphoric_ok: bool) -> bool:
     """The line commits to the conditional's consequence: a commitment form that names the consequence (a topic word of the
     consequence that is not one of the condition), or, right after the condition was stated, an anaphoric go-ahead."""
     n = _translit_text(s["n"])
+    # R6 (speed, same result): without a consequence word, only an anaphoric go-ahead can commit; test that first
+    if not (rec["_xtopic"] & topic(s["text"])) and not (
+            anaphoric_ok and re.search(r"\b(?:then|so|toh|it|that|this|go ahead|ade|adi|wahi|yahi|appudu)\b", n)):
+        return False
     if s["q"] or _HYPO.search(n) or X._HEDGE.search(n) or X._TENTATIVE.search(n) or _DEFER_C.search(n):
         return False
     if parse(s["text"]) is not None:

@@ -202,7 +202,7 @@ def _redact_locked(conn: Connection, m: Member, cid: str, reason: str, key: str)
     # 2. what the conversation said (read before the transcript is replaced)
     utts = rows(conn, "select id, text from sd.utterances where business_id = :b and conversation_id = cast(:c as uuid) order by id",
                 b=b, c=cid)
-    outs = rows(conn, "select id, kind, text, owner_evidence, condition_text from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid) order by id",
+    outs = rows(conn, "select id, kind, text, owner_evidence, condition_text, due_text from sd.meeting_outputs where business_id = :b and conversation_id = cast(:c as uuid) order by id",
                 b=b, c=cid)
     quoted = [e.get("text") for d in decs for e in (d["evidence"] or []) if isinstance(e, dict)]
     q = Quotes([u["text"] for u in utts] + [o["text"] for o in outs] + quoted)
@@ -245,6 +245,8 @@ def _redact_locked(conn: Connection, m: Member, cid: str, reason: str, key: str)
             ch |= put("meeting_outputs", o["id"], "owner_evidence", o["owner_evidence"], mask(o["owner_evidence"], q))
         if o["condition_text"]:  # a conditional decision's condition is quoted transcript text (migration 0038)
             ch |= put("meeting_outputs", o["id"], "condition_text", o["condition_text"], MARKER)
+        if o["due_text"]:  # a vague deadline as said ("agle hafte tak") is quoted transcript text too (migration 0039)
+            ch |= put("meeting_outputs", o["id"], "due_text", o["due_text"], MARKER)
         n += int(ch)
     counts["meeting_outputs"] = n
     # 6. memories

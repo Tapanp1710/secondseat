@@ -552,7 +552,17 @@ def _meeting(conn, m, q, product, r: R):
         r.fig("overdue action items", len(overdue), "items")
         blocked = scalar(conn, """select count(*) from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id
                                   and c.id = o.conversation_id where o.business_id = :b and o.kind = 'action_item'
-                                  and o.status = 'blocked' and c.redacted_at is null""", b=b) or 0
+                                  and o.status = 'blocked' and c.redacted_at is null
+                                  and not exists (select 1 from sd.meeting_outputs k where k.business_id = o.business_id
+                                                  and k.conversation_id = o.conversation_id and k.kind = 'blocker'
+                                                  and k.utterance_id = o.depends_on_utterance_id)""", b=b) or 0
+        # R6: tasks a blocker / dependency holds ("can't launch until the fabric arrives"): not open, never overdue
+        held = scalar(conn, """select count(*) from sd.meeting_outputs o join sd.conversations c on c.business_id = o.business_id
+                               and c.id = o.conversation_id where o.business_id = :b and o.kind = 'action_item'
+                               and o.status = 'blocked' and c.redacted_at is null
+                               and exists (select 1 from sd.meeting_outputs k where k.business_id = o.business_id
+                                           and k.conversation_id = o.conversation_id and k.kind = 'blocker'
+                                           and k.utterance_id = o.depends_on_utterance_id)""", b=b) or 0
         if overdue:
             r.lines.append(f"{len(overdue)} meeting action item(s) are overdue as of {today:%Y-%m-%d} IST:")
             for a in overdue[:8]:
@@ -561,10 +571,16 @@ def _meeting(conn, m, q, product, r: R):
                 r.ev([ev("meeting_output", a["id"], a["text"][:80]), ev("conversation", a["source"]["conversation_id"], a["source"]["title"] or "meeting")])
         else:
             undated = sum(1 for a in acts if not a["due"])
+            vague = [a for a in acts if not a["due"] and a.get("due_text")]
             r.lines.append(f"No meeting action item is overdue as of {today:%Y-%m-%d} IST ({len(acts)} open action item(s), "
-                           f"{undated} without a stated deadline).")
+                           f"{undated} without a stated date" + (f", of which {len(vague)} with a vague deadline such as "
+                                                                  f"“{vague[0]['due_text']}”, which is never counted as overdue"
+                                                                  if vague else "") + ").")
         if blocked:  # waiting on a conditional decision: neither open nor overdue (migration 0038)
             r.lines.append(f"{blocked} more action item(s) wait on a conditional decision whose condition is not confirmed; "
+                           "they are not counted as open or overdue.")
+        if held:  # waiting on a blocker / dependency (migration 0039)
+            r.lines.append(f"{held} more action item(s) are blocked by something they wait on (a dependency stated in the meeting); "
                            "they are not counted as open or overdue.")
         return
     stop = {"what", "which", "who", "when", "the", "meeting", "meetings", "did", "we", "in", "about", "and", "are", "is", "of", "for", "our",

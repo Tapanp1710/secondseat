@@ -321,6 +321,17 @@ export function conditionLabel(condition: string | null | undefined): string {
   const c = (condition ?? '').trim();
   return c ? `Conditional: ${c}` : 'Conditional';
 }
+/** The deadline as stated: an exact date, a vague expression kept verbatim ("Due: next week", never a made-up date), or none. */
+export function dueLabel(a: { due: string | null; due_text?: string | null }): string {
+  if (a.due) return `Due: ${a.due}`;
+  const t = (a.due_text ?? '').trim();
+  return t ? `Due: ${t}` : 'Due: no date';
+}
+/** "Blocked: waits on <what>" for a task a blocker / dependency line holds (not open or overdue). */
+export function blockedByLabel(waitsOn: string | null | undefined): string {
+  const w = (waitsOn ?? '').trim();
+  return w ? `Blocked: waits on ${w}` : 'Blocked: waits on a dependency';
+}
 export function meetingStatusInfo(status: string | null | undefined): StatusInfo {
   return MEETING_STATUS[status ?? 'accepted'] ?? { label: status || 'Unknown', tone: 'slate', verified: false, hint: 'Status not recognised, so not treated as current.' };
 }

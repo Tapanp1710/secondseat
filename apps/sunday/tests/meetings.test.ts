@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { conditionLabel, displaySpeaker, meetingStatusInfo, transcriptWindow } from '../lib/sunday';
+import { blockedByLabel, conditionLabel, displaySpeaker, dueLabel, meetingStatusInfo, transcriptWindow } from '../lib/sunday';
+
+describe('R6 deadlines and blockers', () => {
+  it('shows a vague deadline as said, never a date', () => {
+    expect(dueLabel({ due: null, due_text: 'next week' })).toBe('Due: next week');
+    expect(dueLabel({ due: '2026-11-20', due_text: null })).toBe('Due: 2026-11-20');
+    expect(dueLabel({ due: null })).toBe('Due: no date');
+    expect(dueLabel({ due: null, due_text: '  ' })).toBe('Due: no date');
+  });
+  it('labels a task held by a blocker', () => {
+    expect(blockedByLabel('the fabric arrives')).toBe('Blocked: waits on the fabric arrives');
+    expect(blockedByLabel(null)).toBe('Blocked: waits on a dependency');
+  });
+});
 
 describe('meeting decision lifecycle labels', () => {
   it('only accepted is current', () => {

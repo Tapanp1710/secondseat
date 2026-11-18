@@ -9,7 +9,7 @@ import { canRedact, isRedacted } from '@/lib/privacy';
 import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { api, errorText, newKey, type ConversationDetail, type MeetingConditional, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
 import { evidenceTime, formatDateTime } from '@/lib/format';
-import { conditionLabel, displaySpeaker, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
+import { blockedByLabel, conditionLabel, displaySpeaker, dueLabel, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
 
 /** The transcript line an insight was taken from: speaker, time and the words, so nothing is shown without its source.
  * The time is the offset into the recording when known, else the IST clock time the line was captured. */
@@ -100,12 +100,21 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
           <ul className="space-y-2 text-sm">{ins.action_items.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2"><span data-testid="action-text" className={a.status === 'cancelled' ? 'line-through' : undefined}>{a.text}</span>
               <Badge tone="blue">Owner: {a.owner ?? 'unassigned'}</Badge>
-              <Badge tone="slate">Due: {a.due ?? 'no date'}</Badge>
+              <span data-testid="action-due"><Badge tone="slate" title={a.due || !a.due_text ? undefined : 'Said without a date: never counted as overdue'}>{dueLabel(a)}</Badge></span>
               {a.status === 'cancelled' ? <Badge tone="slate">Cancelled with its decision</Badge> : null}
-              {a.status === 'blocked' ? <span data-testid="action-blocked"><Badge tone="amber" title="Not open or overdue until the condition is confirmed">Blocked: {conditionLabel(a.depends_on?.condition)}</Badge></span> : null}
+              {a.status === 'blocked' && a.blocked_by ? <span data-testid="action-blocked"><Badge tone="amber" title="Not open or overdue until what it waits on happens">{blockedByLabel(a.blocked_by.waits_on)}</Badge></span>
+                : a.status === 'blocked' ? <span data-testid="action-blocked"><Badge tone="amber" title="Not open or overdue until the condition is confirmed">Blocked: {conditionLabel(a.depends_on?.condition)}</Badge></span> : null}
               <Source u={byId.get(a.utterance_id)} />
             </li>))}</ul>
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>
+      {ins.blockers?.length ? (
+        <section aria-label="Blockers"><h3 className="mb-1 text-sm text-fog-300">Blockers and dependencies</h3>
+          <ul className="space-y-2 text-sm">{ins.blockers.map((b, i) => (
+            <li key={i}><span data-testid="blocker-text">{b.text}</span> <span className="text-fog-500">({displaySpeaker(b.speaker)})</span><Source u={byId.get(b.utterance_id)} />
+              {b.waits_on ? <span className="block text-xs text-fog-500">Waits on: {b.waits_on}</span> : null}
+              {b.blocks ? <span className="block text-xs text-fog-500">Holds: <Source u={byId.get(b.blocks.utterance_id)} /></span> : null}
+            </li>))}</ul></section>
+      ) : null}
       <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
         {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}><span data-testid="question-text">{q.text}</span><Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.proposals?.length ? (
