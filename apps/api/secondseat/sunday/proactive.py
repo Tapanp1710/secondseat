@@ -173,7 +173,7 @@ def _decision_ageing(conn: Connection, b: str, s: dict) -> list[dict]:
 
 
 def _price_anomaly(conn: Connection, b: str, s: dict) -> list[dict]:
-    rs = rows(conn, """select d.id, d.product_id, p.name, p.unit, d.unit_price_paise, d.status,
+    rs = rows(conn, """select d.id, d.product_id, p.name, p.unit, d.unit_price_paise, d.status, d.agreement,
                               coalesce((select (e.detail->>'list_price_paise')::int from sd.decision_events e where e.decision_id = d.id
                                         and e.action in ('created', 'updated_by_conversation', 'edited', 'confirmed')
                                         and e.detail ? 'list_price_paise' order by e.id desc limit 1), p.price_paise) list_price
@@ -188,9 +188,11 @@ def _price_anomaly(conn: Connection, b: str, s: dict) -> list[dict]:
         dev = (r["unit_price_paise"] - lp) * 100 // lp if r["unit_price_paise"] >= lp else -((lp - r["unit_price_paise"]) * 100 // lp)
         if abs(dev) < s["price_deviation_pct"]:
             continue
+        # migration 0032: only a price the customer accepted is "agreed"; a quoted or revised-unaccepted one says so (round 7)
+        said = {"not_agreed": "Quoted (not agreed)", "revised_unaccepted": "Revised price, not accepted yet:"}.get(r.get("agreement"), "Agreed")
         out.append({"decision": r, "deviation": dev, "list_price": lp,
                     "title": f"Price {abs(dev)}% {'below' if dev < 0 else 'above'} list: {r['name']}",
-                    "body": f"Agreed ₹{r['unit_price_paise'] / 100:g}/{r['unit']} vs list ₹{lp / 100:g}/{r['unit']} (decision #{r['id']}, {r['status']}).",
+                    "body": f"{said} ₹{r['unit_price_paise'] / 100:g}/{r['unit']} vs list ₹{lp / 100:g}/{r['unit']} (decision #{r['id']}, {r['status']}).",
                     "evidence": [{"type": "decision", "id": r["id"], "label": f"decision #{r['id']}"},
                                  {"type": "product", "id": r["product_id"], "label": r["name"]}]})
     return out

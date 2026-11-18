@@ -398,10 +398,10 @@ _DISH_AMOUNT = re.compile(
 # "can you", ...; Hindi / Telugu imperative verb forms anywhere).
 _ACTION_EN = re.compile(
     r"^(?:(?:please|pls|plz|kindly|can you|could you|will you|would you|can u|pls just|just|now|ok|okay|go ahead and|i want you to"
-    r"|i need you to)\s+)*"
+    r"|i need you to|i want to|i'd like to|i would like to|can we|could we|let's|lets|let us)\s+)*"
     r"(?:send|message|text|whatsapp|sms|email|e-mail|mail|call|ring|phone|remind|notify|ping|forward|reply to|write to|tell (?:all|every\w*|my|the) "
     r"|change|update|set|increase|decrease|raise|lower|reduce|put|mark|delete|remove|cancel|add|book|reserve|place|pay|transfer|refund"
-    r"|approve|reject|confirm|accept|decline|post|publish|schedule|create|edit|block|unblock|assign|reassign|move|rename"
+    r"|approve|reject|confirm|accept|decline|post|publish|schedule|create|edit|block|unblock|assign|reassign|move|rename|withdraw"
     r"|record (?=a |an |the |this |that |\d)|log (?=a |an |the |this |that |\d))\b(?! me (?:which|what|who|how|when|where|of|about))")
 # Hindi / Telugu imperatives. STRONG verbs always ask Kaira to act (send, change, increase, cancel, book ...); the generic
 # "do it" verbs (kar do, karo, cheyyi, pettu ...) only with something to change or send in the question (a price, a number,
