@@ -760,8 +760,9 @@ _TEAM_WHEN = re.compile(r"\b(?:by when|kab tak|eppatiki|eppatilopu|eppatiloga|ep
                         r"|किस तारीख तक|ఎప్పటికి|ఎప్పటిలోపు|ఎప్పటిలోగా")
 _TEAM_FINAL = re.compile(r"\b(?:did|have|has) (?:we|they|the team) (?:finali[sz]\w*|fix\w*|lock\w*|settle\w*|book\w*)\b"
                          r"|\b(?:\w+ )?team (?:agree\w*|decid\w*)\b|\bcondition\w*\b|\bshart\b|शर्त|షరతు")
+# a person as the subject ("who must bring the cash"), not a possessive ("दोबारा ऑर्डर किसका करना है?" = of which product)
+_WHO_SUBJECT = re.compile(r"\b(?:who|kaun|kisne|evaru)\b|कौन|किसने|ఎవరు")
 # what became of a named plan / trial / task ("Kanchi yarn trial em ayyindi", "Indiranagar pop-up ka kya hua")
-
 _TEAM_STATUS = re.compile(r"\b(?:em ayyindi|emayyindi|emaindi|em aindi|ka kya hua|ki kya hua|ke kya hua|what happened (?:to|with|about)"
                           r"|what(?:'s| is) the status of|status of)\b|ఏమైంది|ఏం అయ్యింది|ఏమయ్యింది|का क्या हुआ|की क्या हुआ")
 _TEAM_OWNS = re.compile(r"\b(?:responsible|in charge|owns?|handling|zimme|zimma|baadhyata)\b|ज़िम्मे|जिम्मे|ज़िम्मा|బాధ్యత")
@@ -776,7 +777,7 @@ def _team_rules(n: NL.Normalised, scores: dict[str, float], product: dict | None
     q, o = n.text, n.original
     if _CUSTOMER.search(q) or _CUSTOMER.search(o) or _OUT_OF_SCOPE.search(q) or _OUT_OF_SCOPE.search(o) or _unresolved_reference(n):
         return  # customers are not the team; "who won the match" is out of scope; "isko kab tak karna hai?" names nothing
-    if (scores["reorder"] or scores["unavailable_demand"]) and not (_TEAM_WHO.search(q) or _TEAM_WHO.search(o)):
+    if (scores["reorder"] or scores["unavailable_demand"]) and not (_WHO_SUBJECT.search(q) or _WHO_SUBJECT.search(o)):
         return  # "Palazzo ka restock kitna karna chahiye?" is about stock, not a person's task ("who must bring the cash" is)
     names = [x for x in n.names if x.lower() not in _BUSINESS_NAMES]
     if _TEAM_FINAL.search(q):

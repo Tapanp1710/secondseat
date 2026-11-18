@@ -329,6 +329,9 @@ def test_business_answers_cite_the_records_they_used(app, biz, q):
     ("Did we finally say yes or no to the jacket line?", "wovenwhale", "past_decisions"),
     ("Pop-up lo sales entha, online tho compare chey", "wovenwhale", "sales_change"),  # a read request, not an action
     ("Pooja ko boutique reminder kab tak bhejna tha?", "wovenwhale", "meeting_question"),  # past obligation, not a command
+    ("दोबारा ऑर्डर किसका करना है?", "wovenwhale", "reorder"),  # "kiska" = of which product, not "who"
+    ("send a whatsapp to all my udhaar customers", "kirana", "unknown"),  # an English command with a Hindi word
+
 ])
 def test_business_intent_fixes(q, biz, intent):
     for v in (IC.rules_route(L.normalise(q), KIR if biz == "kirana" else WW, biz), _v(q, biz)):
