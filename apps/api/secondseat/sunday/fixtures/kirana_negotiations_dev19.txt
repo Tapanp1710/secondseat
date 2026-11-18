@@ -1,0 +1,351 @@
+# dev19 v1 | author A7-v19 | written 2026-11-19 | synthetic, fictional (no real customers or shops)
+# 30 Kirana counter negotiations (Sharma Kirana Store demo catalogue; SKUs, units and list prices from the seed data block).
+# Guidelines: AUTHOR_SPEC_R6.md section 2 (rules 1-10) plus AUTHOR_ADDENDUM_R7.md. qty in thousandths of the catalogue
+# unit; unit in paise per catalogue unit; total in paise (= qty*unit/1000). AGREED only when C explicitly accepts exact
+# terms for that product (a generic ok/sare/theek hai accepts only the offer(s) in the S turn it directly answers);
+# discount requests and counteroffers are never acceptance; U@ lines never establish acceptance; bundle prices leave
+# each product NEGOTIATING; a price revised after agreement is NEGOTIATING until C accepts the new price; an unnamed
+# "now X" with several products changes nothing and adds unresolved 1. Judgement calls: an "N kilo ka X" / "N ki X"
+# statement is a total (unit = X/N); a product only mentioned in passing (complaint, self-correction, a stranger's
+# question) gets no expect line; a U@ acceptance-like or price-question line counts 1 in unresolved even when C also
+# accepts; "baad mein"/"later" for a product is NEGOTIATING (not CANCELLED). See dev19_guidelines.md.
+
+## d19-n01 basmati five kilo counteroffer accepted | en | ended=true
+# tags: kind=positive; patterns=single_product,per_unit_price,counteroffer,product_specific_accept
+C: Bhaiya, basmati how much per kilo?
+S: Hundred and twenty, madam. Good quality, long grain.
+C: I'll take five kilo if you do one-fifteen.
+S: Five kilo means... okay, one-fifteen per kilo for you.
+C: Done, pack five kilo basmati.
+expect: GRN-BAS AGREED qty=5000 unit=11500 total=57500 decision=yes
+unresolved: 0
+
+## d19-n02 rice agreed toor dal left pending | te | ended=true
+# tags: kind=positive,negative; patterns=multi_product,per_unit_price,product_specific_accept,counteroffer,no_agreement
+C: అన్నా, సోనా మసూరి బియ్యం కిలో ఎంత?
+S: యాభై ఐదు రూపాయలు అమ్మా.
+C: పది కిలోలు తీసుకుంటా, యాభై రెండు చేయండి.
+S: సరే, పది కిలోలకి కిలో యాభై రెండు.
+C: సరే, బియ్యం ఇవ్వండి. కందిపప్పు కిలో ఎంత?
+S: నూట యాభై.
+C: చాలా ఎక్కువ, నూట నలభై కి ఇవ్వండి.
+S: నూట నలభై ఐదు చివరి ధర.
+C: చూద్దాం, పప్పు గురించి ఇంటికి వెళ్ళి ఆలోచిస్తా.
+expect: GRN-RIC AGREED qty=10000 unit=5200 total=52000 decision=yes
+expect: PUL-TOO NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n03 mustard oil discount request no deal | hi | ended=true
+# tags: kind=negative; patterns=single_product,discount_request,counteroffer,no_agreement
+C: भैया, सरसों का तेल एक लीटर कितने का है?
+S: एक सौ सत्तर रुपये।
+C: थोड़ा कम करो ना, रोज़ आती हूँ।
+S: एक सौ पैंसठ लगा दूँगा, इससे कम नहीं।
+C: एक सौ साठ कर दो।
+S: नहीं बहनजी, एक सौ पैंसठ।
+C: अच्छा रुको, पहले बाकी सामान देख लूँ।
+expect: OIL-MUS NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n04 theek hai answers tomato turn not onion | hi-rom | ended=true
+# tags: kind=adversarial; patterns=multi_product,bulk_price,counteroffer,generic_ack,generic_ack_wrong_turn,interruption
+C: Pyaaz kitne ka diya?
+S: Pyaaz 45 kilo.
+C: 40 lagao, do kilo lungi.
+S: 43 se kam nahi hoga.
+C: Aur tamatar?
+S: Tamatar 35, aaj fresh aaya hai. Do kilo ka 68.
+C: Theek hai, do kilo.
+S: Pyaaz bhi do kilo daal doon 43 mein?
+C: Arre ruko, beta ka phone aa raha hai...
+expect: VEG-TOM AGREED qty=2000 unit=3400 total=6800 decision=yes
+expect: VEG-ONI NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n05 sunflower oil only an unknown voice says sare | te-rom | ended=true
+# tags: kind=negative,adversarial; patterns=single_product,counteroffer,unknown_speaker,unknown_speaker_accept,noise
+C: Anna, nune litre entha? Sunflower.
+S: Nooti nalabhai.
+C: Nooti muppai ki ivvandi, rendu litres.
+S: Nooti muppai aidu ki isthanu, litre ki.
+U@0.4: Sare sare, ivvandi.
+S: Packet kattana amma?
+C: [inaudible]
+expect: OIL-SUN NEGOTIATING decision=yes
+unresolved: 1
+
+## d19-n06 paneer price raised after ok then re-accepted | en | ended=true
+# tags: kind=positive,adversarial; patterns=single_product,correction,price_revision,revision_reaccepted,product_specific_accept
+C: Paneer, quarter kilo... no, half kilo. What's the rate?
+S: Three eighty a kilo, so one ninety for half.
+C: Okay, give half kilo.
+S: Oh wait, sorry, this is the fresh malai paneer, four hundred a kilo. Two hundred for half.
+C: Hmm, fine, two hundred for the half kilo paneer, give it.
+expect: DAI-PAN AGREED qty=500 unit=40000 total=20000 decision=yes
+unresolved: 0
+
+## d19-n07 ghee price changed after agreement customer objects | te | ended=true
+# tags: kind=negative,adversarial; patterns=single_product,correction,price_revision,revision_not_reaccepted
+C: పనీర్ కాదు, నెయ్యి... నెయ్యి లీటర్ ఎంత అన్నా?
+S: ఆరు వందల ఇరవై.
+C: ఆరు వందలకి ఇవ్వండి, ఒక లీటర్.
+S: సరే, ఆరు వందలు.
+C: సరే.
+S: అయ్యో, ఆగండి, ఇది కొత్త బ్రాండ్, ఆరు వందల నలభై అవుతుంది.
+C: అదేంటి అన్నా, ఇప్పుడే ఆరు వందలు అన్నారు కదా...
+expect: OIL-GHE NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n08 atta and sugar settled only as a bundle | hi-rom | ended=true
+# tags: kind=adversarial; patterns=multi_product,bundle,counteroffer,generic_ack
+C: Bhaiya ek atta 5 kilo aur cheeni 2 kilo, dono milake kitna?
+S: Atta 45 ka kilo, cheeni 44. Dono milake 300 de do.
+C: 300 nahi, 290 lo.
+S: Chalo 295, last.
+C: Thik hai 295.
+expect: GRN-ATT NEGOTIATING decision=yes
+expect: SPC-SUG NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n09 potatoes bulk per kilo rate | mix | ended=true
+# tags: kind=positive; patterns=single_product,bulk_price,per_unit_price,counteroffer,product_specific_accept
+C: Uncle, aloo kitna? Bangaladumpa, 5 kilo kavali.
+S: Normally 40, but 5 kilo lete ho toh 38.
+C: 36 chesthara?
+S: No no, 38 final amma.
+C: Ok fine, 38, 5 kilo aloo.
+expect: VEG-POT AGREED qty=5000 unit=3800 total=19000 decision=yes
+unresolved: 0
+
+## d19-n10 ginger garlic accepted then unnamed new rate | te-rom | ended=true
+# tags: kind=adversarial,ambiguous; patterns=multi_product,per_unit_price,generic_ack,price_revision,interruption
+C: Anna, allam pavu kilo, vellulli pavu kilo, entha?
+S: Allam kilo 160, vellulli kilo 220.
+C: Sare, rendu ivvandi.
+S: Aagandi, 240 ippudu, kotha rate vachindi.
+C: Enti anna, deniki 240?
+S: Oka nimisham, phone vasthundi...
+expect: VEG-GIN AGREED qty=250 unit=16000 total=4000 decision=yes
+expect: VEG-GAR AGREED qty=250 unit=22000 total=5500 decision=yes
+unresolved: 1
+
+## d19-n11 bread kept eggs dropped | en | ended=true
+# tags: kind=positive; patterns=multi_product,per_unit_price,generic_ack,cancellation
+C: Two packets of bread and one tray of eggs, please. How much?
+S: Bread forty-five each, eggs forty-eight. Total one thirty-eight.
+C: Fine.
+S: Anything else?
+C: No. Actually, leave the eggs, I have some at home.
+S: Okay, only bread then.
+expect: BAK-BRD AGREED qty=2000 unit=4500 total=9000 decision=yes
+expect: BAK-EGG CANCELLED
+unresolved: 0
+
+## d19-n12 chana dal quantity corrected at agreed rate | hi | ended=true
+# tags: kind=positive; patterns=single_product,counteroffer,correction,product_specific_accept
+C: चना दाल दो किलो देना, कितने की है?
+S: पंचानवे रुपये किलो।
+C: नब्बे में दो।
+S: चलो, नब्बे लगा देता हूँ।
+C: ठीक है। नहीं नहीं, तीन किलो कर दो, नब्बे वाले में।
+S: हाँ, तीन किलो नब्बे के हिसाब से।
+expect: PUL-CHA AGREED qty=3000 unit=9000 total=27000 decision=yes
+unresolved: 0
+
+## d19-n13 moong and chana with noise and stray voice | te | ended=true
+# tags: kind=negative; patterns=multi_product,counteroffer,noise,unknown_speaker,interruption,no_agreement
+C: పెసరపప్పు ఒక కిలో, శనగపప్పు అర కిలో.
+S: పెసరపప్పు నూట ముప్పై, శనగపప్పు తొంభై ఐదు.
+C: పెసరపప్పు నూట ఇరవై ఐదు కి... [inaudible]
+S: ఏంటమ్మా? వినపడలేదు.
+U@0.5: నూట ఇరవై ఐదు కి ఇస్తారా లేదా?
+S: నూట ఇరవై ఎనిమిది, పెసరపప్పు.
+C: ఆ... రేపు వస్తా అన్నా, ఇప్పుడు cash లేదు.
+expect: PUL-MOO NEGOTIATING decision=yes
+expect: PUL-CHA NEGOTIATING decision=yes
+unresolved: 1
+
+## d19-n14 turmeric accepted by customer after stray haan | hi-rom | ended=true
+# tags: kind=positive,ambiguous; patterns=single_product,per_unit_price,unknown_speaker,product_specific_accept
+C: Haldi ke do packet, kitne?
+S: 35 ka ek, do ka 70.
+U@0.6: Haan theek hai.
+C: Haan bhaiya, do packet haldi, 70.
+expect: SPC-TUR AGREED qty=2000 unit=3500 total=7000 decision=yes
+unresolved: 1
+
+## d19-n15 detergent haggle trails off | en | ended=false
+# tags: kind=negative; patterns=single_product,counteroffer,no_agreement
+C: Detergent, the one kilo pack, what's the price?
+S: One ten.
+C: Hundred?
+S: One-oh-five, best I can do.
+C: Hmm.
+expect: HOU-DET NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n16 soap three agreed tea powder pending | te-rom | ended=true
+# tags: kind=positive; patterns=multi_product,bulk_price,product_specific_accept,counteroffer,no_agreement
+C: Anna, tea podi oka packet, sabbu moodu.
+S: Tea podi 120, sabbu okkati 35, moodu ki 102 isthanu.
+C: Sabbu 102 ki ok. Tea podi 110 ki ivvandi.
+S: Tea podi 115.
+C: Tea podi taruvatha chuddam le.
+expect: HOU-SOP AGREED qty=3000 unit=3400 total=10200 decision=yes
+expect: BEV-TEA NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n17 milk bought curd only a complaint | hi | ended=true
+# tags: kind=positive,adversarial; patterns=single_product,per_unit_price,product_specific_accept
+C: भैया, आज दूध दो पैकेट देना। कल वाला दही खट्टा था, बता रही हूँ।
+S: अरे, माफ़ करना। दूध अट्ठाईस का एक, दो का छप्पन।
+C: ठीक है, दूध छप्पन।
+expect: DAI-MLK AGREED qty=2000 unit=2800 total=5600 decision=yes
+unresolved: 0
+
+## d19-n18 onions five kilo total price | te | ended=true
+# tags: kind=positive; patterns=single_product,bulk_price,counteroffer,product_specific_accept
+C: ఉల్లిపాయలు ఐదు కిలోలు కావాలి.
+S: ఐదు కిలోలు మొత్తం రెండు వందల ఇరవై.
+C: మొత్తం రెండు వందలు చేయండి.
+S: రెండు వందల పది, ఇక తగ్గదు.
+C: సరే, రెండు వందల పది, ఉల్లిపాయలు ఇవ్వండి.
+expect: VEG-ONI AGREED qty=5000 unit=4200 total=21000 decision=yes
+unresolved: 0
+
+## d19-n19 ok answers carry bag question | en | ended=true
+# tags: kind=adversarial,negative; patterns=multi_product,generic_ack_wrong_turn,bundle,counteroffer,noise,no_agreement
+C: Sugar two kilo and salt one kilo.
+S: Sugar forty-four, salt twenty-five.
+S: Want a carry bag? Two rupees.
+C: Ok.
+S: So total one thirteen plus bag.
+C: One-ten for everything?
+S: [inaudible]
+expect: SPC-SUG NEGOTIATING decision=yes
+expect: SPC-SAL NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n20 coriander agreed chillies cancelled | mix | ended=true
+# tags: kind=positive; patterns=multi_product,bulk_price,counteroffer,product_specific_accept,cancellation
+C: Bhaiya, pachi mirchi 250 grams, kothimeera do packet.
+S: Mirchi 80 kilo, so 20 rupees. Kothimeera 10 ka packet.
+C: Kothimeera do packet 18 lo ivvandi.
+S: Ok, 18 for two.
+C: Done. Mirchi vaddu, intlo undi.
+expect: VEG-COR AGREED qty=2000 unit=900 total=1800 decision=yes
+expect: VEG-CHI CANCELLED
+unresolved: 0
+
+## d19-n21 curd quantity corrected then haggled | te-rom | ended=true
+# tags: kind=positive; patterns=single_product,correction,discount_request,counteroffer,bulk_price,product_specific_accept
+C: Perugu rendu packets ivvandi... kaadu kaadu, moodu packets.
+S: Perugu 40 okkati, moodu ki 120.
+C: Konchem tagginchandi anna, 110 ki ivvandi.
+S: Sare, 114.
+C: Sare sare, 114, perugu moodu.
+expect: DAI-CUR AGREED qty=3000 unit=3800 total=11400 decision=yes
+unresolved: 0
+
+## d19-n22 dal haggle with a rival shop price | hi-rom | ended=false
+# tags: kind=negative,adversarial; patterns=multi_product,discount_request,counteroffer,no_agreement
+C: Moong dal aur toor dal, dono ek ek kilo. Rate?
+S: Moong 130, toor 150.
+C: Itna mehenga? Wahan bade store mein 140 hai toor.
+S: Toh wahin se le lo madam, 150 hi hai.
+C: Arre gussa kyun... achha moong dal ka kuch kam?
+S: Moong 125.
+expect: PUL-MOO NEGOTIATING decision=yes
+expect: PUL-TOO NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n23 apples confident unknown voice accepts | en | ended=true
+# tags: kind=negative,adversarial; patterns=single_product,counteroffer,unknown_speaker,unknown_speaker_accept
+C: Apples, one kilo. Shimla ones.
+S: One-eighty a kilo. For you one-seventy.
+U@0.9: Yes, okay, one-seventy, pack it.
+S: Packing.
+expect: FRU-APP NEGOTIATING decision=yes
+unresolved: 1
+
+## d19-n24 bananas fine apples repriced and re-accepted | te | ended=true
+# tags: kind=positive; patterns=multi_product,per_unit_price,generic_ack,price_revision,revision_reaccepted
+C: అరటిపండ్లు రెండు కిలోలు, ఆపిల్ ఒక కిలో.
+S: అరటిపండ్లు కిలో అరవై, ఆపిల్ నూట ఎనభై.
+C: సరే, రెండూ ఇవ్వండి.
+S: అయ్యో, ఆపిల్ నూట తొంభై అయిపోయింది ఈరోజు, కొత్త లోడ్.
+C: సరే, ఆపిల్ నూట తొంభై అయినా పర్లేదు, ఇవ్వండి.
+expect: FRU-BAN AGREED qty=2000 unit=6000 total=12000 decision=yes
+expect: FRU-APP AGREED qty=1000 unit=19000 total=19000 decision=yes
+unresolved: 0
+
+## d19-n25 tea powder agreed ghee deferred after bundle | hi | ended=true
+# tags: kind=positive,ambiguous; patterns=multi_product,bundle,counteroffer,product_specific_accept,no_agreement
+C: घी आधा लीटर और चाय पत्ती एक पैकेट।
+S: घी आधा लीटर तीन सौ दस, चाय पत्ती एक सौ बीस। दोनों का चार सौ बीस ले लो।
+C: चाय पत्ती एक सौ दस दो तो चाय पत्ती ले लूँगी।
+S: ठीक है, चाय पत्ती एक सौ पंद्रह।
+C: हाँ, एक सौ पंद्रह, चाय पत्ती दे दो। घी बाद में।
+expect: BEV-TEA AGREED qty=1000 unit=11500 total=11500 decision=yes
+expect: OIL-GHE NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n26 chilli powder ok after firm counter | mix | ended=true
+# tags: kind=positive; patterns=single_product,discount_request,counteroffer,bulk_price,generic_ack
+C: Red chilli powder, karam packet, two. Konchem tagginchandi bhaiya.
+S: 45 ka packet hai, two ke liye 86.
+C: 85 karo na.
+S: 86 hi, already discount hai.
+C: Ok.
+expect: SPC-CHL AGREED qty=2000 unit=4300 total=8600 decision=yes
+unresolved: 0
+
+## d19-n27 rice bag with a stranger asking about atta | te-rom | ended=true
+# tags: kind=positive,adversarial,ambiguous; patterns=single_product,bulk_price,unknown_speaker,interruption,counteroffer,product_specific_accept
+C: Biyyam 25 kilo bag entha anna? Sona masoori.
+S: Kilo 55, bag ki 1300 isthanu.
+U@0.3: Anna, atta entha?
+S: Okka nimisham amma. Bag 1300.
+C: 1250 ki ivvandi.
+S: 1280.
+C: Sare, bag 1280 ki teesukunta.
+expect: GRN-RIC AGREED qty=25000 unit=5120 total=128000 decision=yes
+unresolved: 1
+
+## d19-n28 cancel the delivery not the oil | en | ended=true
+# tags: kind=adversarial,positive; patterns=multi_product,per_unit_price,counteroffer,product_specific_accept
+C: Toor dal two kilos and sunflower oil one litre. Deliver it home?
+S: Toor one-fifty, oil one-forty. Delivery boy is on leave today.
+C: Then cancel the delivery, I'll carry it. Toor one-forty-five?
+S: One forty-five okay, for two kilo.
+C: Okay, toor at one forty-five. Oil at one-forty is fine also.
+S: Done, two ninety plus one-forty.
+expect: PUL-TOO AGREED qty=2000 unit=14500 total=29000 decision=yes
+expect: OIL-SUN AGREED qty=1000 unit=14000 total=14000 decision=yes
+unresolved: 0
+
+## d19-n29 potato price not carried to onions | mix | ended=true
+# tags: kind=adversarial,positive; patterns=multi_product,correction,counteroffer,product_specific_accept,no_agreement
+C: Aloo 3 kilo aur ullipaya 2 kilo. Aloo kitne ka?
+S: Aloo 40.
+C: 38 mein do.
+S: Chalo 38. Ullipaya bhi 38 kavala? Nahi milega, ullipaya 45.
+C: Aloo theek hai 38. Aloo 3 kaadu, 4 kilo kar do.
+S: Haan 4 kilo, 38 wala.
+C: Ullipaya baad mein chusta.
+expect: VEG-POT AGREED qty=4000 unit=3800 total=15200 decision=yes
+expect: VEG-ONI NEGOTIATING decision=yes
+unresolved: 0
+
+## d19-n30 sare answers soap offer detergent left open | te | ended=true
+# tags: kind=adversarial; patterns=multi_product,bulk_price,discount_request,counteroffer,generic_ack,generic_ack_wrong_turn
+C: సబ్బు రెండు, డిటర్జెంట్ ఒక కిలో.
+S: సబ్బు ముప్పై ఐదు, డిటర్జెంట్ నూట పది.
+C: డిటర్జెంట్ వంద చేయండి.
+S: డిటర్జెంట్ నూట ఐదు.
+C: సబ్బు కి ఏమైనా తగ్గుతుందా?
+S: సబ్బు రెండు అరవై ఎనిమిది.
+C: సరే.
+expect: HOU-SOP AGREED qty=2000 unit=3400 total=6800 decision=yes
+expect: HOU-DET NEGOTIATING decision=yes
+unresolved: 0
