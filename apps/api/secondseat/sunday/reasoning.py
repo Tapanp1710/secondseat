@@ -85,7 +85,12 @@ def _match_product(conn: Connection, b: str, q: str, fuzzy: bool = False) -> dic
 
 
 def route(conn: Connection, b: str, n: NL.Normalised) -> Route:
-    """Classify the question (intent.classify: pure, no business tools) against this business's catalogue names."""
+    """Classify the question (intent.classify: pure, no business tools) against this business's catalogue names. The scope
+    step runs first on the words alone (intent.prescope): a general / personal / other-business / other-entity / unsupported
+    question is decided without reading anything, not even the catalogue names."""
+    pre = IC.prescope(n)
+    if pre is not None:
+        return pre
     return IC.classify(n, catalogue(conn, b), b)
 
 
@@ -802,12 +807,12 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     reasoning provider (None when unconfigured); pass None to force deterministic, or a stub in tests."""
     q = " ".join((question or "").split())[:MAX_QUESTION]
     n = NL.normalise(q)  # Hindi / Telugu words -> the English words the cues and handlers read (English: unchanged)
-    rt = route(conn, m.business_id, n)  # step 1: pure classification (intent.classify): no business tool runs before it
+    rt = route(conn, m.business_id, n)  # step 1: pure classification (scope, then intent): no business tool runs before it
     intent, product = rt.intent, rt.product
     lang_info = _lang_info(n)
     if rt.scope == "ambiguous":
         return _clarification(conn, m, q, rt, lang_info)
-    if rt.scope == "out_of_scope":
+    if not rt.in_scope:  # general / personal / other_business / other_entity / unsupported: never reaches a retrieval tool
         return _out_of_scope(conn, m, q, rt, lang_info)
     # step 2 onwards only for a business-scope verdict: retrieval tools for that intent
     r = R()
@@ -853,20 +858,46 @@ def ask(conn: Connection, m: Member, question: str, *, provider: Any = "default"
     return {"question": q, "answer": answer, "intent": intent, "subject": {"product_id": product["id"], "name": product["name"]} if product else None,
             "figures": r.figures, "evidence": r.evidence, "memories": memories,
             "uncertainty": " ".join(r.uncertainty) or None, "method": method, "data_label": label,
-            "clarification": None, "language": lang_info}
+            "clarification": None, "language": lang_info, "scope": rt.scope, "scope_reason": IC.scope_reason(rt)}
+
+
+def _scope_lines(m: Member, rt: Route) -> list[str]:
+    """Why Kaira does not answer a non-business question, in plain words (no figure, no record, no general knowledge:
+    Kaira has no general-knowledge source, so it refuses rather than guess)."""
+    biz = m.name or "this business"
+    sc = rt.scope
+    if sc == "unsupported" and rt.reason == IC.SCOPE_REASONS["unsupported_topic"]:
+
+        return ["Kaira keeps no records of " + " or ".join(_UNSUPPORTED_LABEL[u] for u in rt.n.unsupported)
+                + ", so I can't answer that from this business's data."]
+    if sc == "unsupported":
+        return [f"I can't do that. Kaira only answers questions from {biz}'s records; it never sends messages, changes prices "
+                "or records, approves or cancels anything, or books tickets. Nothing was changed."]
+    if sc == "other_business":
+        return [f"I only have records for {biz}; I can't see another shop's or company's sales, prices or stock, so I can't "
+                "answer that."]
+    if sc == "other_entity":
+        return [f"I only have records for {biz}; I don't know what other people or organisations (government, councils, unions, "
+                "officials) decided or said, so I can't answer that."]
+    if sc == "personal":
+        return [f"That is about your personal life or money, not {biz}'s records. Kaira does not keep personal finances or "
+                "family matters, so I can't answer that."]
+    if rt.reason == IC.SCOPE_REASONS["no_topic"]:
+        return [f"I couldn't find a question about {biz}'s records in that, so I haven't guessed."]
+    return [f"That is a general question, not about {biz}'s records. Kaira has no general-knowledge source (weather, news, "
+            "sport, recipes, health, maths), so I can't answer it."]
 
 
 def _out_of_scope(conn: Connection, m: Member, q: str, rt: Route, lang_info: dict) -> dict:
-    """An out-of-scope verdict: an explicit "I can't answer that from this business's records" with no figure, no evidence,
-    no memory, no retrieval tool and no LLM call (the catalogue / data label are the only reads)."""
-    lines = []
-    if rt.n.unsupported:
-        lines.append("Kaira keeps no records of " + " or ".join(_UNSUPPORTED_LABEL[u] for u in rt.n.unsupported)
-                     + ", so I can't answer that from this business's data.")
-    lines.append(_OUT_OF_SCOPE_ANSWER)
+    """A non-business verdict (general / personal / other_business / other_entity / unsupported): an explicit "I can't answer
+    that from this business's records" saying why, with no figure, no evidence, no memory, no retrieval tool and no LLM call.
+    An unsupported request (send / change / book ...) is refused and never executed: nothing is written. The only read is the
+    business's own demo flag (data_label)."""
+    lines = _scope_lines(m, rt) + [_OUT_OF_SCOPE_ANSWER]
     return {"question": q, "answer": "\n".join(lines), "intent": "unknown", "subject": None,
             "figures": [], "evidence": [], "memories": [], "uncertainty": None, "method": "deterministic",
-            "data_label": A.data_label(conn, m.business_id), "clarification": None, "language": lang_info}
+            "data_label": A.data_label(conn, m.business_id), "clarification": None, "language": lang_info,
+            "scope": rt.scope, "scope_reason": IC.scope_reason(rt)}
 
 
 # ───────────── clarification (read-only; never guesses, never calls the LLM) ─────────────
@@ -993,7 +1024,8 @@ def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: di
                 "figures": [], "evidence": [], "memories": [],
                 "uncertainty": f"The question refers to {readings}; Kaira did not guess ({rt.reason}).",
                 "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
-                "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}
+                "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info,
+                "scope": "ambiguous", "scope_reason": IC.scope_reason(rt)}
     lines = [_CLARIFY_HEADER[fam]] + [f"{i}. {o['label']} — “{o['question']}”" for i, o in enumerate(opts, 1)]
     if fam != "en":
         lines.append("(" + _CLARIFY_HEADER["en"] + " " + "; ".join(_CLARIFY_OPTIONS[o["intent"]]["en"][0] if o["intent"] in _CLARIFY_OPTIONS
@@ -1004,4 +1036,6 @@ def _clarification(conn: Connection, m: Member, q: str, rt: Route, lang_info: di
             "figures": [], "evidence": [], "memories": [],
             "uncertainty": f"The question could mean {readings}; Kaira did not guess ({rt.reason}).",
             "method": "deterministic", "data_label": A.data_label(conn, m.business_id),
-            "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info}
+            "clarification": {"options": opts, "reason": rt.reason}, "language": lang_info,
+            "scope": "ambiguous", "scope_reason": IC.scope_reason(rt)}
+

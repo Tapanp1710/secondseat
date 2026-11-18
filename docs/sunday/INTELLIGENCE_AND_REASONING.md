@@ -148,7 +148,7 @@ Pipeline (`reasoning.ask`):
 **Architecture.** Step (1) is now a pure function, `intent.classify(normalised question, catalogue names, business)`
 (`secondseat/sunday/intent.py`: no database, analytics, meeting, memory or LLM import; a test parses its imports). The only
 business data it sees is the catalogue's names and aliases, loaded by `reasoning.route` (`reasoning.catalogue`). It returns
-a verdict: `intent`, `confidence` (0 for clarify / unknown), `scope` (`business` | `out_of_scope` | `ambiguous`), `reason`,
+a verdict: `intent`, `confidence` (0 for clarify / unknown), `scope` (round 5: `business` | `out_of_scope` | `ambiguous`; refined in round 6, below), `reason`,
 `language`, `options`, `product`, `source` (`rules` | `model`). `reasoning.ask` calls a retrieval handler only for a
 business-scope verdict; `out_of_scope` gets the explicit "I can only answer questions about this business's own records ..."
 answer (`reasoning._out_of_scope`), `ambiguous` the clarification; neither reads analytics, meetings, decisions or memories,
@@ -264,6 +264,82 @@ when the question asks what changed ("which decisions were withdrawn / replaced 
 `[replaced]` with the line that replaced them, and cancelled action items never appear.
 When records are missing the answer says so ("I don't have records of …"). Windows: "week" → 7 days, "month" → 30, otherwise
 30 (7 for sales change, 14 for reorder velocity).
+
+### Round 6: scope first, then intent (Ask Kaira)
+
+**Owner policy.** Classify intent and scope before any data access; non-business scopes never touch business data; answers
+traceable to retrieved data; unsupported requests (e.g. "change the price of sugar") are refused, never executed.
+
+**Scope.** Every verdict now carries `scope` ∈ `business` | `general` | `personal` | `other_business` | `other_entity` |
+`ambiguous` | `unsupported` and a `scope_reason` (`intent.SCOPES`, `intent.scope_of`, `intent.scope_reason`). The round-5
+value `out_of_scope` is replaced by the specific non-business scope (intent stays `unknown`); `ambiguous` is still every
+clarification. Order of the scope rules (pure, words only): an action request (English imperative at the start; Hindi /
+Telugu strong imperatives such as "bhej do", "badal do", "pampu", "marchu", "badha do"; generic "kar do / cheyyi / pettu"
+only with something to change or send in the question: a price, a number, an SMS / WhatsApp, a booking) → `unsupported`;
+another shop / company / brand / chain / market ("the shop next door", "saamne wali dukaan", "pakka kottu", "Sharma general
+store", "DMart", "Fabindia", "mandi rate") → `other_business`; government, officials, councils, boards, unions, committees
+("the GST council", "MLA garu", "मंत्री जी", "చేనేత సంఘం") → `other_entity`; the owner's own money and family matters
+(income tax, personal / home loan, EMI, credit card, insurance; a family member's wedding / fees / health) → `personal`;
+recipes, how-to for a dish or food, health, weather, sport, news, maths → `general`. The first two entity rules give way
+when the owner's own business is the subject ("should I order more", "did anyone ask for something the shop next door has
+but we don't"); the family rule gives way to a clear business question ("before I go to my daughter's school, what needs
+attention today"); weather / sport words give way to a question about our own figures ("did the rain hit our sales").
+Questions about topics Kaira keeps no records of (credit / udhaar, expenses) are `unsupported` with the existing "Kaira
+keeps no records of ..." line. A reference with nothing to refer to ("did he agree?", "aa okkati entha?", "उसने हाँ बोला
+क्या?") is `ambiguous` whatever cue words it has, unless it names a person or a topic of its own.
+
+**Before any data.** `reasoning.route` runs `intent.prescope` on the words alone first: a general / personal /
+other_business / other_entity / unsupported verdict returns before even the catalogue names are read; only the
+how-to-with-a-catalogue-product rule and the weak family / weather rules need the catalogue path (still before any
+retrieval). Scope verdicts are final: the learned layer is not consulted (`_RULES_FINAL`). Proof: `tests/test_sunday_r6_ask.py`
+calls `POST /b/{biz}/ask` through the HTTP route with spies on every handler, analytics function, meeting outputs, memories,
+the LLM and the catalogue, plus a SQL recorder on the engine: for these scopes not one statement touches a record table
+(products, orders, decisions, meeting outputs, conversations, utterances, memories ...), and decisions / prices / stock /
+orders are unchanged after an action request; an ambiguous question reads only the catalogue names; a positive control shows
+the recorder sees a business question's reads.
+
+**Answers say why.** `reasoning._scope_lines`: "I only have records for <business>; I can't see another shop's or company's
+sales, prices or stock ...", "... I don't know what other people or organisations (government, councils, unions,
+officials) decided or said ...", "That is about your personal life or money, not <business>'s records ...", "That is a
+general question ... Kaira has no general-knowledge source ... so I can't answer it", and for an action "I can't do that ...
+it never sends messages, changes prices or records, approves or cancels anything, or books tickets. Nothing was changed."
+Each is followed by the existing "I can only answer questions about this business's own records. Try: ..." line. No figure,
+evidence, memory or LLM call. Business answers keep citing the records they used (`evidence`; tested for each intent).
+
+**Assistant address.** `lang.strip_address` removes the assistant's name used as an address ("Kaira, ...", "Kaira ji",
+"hey Kaira", "ఓ Kaira", "कायरा जी", "..., Kaira?") before normalisation, so the question routes exactly as without it and
+the name is never taken for a person.
+
+**Business-intent rules added (both modes; general causes from dev12, then dev13 after its first-sight score).** Getting
+more of a named product ("how much sugar should I get", "do I need onions for tomorrow", "kitne aur chahiye", "repu entha
+kavali", "कितने ऑर्डर करें", "ఏమి ఆర్డర్ పెట్టాలి", "दोबारा बनवाने") is a reorder; recurrence in Hindi / Telugu and with
+spoiling / delay / repair / left-over events ("har shaam ... khatam", "prati saayantram", "ప్రతిసారి ... మిగిలిపోతుంది",
+"kitni baar deri", "ఎన్నిసార్లు") is a recurring problem, unless the head is what customers asked for that we do not keep
+("jo hum rakhte hi nahi", "manam ammani", "'nahi hai' bolna pada": unavailable demand); something waiting for the owner now
+("pending approvals abhi", "ఈ రోజు నా ఆమోదం కోసం ఆగిన") and overdue work asked about as a whole or right now ("What's overdue
+right now?", "గడువు దాటిన పని ఏదైనా ఉందా?") are today's attention — a list of overdue tasks, a meeting's / a person's
+overdue items stay meeting questions; who decided: "we decided X" (no meeting named) is a past decision, "they decided /
+decide chesaru / నిర్ణయించారు" a meeting question, decisions *taken* in a meeting listed ("कौन-कौन से फ़ैसले") a past decision;
+WovenWhale status / finalisation / conditions of a plan are meeting questions; "we gave the most discount to" (తగ్గించాము) is
+negotiation; a product's sales over a named month is sales; a quoted price per unit of a named product is a product
+question. Lexicon: मँगाने (to order) vs माँगने (to ask for) told apart by exact spelling; "bera aade" = negotiate;
+తిరస్కరించాము = rejected; two-word catalogue names also match by consonant skeleton ("नेहरू जैकेट" = Nehru jacket).
+
+**Numbers (development numbers; questions → intent, a non-business gold `clarify` counts when not routed).**
+
+| set (n) | c9ced38 rules | c9ced38 model | this round rules | this round model |
+|---|---|---|---|---|
+| dev12 r6 (300; tuned on) | 243 (81.0%) | 244 (81.3%) | 297 (99.0%) | 297 (99.0%) |
+| dev13 r6 (300) first sight on frozen 240c306 | 235 (78.3%) | 239 (79.7%) | 253 (84.3%) | 257 (85.7%) |
+| dev13 r6 after use (300) | | | 295 (98.3%) | 295 (98.3%) |
+
+dev13 first sight per scope (model): business 192/228, general 12/12, personal 12/12, other_business 10/12, other_entity
+9/12, ambiguous 12/12, unsupported 10/12; confidently wrong 26 (c9ced38: 31). Older development sets unchanged
+(dev 288/288, dev5 240/240, dev6 319/319, dev10 233/240, dev11 238/240, round-5 dev12 305/305, blind3 160/160, devtests
+226/228, model mode). The dev12 / dev13 numbers after tuning are development numbers, not estimates of unseen accuracy;
+the first-sight dev13 figure (85.7%) is the honest estimate. Remaining dev conflicts are label conventions that differ
+between authors (Hindi impersonal "kya decide hua": meeting in one item, past decision in another; "meeting lo decisions
+enti": meeting in dev6, past decision in dev12/13).
 
 ### LLM phrasing safety
 

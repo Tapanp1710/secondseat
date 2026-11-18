@@ -288,7 +288,10 @@ an explicit `confirm`.
 
 ## Ask (`POST /b/{biz}/ask`, details in INTELLIGENCE_AND_REASONING.md)
 `{question (1–500)}` → `{question, answer, intent, subject: {product_id, name}|null, figures, evidence, memories, uncertainty,
-method, data_label, clarification, language}`.
+method, data_label, clarification, language, scope, scope_reason}`.
+- `scope` ∈ `business`, `general`, `personal`, `other_business`, `other_entity`, `ambiguous`, `unsupported` (decided before
+  any data access), `scope_reason` says why. Only `business` reads records; the others answer why not, with no figure or
+  evidence; an `unsupported` request (send / change / book ...) is refused and never executed.
 - `intent` ∈ `sales_change`, `unavailable_demand`, `reorder`, `negotiators`, `past_decisions`, `recurring_problems`,
   `attention_today`, `product_question`, `meeting_question`, `unknown`, `clarify`.
 - `clarify`: Kaira did not guess. `clarification = {options: [{intent, label, question}] (2–3, in the asker's language

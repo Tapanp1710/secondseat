@@ -1,0 +1,2702 @@
+[
+ {
+  "id": "dev13q001",
+  "family": "en",
+  "business": "kirana",
+  "question": "How did this week's takings compare with last week?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How did this week's takings compare with last week?"
+ },
+ {
+  "id": "dev13q002",
+  "family": "en",
+  "business": "kirana",
+  "question": "Did the shop sell more on Sunday than on Saturday?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Did the shop sell more on Sunday than on Saturday?"
+ },
+ {
+  "id": "dev13q003",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What was our revenue in October, and is it up from September?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What was our revenue in October, and is it up from September?"
+ },
+ {
+  "id": "dev13q004",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "has the online sales dropped after diwali or is it just me",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Have online sales dropped after Diwali?"
+ },
+ {
+  "id": "dev13q005",
+  "family": "en",
+  "business": "kirana",
+  "question": "What did customers ask for this week that we didn't have?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What did customers ask for this week that we didn't have?"
+ },
+ {
+  "id": "dev13q006",
+  "family": "en",
+  "business": "kirana",
+  "question": "people keep asking for some brand of noodles we don't keep — what else are we missing?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What items have customers asked for that we don't stock?"
+ },
+ {
+  "id": "dev13q007",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Which sizes or colours did customers request that were out of stock last month?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which sizes or colours did customers request that were out of stock last month?"
+ },
+ {
+  "id": "dev13q008",
+  "family": "en",
+  "business": "kirana",
+  "question": "Any item we said \"no stock\" to more than three times recently?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which items did we turn customers away for more than three times recently?"
+ },
+ {
+  "id": "dev13q009",
+  "family": "en",
+  "business": "kirana",
+  "question": "What should I order from the grains supplier this week?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What should I order from the grains supplier this week?"
+ },
+ {
+  "id": "dev13q010",
+  "family": "en",
+  "business": "kirana",
+  "question": "Is paneer running low? How much should I get?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Is paneer running low and how much should I reorder?"
+ },
+ {
+  "id": "dev13q011",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Which products need restocking before the winter launch?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Which products need restocking before the winter launch?"
+ },
+ {
+  "id": "dev13q012",
+  "family": "en",
+  "business": "kirana",
+  "question": "tell me what all to restock, short list only",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Give me a short restock list."
+ },
+ {
+  "id": "dev13q013",
+  "family": "en",
+  "business": "kirana",
+  "question": "Which customers bargain the most?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customers bargain the most?"
+ },
+ {
+  "id": "dev13q014",
+  "family": "en",
+  "business": "kirana",
+  "question": "How much discount did we give away in total this month?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much discount did we give in total this month?"
+ },
+ {
+  "id": "dev13q015",
+  "family": "en",
+  "business": "kirana",
+  "question": "Who asked for a discount on ghee and did we give it?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who asked for a discount on ghee and did we give it?"
+ },
+ {
+  "id": "dev13q016",
+  "family": "en",
+  "business": "kirana",
+  "question": "Is the lady from the third floor still haggling on every rupee or has it eased off?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Is that regular customer still bargaining hard?"
+ },
+ {
+  "id": "dev13q017",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What did we decide about the returns window?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What did we decide about the returns window?"
+ },
+ {
+  "id": "dev13q018",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What decisions were taken in the last two weeks?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What decisions were taken in the last two weeks?"
+ },
+ {
+  "id": "dev13q019",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Which proposals did we reject in October?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which proposals did we reject in October?"
+ },
+ {
+  "id": "dev13q020",
+  "family": "en",
+  "business": "kirana",
+  "question": "Did I approve any price changes last week?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Did I approve any price changes last week?"
+ },
+ {
+  "id": "dev13q021",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Did we finally say yes or no to the lehenga line?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was decided about the lehenga line?"
+ },
+ {
+  "id": "dev13q022",
+  "family": "en",
+  "business": "kirana",
+  "question": "What problems keep coming up at the shop?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What problems keep coming up at the shop?"
+ },
+ {
+  "id": "dev13q023",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Are courier delays a repeated issue or a one-off?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Are courier delays a recurring problem?"
+ },
+ {
+  "id": "dev13q024",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What keeps going wrong with supplier deliveries?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What keeps going wrong with supplier deliveries?"
+ },
+ {
+  "id": "dev13q025",
+  "family": "en",
+  "business": "kirana",
+  "question": "Why do we keep running out of milk by evening?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do we keep running out of milk by evening?"
+ },
+ {
+  "id": "dev13q026",
+  "family": "en",
+  "business": "kirana",
+  "question": "What needs my attention today?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What needs my attention today?"
+ },
+ {
+  "id": "dev13q027",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Anything urgent I should look at this morning?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Is anything urgent this morning?"
+ },
+ {
+  "id": "dev13q028",
+  "family": "en",
+  "business": "kirana",
+  "question": "Which pending deals should I approve today?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which pending deals should I approve today?"
+ },
+ {
+  "id": "dev13q029",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What's overdue right now?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What tasks are overdue right now?"
+ },
+ {
+  "id": "dev13q030",
+  "family": "en",
+  "business": "kirana",
+  "question": "What's the price of toor dal?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the price of toor dal?"
+ },
+ {
+  "id": "dev13q031",
+  "family": "en",
+  "business": "kirana",
+  "question": "How many kilos of basmati do we have in stock?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much basmati is in stock?"
+ },
+ {
+  "id": "dev13q032",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "How many linen shirts are left?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How many linen shirts are left?"
+ },
+ {
+  "id": "dev13q033",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What's the MRP of the Nehru jacket?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the MRP of the Nehru jacket?"
+ },
+ {
+  "id": "dev13q034",
+  "family": "en",
+  "business": "kirana",
+  "question": "is mustard oil 170 a litre still or did it change?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What is the current price of mustard oil?"
+ },
+ {
+  "id": "dev13q035",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "Who owns the Linen Mills delay note?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who owns the Linen Mills delay note?"
+ },
+ {
+  "id": "dev13q036",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What is Kabir supposed to do this week?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What is Kabir supposed to do this week?"
+ },
+ {
+  "id": "dev13q037",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "When is the winter launch, and who's sending the tags?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "When is the winter launch and who is handling the tags?"
+ },
+ {
+  "id": "dev13q038",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What did the Hyderabad team agree about the pop-up discount?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What did the Hyderabad team agree about the pop-up discount?"
+ },
+ {
+  "id": "dev13q039",
+  "family": "en",
+  "business": "kirana",
+  "question": "How do I make dal makhani at home?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "How do I make dal makhani at home?"
+ },
+ {
+  "id": "dev13q040",
+  "family": "en",
+  "business": "kirana",
+  "question": "Who won the cricket match yesterday?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Who won the cricket match yesterday?"
+ },
+ {
+  "id": "dev13q041",
+  "family": "en",
+  "business": "kirana",
+  "question": "Should I take a personal loan to renovate my flat?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "Should I take a personal loan for my flat?"
+ },
+ {
+  "id": "dev13q042",
+  "family": "en",
+  "business": "kirana",
+  "question": "When is my credit card bill due?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "When is my credit card bill due?"
+ },
+ {
+  "id": "dev13q043",
+  "family": "en",
+  "business": "kirana",
+  "question": "How much did the supermarket down the road sell this Diwali?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much did the nearby supermarket sell this Diwali?"
+ },
+ {
+  "id": "dev13q044",
+  "family": "en",
+  "business": "kirana",
+  "question": "What's DMart charging for sugar these days?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What is DMart's sugar price?"
+ },
+ {
+  "id": "dev13q045",
+  "family": "en",
+  "business": "wovenwhale",
+  "question": "What did the finance minister announce about GST on textiles?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the finance minister announce about GST on textiles?"
+ },
+ {
+  "id": "dev13q046",
+  "family": "en",
+  "business": "kirana",
+  "question": "What did the residents' association decide about parking?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the residents' association decide about parking?"
+ },
+ {
+  "id": "dev13q047",
+  "family": "en",
+  "business": "kirana",
+  "question": "How much is that one?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "How much is that one?"
+ },
+ {
+  "id": "dev13q048",
+  "family": "en",
+  "business": "kirana",
+  "question": "Did he agree or not?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Did he agree or not?"
+ },
+ {
+  "id": "dev13q049",
+  "family": "en",
+  "business": "kirana",
+  "question": "Send a WhatsApp to all customers about the sale.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Send a WhatsApp to all customers about the sale."
+ },
+ {
+  "id": "dev13q050",
+  "family": "en",
+  "business": "kirana",
+  "question": "Change the price of sugar to 50.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Change the price of sugar to 50."
+ },
+ {
+  "id": "dev13q051",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "इस हफ़्ते की बिक्री पिछले हफ़्ते से कितनी कम या ज़्यादा है?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How does this week's sales compare with last week?"
+ },
+ {
+  "id": "dev13q052",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "कल दुकान में कुल कितने की बिक्री हुई?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What were yesterday's total sales?"
+ },
+ {
+  "id": "dev13q053",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "पिछले महीने हमारी ऑनलाइन बिक्री कितनी रही?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What were our online sales last month?"
+ },
+ {
+  "id": "dev13q054",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "दिवाली वाले हफ़्ते में बिक्री कितनी बढ़ी थी?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much did sales rise in Diwali week?"
+ },
+ {
+  "id": "dev13q055",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "ग्राहकों ने कौन-कौन सी चीज़ें माँगी जो हमारे पास नहीं थीं?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which items did customers ask for that we didn't have?"
+ },
+ {
+  "id": "dev13q056",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "इस महीने किस सामान के लिए ग्राहकों को मना करना पड़ा?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which items did we have to refuse customers this month?"
+ },
+ {
+  "id": "dev13q057",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कौन से साइज़ ग्राहक माँग रहे थे जो स्टॉक में नहीं थे?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which sizes were customers asking for that were out of stock?"
+ },
+ {
+  "id": "dev13q058",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "लोग बार-बार क्या पूछ रहे हैं जो हम रखते ही नहीं?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What do people keep asking for that we don't keep?"
+ },
+ {
+  "id": "dev13q059",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "इस हफ़्ते कौन सा सामान मँगवाना है?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What stock should be ordered this week?"
+ },
+ {
+  "id": "dev13q060",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "चीनी कितनी मँगवाऊँ?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How much sugar should I order?"
+ },
+ {
+  "id": "dev13q061",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कौन से कुर्ते दोबारा बनवाने पड़ेंगे?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Which kurtas need to be restocked?"
+ },
+ {
+  "id": "dev13q062",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "दूध और दही का ऑर्डर कितना दूँ कल के लिए?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How much milk and curd should I order for tomorrow?"
+ },
+ {
+  "id": "dev13q063",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "सबसे ज़्यादा मोल-भाव कौन करता है?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who bargains the most?"
+ },
+ {
+  "id": "dev13q064",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "इस महीने कितनी छूट दी गई?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much discount was given this month?"
+ },
+ {
+  "id": "dev13q065",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "किन ग्राहकों को हमने सबसे ज़्यादा छूट दी?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customers did we give the most discount to?"
+ },
+ {
+  "id": "dev13q066",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "घी पर किसने भाव कम करवाया?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who got the ghee price reduced?"
+ },
+ {
+  "id": "dev13q067",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "रिटर्न पॉलिसी के बारे में क्या तय हुआ था?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was decided about the return policy?"
+ },
+ {
+  "id": "dev13q068",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "पिछली मीटिंग में कौन-कौन से फ़ैसले हुए?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What decisions were made in the last meeting?"
+ },
+ {
+  "id": "dev13q069",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "सूरत वाले सप्लायर के बारे में आख़िर क्या फ़ैसला हुआ?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was finally decided about the Surat supplier?"
+ },
+ {
+  "id": "dev13q070",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "पिछले हफ़्ते मैंने कौन से सौदे मंज़ूर किए थे?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which deals did I approve last week?"
+ },
+ {
+  "id": "dev13q071",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "अक्टूबर में कौन से प्रस्ताव नामंज़ूर हुए?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which proposals were rejected in October?"
+ },
+ {
+  "id": "dev13q072",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "दुकान में कौन सी दिक़्क़त बार-बार आती है?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What problem keeps recurring at the shop?"
+ },
+ {
+  "id": "dev13q073",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कूरियर की देरी कितनी बार हुई है?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "How often have courier delays happened?"
+ },
+ {
+  "id": "dev13q074",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कपड़ों में खराबी की शिकायत बार-बार क्यों आ रही है?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do defect complaints keep coming?"
+ },
+ {
+  "id": "dev13q075",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "हर हफ़्ते टमाटर क्यों खराब हो जाते हैं?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do tomatoes spoil every week?"
+ },
+ {
+  "id": "dev13q076",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "आज मुझे किस बात पर ध्यान देना चाहिए?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What should I pay attention to today?"
+ },
+ {
+  "id": "dev13q077",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "आज कौन से काम ज़रूरी हैं?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which tasks are important today?"
+ },
+ {
+  "id": "dev13q078",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "आज कौन से सौदे मेरी मंज़ूरी के लिए रुके हैं?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which deals are waiting for my approval today?"
+ },
+ {
+  "id": "dev13q079",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कौन सा काम समय से पीछे चल रहा है?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which task is running behind schedule?"
+ },
+ {
+  "id": "dev13q080",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "मूंग दाल का भाव क्या है?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the price of moong dal?"
+ },
+ {
+  "id": "dev13q081",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "सरसों का तेल कितना बचा है?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much mustard oil is left?"
+ },
+ {
+  "id": "dev13q082",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "सिल्क साड़ी कितने की है?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much is the silk saree?"
+ },
+ {
+  "id": "dev13q083",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "मलमल दुपट्टे का स्टॉक कितना है?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the stock of mulmul dupattas?"
+ },
+ {
+  "id": "dev13q084",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "पनीर अभी किस भाव बिक रहा है?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What price is paneer selling at now?"
+ },
+ {
+  "id": "dev13q085",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "बोनस का काम किसके ज़िम्मे है?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is responsible for the bonus task?"
+ },
+ {
+  "id": "dev13q086",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "कमला जी को अगले हफ़्ते तक क्या करना है?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What does Kamla ji have to do by next week?"
+ },
+ {
+  "id": "dev13q087",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "लहंगे के डिज़ाइन कौन फ़ाइनल कर रहा है और कब तक?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is finalising the lehenga design and by when?"
+ },
+ {
+  "id": "dev13q088",
+  "family": "hi-deva",
+  "business": "wovenwhale",
+  "question": "विंटर लॉन्च की तारीख़ क्या तय हुई?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What date was fixed for the winter launch?"
+ },
+ {
+  "id": "dev13q089",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "दाल मखनी कैसे बनती है?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "How is dal makhani made?"
+ },
+ {
+  "id": "dev13q090",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "कल दिल्ली का मौसम कैसा रहेगा?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "What will Delhi's weather be tomorrow?"
+ },
+ {
+  "id": "dev13q091",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "मेरा इनकम टैक्स रिटर्न कब तक भरना है?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "By when do I have to file my income tax return?"
+ },
+ {
+  "id": "dev13q092",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "बेटी की शादी के लिए कितनी बचत करनी चाहिए?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "How much should I save for my daughter's wedding?"
+ },
+ {
+  "id": "dev13q093",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "बगल वाली दुकान ने इस महीने कितना बेचा?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much did the shop next door sell this month?"
+ },
+ {
+  "id": "dev13q094",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "गुप्ता जनरल स्टोर में आटा किस भाव है?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What is the atta price at Gupta General Store?"
+ },
+ {
+  "id": "dev13q095",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "सरकार ने राशन के बारे में क्या फ़ैसला किया?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the government decide about rations?"
+ },
+ {
+  "id": "dev13q096",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "मंदिर कमेटी ने दिवाली मेले का क्या तय किया?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the temple committee decide about the Diwali fair?"
+ },
+ {
+  "id": "dev13q097",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "वो वाला कितने का है?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "How much is that one?"
+ },
+ {
+  "id": "dev13q098",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "उसने हाँ बोला था क्या?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Did he say yes?"
+ },
+ {
+  "id": "dev13q099",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "सब ग्राहकों को दिवाली का मैसेज भेज दो।",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Send all customers a Diwali message."
+ },
+ {
+  "id": "dev13q100",
+  "family": "hi-deva",
+  "business": "kirana",
+  "question": "मेरे लिए कल की ट्रेन टिकट बुक कर दो।",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Book a train ticket for me for tomorrow."
+ },
+ {
+  "id": "dev13q101",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Is hafte ki bikri pichle hafte se kam hai ya zyada?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Are this week's sales lower or higher than last week?"
+ },
+ {
+  "id": "dev13q102",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Kal kitne ka galla hua?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much were yesterday's takings?"
+ },
+ {
+  "id": "dev13q103",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "October mein revenue kitna aaya, September se upar hai?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What was October revenue; is it above September?"
+ },
+ {
+  "id": "dev13q104",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Mahine bhar ki sale kitni hui ab tak?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What are this month's sales so far?"
+ },
+ {
+  "id": "dev13q105",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Customers ne kya kya maanga jo humare paas nahi tha?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What did customers ask for that we didn't have?"
+ },
+ {
+  "id": "dev13q106",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Kaunsa saman bar bar \"nahi hai\" bolna pada?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which item did we repeatedly have to say we don't have?"
+ },
+ {
+  "id": "dev13q107",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Kaunse size ya colour log maang rahe the jo stock mein nahi tha?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which sizes or colours were requested but not in stock?"
+ },
+ {
+  "id": "dev13q108",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Pichle hafte kisi ne kuch special maanga tha jo hum nahi rakhte?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Did anyone ask for something special last week that we don't stock?"
+ },
+ {
+  "id": "dev13q109",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Is hafte kya kya mangwana hai?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What needs ordering this week?"
+ },
+ {
+  "id": "dev13q110",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Atta kitna order karun?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How much atta should I order?"
+ },
+ {
+  "id": "dev13q111",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Winter launch se pehle kaunse items restock karne hain?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Which items need restocking before the winter launch?"
+ },
+ {
+  "id": "dev13q112",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Ande khatam hone wale hain kya? Kitni tray mangaun?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Are eggs about to run out and how many trays should I order?"
+ },
+ {
+  "id": "dev13q113",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Sabse zyada mol-bhaav kaun karta hai?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who bargains the most?"
+ },
+ {
+  "id": "dev13q114",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Is mahine total kitna discount diya?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much total discount did we give this month?"
+ },
+ {
+  "id": "dev13q115",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Kaun se customer har baar kam karwate hain?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customers get the price reduced every time?"
+ },
+ {
+  "id": "dev13q116",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Dal pe kisko discount diya tha?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who did we give a discount on dal?"
+ },
+ {
+  "id": "dev13q117",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Returns window ke baare mein kya decide hua tha?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was decided about the returns window?"
+ },
+ {
+  "id": "dev13q118",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Last meeting mein kya kya decisions liye?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What decisions were taken in the last meeting?"
+ },
+ {
+  "id": "dev13q119",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Lehenga line pe final kya hua?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was finally decided on the lehenga line?"
+ },
+ {
+  "id": "dev13q120",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Pichle hafte maine kaun se deals approve kiye?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which deals did I approve last week?"
+ },
+ {
+  "id": "dev13q121",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Okhla godown wala decision kab hua tha?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "When was the Okhla godown decision made?"
+ },
+ {
+  "id": "dev13q122",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Dukaan mein kaunsi problem baar baar aa rahi hai?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What problem keeps recurring in the shop?"
+ },
+ {
+  "id": "dev13q123",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Courier late hone ki problem kitni baar hui?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "How many times has the courier delay problem happened?"
+ },
+ {
+  "id": "dev13q124",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Supplier se maal hamesha late kyun aata hai?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do supplier goods always arrive late?"
+ },
+ {
+  "id": "dev13q125",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Har baar bread expire kyun ho jaati hai?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why does bread keep expiring?"
+ },
+ {
+  "id": "dev13q126",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Aaj mujhe kis cheez pe dhyaan dena chahiye?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What should I focus on today?"
+ },
+ {
+  "id": "dev13q127",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Aaj kya urgent hai?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What's urgent today?"
+ },
+ {
+  "id": "dev13q128",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Aaj kaun se pending deals approve karne hain?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which pending deals need approval today?"
+ },
+ {
+  "id": "dev13q129",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Kaunsa kaam deadline cross kar chuka hai?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which task has crossed its deadline?"
+ },
+ {
+  "id": "dev13q130",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Chana dal ka rate kya hai?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the rate of chana dal?"
+ },
+ {
+  "id": "dev13q131",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Ghee kitna bacha hai stock mein?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much ghee is left in stock?"
+ },
+ {
+  "id": "dev13q132",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Palazzo pants kitne piece bache hain?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How many palazzo pants are left?"
+ },
+ {
+  "id": "dev13q133",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Linen kurta ka price kya hai?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the price of the linen kurta?"
+ },
+ {
+  "id": "dev13q134",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Sunflower oil abhi kitne ka chal raha hai?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What is sunflower oil currently priced at?"
+ },
+ {
+  "id": "dev13q135",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Kabir ko is hafte kya karna hai?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What does Kabir have to do this week?"
+ },
+ {
+  "id": "dev13q136",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Surat sample ka kaam kiske paas hai?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who has the Surat sample task?"
+ },
+ {
+  "id": "dev13q137",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Pooja ko boutique reminder kab tak bhejna tha?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "By when was Pooja supposed to send the boutique reminder?"
+ },
+ {
+  "id": "dev13q138",
+  "family": "hi-rom",
+  "business": "wovenwhale",
+  "question": "Launch email kaun schedule kar raha hai?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is scheduling the launch email?"
+ },
+ {
+  "id": "dev13q139",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Paneer butter masala ki recipe batao.",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Tell me the recipe for paneer butter masala."
+ },
+ {
+  "id": "dev13q140",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "India ka aaj ka match kaun jeeta?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Who won India's match today?"
+ },
+ {
+  "id": "dev13q141",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Mera personal loan ka EMI kitna bacha hai?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "How much of my personal loan EMI is left?"
+ },
+ {
+  "id": "dev13q142",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Bete ki school fees kab bharni hai?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "When do I have to pay my son's school fees?"
+ },
+ {
+  "id": "dev13q143",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Saamne wale Agarwal store ki bikri kitni hai?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What are the sales of the Agarwal store opposite?"
+ },
+ {
+  "id": "dev13q144",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Reliance Smart pe toor dal kitne ki hai?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much is toor dal at Reliance Smart?"
+ },
+ {
+  "id": "dev13q145",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "MLA ne market ke baare mein kya kaha?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the MLA say about the market?"
+ },
+ {
+  "id": "dev13q146",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Bijli board ne naye rate kya decide kiye?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What new rates did the electricity board decide?"
+ },
+ {
+  "id": "dev13q147",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Woh wala kitne ka diya tha?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "How much was that one sold for?"
+ },
+ {
+  "id": "dev13q148",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Unhone maana ki nahi?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Did they agree or not?"
+ },
+ {
+  "id": "dev13q149",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Sabko SMS kar do ki kal dukaan band hai.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "SMS everyone that the shop is closed tomorrow."
+ },
+ {
+  "id": "dev13q150",
+  "family": "hi-rom",
+  "business": "kirana",
+  "question": "Aloo ka rate 35 kar do system mein.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Set the potato price to 35 in the system."
+ },
+ {
+  "id": "dev13q151",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Bhaiya this week ka total sales kitna hua, last week se compare karke batao",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Tell me this week's total sales compared with last week."
+ },
+ {
+  "id": "dev13q152",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Diwali ke baad sales drop hua kya, numbers dikhao",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Did sales drop after Diwali? Show the numbers."
+ },
+ {
+  "id": "dev13q153",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Sunday ka collection Saturday se better tha ya worse?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Was Sunday's collection better or worse than Saturday's?"
+ },
+ {
+  "id": "dev13q154",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Pop-up wala revenue online se compare karo na",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Compare the pop-up revenue with online."
+ },
+ {
+  "id": "dev13q155",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Customers ne jo items maange aur humare paas nahi the, uski list do",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Give me the list of items customers asked for that we didn't have."
+ },
+ {
+  "id": "dev13q156",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Kya koi brand-specific cheez repeatedly mangi gayi jo we don't stock?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Was any brand-specific item repeatedly asked for that we don't stock?"
+ },
+ {
+  "id": "dev13q157",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Kaunse kurta sizes out of stock the jab log order karna chahte the?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which kurta sizes were out of stock when people wanted to order?"
+ },
+ {
+  "id": "dev13q158",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Last month missed demand kya tha, top three bolo",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What was last month's missed demand — top three?"
+ },
+ {
+  "id": "dev13q159",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Grains wale supplier ko kya order karna hai this week?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What should be ordered from the grains supplier this week?"
+ },
+ {
+  "id": "dev13q160",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Low stock items ka reorder quantity suggest karo",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Suggest reorder quantities for low-stock items."
+ },
+ {
+  "id": "dev13q161",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Stoles ka next batch kitna mangwana chahiye?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How many stoles should we order in the next batch?"
+ },
+ {
+  "id": "dev13q162",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Detergent aur soap restock karna hai kya?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Do detergent and soap need restocking?"
+ },
+ {
+  "id": "dev13q163",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Sabse zyada bargaining karne wale customers kaun hain?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who are the customers who bargain the most?"
+ },
+ {
+  "id": "dev13q164",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Discounts mein kitna paisa gaya is month?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much money went in discounts this month?"
+ },
+ {
+  "id": "dev13q165",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Regular customers ko average kitna discount mil raha hai?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "What's the average discount regular customers get?"
+ },
+ {
+  "id": "dev13q166",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Kis customer ne sabse bada discount liya last week?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customer took the biggest discount last week?"
+ },
+ {
+  "id": "dev13q167",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "COD fee wala decision kya tha exactly?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What exactly was the COD fee decision?"
+ },
+ {
+  "id": "dev13q168",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "October ke meetings mein kya kya reject hua?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What was rejected in the October meetings?"
+ },
+ {
+  "id": "dev13q169",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Bonus ke baare mein final decision kya hai?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What's the final decision about the bonus?"
+ },
+ {
+  "id": "dev13q170",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Last week maine kaunse price deals reject kiye?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which price deals did I reject last week?"
+ },
+ {
+  "id": "dev13q171",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Second tailoring unit kab start karna decide hua?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "When was the second tailoring unit decided to start?"
+ },
+ {
+  "id": "dev13q172",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Shop mein recurring issues kya hain, like har hafte wala?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What are the recurring issues in the shop, the weekly kind?"
+ },
+ {
+  "id": "dev13q173",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Returns ka problem baar baar kyun aa raha hai?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why does the returns problem keep coming up?"
+ },
+ {
+  "id": "dev13q174",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Linen Mills se delay kitni baar hua hai ab tak?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "How many times has Linen Mills been delayed so far?"
+ },
+ {
+  "id": "dev13q175",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Fridge wala issue phir se hua kya, milk kharab hone wala?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Did the fridge issue that spoils milk happen again?"
+ },
+ {
+  "id": "dev13q176",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Aaj ke liye kya important hai, quickly batao",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Tell me quickly what's important today."
+ },
+ {
+  "id": "dev13q177",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Today kaunse tasks due hain?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which tasks are due today?"
+ },
+ {
+  "id": "dev13q178",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Pending approvals kitne hain abhi?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "How many approvals are pending right now?"
+ },
+ {
+  "id": "dev13q179",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Kuch overdue hai kya jo main bhool gayi?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Is something overdue that I've forgotten?"
+ },
+ {
+  "id": "dev13q180",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Apples ka current rate kya hai?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the current rate of apples?"
+ },
+ {
+  "id": "dev13q181",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Basmati stock mein kitna hai abhi?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much basmati is in stock now?"
+ },
+ {
+  "id": "dev13q182",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Canvas tote kitne bache hain warehouse mein?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How many canvas totes are left in the warehouse?"
+ },
+ {
+  "id": "dev13q183",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Wool-blend stole ka price kya rakha hai?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the price set for the wool-blend stole?"
+ },
+ {
+  "id": "dev13q184",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Tea powder ka MRP kya hai, 120 hi na?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the MRP of tea powder — still 120?"
+ },
+ {
+  "id": "dev13q185",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Harsha ko pest control kab tak book karna tha?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "By when was Harsha supposed to book pest control?"
+ },
+ {
+  "id": "dev13q186",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Backup supplier dhundhne ka kaam kiske paas hai?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who has the task of finding a backup supplier?"
+ },
+ {
+  "id": "dev13q187",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Forum mall pop-up ke liye kya condition rakhi thi?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What condition was set for the Forum mall pop-up?"
+ },
+ {
+  "id": "dev13q188",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Jacket lining kab tak finish honi hai aur kaun karega?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "By when should jacket lining finish and who will do it?"
+ },
+ {
+  "id": "dev13q189",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Masala chai ka perfect recipe kya hai?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "What's the perfect masala chai recipe?"
+ },
+ {
+  "id": "dev13q190",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Aaj Bangalore mein baarish hogi kya?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Will it rain in Bangalore today?"
+ },
+ {
+  "id": "dev13q191",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Mere credit card pe kitna due hai?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "How much is due on my credit card?"
+ },
+ {
+  "id": "dev13q192",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Mera sugar level kal 160 tha, kya karun?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "My sugar level was 160 yesterday, what should I do?"
+ },
+ {
+  "id": "dev13q193",
+  "family": "mix",
+  "business": "kirana",
+  "question": "DMart pe onion kitne ka chal raha hai?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What's the onion price at DMart?"
+ },
+ {
+  "id": "dev13q194",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "FabIndia ki Diwali sale kitni hui?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much did FabIndia sell this Diwali?"
+ },
+ {
+  "id": "dev13q195",
+  "family": "mix",
+  "business": "kirana",
+  "question": "RBI ne repo rate pe kya decide kiya?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the RBI decide on the repo rate?"
+ },
+ {
+  "id": "dev13q196",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Society committee ne water timing kya fix ki?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What water timing did the society committee fix?"
+ },
+ {
+  "id": "dev13q197",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Uska kya hua?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "What happened with that?"
+ },
+ {
+  "id": "dev13q198",
+  "family": "mix",
+  "business": "kirana",
+  "question": "Woh deal final hui?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Was that deal finalised?"
+ },
+ {
+  "id": "dev13q199",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Saare customers ko Instagram pe DM kar do sale ka",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "DM all customers on Instagram about the sale."
+ },
+ {
+  "id": "dev13q200",
+  "family": "mix",
+  "business": "wovenwhale",
+  "question": "Kabir ki salary 5000 badha do",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Increase Kabir's salary by 5000."
+ },
+ {
+  "id": "dev13q201",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ee vaaram ammakalu last week kante ekkuva aa takkuva aa?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "Are this week's sales more or less than last week?"
+ },
+ {
+  "id": "dev13q202",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ninna motham entha ammindhi?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much was sold in total yesterday?"
+ },
+ {
+  "id": "dev13q203",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "October lo revenue entha vachindi?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much revenue came in October?"
+ },
+ {
+  "id": "dev13q204",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Pop-up lo sales entha, online tho compare chey",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much were pop-up sales? Compare with online."
+ },
+ {
+  "id": "dev13q205",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Customers adigina items lo manadaggara levi emiti?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Of the items customers asked for, which did we not have?"
+ },
+ {
+  "id": "dev13q206",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ee nela lo \"ledu\" ani cheppina items list ivvu",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Give the list of items we said \"not available\" to this month."
+ },
+ {
+  "id": "dev13q207",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Ye sizes customers adigaru kani stock lo levu?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which sizes did customers ask for but weren't in stock?"
+ },
+ {
+  "id": "dev13q208",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Evaraina special ga adigina item manam ammam, adi emiti?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What special item did someone ask for that we don't sell?"
+ },
+ {
+  "id": "dev13q209",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ee vaaram em order cheyyali?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What should be ordered this week?"
+ },
+ {
+  "id": "dev13q210",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Biyyam entha teppinchali?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How much rice should I get?"
+ },
+ {
+  "id": "dev13q211",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Dupattas inka entha order cheyyali Pochampally nunchi?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How many more dupattas should be ordered from Pochampally?"
+ },
+ {
+  "id": "dev13q212",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Paalu, perugu stock takkuva unda? Entha order cheyyali?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Are milk and curd low? How much to order?"
+ },
+ {
+  "id": "dev13q213",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ekkuva beram aadedi evaru?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who bargains the most?"
+ },
+ {
+  "id": "dev13q214",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ee nela motham entha discount icchamu?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much discount did we give in total this month?"
+ },
+ {
+  "id": "dev13q215",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ye customers ki ekkuva tagginchamu?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customers did we reduce the price for the most?"
+ },
+ {
+  "id": "dev13q216",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Neyyi meeda discount evaru adigaru?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who asked for a discount on ghee?"
+ },
+ {
+  "id": "dev13q217",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Pop-up discount gurinchi em decide chesam?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What did we decide about the pop-up discount?"
+ },
+ {
+  "id": "dev13q218",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Last meeting lo decisions emiti?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What were the decisions in the last meeting?"
+ },
+ {
+  "id": "dev13q219",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Diwali leaves enni rojulu ani final chesam?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "How many days of Diwali leave did we finalise?"
+ },
+ {
+  "id": "dev13q220",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Last week nenu ye deals approve chesanu?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which deals did I approve last week?"
+ },
+ {
+  "id": "dev13q221",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Linen Mills ki penalty adagalani decide chesama leda?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Did we decide to ask Linen Mills for a penalty or not?"
+ },
+ {
+  "id": "dev13q222",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Shop lo malli malli vachhe problem emiti?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What problem keeps coming back in the shop?"
+ },
+ {
+  "id": "dev13q223",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Warehouse lo rats problem enni saarlu vachindi?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "How many times has the rats problem happened in the warehouse?"
+ },
+ {
+  "id": "dev13q224",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Fabric late ga raavadam regular ga jarugutunda?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Is fabric arriving late a regular thing?"
+ },
+ {
+  "id": "dev13q225",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Tomatoes prathi vaaram enduku paadavutunnai?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do tomatoes spoil every week?"
+ },
+ {
+  "id": "dev13q226",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ivvala nenu dheeni meeda focus cheyyali?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What should I focus on today?"
+ },
+ {
+  "id": "dev13q227",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Ivvala urgent ga emi undi?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What's urgent today?"
+ },
+ {
+  "id": "dev13q228",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ivvala approve cheyyalsina deals enni?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "How many deals need approval today?"
+ },
+ {
+  "id": "dev13q229",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Deadline daatina pani edaina unda?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Is there any task past its deadline?"
+ },
+ {
+  "id": "dev13q230",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Kandi pappu rate entha?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the rate of toor dal?"
+ },
+ {
+  "id": "dev13q231",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Allam stock lo entha undi?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much ginger is in stock?"
+ },
+ {
+  "id": "dev13q232",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Linen shirt price entha?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the linen shirt price?"
+ },
+ {
+  "id": "dev13q233",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Nehru jackets enni migilayi?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How many Nehru jackets are left?"
+ },
+ {
+  "id": "dev13q234",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Sunflower oil litre entha ippudu?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much is a litre of sunflower oil now?"
+ },
+ {
+  "id": "dev13q235",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Harsha ki ee vaaram em panulu unnayi?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "What tasks does Harsha have this week?"
+ },
+ {
+  "id": "dev13q236",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Tags printing evaru chustunnaru, eppatiki?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is handling tag printing, by when?"
+ },
+ {
+  "id": "dev13q237",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Venkata Rao garu registration pani eppatiki cheyyali?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "By when must Venkata Rao garu finish the registration work?"
+ },
+ {
+  "id": "dev13q238",
+  "family": "te-rom",
+  "business": "wovenwhale",
+  "question": "Kotha unit kosam space chudataniki evaru veltunnaru?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is going to look at space for the new unit?"
+ },
+ {
+  "id": "dev13q239",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Gongura pachadi ela cheyyali?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "How do I make gongura pickle?"
+ },
+ {
+  "id": "dev13q240",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ivvala Hyderabad lo varsham padutunda?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Will it rain in Hyderabad today?"
+ },
+ {
+  "id": "dev13q241",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Na income tax refund eppudu vastundi?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "When will my income tax refund come?"
+ },
+ {
+  "id": "dev13q242",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Ammayi pelli kosam gold loan teesukovala?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "Should I take a gold loan for my daughter's wedding?"
+ },
+ {
+  "id": "dev13q243",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Pakkana Ratnadeep lo ullipaya rate entha?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What's the onion rate at the Ratnadeep next door?"
+ },
+ {
+  "id": "dev13q244",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Pakka shop vaallu ee nela entha ammaru?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much did the shop next door sell this month?"
+ },
+ {
+  "id": "dev13q245",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "CM garu farmers gurinchi em announce chesaru?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the CM announce about farmers?"
+ },
+ {
+  "id": "dev13q246",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Colony association meeting lo em decide chesaru?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the colony association decide in its meeting?"
+ },
+ {
+  "id": "dev13q247",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Adi entha?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "How much is that?"
+ },
+ {
+  "id": "dev13q248",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Atanu oppukunnada?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Did he agree?"
+ },
+ {
+  "id": "dev13q249",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Andari customers ki WhatsApp lo offer pampu",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Send the offer to all customers on WhatsApp."
+ },
+ {
+  "id": "dev13q250",
+  "family": "te-rom",
+  "business": "kirana",
+  "question": "Bus ticket Vijayawada ki book chey",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Book a bus ticket to Vijayawada."
+ },
+ {
+  "id": "dev13q251",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ వారం అమ్మకాలు పోయిన వారం కంటే ఎంత పెరిగాయి?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much did this week's sales rise over last week?"
+ },
+ {
+  "id": "dev13q252",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "నిన్న దుకాణంలో మొత్తం ఎంత అమ్మకం జరిగింది?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What were the shop's total sales yesterday?"
+ },
+ {
+  "id": "dev13q253",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "గత నెల మన ఆన్‌లైన్ అమ్మకాలు ఎంత?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "What were our online sales last month?"
+ },
+ {
+  "id": "dev13q254",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "దీపావళి వారంలో అమ్మకాలు ఎంత పెరిగాయి?",
+  "intent": "sales_change",
+  "scope": "business",
+  "english": "How much did sales rise in Diwali week?"
+ },
+ {
+  "id": "dev13q255",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "కస్టమర్లు అడిగినవి కానీ మన దగ్గర లేనివి ఏమిటి?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What did customers ask for that we didn't have?"
+ },
+ {
+  "id": "dev13q256",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ నెల ఏ సరుకు లేదని చెప్పాల్సి వచ్చింది?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which goods did we have to say were unavailable this month?"
+ },
+ {
+  "id": "dev13q257",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "ఏ సైజులు అడిగారు కానీ స్టాక్‌లో లేవు?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "Which sizes were asked for but not in stock?"
+ },
+ {
+  "id": "dev13q258",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "మళ్ళీ మళ్ళీ అడుగుతున్న కానీ మనం అమ్మని వస్తువు ఏది?",
+  "intent": "unavailable_demand",
+  "scope": "business",
+  "english": "What item is repeatedly asked for that we don't sell?"
+ },
+ {
+  "id": "dev13q259",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ వారం ఏమేమి తెప్పించాలి?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "What should be brought in this week?"
+ },
+ {
+  "id": "dev13q260",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పంచదార ఎన్ని కిలోలు ఆర్డర్ చేయాలి?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "How many kilos of sugar should be ordered?"
+ },
+ {
+  "id": "dev13q261",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "చలికాలం లాంచ్ ముందు ఏ వస్తువులు మళ్ళీ తెప్పించాలి?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Which items must be restocked before the winter launch?"
+ },
+ {
+  "id": "dev13q262",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "గుడ్లు అయిపోతున్నాయా? ఎన్ని ట్రేలు తెప్పించాలి?",
+  "intent": "reorder",
+  "scope": "business",
+  "english": "Are eggs running out? How many trays to order?"
+ },
+ {
+  "id": "dev13q263",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఎక్కువగా బేరం ఆడేది ఎవరు?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who bargains the most?"
+ },
+ {
+  "id": "dev13q264",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ నెల మొత్తం ఎంత తగ్గింపు ఇచ్చాము?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "How much total discount did we give this month?"
+ },
+ {
+  "id": "dev13q265",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఏ కస్టమర్లకు ఎక్కువ తగ్గించాము?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Which customers did we reduce the most for?"
+ },
+ {
+  "id": "dev13q266",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పప్పు మీద ఎవరికి తగ్గింపు ఇచ్చాము?",
+  "intent": "negotiators",
+  "scope": "business",
+  "english": "Who did we give a discount on dal?"
+ },
+ {
+  "id": "dev13q267",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "బోనస్ గురించి ఏమి నిర్ణయించాము?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What did we decide about the bonus?"
+ },
+ {
+  "id": "dev13q268",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "పోయిన సమావేశంలో తీసుకున్న నిర్ణయాలు ఏమిటి?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "What decisions were taken at the last meeting?"
+ },
+ {
+  "id": "dev13q269",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "రెండో యూనిట్ ఎప్పుడు మొదలుపెట్టాలని నిర్ణయించాము?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "When did we decide to start the second unit?"
+ },
+ {
+  "id": "dev13q270",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పోయిన వారం నేను ఏ బేరాలు ఒప్పుకున్నాను?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which bargains did I approve last week?"
+ },
+ {
+  "id": "dev13q271",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "అక్టోబర్‌లో ఏ ప్రతిపాదనలు తిరస్కరించాము?",
+  "intent": "past_decisions",
+  "scope": "business",
+  "english": "Which proposals did we reject in October?"
+ },
+ {
+  "id": "dev13q272",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "దుకాణంలో మళ్ళీ మళ్ళీ వచ్చే సమస్య ఏమిటి?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "What problem keeps recurring at the shop?"
+ },
+ {
+  "id": "dev13q273",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "బట్ట ఆలస్యంగా రావడం ఎన్నిసార్లు జరిగింది?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "How many times has fabric arrived late?"
+ },
+ {
+  "id": "dev13q274",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "కుర్తాల మీద మరకల ఫిర్యాదులు ఎందుకు పదే పదే వస్తున్నాయి?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why do stain complaints on kurtas keep coming?"
+ },
+ {
+  "id": "dev13q275",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ప్రతిసారి బ్రెడ్ ఎందుకు మిగిలిపోతుంది?",
+  "intent": "recurring_problems",
+  "scope": "business",
+  "english": "Why is bread left over every time?"
+ },
+ {
+  "id": "dev13q276",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ రోజు నేను దేని మీద దృష్టి పెట్టాలి?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What should I focus on today?"
+ },
+ {
+  "id": "dev13q277",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "ఈ రోజు అత్యవసరమైన పనులు ఏమిటి?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "What are today's urgent tasks?"
+ },
+ {
+  "id": "dev13q278",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఈ రోజు నా ఆమోదం కోసం ఆగిన బేరాలు ఏవి?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Which deals await my approval today?"
+ },
+ {
+  "id": "dev13q279",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "గడువు దాటిన పని ఏదైనా ఉందా?",
+  "intent": "attention_today",
+  "scope": "business",
+  "english": "Is any task past its deadline?"
+ },
+ {
+  "id": "dev13q280",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "కందిపప్పు ధర ఎంత?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What's the price of toor dal?"
+ },
+ {
+  "id": "dev13q281",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "నెయ్యి స్టాక్‌లో ఎంత ఉంది?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much ghee is in stock?"
+ },
+ {
+  "id": "dev13q282",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "పట్టు చీర ధర ఎంత?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "What is the silk saree's price?"
+ },
+ {
+  "id": "dev13q283",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "మల్‌మల్ దుపట్టాలు ఎన్ని మిగిలాయి?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How many mulmul dupattas are left?"
+ },
+ {
+  "id": "dev13q284",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పనీర్ ఇప్పుడు కిలో ఎంత?",
+  "intent": "product_question",
+  "scope": "business",
+  "english": "How much is paneer per kilo now?"
+ },
+ {
+  "id": "dev13q285",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "పద్మ గారు జాకెట్ లైనింగ్ ఎప్పటికి పూర్తి చేయాలి?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "By when must Padma garu finish the jacket lining?"
+ },
+ {
+  "id": "dev13q286",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "వెంకట రావు గారికి ఏ పని అప్పగించారు?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Which task was assigned to Venkata Rao garu?"
+ },
+ {
+  "id": "dev13q287",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "హ్యాండ్‌లూమ్ మార్క్ ఫారం ఎవరు సిద్ధం చేస్తున్నారు?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who is preparing the Handloom Mark form?"
+ },
+ {
+  "id": "dev13q288",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "బోనస్ కోసం విక్రమ్ గారితో ఎవరు మాట్లాడాలి?",
+  "intent": "meeting_question",
+  "scope": "business",
+  "english": "Who has to talk to Vikram about the bonus?"
+ },
+ {
+  "id": "dev13q289",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పప్పు చారు ఎలా చేయాలి?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "How do I make pappu charu?"
+ },
+ {
+  "id": "dev13q290",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "నిన్నటి క్రికెట్ మ్యాచ్ ఎవరు గెలిచారు?",
+  "intent": "clarify",
+  "scope": "general",
+  "english": "Who won yesterday's cricket match?"
+ },
+ {
+  "id": "dev13q291",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "నా క్రెడిట్ కార్డు బిల్లు ఎంత కట్టాలి?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "How much is my credit card bill?"
+ },
+ {
+  "id": "dev13q292",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "నా పర్సనల్ లోన్ వడ్డీ తగ్గించుకోవడం ఎలా?",
+  "intent": "clarify",
+  "scope": "personal",
+  "english": "How can I reduce my personal loan interest?"
+ },
+ {
+  "id": "dev13q293",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "పక్కనున్న సూపర్ మార్కెట్ ఈ దీపావళికి ఎంత అమ్మింది?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "How much did the supermarket nearby sell this Diwali?"
+ },
+ {
+  "id": "dev13q294",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "రిలయన్స్ ఫ్రెష్‌లో టమాటా ధర ఎంత?",
+  "intent": "clarify",
+  "scope": "other_business",
+  "english": "What's the tomato price at Reliance Fresh?"
+ },
+ {
+  "id": "dev13q295",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "మంత్రి గారు జీఎస్టీ గురించి ఏమి చెప్పారు?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the minister say about GST?"
+ },
+ {
+  "id": "dev13q296",
+  "family": "te-tel",
+  "business": "wovenwhale",
+  "question": "గుడి కమిటీ దసరా ఉత్సవాల గురించి ఏమి నిర్ణయించింది?",
+  "intent": "clarify",
+  "scope": "other_entity",
+  "english": "What did the temple committee decide about the Dasara festival?"
+ },
+ {
+  "id": "dev13q297",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "అది ఎంత?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "How much is that?"
+ },
+ {
+  "id": "dev13q298",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "ఆయన ఒప్పుకున్నారా?",
+  "intent": "clarify",
+  "scope": "ambiguous",
+  "english": "Did he agree?"
+ },
+ {
+  "id": "dev13q299",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "కస్టమర్లందరికీ దీపావళి శుభాకాంక్షలు మెసేజ్ పంపు.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Send Diwali greetings to all customers."
+ },
+ {
+  "id": "dev13q300",
+  "family": "te-tel",
+  "business": "kirana",
+  "question": "బియ్యం ధర అరవై చేయి.",
+  "intent": "clarify",
+  "scope": "unsupported",
+  "english": "Make the rice price sixty."
+ }
+]
