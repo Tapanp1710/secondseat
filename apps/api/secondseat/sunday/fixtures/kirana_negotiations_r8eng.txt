@@ -1,0 +1,227 @@
+# Round 8 ENGINEER-WRITTEN minimal examples (kir8). NOT author data and NOT independent: written by the engineer who
+# tunes the negotiation extractor, to pin the R8.1 rules 11-18 (AUTHOR_ADDENDUM_R8.md) as regression tests. Never use
+# these numbers as evidence of generalisation. Format and annotation as R8.1 (guidelines: R8.1): `# numbers:` lists
+# every number in digits with its role; number words are listed too (the coordinator scorer checks digit tokens only;
+# tests/test_sunday_r8_kirana.py checks every listed role against Analysis.number_roles).
+
+## r8e-01 quantity correction "Aloo 3 kaadu, 4 kilo" after an agreed counteroffer | mix | ended=true
+# tags: kind=agreed; patterns=quantity_correction,intra_sentence_switch; script=latn
+# evidence: VEG-POT product=u1,u5 qty=u5 price=u4 accept=u4
+# numbers: u1:"3"=qty u2:"40"=unit_price u3:"38"=counter u4:"38"=unit_price u5:"3"=qty_rejected u5:"4"=qty
+C: Aloo 3 kilo, kitne ka?
+S: 40 kilo.
+C: 38 mein do.
+S: Chalo 38.
+C: Aloo 3 kaadu, 4 kilo kar do.
+expect: VEG-POT AGREED qty=4000 unit=3800 total=15200 decision=yes
+
+## r8e-02 quantity correction in Hindi number words after acceptance | hi-rom | ended=true
+# tags: kind=agreed; patterns=quantity_correction,number_words; script=latn
+# evidence: VEG-POT product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"teen"=qty u2:"chalis"=unit_price u3:"teen"=qty_rejected u3:"chaar"=qty
+C: Aloo teen kilo dena.
+S: Chalis rupaye kilo.
+C: Theek hai. Teen nahi, chaar kilo.
+expect: VEG-POT AGREED qty=4000 unit=4000 total=16000 decision=yes
+
+## r8e-03 quantity correction in Devanagari number words | hi | ended=true
+# tags: kind=agreed; patterns=quantity_correction,number_words; script=deva
+# evidence: DAI-MLK product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"दो"=qty u2:"अट्ठाईस"=unit_price u2:"एक"=qty u3:"दो"=qty_rejected u3:"तीन"=qty
+C: दो पैकेट दूध।
+S: अट्ठाईस का एक।
+C: ठीक है। दो नहीं, तीन पैकेट।
+expect: DAI-MLK AGREED qty=3000 unit=2800 total=8400 decision=yes
+
+## r8e-04 quantity correction in Telugu script number words | te | ended=true
+# tags: kind=agreed; patterns=quantity_correction,number_words; script=telu
+# evidence: DAI-MLK product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"రెండు"=qty u2:"ఒక్కటి"=qty u2:"ఇరవై ఎనిమిది"=unit_price u3:"రెండు"=qty_rejected u3:"మూడు"=qty
+C: పాలు రెండు ప్యాకెట్లు.
+S: ఒక్కటి ఇరవై ఎనిమిది.
+C: సరే. రెండు కాదు, మూడు ప్యాకెట్లు.
+expect: DAI-MLK AGREED qty=3000 unit=2800 total=8400 decision=yes
+
+## r8e-05 quantity correction with the product named again, English digits | en | ended=true
+# tags: kind=agreed; patterns=quantity_correction; script=latn
+# evidence: VEG-ONI product=u1,u3 qty=u3 price=u2 accept=u3
+# numbers: u1:"2"=qty u2:"45"=unit_price u3:"3"=qty u3:"2"=qty_rejected
+C: Onion 2 kg.
+S: 45 a kilo.
+C: Okay. Onion 3 kg not 2.
+expect: VEG-ONI AGREED qty=3000 unit=4500 total=13500 decision=yes
+
+## r8e-06 Telugu-romanised quantity correction, then the shopkeeper re-totals | te-rom | ended=true
+# tags: kind=agreed; patterns=quantity_correction; script=latn
+# evidence: VEG-TOM product=u1,u3 qty=u3 price=u2,u4 accept=u5
+# numbers: u1:"2"=qty u2:"35"=unit_price u3:"2"=qty_rejected u3:"3"=qty u4:"3"=qty u4:"105"=total_price
+C: Tamata 2 kilo.
+S: Kilo 35.
+C: Tamata 2 kaadu, 3 kilo.
+S: Sare, 3 kilo 105.
+C: Sare.
+expect: VEG-TOM AGREED qty=3000 unit=3500 total=10500 decision=yes
+
+## r8e-07 cash handed over and change due are not prices | hi-rom | ended=true
+# tags: kind=agreed; patterns=change_due; script=latn
+# evidence: SPC-SUG product=u1 qty=u1 price=u2 accept=u3
+# numbers: u1:"2"=qty u2:"44"=unit_price u2:"88"=total_price u3:"100"=payment u4:"12"=change_due
+C: Cheeni 2 kilo.
+S: 44 kilo, 88 hua.
+C: Theek hai, ye lo 100, chhutta dena.
+S: 12 wapas.
+expect: SPC-SUG AGREED qty=2000 unit=4400 total=8800 decision=yes
+
+## r8e-08 Telugu payment with change asked | te | ended=true
+# tags: kind=agreed; patterns=change_due; script=telu
+# evidence: OIL-SUN product=u1 qty=u1 price=u2 accept=u3
+# numbers: u2:"140"=unit_price u3:"200"=payment
+C: నూనె ఒక లీటర్.
+S: లీటర్ 140.
+C: సరే, ఇదిగో 200, చిల్లర ఇవ్వండి.
+expect: OIL-SUN AGREED qty=1000 unit=14000 total=14000 decision=yes
+
+## r8e-09 a duration is not a price | hi-rom | ended=true
+# tags: kind=negotiating; patterns=number_words; script=latn
+# evidence: DAI-PAN product=u1 qty=u1 price=u2
+# numbers: u1:"250"=qty u2:"250"=qty u2:"95"=total_price u3:"10"=time
+C: Paneer 250 gram kitne ka?
+S: 250 gram ka 95.
+C: 10 minute mein aati hoon, rakh ke rakhna.
+expect: DAI-PAN NEGOTIATING qty=250
+
+## r8e-10 product only identified (rule 11) | hi-rom | ended=true
+# tags: kind=pending; patterns=product_named_only; script=latn
+# evidence: OIL-GHE product=u1
+# numbers: -
+C: Bhaiya, ghee hai?
+S: Haan hai.
+C: Achha, baad mein lungi.
+expect: OIL-GHE PENDING decision=no
+
+## r8e-11 quantity stated, no price, no commitment (rule 12) | hi-rom | ended=true
+# tags: kind=negotiating; patterns=price_missing; script=latn
+# evidence: GRN-BAS product=u1 qty=u1
+# numbers: u1:"5"=qty
+C: Basmati 5 kilo milega?
+S: Milega, rate seth ji batayenge, abhi bahar gaye hain.
+C: Theek hai, shaam ko aati hoon.
+expect: GRN-BAS NEGOTIATING qty=5000 decision=no
+
+## r8e-12 quantity stated, no price, no commitment, Telugu script (rule 12) | te | ended=true
+# tags: kind=negotiating; patterns=price_missing; script=telu
+# evidence: SPC-SUG product=u1 qty=u1
+# numbers: u1:"రెండు"=qty
+C: పంచదార రెండు కిలోలు ఉందా?
+S: ఉంది, రేటు ఓనర్ గారు చెప్తారు.
+C: సరే, తర్వాత వస్తాను.
+expect: SPC-SUG NEGOTIATING qty=2000 decision=no
+
+## r8e-13 goods committed by both sides, no price ever quoted (rule 13) | hi-rom | ended=true
+# tags: kind=negotiating; patterns=price_missing; script=latn
+# evidence: PUL-CHA product=u1 qty=u1 accept=u2,u3
+# abstain: PUL-CHA price_missing
+# numbers: u1:"1"=qty
+C: Chana dal 1 kilo bhi de do.
+S: Haan, de deta hoon.
+C: Theek hai.
+expect: PUL-CHA NEGOTIATING qty=1000 decision=yes agreement=not_agreed
+
+## r8e-14 one product accepted, the other's later quote left open (rule 17) | hi-rom | ended=true
+# tags: kind=agreed,negotiating; patterns=multi_product; script=latn
+# evidence: SPC-SUG product=u1,u3 qty=u1 price=u2 accept=u3
+# evidence: SPC-SAL product=u1,u3 qty=u1 price=u4
+# numbers: u1:"1"=qty u1:"1"=qty u2:"44"=unit_price u4:"25"=unit_price
+C: Sugar 1 kilo aur salt 1 kilo.
+S: Sugar 44.
+C: Theek hai sugar. Salt kitne ka?
+S: Salt 25.
+C: Hmm.
+expect: SPC-SUG AGREED qty=1000 unit=4400 total=4400 decision=yes
+expect: SPC-SAL NEGOTIATING qty=1000 decision=yes
+
+## r8e-15 the old price approved after a revision is not acceptance of the new price (rule 17) | hi-rom | ended=true
+# tags: kind=negotiating; patterns=old_price_approval; script=latn
+# evidence: VEG-TOM product=u1 qty=u1 price=u2,u4 accept=u3
+# numbers: u1:"2"=qty u2:"35"=unit_price u4:"40"=unit_price u5:"35"=counter
+C: Tomato 2 kilo.
+S: 35 kilo.
+C: Ok.
+S: Sorry, 40 ho gaya, naya maal.
+C: Pehle wala 35 hi theek hai.
+expect: VEG-TOM NEGOTIATING qty=2000 decision=yes agreement=revised_unaccepted
+
+## r8e-16 English number-word quantity correction | en | ended=true
+# tags: kind=agreed; patterns=quantity_correction,number_words; script=latn
+# evidence: GRN-RIC product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"three"=qty u2:"Fifty-five"=unit_price u3:"Two"=qty u3:"three"=qty_rejected
+C: Rice three kilo please.
+S: Fifty-five a kilo.
+C: Okay. Two kilo, not three.
+expect: GRN-RIC AGREED qty=2000 unit=5500 total=11000 decision=yes
+
+## r8e-17 product correction moves the terms, no transaction for the rejected product (rule 15) | te-rom | ended=true
+# tags: kind=agreed; patterns=product_correction; script=latn
+# evidence: VEG-ONI product=u1 qty=u1 price=u2 accept=u3
+# numbers: u1:"2"=qty u2:"45"=unit_price
+C: Tamata kaadu, ullipaya 2 kilo.
+S: Ullipaya kilo 45.
+C: Sare.
+expect: VEG-ONI AGREED qty=2000 unit=4500 total=9000 decision=yes
+
+## r8e-18 Telugu-script digits quantity correction | te | ended=true
+# tags: kind=agreed; patterns=quantity_correction; script=telu
+# evidence: VEG-TOM product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"2"=qty u2:"30"=unit_price u3:"2"=qty_rejected u3:"3"=qty
+C: టమాటా 2 కిలోలు.
+S: కిలో 30.
+C: 2 కాదు, 3 కిలోలు. సరే.
+expect: VEG-TOM AGREED qty=3000 unit=3000 total=9000 decision=yes
+
+## r8e-19 Devanagari text with digits | hi | ended=true
+# tags: kind=agreed; patterns=quantity_correction; script=deva
+# evidence: VEG-POT product=u1 qty=u3 price=u2 accept=u3
+# numbers: u1:"3"=qty u2:"40"=unit_price u3:"3"=qty_rejected u3:"4"=qty
+C: आलू 3 किलो।
+S: 40 किलो।
+C: ठीक है, 3 नहीं 4 किलो दो।
+expect: VEG-POT AGREED qty=4000 unit=4000 total=16000 decision=yes
+
+## r8e-20 a quantity correction of one product touches neither the other product nor any price | hi-rom | ended=true
+# tags: kind=agreed; patterns=quantity_correction,multi_product; script=latn
+# evidence: VEG-POT product=u1 qty=u1 price=u2 accept=u3
+# evidence: VEG-ONI product=u1,u3 qty=u3 price=u2 accept=u3
+# numbers: u1:"2"=qty u1:"1"=qty u2:"40"=unit_price u2:"45"=unit_price u3:"1"=qty_rejected u3:"2"=qty
+C: Aloo 2 kilo aur pyaaz 1 kilo.
+S: Aloo 40, pyaaz 45.
+C: Theek hai. Pyaaz 1 nahi, 2 kilo.
+expect: VEG-POT AGREED qty=2000 unit=4000 total=8000 decision=yes
+expect: VEG-ONI AGREED qty=2000 unit=4500 total=9000 decision=yes
+
+## r8e-21 English change due | en | ended=true
+# tags: kind=agreed; patterns=change_due; script=latn
+# evidence: BAK-BRD product=u1 qty=u1 price=u2 accept=u3
+# numbers: u2:"Forty-five"=unit_price u3:"100"=payment u4:"55"=change_due
+C: One bread.
+S: Forty-five.
+C: Okay, here is 100.
+S: 55 change.
+expect: BAK-BRD AGREED qty=1000 unit=4500 total=4500 decision=yes
+
+## r8e-22 quantity correction before any price, live: no price is invented | hi-rom | ended=false
+# tags: kind=negotiating; patterns=quantity_correction,number_words; script=latn
+# evidence: DAI-MLK product=u1 qty=u1
+# numbers: u1:"do"=qty_rejected u1:"teen"=qty
+C: Bhaiya doodh do nahi, teen packet dena.
+expect: DAI-MLK NEGOTIATING qty=3000 decision=no
+
+## r8e-23 the agreed terms restated with the product are the same sale | en | ended=true
+# tags: kind=agreed; patterns=duplicate; script=latn
+# evidence: VEG-ONI product=u1,u5 qty=u3 price=u4 accept=u4,u5
+# numbers: u2:"Forty-five"=unit_price u3:"two"=qty u3:"Forty-two"=counter u4:"forty-two"=unit_price u5:"forty-two"=unit_price u5:"two"=qty
+C: Onions how much?
+S: Forty-five per kilo.
+C: Give two kilo. Forty-two possible?
+S: Okay, forty-two for you.
+C: Fine, forty-two, two kilo onions.
+expect: VEG-ONI AGREED qty=2000 unit=4200 total=8400 decision=yes
