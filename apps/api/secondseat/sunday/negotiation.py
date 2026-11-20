@@ -2718,6 +2718,27 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                             groups.append((run + [k], _paise(i.price)))
                             i.price = None
                 run = []
+            # Round 8: item prices followed in the SAME turn by one price for "both" / "together" / "kalipi" ("Bread
+            # forty-five, eggs forty-eight... take both for ninety", "Pasupu 35, karam 45. Rendu kalipi 75 ki istha"):
+            # the last price is one combined offer for the products of the turn (a bundle, split never invented); each
+            # product keeps its own item price. Accepting the combined price never agrees a single product.
+            lk = pcs[-1]
+            li = infos[lk]
+            if (not groups and eff != "unknown" and li.price is not None and li.prev_at is not None
+                    and li.price_at is not None and not li.per_unit and li.unclear is None
+                    and all(infos[k].price is not None or k == lk for k in pcs)
+                    and any(x.val is None and (x.text in (_SHARED_TWO | _TOGETHER) or x.text == "rendu_both")
+                            for x in clauses[lk].toks[li.prev_at + 1:li.price_at + 1])):
+                ids = {clauses[k].item.product_id for k in pcs}
+                if len(ids) >= 2 and not (ids and len(ids) != 2 and not (words & _TOGETHER)):
+                    total = _paise(li.price)
+                    li.relabel(li.price_at, "price")
+                    li.price, li.per_unit = li.prev_price
+                    li.price_at = li.prev_at
+                    li.accept = None
+                    for k in pcs:
+                        grp_of[k] = 0
+                    groups.append((list(pcs), total))
         grp_ts: list[list[_T]] = [[] for _ in groups]
         listed: list[_T] = []
 

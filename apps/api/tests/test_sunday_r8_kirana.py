@@ -221,3 +221,26 @@ def test_dev_revisions_without_a_cue():
     for f, cid in (("dev18", "d18-n36"), ("dev16", "d16-36")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 5: "both for N" after item prices
+@pytest.mark.parametrize("turns", [
+    # engineer-written: English, Hindi-romanised, Telugu-romanised
+    [("C", "Sugar one kilo and salt one kilo."), ("S", "Sugar forty-four, salt twenty-five... both for sixty-five."),
+     ("C", "Sixty-five, done.")],
+    [("C", "Ek chai patti aur ek sabun."), ("S", "Chai patti 120, sabun 35, dono milake 150."), ("C", "Theek hai.")],
+    [("C", "Pasupu oka packet, karam oka packet."), ("S", "Pasupu 35, karam 45, rendu kalipi 75."), ("C", "Sare.")],
+])
+def test_combined_price_after_item_prices_never_agrees_one_product(turns):
+    a = run(turns)
+    assert len(a.transactions) == 2
+    for t in a.transactions:
+        assert t.state == "NEGOTIATING" and t.agreed_price_paise is None and t.needs_decision and t.bundle_id
+    combined = [r for r in a.number_roles if r.utterance_id == 2][-1]
+    assert combined.role == "total_price" and combined.product_id is None
+
+
+def test_dev_combined_prices():
+    for f, cid in (("dev18", "d18-n16"), ("dev16", "d16-11")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
