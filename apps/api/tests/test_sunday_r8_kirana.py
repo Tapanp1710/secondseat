@@ -481,3 +481,30 @@ def test_product_correction_opens_no_line_for_the_rejected_product(turns, sku):
 def test_dev19_product_correction():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev19.txt") if c.id == "d19-n07"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 15: live contested price, interrupted
+@pytest.mark.parametrize("turns", [
+    # engineer-written: the haggle is interrupted (phone / someone else / trailing "hmm") with no new price
+    [("C", "Paneer 250 gram?"), ("S", "95."), ("C", "90 kar do."), ("S", "92."), ("C", "[phone rings] Haan bolo...")],
+    [("C", "Rendu kilo ullipaya."), ("S", "Kilo 45."), ("C", "40 ki ivvandi."), ("S", "42."), ("C", "Hmm.")],
+    [("C", "One kilo detergent."), ("S", "One ten."), ("C", "Hundred?"), ("S", "One-oh-five."), ("C", "Hmm, let me see.")],
+])
+def test_live_contested_price_interrupted_asks_for_a_not_agreed_decision(turns):
+    (t,) = run(turns, ended=False).transactions
+    assert t.state == "NEGOTIATING" and t.needs_decision and t.agreement == "not_agreed" and t.agreed_price_paise is None
+
+
+def test_live_haggle_still_going_asks_nothing_yet():
+    # the older convention (en-14, hi-14, tr-13): the latest turn put a new price on the table
+    (t,) = run([("C", "1 kg paneer"), ("S", "380 rupees"), ("C", "350?"), ("S", "No, 380 only")], ended=False).transactions
+    assert t.state == "NEGOTIATING" and not t.needs_decision
+    (t,) = run([("C", "1 kg paneer"), ("S", "380 rupees")], ended=False).transactions
+    assert not t.needs_decision
+
+
+def test_dev_live_contested():
+    for f, cid in (("dev15", "dev15n24"), ("dev15", "dev15n39"), ("dev16", "d16-06"), ("dev16", "d16-31"),
+                   ("dev19", "d19-n15")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid

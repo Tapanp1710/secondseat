@@ -1318,7 +1318,8 @@ def _accept_after_aside(text) -> bool:
         return False
     for m in _BRACKET_RE.finditer(text):
         low = _fold(m.group(0).lower())  # (nukta folded: "फ़ोन" = "फोन")
-        if (_PHONE_RE.search(low) and not _PHONE_EVENT_RE.search(low)) or _ASIDE_RE.search(low):
+        # (a ringing phone too: "[phone rings] Haan bolo..." answers the phone)
+        if _PHONE_RE.search(low) or _ASIDE_RE.search(low):
             pre = " ".join(_normalise(_BRACKET_RE.sub(" ", text[:m.start()])))
             post_toks = _merge_numbers(_normalise(_BRACKET_RE.sub(" ", text[m.end():])))
             post = " ".join(x.text for x in post_toks)
@@ -2144,7 +2145,7 @@ def _try_accept(t: _T, eff: str, uid: int, price: int | None, basis: str) -> boo
 # --------------------------------------------------------------------------- #
 # Finalisation
 # --------------------------------------------------------------------------- #
-def _finalise(t: _T, ended: bool) -> Txn:
+def _finalise(t: _T, ended: bool, last_uid: int | None = None) -> Txn:
     notes = list(t.notes)
     uncertain = False
     pen = 0.0
@@ -2245,6 +2246,15 @@ def _finalise(t: _T, ended: bool) -> Txn:
     if t.checks and t.state in _OPEN:
         needs = True
         notes.extend(t.checks)
+    # Round 8: a live negotiation whose price is contested (the customer countered or asked for less and the shopkeeper
+    # answered with a price, or both parties put prices on the table) and that nobody has accepted is a "Not agreed"
+    # pending decision even before the conversation ends (owner decision 1); an uncontested live quote is not, and
+    # neither is a haggle whose latest turn put a new price on the table (still going on: "350?" / "No, 380 only").
+    by_ = {o.eff for o in t.offers if o.eff in _ROLES and not o.rejected} | {o.eff for o in t.offers if o.eff in _ROLES}
+    if (not ended and t.state == "NEGOTIATING" and t.offers and t.offers[-1].uid != last_uid and (len(by_) == 2 or (
+            "customer asked for a discount; no new price was stated" in t.notes and "shopkeeper" in by_))):
+        needs = True
+        notes.append("the price was contested and not agreed")
     if t.by_unknown and t.state == "NEGOTIATING" and (t.offers or (bnd and bnd.offers)):
         needs = True
         notes.append("the product was asked for by an unidentified speaker; a price was quoted but not agreed")
@@ -3490,7 +3500,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
     # ``unresolved``)
     known = {x.id for x in utterances or [] if _role(x) in _ROLES}
     txns = [t for t in txns if not (t.by_unknown and t.state == "PENDING" and not (set(t.evidence) & known))]
-    finals = [_finalise(t, ended) for t in txns]
+    last_uid = max((x.id for x in utterances or [] if isinstance(getattr(x, "id", None), int)), default=None)
+    finals = [_finalise(t, ended, last_uid) for t in txns]
     roles = _number_roles(num_log, txns, bundles_all)
 
     if not spoke:
