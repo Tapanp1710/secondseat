@@ -441,3 +441,25 @@ def test_bulk_condition_price_never_agreed_for_the_quantity_asked(turns, qty, un
 def test_dev18_bulk_rate_not_taken():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev18.txt") if c.id == "d18-n34"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 13: a product asked by a bystander
+def test_product_asked_only_by_an_unidentified_voice_is_no_line_and_takes_no_terms():
+    # engineer-written (Hindi-romanised)
+    a = run([("C", "Chawal 10 kilo ka bag?"), ("S", "Kilo 55, bag 540."), ("U0.3", "Bhaiya, cheeni kitne ki?"),
+             ("S", "Ek minute. Bag 540."), ("C", "530 kar do."), ("S", "Chalo 530."), ("C", "Theek hai.")])
+    assert [(t.product_id, t.state) for t in a.transactions] == [(SKU["GRN-RIC"], "AGREED")]
+    assert any("unidentified" in x["reason"] for x in a.unresolved)
+
+
+def test_product_asked_by_a_bystander_and_priced_asks_for_a_decision():
+    a = run([("C", "One tray eggs."), ("S", "Forty-eight."), ("C", "Okay."), ("U0.5", "Bread how much?"),
+             ("S", "Bread forty-five.")])
+    brd = [t for t in a.transactions if t.product_id == SKU["BAK-BRD"]][0]
+    assert brd.state == "NEGOTIATING" and brd.needs_decision
+
+
+def test_dev_bystander_products():
+    for f, cid in (("dev19", "d19-n27"), ("dev18", "d18-n28"), ("dev16", "d16-29")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid

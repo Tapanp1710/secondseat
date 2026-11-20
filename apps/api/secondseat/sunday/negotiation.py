@@ -1348,6 +1348,11 @@ def _non_goods_object(toks: list, cm_start: int, cm_end: int) -> bool:
     return any(toks[k].val is None and toks[k].text in _NON_GOODS for k in before + after)
 
 
+# Round 8: a hold phrase that opens a turn ("okka nimisham", "ek minute", "one minute", "ruko")
+_HOLD_RE = re.compile(r"(ek minute|ek min|one minute|one min|just a minute|ek second|one sec|one second|hold on|"
+                      r"oka nimisham|okka nimisham|ruko|rukiye|aagandi|aagu)\b")
+
+
 _WALA = {"wala", "wali", "wale", "vala", "vali", "vale", "valla", "vaallu"}
 _PERSON = {"uncle", "aunty", "auntie", "bhaiya", "bhai", "didi", "aadmi", "ladka", "ladki", "dukan", "dukaan", "shop",
            "seth", "sethji", "anna", "akka", "amma", "garu", "kottu", "customer", "log", "sahab", "saab", "ji"}
@@ -1958,6 +1963,7 @@ class _T:
     rev_from: int = 0  # index of the first offer made after the latest price revision (older offers were withdrawn)
     # Round 8 (R8.1 rules 12/13): the identified parties who said yes to the goods while no price was on the table
     commit: set = field(default_factory=set)
+    by_unknown: bool = False  # Round 8: first named by an unidentified voice (maybe a bystander, not the customer)
     price_unclear: bool = False  # Round 8: a price was said for it but as two alternatives ("fifty or sixty")
 
     def check(self, s: str) -> None:
@@ -2239,6 +2245,9 @@ def _finalise(t: _T, ended: bool) -> Txn:
     if t.checks and t.state in _OPEN:
         needs = True
         notes.extend(t.checks)
+    if t.by_unknown and t.state == "NEGOTIATING" and (t.offers or (bnd and bnd.offers)):
+        needs = True
+        notes.append("the product was asked for by an unidentified speaker; a price was quoted but not agreed")
     if t.deferred and t.state == "NEGOTIATING":
         notes.append("customer deferred the decision; the price on the table was not agreed")
     if t.reopened and t.state == "NEGOTIATING":
@@ -2994,6 +3003,12 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     counts[pid] = counts.get(pid, 0) + 1
                     t = _T(item=clause.item, key=f"{pid}:{counts[pid]}")
                     txns.append(t)
+                    if _role(u) == "unknown":
+                        # Round 8: a product first asked about by an unidentified voice is recorded for a human; it gets a
+                        # line only if a known party takes it up (and then asks for a decision, never silently agreed)
+                        t.by_unknown = True
+                        unresolved.append({"utterance_id": uid, "text": text[:120],
+                                           "reason": "a product asked about by an unidentified speaker"})
                 if k in grp_of:
                     grp_ts[grp_of[k]].append(t)
                 if t not in listed:
@@ -3025,6 +3040,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     last_t.ev(uid)
                     continue
                 t = latest_open()
+                skip_unknown = (role == "customer" or (role in _ROLES and bool(_HOLD_RE.match(joined)))) and any(
+                    x.state in _OPEN and not x.by_unknown for x in txns)
+                if t is not None and t.by_unknown and skip_unknown:
+                    # Round 8: "Okka nimisham amma. Bag 1300." -- the shopkeeper puts the unidentified voice's question on
+                    # hold ("one minute") and goes on with the customer: the numbers are not for the product that voice
+                    # asked about, but for the customer's own open product
+                    t = next(x for x in reversed(touched) if x.state in _OPEN and not x.by_unknown)
+                elif t is not None and t.by_unknown and role == "customer":
+                    t = None  # the customer's product-less words are never about the product a bystander asked for
                 if t is None and info.qty_corr and not (info.cancel or info.oos or info.unclear or info.demo):
                     # Round 8 (R8.1 rule 15): a product-less quantity correction after an agreement ("2 kaadu, 3 kilo")
                     # corrects the one agreed sale; with several agreed sales it is not guessed (unresolved)
@@ -3142,6 +3166,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     # or one open negotiation, or one bundle). Several or none: never guessed, recorded as unresolved.
                     ctx: list = []
                     for x in txns:
+                        if skip_unknown and x.by_unknown:
+                            continue  # (Round 8: not the bystander's product, see above)
                         if x.state == "AGREED" or x.state in _OPEN:
                             g = x.bundle if (x.bundle is not None and x.bundle.status != "cancelled") else x
                             if not any(g is y for y in ctx):
@@ -3451,6 +3477,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                         x.state = "NEGOTIATING"
                 last_decisive = eff
 
+    # Round 8: a product only an unidentified voice asked about, never taken up by a known party, is no line (it stays in
+    # ``unresolved``)
+    known = {x.id for x in utterances or [] if _role(x) in _ROLES}
+    txns = [t for t in txns if not (t.by_unknown and t.state == "PENDING" and not (set(t.evidence) & known))]
     finals = [_finalise(t, ended) for t in txns]
     roles = _number_roles(num_log, txns, bundles_all)
 
