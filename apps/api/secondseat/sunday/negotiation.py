@@ -2145,7 +2145,7 @@ def _try_accept(t: _T, eff: str, uid: int, price: int | None, basis: str) -> boo
 # --------------------------------------------------------------------------- #
 # Finalisation
 # --------------------------------------------------------------------------- #
-def _finalise(t: _T, ended: bool, last_uid: int | None = None) -> Txn:
+def _finalise(t: _T, ended: bool, last_uid: int | None = None, last_marked: bool = False) -> Txn:
     notes = list(t.notes)
     uncertain = False
     pen = 0.0
@@ -2251,8 +2251,13 @@ def _finalise(t: _T, ended: bool, last_uid: int | None = None) -> Txn:
     # pending decision even before the conversation ends (owner decision 1); an uncontested live quote is not, and
     # neither is a haggle whose latest turn put a new price on the table (still going on: "350?" / "No, 380 only").
     by_ = {o.eff for o in t.offers if o.eff in _ROLES and not o.rejected} | {o.eff for o in t.offers if o.eff in _ROLES}
-    if (not ended and t.state == "NEGOTIATING" and t.offers and t.offers[-1].uid != last_uid and (len(by_) == 2 or (
-            "customer asked for a discount; no new price was stated" in t.notes and "shopkeeper" in by_))):
+    # ("contested" = offers from both parties -- at least three (a full counter round), or two followed by an annotated
+    # interruption ("[phone]") -- or a discount request the shopkeeper answered followed by such an interruption; one
+    # offer each and a "hmm" is not yet a stall)
+    if (not ended and t.state == "NEGOTIATING" and t.offers and t.offers[-1].uid != last_uid and (
+            (len(by_) == 2 and (len(t.offers) >= 3 or last_marked)) or (
+            "customer asked for a discount; no new price was stated" in t.notes and "shopkeeper" in by_
+            and last_marked))):
         needs = True
         notes.append("the price was contested and not agreed")
     if t.by_unknown and t.state == "NEGOTIATING" and (t.offers or (bnd and bnd.offers)):
@@ -3501,7 +3506,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
     known = {x.id for x in utterances or [] if _role(x) in _ROLES}
     txns = [t for t in txns if not (t.by_unknown and t.state == "PENDING" and not (set(t.evidence) & known))]
     last_uid = max((x.id for x in utterances or [] if isinstance(getattr(x, "id", None), int)), default=None)
-    finals = [_finalise(t, ended, last_uid) for t in txns]
+    last_u = next((x for x in utterances or [] if getattr(x, "id", None) == last_uid), None)
+    last_marked = bool(last_u is not None and isinstance(last_u.text, str) and _BRACKET_RE.search(last_u.text))
+    finals = [_finalise(t, ended, last_uid, last_marked) for t in txns]
     roles = _number_roles(num_log, txns, bundles_all)
 
     if not spoke:
