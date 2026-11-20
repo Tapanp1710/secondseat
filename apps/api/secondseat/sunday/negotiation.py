@@ -2764,7 +2764,18 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         if (role == "customer" and (not _LEAVE_RE.search(joined) or _CUST_LATER_RE.search(joined)) and (_CUST_THINK_RE.search(joined) or (
                 _CUST_LATER_RE.search(joined) and not any(i.accept for i in infos)))
                 and all(i.price is None and i.qty is None for i in infos)):
+            # Round 8: the same turn may decline another product by name ("Chai patti baad mein dekhenge. Aur surf rehne
+            # do"): that product is declined (an agreed one is withdrawn, same transaction); only the rest is deferred
+            declined = {c.item.product_id for c, i in zip(clauses, infos) if c.item is not None and i.cancel}
+            for pid_ in declined:
+                ag_ = next((x for x in reversed(txns) if x.item.product_id == pid_ and x.state == "AGREED"), None)
+                if ag_ is not None:
+                    withdraw(ag_, eff, uid)
+                elif open_for(pid_) is not None:
+                    cancel(open_for(pid_), eff, "customer_declined", None, uid, only=True)
             for x in txns:
+                if x.item.product_id in declined:
+                    continue
                 if x.state in _OPEN and (x.offers or (x.bundle is not None and x.bundle.offers)):
                     x.deferred = True
                     x.ev(uid)

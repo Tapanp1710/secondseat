@@ -409,3 +409,19 @@ def test_dev_non_goods():
     for f, cid in (("dev19", "d19-n19"), ("dev19", "d19-n28")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 11: deferral + decline in one turn
+def test_deferring_one_product_while_declining_another():
+    # engineer-written (Hindi-romanised)
+    a = run([("C", "Ek sabun aur ek kilo surf."), ("S", "Sabun 35, surf 110."), ("C", "Theek hai."),
+             ("C", "Surf baad mein dekhenge. Aur sabun rehne do, ghar pe hai.")])
+    st = {t.product_id: t for t in a.transactions}
+    assert st[SKU["HOU-SOP"]].state == "CANCELLED" and st[SKU["HOU-SOP"]].cancel_reason == "customer_withdrew"
+    assert st[SKU["HOU-DET"]].state == "AGREED"  # agreed earlier; a deferral never undoes an agreement
+    assert len(a.transactions) == 2
+
+
+def test_dev16_deferral_and_decline():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-16"]
+    assert not evaluate(c)
