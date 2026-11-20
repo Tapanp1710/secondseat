@@ -171,3 +171,28 @@ def test_dev19_aloo_3_kaadu_4_kilo():
     assert not evaluate(c)
     a = _case_analysis(c)
     assert not [r for r in a.number_roles if r.utterance_id == 5 and r.role in PRICE_ROLES and r.value == "3"]
+
+
+# --------------------------------------------------------------------------- step 3: restated agreed terms = same sale
+def test_agreed_terms_restated_with_the_product_are_the_same_sale():
+    # engineer-written (the d18-n01 pattern in other words)
+    a = run([("C", "Onions how much?"), ("S", "Forty-five per kilo."), ("C", "Give two kilo. Forty-two possible?"),
+             ("S", "Okay, forty-two for you."), ("C", "Fine, forty-two, two kilo onions.")])
+    assert [(t.state, t.qty_milli, t.agreed_price_paise) for t in a.transactions] == [("AGREED", 2000, 4200)]
+    # "one more" still asks for more: a new transaction
+    a = run([("C", "Onion 2 kilo."), ("S", "45 kilo."), ("C", "Ok."), ("C", "Aur ek onion 2 kilo, 45 wala.")])
+    assert len(a.transactions) == 2
+
+
+def test_product_less_restatement_confirms_the_sale_just_agreed_not_the_open_product():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev19.txt") if c.id == "d19-n29"]
+    a = _case_analysis(c)
+    oni = [t for t in a.transactions if t.product_id == SKU["VEG-ONI"]][0]
+    assert all(o.utterance_id != 6 for o in oni.offers) and oni.qty_milli == 2000
+    r6 = [r for r in a.number_roles if r.utterance_id == 6]
+    assert [(r.text, r.role, r.product_id) for r in r6] == [("4", "qty", SKU["VEG-POT"]), ("38", "unit_price", SKU["VEG-POT"])]
+
+
+def test_dev18_onions_restated_terms():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev18.txt") if c.id == "d18-n01"]
+    assert not evaluate(c)

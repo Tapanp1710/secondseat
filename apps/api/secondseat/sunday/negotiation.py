@@ -1959,6 +1959,12 @@ def _same_price(o: _O, price: int, basis: str, qty: int | None) -> bool:
     return a is not None and b is not None and a == b
 
 
+def _restates(o: _O, price: int, qty: int | None) -> bool:
+    """Round 8: ``price`` is the offer ``o`` said again (the same amount, or the same per-unit price / the same total for
+    the quantity ``qty``)."""
+    return o.price == price or _same_price(o, price, "per_unit", qty) or _same_price(o, price, "total", qty)
+
+
 def _standing(t: _T) -> int | None:
     """The latest offer not rejected. Once a counteroffer is refused ("40" / "35?" / "nahi"), the refusing party's own
     earlier offer is what stands again, so a following "ok" accepts it."""
@@ -2770,6 +2776,18 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     continue
                 same_qty = (info.qty is not None and info.price is None and ct is not None and ct.qty is not None
                             and _to_milli(info.qty[0], info.qty[1], ct.item.unit)[0] == ct.qty)
+                # Round 8: the agreed terms restated with the product ("Fine, forty-two, pack two kilo onions" after
+                # forty-two was agreed for two kilo): the same price (per unit or as the total for the agreed quantity)
+                # and no other quantity is the same sale, never a second transaction
+                same_terms = (ct is not None and ct.state == "AGREED" and ct.agreed_idx is not None
+                              and info.price is not None and not info.unclear
+                              and (info.qty is None or (ct.qty is not None and _to_milli(
+                                  info.qty[0], info.qty[1], ct.item.unit)[0] == ct.qty))
+                              and _restates(ct.offers[ct.agreed_idx], _paise(info.price), ct.qty))
+                if (same_terms and k not in grp_of and not (info.cancel or info.oos or info.reject or info.discount)
+                        and not any(x.text in _MORE_WORDS for x in clause.toks)):
+                    ct.ev(uid)
+                    continue
                 if (ct is not None and ct.state == "AGREED" and (not has_num or same_qty) and k not in grp_of
                         and not (info.cancel or info.oos or info.reject or info.discount or info.unclear)
                         and not any(x.text in _MORE_WORDS for x in clause.toks)):
@@ -2808,6 +2826,21 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 if k in dist_k:
                     t.note("one quantity was said for several products (each)")
             else:
+                last_t = touched[-1] if touched else None
+                if (last_t is not None and last_t.state == "AGREED" and last_t.agreed_idx is not None and has_num
+                        and eff != "unknown" and len(clauses) == 1
+                        and (info.price is None or _restates(last_t.offers[last_t.agreed_idx], _paise(info.price),
+                                                             last_t.qty))
+                        and (info.qty is None or (last_t.qty is not None and _to_milli(
+                            info.qty[0], info.qty[1], last_t.item.unit)[0] == last_t.qty))
+                        and not (info.cancel or info.oos or info.reject or info.unclear or info.discount or info.demo
+                                 or info.corr or info.earlier or info.revise or info.qty_corr)
+                        and not _unknown_product(clause.toks)):
+                    # Round 8: a product-less turn that restates the terms of the sale just agreed ("Haan 4 kilo, 38
+                    # wala" right after potatoes were settled at 4 kilo for 38) confirms THAT sale; it is never an offer
+                    # for another product still open
+                    last_t.ev(uid)
+                    continue
                 t = latest_open()
                 if t is None and info.qty_corr and not (info.cancel or info.oos or info.unclear or info.demo):
                     # Round 8 (R8.1 rule 15): a product-less quantity correction after an agreement ("2 kaadu, 3 kilo")
