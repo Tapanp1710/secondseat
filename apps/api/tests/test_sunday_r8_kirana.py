@@ -350,3 +350,36 @@ def test_engineer_set_number_roles():
     assert len(ENG) >= 23 and sum(len(v) for v in NUMS.values()) >= 80
     mism = [f"{c.id} {e}" for c in ENG for e in role_mismatches(c)]
     assert len(mism) <= 1, mism  # r8e-07 u2 "44 kilo, 88 hua": the engine takes the total 88 and leaves 44 unclear
+
+
+def test_rule13_an_order_acknowledged_by_the_shopkeeper_is_committed():
+    # engineer-written: an order (not a question) + the shopkeeper's "accha" commits both; an unclear price asks too
+    (t,) = run([("C", "Teen kilo atta dena."), ("S", "Accha."), ("C", "Kitne ka hua?")]).transactions
+    assert (t.state, t.qty_milli, t.needs_decision, t.offers) == ("NEGOTIATING", 3000, True, [])
+    (t,) = run([("C", "1 kg potatoes"), ("S", "pachaas ya saath, jo bhi"), ("C", "ok")]).transactions
+    assert t.needs_decision and t.offers == []
+
+
+# --------------------------------------------------------------------------- step 9: a yes said into the phone
+@pytest.mark.parametrize("turns", [
+    # engineer-written: Telugu-romanised and Devanagari phone asides
+    [("C", "Pachimirchi paavu kilo."), ("S", "Paavu kilo iruvai."), ("C", "(phone lo) Haa amma... sare sare, vastunna.")],
+    [("C", "दो किलो चीनी।"), ("S", "चवालीस किलो।"), ("C", "(फ़ोन पर) हाँ हाँ, ठीक है, आ रही हूँ।")],
+])
+def test_yes_said_during_a_phone_call_accepts_nothing(turns):
+    (t,) = run(turns).transactions
+    assert t.state == "NEGOTIATING" and t.needs_decision and t.agreed_price_paise is None
+    # (the Devanagari aside ends at the danda and is dropped as phone talk already; the Telugu one continues after the
+    # pause, so its "sare" needs the phone rule and is flagged)
+    assert "फ़ोन" in turns[-1][1] or any("phone" in x for x in t.uncertainty)
+
+
+def test_yes_back_at_the_counter_with_the_price_still_accepts():
+    (t,) = run([("C", "One bread."), ("S", "Bread forty-five."),
+                ("C", "[on phone] wait wait... forty-five? Okay, give.")]).transactions
+    assert (t.state, t.agreed_price_paise) == ("AGREED", 4500)
+
+
+def test_dev16_phone_sare():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-20"]
+    assert not evaluate(c)

@@ -558,7 +558,9 @@ _CUST_LATER_RE = re.compile(
 # Round 8 (R8.1 rule 13): the shopkeeper committing to hand the goods over ("chana bhi de deta hoon", "I'll give",
 # "ఇస్తాను"): a commitment to the goods, never an acceptance of any price
 _GIVE_RE = re.compile(r"\b(de deta|de deti|de dunga|de dungi|de denge|deta hoon|deti hoon|dunga|dungi|i ll give|"
-                      r"i will give|will give|istanu|isthanu|istha|ista|ichhesta|ichestha|ichhestanu|ichestanu)\b")
+                      r"i will give|will give|istanu|isthanu|istha|ista|ichhesta|ichestha|ichhestanu|ichestanu|"
+                      # an acknowledgement of an order ("do kilo chawal" / "accha"), never of a price
+                      r"accha|achha|acha|achchha)\b")
 _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|abhi nahin)\b")
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
@@ -1298,6 +1300,24 @@ _INAUDIBLE_RE = re.compile(r"\[[^\]]*(inaudible|unclear|garbled|unintelligible|�
                            re.IGNORECASE)
 
 
+def _accept_after_aside(text) -> bool:
+    """Round 8: the turn carries a phone / talking-to-someone-else annotation and an acceptance word follows it while
+    none precedes it ("(phone lo) haa amma... sare sare, vachestunna"). An "ok" said before the marker was said to the
+    counter and still counts."""
+    if not isinstance(text, str):
+        return False
+    for m in _BRACKET_RE.finditer(text):
+        low = _fold(m.group(0).lower())  # (nukta folded: "फ़ोन" = "फोन")
+        if (_PHONE_RE.search(low) and not _PHONE_EVENT_RE.search(low)) or _ASIDE_RE.search(low):
+            pre = " ".join(_normalise(_BRACKET_RE.sub(" ", text[:m.start()])))
+            post_toks = _merge_numbers(_normalise(_BRACKET_RE.sub(" ", text[m.end():])))
+            post = " ".join(x.text for x in post_toks)
+            # an "ok" that repeats the price ("[on phone] wait... forty-five? Okay, give") is back at the counter
+            return not (_STRONG_RE.search(pre) or _WEAK_RE.search(pre)) and not any(
+                x.val is not None for x in post_toks) and bool(_STRONG_RE.search(post) or _WEAK_RE.search(post))
+    return False
+
+
 _WALA = {"wala", "wali", "wale", "vala", "vali", "vale", "valla", "vaallu"}
 _PERSON = {"uncle", "aunty", "auntie", "bhaiya", "bhai", "didi", "aadmi", "ladka", "ladki", "dukan", "dukaan", "shop",
            "seth", "sethji", "anna", "akka", "amma", "garu", "kottu", "customer", "log", "sahab", "saab", "ji"}
@@ -1900,6 +1920,7 @@ class _T:
     rev_from: int = 0  # index of the first offer made after the latest price revision (older offers were withdrawn)
     # Round 8 (R8.1 rules 12/13): the identified parties who said yes to the goods while no price was on the table
     commit: set = field(default_factory=set)
+    price_unclear: bool = False  # Round 8: a price was said for it but as two alternatives ("fifty or sixty")
 
     def check(self, s: str) -> None:
         if s not in self.checks:
@@ -2168,7 +2189,7 @@ def _finalise(t: _T, ended: bool) -> Txn:
     # Round 8 (R8.1 rules 12/13): a quantity with no price ever quoted asks for a decision only when BOTH parties
     # committed to the goods ("chana bhi de do" / "haan, de deta hoon"): the owner must set the price (never zero, never
     # the list price, never agreed). An inquiry with a quantity and no commitment leaves nothing to approve.
-    priced = bool(t.offers or (bnd and bnd.offers))
+    priced = bool(t.offers or (bnd and bnd.offers) or t.price_unclear)
     committed = {"customer", "shopkeeper"} <= t.commit
     if t.state == "NEGOTIATING" and not priced and committed:
         notes.append("goods committed by both sides but no price was stated; the owner must set the price")
@@ -2521,6 +2542,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         clauses = _split_clauses(toks, mentions, _sentence_breaks(text, toks))
         infos = [_scan(c.toks, c.prod_starts, c.prod_ends) for c in clauses]
         num_log.append((u, clauses, infos))
+        if any(i.accept for i in infos) and _accept_after_aside(u.text):
+            # Round 8: the "ok" was said after a marker that the speaker is on the phone / talking to someone else
+            # ("(phone lo) Haa amma cheppu... sare sare, vachestunna"): it is not said to the counter, so it accepts
+            # nothing; the product under discussion asks for the owner's decision instead
+            for i in infos:
+                i.accept = None
+            lo = latest_open()
+            if lo is not None and (lo.offers or (lo.bundle is not None and lo.bundle.offers)):
+                lo.check("a yes was said during a phone call or to someone else; confirm it with the customer")
         if _CUT_OFF_RE.search(text) and any(i.accept for i in infos):
             # the turn breaks off mid-word ("theek... nah—"): what followed the "ok" was never heard, so it is not an
             # acceptance (missing speech is never filled in); the product under discussion asks for a decision instead
@@ -3223,6 +3253,11 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
 
             if info.unclear:
                 t.note(f"{info.unclear} unclear: two alternatives were mentioned, none confirmed")
+                t.price_unclear = t.price_unclear or info.unclear == "price"
+            if (role == "customer" and eff == "customer" and clause.item is not None and info.qty is not None
+                    and not t.offers and t.bundle is None and not (info.reject or info.cancel or info.oos)
+                    and not str(getattr(u, "text", "")).rstrip().endswith("?")):
+                t.commit.add(eff)  # Round 8: an order with a quantity ("do kilo chawal"), not a question, commits to it
             if info.discount and info.price is None and role != "shopkeeper":
                 t.note("customer asked for a discount; no new price was stated")
 
