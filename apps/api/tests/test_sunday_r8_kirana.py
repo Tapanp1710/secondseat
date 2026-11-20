@@ -425,3 +425,19 @@ def test_deferring_one_product_while_declining_another():
 def test_dev16_deferral_and_decline():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-16"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 12: a bulk price is for its own quantity
+@pytest.mark.parametrize("turns,qty,unit", [
+    # engineer-written: Hindi-romanised and English; the customer keeps the quantity asked
+    ([("C", "Cheeni 2 kilo."), ("S", "44 kilo. 5 kilo loge to 42."), ("C", "Nahi, 2 kilo hi. Theek hai.")], 2000, 4400),
+    ([("C", "Rice three kilo."), ("S", "55 a kilo, if you take 10 kilo 52."), ("C", "Okay, three kilo only.")], 3000, 5500),
+])
+def test_bulk_condition_price_never_agreed_for_the_quantity_asked(turns, qty, unit):
+    (t,) = run(turns).transactions
+    assert (t.state, t.qty_milli, t.agreed_price_paise) == ("AGREED", qty, unit)
+
+
+def test_dev18_bulk_rate_not_taken():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev18.txt") if c.id == "d18-n34"]
+    assert not evaluate(c)

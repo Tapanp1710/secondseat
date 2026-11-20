@@ -474,6 +474,10 @@ _DIST_NEXT = {"ivvandi", "ivvu", "ivvandee", "de", "do", "dena", "dedo", "dijiye
 _PAST_WORDS = {"was", "were", "tha", "thi", "old", "purana", "purani", "earlier", "pehle", "previous", "undedi", "undi"}
 _NOW_WORDS = {"now", "ab", "abhi", "ippudu", "ipudu", "today", "aaj"}
 _COST_TAIL = {"hai", "hain", "he", "padega", "padta", "lagega", "milega", "pada", "tha", ",", "?", "ek", "only", "bas"}
+# Round 8: the quantity just said is the condition of a (bulk) price: "5 kilo lete ho toh 42", "ఐదు కిలోలు తీసుకుంటే 42",
+# "if you take 5 kg"
+_COND_AFTER = {"teesukunte", "teeskunte", "tisukunte", "theesukunte", "konte", "kontey", "lete", "loge", "logi", "lenge",
+               "lijiye", "lo", "take", "taking", "buy"}
 _DO_PRICE_POST = {"mein", "me", "men", "mai", "ka", "ki", "ke", "main"}
 _DO_VERB_PREV = {"rehne", "rahne", "chhod", "chod", "jaane", "jane", "hone", "taul", "tol", "dikha", "bata", "pack",
                  "bandh", "baandh", "nikal", "nikaal", "rakh", "bhej", "laga"}
@@ -715,6 +719,7 @@ _NATIVE_WORDS = {
     "पहले": "pehle", "वाला": "wala", "वाली": "wali", "वाले": "wale", "पुराना": "purana", "पुरानी": "purani",
     "पुराने": "purane", "ముందుది": "mundudi", "పాత": "paata",
     # Round 8: Telugu dative hundreds ("ఐదు వందలకు ఇవ్వు" = give it for five hundred) and Hindi "तो" (then)
+    "తీసుకుంటే": "teesukunte", "लोगे": "loge", "लोगी": "logi", "लेंगे": "lenge",
     "వందలకు": "vandala ki", "వందలకి": "vandala ki", "వందకు": "vanda ki", "వందకి": "vanda ki", "तो": "to",
 }
 # Round 8: romanised Telugu dative hundreds, split like the script forms above
@@ -1507,6 +1512,7 @@ class _Info:
     price_at: int | None = None
     qty_at: int | None = None
     prev_at: int | None = None
+    cond: bool = False  # Round 8: the quantity is the condition of the price ("ఐదు కిలోలు తీసుకుంటే 42", "if you take 5 kg")
     qty_corr: bool = False  # Round 8: the clause takes a quantity back and states the new one ("3 kaadu, 4 kilo")
 
     def relabel(self, idx: int | None, role: str) -> None:
@@ -1786,6 +1792,10 @@ def _scan(toks: list[_Tok], prod_starts: set[int], prod_ends: set[int] = frozens
         pos, v, u = max(qtys, key=lambda q: q[0])
         info.qty = (v, u)
         info.qty_at = pos
+        after_ = [toks[k].text for k in range(pos + 1, min(n, pos + 5)) if toks[k].val is None]
+        before_ = [toks[k].text for k in range(max(0, pos - 3), pos) if toks[k].val is None]
+        info.cond = bool(set(after_) & _COND_AFTER and ({"toh", "to", "tho"} & set(after_) or set(after_) & {
+            "teesukunte", "teeskunte", "tisukunte", "theesukunte", "konte", "kontey"})) or "if" in before_
         info.dist = pos in dist_at
     prices = [p for p in prices if p[1] > 0]
     # "dahi 40 ka, kul 96", "eggs 48. total 138", "perugu 40, mottam 96": an order total said after a product's own price
@@ -1908,6 +1918,7 @@ class _O:
     uid: int
     oq: int | None
     rejected: bool = False
+    cond: bool = False  # Round 8: offered only for the quantity ``oq`` (a bulk condition), not for the quantity asked
 
 
 @dataclass
@@ -2079,7 +2090,8 @@ def _standing(t: _T) -> int | None:
     """The latest offer not rejected. Once a counteroffer is refused ("40" / "35?" / "nahi"), the refusing party's own
     earlier offer is what stands again, so a following "ok" accepts it."""
     for k in range(len(t.offers) - 1, -1, -1):
-        if not t.offers[k].rejected:
+        o = t.offers[k]
+        if not o.rejected and not (o.cond and t.qty is not None and o.oq != t.qty):
             return k
     return None
 
@@ -3291,7 +3303,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if info.as_count:
                 t.note("a small number was read as a count, not a price")
             qty_now = False  # this turn changed the quantity
-            if info.qty is not None:
+            cond_q = None
+            if info.qty is not None and info.cond and info.price is not None and t.qty is not None:
+                q_, _m = _to_milli(info.qty[0], info.qty[1], t.item.unit)
+                if q_ > 0 and q_ != t.qty:
+                    # Round 8: "kilo 44. ఐదు కిలోలు తీసుకుంటే 42" after the customer asked for 3 kg: Rs 42 is offered only for
+                    # 5 kg (a bulk condition); the quantity asked stays and the standing offer for it is Rs 44
+                    cond_q = q_
+                    t.note("a lower price was offered only for a different (bulk) quantity")
+            if info.qty is not None and cond_q is None:
                 q, mism = _to_milli(info.qty[0], info.qty[1], t.item.unit)
                 if mism:
                     t.unit_mismatch = True
@@ -3325,8 +3345,8 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     # is implausible and the per-unit one is not: "paanch kilo le rahe ho toh 52 laga dunga", "give 2
                     # kilo. 38 na", "दस किलो ले रहा हूँ, 43 लगाओ" are Rs 52 / 38 / 43 a kilo (the quantity is a condition).
                     # (only for an unmarked number: "1 gram ... for 50 rupees" keeps the said terms, flagged downstream)
-                    basis = (_qty_price_basis(price, t.qty, _ref_unit_price(t)) if info.unmarked or info.soft_marked
-                             else "total")
+                    basis = (_qty_price_basis(price, cond_q or t.qty, _ref_unit_price(t))
+                             if info.unmarked or info.soft_marked else "total")
                 elif t.offers:
                     basis = _bare_basis(price, t.qty, _ref_unit_price(t), t.offers[-1].basis)
                 else:
@@ -3383,6 +3403,13 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     if (last is not None and last.eff == eff and last.price == price
                             and last.basis == basis):
                         last.rejected = False
+                    elif cond_q is not None:
+                        if info.prev_price is not None:
+                            # "kilo 44. 5 kilo teesukunte 42": the plain price said first stands for the quantity asked
+                            pv, pper = info.prev_price
+                            t.offers.append(_O(role, eff, _paise(pv), "per_unit" if pper else _bare_basis(
+                                _paise(pv), t.qty, _ref_unit_price(t), "per_unit"), uid, t.qty))
+                        t.offers.append(_O(role, eff, price, basis, uid, cond_q, cond=True))
                     else:
                         t.offers.append(_O(role, eff, price, basis, uid, t.qty))
                     acted = True
