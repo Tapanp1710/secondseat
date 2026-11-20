@@ -244,3 +244,26 @@ def test_dev_combined_prices():
     for f, cid in (("dev18", "d18-n16"), ("dev16", "d16-11")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 6: payment and change are not prices
+@pytest.mark.parametrize("turns,sku,unit", [
+    ([("C", "Cheeni 2 kilo."), ("S", "44 kilo, 88 hua."), ("C", "Theek hai, ye lo 100, chhutta dena."), ("S", "12 wapas.")],
+     "SPC-SUG", 4400),
+    ([("C", "నూనె ఒక లీటర్."), ("S", "లీటర్ 140."), ("C", "సరే, ఇదిగో 200, చిల్లర ఇవ్వండి.")], "OIL-SUN", 14000),
+    ([("C", "One bread."), ("S", "Forty-five."), ("C", "Okay, here is 100."), ("S", "55 change.")], "BAK-BRD", 4500),
+    ([("C", "Refined oil do litre."), ("S", "Litre 140, do litre 280."), ("C", "Theek hai, ye lo 300, chhutta do.")],
+     "OIL-SUN", 14000),
+])
+def test_cash_handed_over_and_change_are_never_prices(turns, sku, unit):
+    a = run(turns)
+    (t,) = a.transactions
+    assert t.product_id == SKU[sku] and t.state == "AGREED" and t.agreed_price_paise == unit
+    money = [r for r in a.number_roles if r.role in ("payment", "change_due")]
+    assert money and all(r.product_id is None and r.exact for r in money)
+    assert not [r for r in a.number_roles if r.role in PRICE_ROLES and r.utterance_id >= 3]
+
+
+def test_dev16_payment_in_telugu():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-22"]
+    assert not evaluate(c)

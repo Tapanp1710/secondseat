@@ -491,8 +491,12 @@ _REQUEST_WORDS = {"give", "want", "need", "instead", "also", "plus", "and", "aur
                   "dedo", "dijiye", "do", "ivvu", "ivvandi", "kavali", "kaavali", "chahiye", "chahie", "lunga", "lungi",
                   "lenge", "le", "lo", "take", "teesukunta", "teesukuntanu", "pack", "add", "?"}
 _DROP_VERBS = {"skip", "leave", "drop", "remove", "minus", "cancel"}
-_CHANGE_WORDS = {"change", "chhutta", "chhutte", "chutta", "chutte", "khulla", "khulle", "chillara", "chilara"}
-_CHANGE_GLUE = {"for", "of", "ka", "ke", "ki", "a", "the", "rs", "rupees", "rupaye", "note", "notes", "ku"}
+_CHANGE_WORDS = {"change", "chhutta", "chhutte", "chutta", "chutte", "khulla", "khulle", "chillara", "chilara",
+                 "wapas", "vapas", "vaapas"}
+_CHANGE_GLUE = {"for", "of", "ka", "ke", "ki", "a", "the", "rs", "rupees", "rupaye", "note", "notes", "ku",
+                # Round 8: "idigo 300, chillara ivvandi", "here is 100, give change", "12 wapas"
+                ",", "give", "return", "de", "do", "dena", "ivvandi", "ivvu"}
+_CHANGE_ASK = {"give", "de", "do", "dena", "dijiye", "ivvandi", "ivvu", "hai", "milega", "?"}
 
 
 def _vowel_fold(w: str) -> str:
@@ -681,7 +685,7 @@ _NATIVE_WORDS = {
     "కిలోలు": "kilolu", "కిలోల": "kilola", "కేజీ": "kg", "కేజీలు": "kg", "గ్రాములు": "gram", "గ్రాము": "gram",
     "గ్రాముల": "gram", "లీటర్": "litre", "లీటరు": "litre", "లీటర్లు": "litre", "ప్యాకెట్": "packet",
     "ప్యాకెట్లు": "packet", "డజను": "dozen", "డజన్": "dozen", "రూపాయలు": "rupayalu", "రూపాయి": "rupayi",
-    "రూపాయల": "rupayala", "రూ": "rs", "లేదు": "ledu", "లేవు": "levu", "కాదు": "kaadu", "వద్దు": "vaddu",
+    "రూపాయల": "rupayala", "రూ": "rs", "చిల్లర": "chillara", "లేదు": "ledu", "లేవు": "levu", "కాదు": "kaadu", "వద్దు": "vaddu",
     "ఎక్కువ": "ekkuva", "తక్కువ": "takkuva", "చాలా": "chala", "అయిపోయింది": "ayipoyindi", "అయిపోయాయి": "ayipoyayi",
     "స్టాక్": "stock", "అర": "ara", "పావు": "pavu", "అండి": "andi", "ఇవ్వండి": "ivvandi", "కి": "ki", "కు": "ku",
     "తీసుకుంటాను": "teesukuntanu", "తీసుకుంటా": "teesukunta", "అవును": "avunu", "వెళ్తాను": "veltanu",
@@ -1478,7 +1482,18 @@ def _scan(toks: list[_Tok], prod_starts: set[int], prod_ends: set[int] = frozens
                 if 0 <= k < n and toks[k].val is not None and all(
                         toks[x].val is None and toks[x].text in _CHANGE_GLUE for x in range(min(i, k) + 1, max(i, k))):
                     used[k] = True
-                    info.roles.setdefault(k, "payment")
+                    # Round 8: "12 wapas" / "55 change" (the number right before a change word, nothing asked for after
+                    # it) is the change returned; "100 ka chhutta", "here is 100, change do" is the cash handed over
+                    asked = any(toks[x].val is None and toks[x].text in _CHANGE_ASK for x in range(i + 1, min(n, i + 3)))
+                    info.roles.setdefault(k, "change_due" if (d == -1 and not asked) else "payment")
+    # Round 8: cash handed over: "ye lo 100", "here is 500", "ఇదిగో 300" (a number with no unit right after the handing
+    # word) is a payment, never a price or a counteroffer
+    for i in range(n - 1):
+        if toks[i].val is None and toks[i + 1].val is not None and not used[i + 1] and not _is_unit(toks, i + 2) and (
+                toks[i].text in ("idigo", "here", "heres") or (toks[i].text == "is" and i > 0 and toks[i - 1].text == "here")
+                or (toks[i].text == "lo" and i > 0 and toks[i - 1].text in ("ye", "yeh", "yah", "yeah"))):
+            used[i + 1] = True
+            info.roles[i + 1] = "payment"
     # pass 0: negated numbers ("2 kg not 1") and ambiguous alternatives ("fifty or sixty", "2 or 3 kg")
     def neg_role(k: int, unit_after: bool) -> str:
         """Role of a negated number: a quantity taken back when it or the number replacing it carries a unit."""
