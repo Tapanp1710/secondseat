@@ -80,6 +80,16 @@ POLICY_OVERRIDES: dict[str, tuple[list[str], int]] = {
 }
 OVERRIDE_REASON = "round-6 owner policy: an unidentified speaker can never establish customer acceptance"
 
+# Round 8 (scratchpad/r8/PROTOCOL_R8.md, "Annotation conventions applied to older development fixtures"): guideline R8.1
+# rule 11 -- a product only named or asked about (no quantity, no price stated for it) is PENDING decision=no. Two older
+# development expectations wrote it as "NEGOTIATING decision=no"; the fixtures are never edited, the R8.1 line is applied
+# here (case id -> replacement expect line, same SKU). Sealed sets are never overridden.
+R8_OVERRIDES: dict[str, list[str]] = {
+    "dev13n20": ["SPC-CHL PENDING decision=no"],  # kirana_negotiations_dev13.txt: "Aur lal mirch..." (named only)
+    "d18-n21": ["SPC-CHL PENDING decision=no"],  # kirana_negotiations_dev18.txt: "Karam packet kuda undha?" (asked only)
+}
+R8_OVERRIDE_REASON = "guideline R8.1 rule 11: a product only identified is PENDING (protocol R8 listed override)"
+
 
 def _expect(val: str) -> dict:
     sku, state, *kv = val.split()
@@ -99,6 +109,10 @@ def load(path: Path = FIXTURES) -> list[Case]:
                 c.expect = [x if x["sku"] != e["sku"] else e for x in c.expect]
             c.unresolved = max(c.unresolved, unresolved)
             c.overridden = OVERRIDE_REASON
+        if c.id in R8_OVERRIDES and "blind" not in path.name:
+            for e in map(_expect, R8_OVERRIDES[c.id]):
+                c.expect = [x if x["sku"] != e["sku"] else e for x in c.expect]
+            c.overridden = R8_OVERRIDE_REASON
     return cases
 
 

@@ -555,6 +555,10 @@ _CUST_THINK_RE = re.compile(
 _CUST_LATER_RE = re.compile(
     r"\b(come back later|i ll come back|will come back|baad mein aata|baad mein aati|baad mein aaunga|"
     r"baad mein aaungi|baad me aata|baad me aati|malli vasta|malli vastanu|tarvata vasta|tarvata vastanu)\b")
+# Round 8 (R8.1 rule 13): the shopkeeper committing to hand the goods over ("chana bhi de deta hoon", "I'll give",
+# "ఇస్తాను"): a commitment to the goods, never an acceptance of any price
+_GIVE_RE = re.compile(r"\b(de deta|de deti|de dunga|de dungi|de denge|deta hoon|deti hoon|dunga|dungi|i ll give|"
+                      r"i will give|will give|istanu|isthanu|istha|ista|ichhesta|ichestha|ichhestanu|ichestanu)\b")
 _DEFER_RE = re.compile(r"\b(not now|baad mein|baad me|baad main|later|abhi nahi|abhi nahin)\b")
 _CONFIRM_RE = re.compile(
     r"\b(yes record it|yes record|record it|haan likh lo|han likh lo|likh lo|likh do)\b")
@@ -797,6 +801,12 @@ def _normalise_pairs(text: str) -> list[tuple[str, str]]:
     for w in _TOKEN_RE.findall(s):
         if w[0] >= "\u0900":  # Devanagari / Telugu word: map known words onto the romanised lexicon
             r = _NATIVE.get(w)
+            if r is None and "ं" in w:
+                # Round 8: a Devanagari number spelt with an extra nasal ("पंचानवे" for "पचानवे" = 95): read only when the
+                # plain spelling is a number word
+                v = _NATIVE.get(w.replace("ं", ""))
+                if v is not None and all(x in _HI for x in v.split()):
+                    r = v
             if r is None and w.endswith("లు") and _NATIVE.get(w[:-2]) in _UNITS:
                 r = _NATIVE[w[:-2]]  # Telugu plural of a unit word
             if r is None and w.endswith("ే"):
@@ -1888,6 +1898,8 @@ class _T:
     # labelled not agreed; none of them ever makes the product agreed.
     checks: list[str] = field(default_factory=list)
     rev_from: int = 0  # index of the first offer made after the latest price revision (older offers were withdrawn)
+    # Round 8 (R8.1 rules 12/13): the identified parties who said yes to the goods while no price was on the table
+    commit: set = field(default_factory=set)
 
     def check(self, s: str) -> None:
         if s not in self.checks:
@@ -2153,8 +2165,15 @@ def _finalise(t: _T, ended: bool) -> Txn:
     bnd = t.bundle if t.state != "CANCELLED" else None
     # A transaction that was agreed and then reopened by a new price keeps asking for a decision, so the decision proposed
     # for the old terms is refreshed to what is on the table now (never left confirmable at the superseded price).
+    # Round 8 (R8.1 rules 12/13): a quantity with no price ever quoted asks for a decision only when BOTH parties
+    # committed to the goods ("chana bhi de do" / "haan, de deta hoon"): the owner must set the price (never zero, never
+    # the list price, never agreed). An inquiry with a quantity and no commitment leaves nothing to approve.
+    priced = bool(t.offers or (bnd and bnd.offers))
+    committed = {"customer", "shopkeeper"} <= t.commit
+    if t.state == "NEGOTIATING" and not priced and committed:
+        notes.append("goods committed by both sides but no price was stated; the owner must set the price")
     needs = t.state == "AGREED" or (
-        ended and t.state == "NEGOTIATING" and bool(t.offers or t.qty is not None or (bnd and bnd.offers))
+        ended and t.state == "NEGOTIATING" and (priced or (t.qty is not None and committed))
     ) or bool(bnd and bnd.status == "accepted" and t.state == "NEGOTIATING") or (t.reopened and t.state == "NEGOTIATING") or (
         t.deferred and t.state == "NEGOTIATING")
     if t.checks and t.state in _OPEN:
@@ -2364,6 +2383,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 m.ev(uid)
         return acted
 
+    turn_text: dict[int, str] = {}  # Round 8: raw text of each turn of a known party
     num_log: list[tuple] = []  # Round 8: (utterance, clauses, infos) of every scanned piece, for the number roles
     bundles_all: list[_B] = []
     unident_now = [False]  # the current piece was said by a voice with no speaker role
@@ -2464,6 +2484,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         unident_now[0], text_now[0] = _role(u) == "unknown", text
         if _role(u) in _ROLES and (not turn_log or turn_log[-1][0] != uid):
             turn_log.append((uid, _role(u)))
+            turn_text[uid] = u.text if isinstance(u.text, str) else ""
         spoke.add(eff)
         last_eff = eff
         toks = _merge_numbers(raw, [x for _w, x in pairs])
@@ -3244,9 +3265,19 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if info.accept:
                 agreed = _try_accept(t, eff, uid, price, basis)
                 acted = acted or agreed
+                prev_q = next((turn_text.get(i_, "") for i_, r_ in reversed(turn_log) if i_ != uid and r_ != role), "")
+                if (not agreed and price is None and not t.offers and t.bundle is None and eff in _ROLES
+                        and t.state in _OPEN and not prev_q.rstrip().endswith("?")):
+                    # (a "yes" answering a question -- "do you have ghee?" / "haan hai" -- is about availability, not a
+                    # commitment to hand the goods over)
+                    t.commit.add(eff)  # yes to the goods with no price on the table (R8.1 rules 12/13)
                 if agreed and clause.item is None and price is None and info.qty is None and len(clauses) == 1:
                     # a bare "ok" after several products were priced in ONE turn accepts each of those offers
                     accept_same_turn(t.offers[t.agreed_idx].uid, eff, uid, [t])
+            if (role == "shopkeeper" and eff == "shopkeeper" and price is None and not t.offers and t.bundle is None
+                    and t.state in _OPEN and not (info.reject or info.cancel or info.oos)
+                    and _GIVE_RE.search(" ".join(x.text for x in clause.toks))):
+                t.commit.add(eff)
             if not agreed:
                 st = _standing(t)
                 # "no, two kilo": the "no" corrects the quantity; it does not refuse the price on the table

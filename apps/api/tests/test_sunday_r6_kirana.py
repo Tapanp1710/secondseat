@@ -308,9 +308,9 @@ def test_api_revised_price_needs_the_customer_and_old_approval_never_applies(app
 DEV13 = load(FIXTURES.parent / "kirana_negotiations_dev13.txt")
 # A mention-only product is PENDING in the older development fixtures (kirana_negotiations.txt, dev5, test_sunday_r3c);
 # the round-6 author's state set has no PENDING. Kept as before, reported, never edited.
-DEV13_CONFLICTS = {"dev13n20": "a product only named (no quantity or price) is PENDING, as older fixtures expect; dev13 "
-                               "expects NEGOTIATING",
-                   "dev13n33": "a per-unit price haggled with no quantity said keeps qty None (test_sunday_negotiation."
+# Round 8: dev13n20 is no longer a conflict: guideline R8.1 rule 11 agrees with PENDING and the protocol-listed
+# override (test_sunday_kirana_fixtures.R8_OVERRIDES) applies it, so its strict xfail was removed.
+DEV13_CONFLICTS = {"dev13n33": "a per-unit price haggled with no quantity said keeps qty None (test_sunday_negotiation."
                                "test_quantity_vs_price_disambiguation, test_sunday_h2_kirana); dev13 expects 1 unit"}
 
 

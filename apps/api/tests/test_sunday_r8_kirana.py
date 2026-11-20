@@ -294,3 +294,59 @@ def test_dev_number_readings():
                    ("dev18", "d18-n11"), ("dev19", "d19-n25")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 8: R8.1 rules 11-13 (decisions)
+@pytest.mark.parametrize("turns,qty", [
+    ([("C", "Basmati 5 kilo milega?"), ("S", "Milega, rate seth ji batayenge, abhi bahar gaye hain."),
+      ("C", "Theek hai, shaam ko aati hoon.")], 5000),
+    ([("C", "పంచదార రెండు కిలోలు ఉందా?"), ("S", "ఉంది, రేటు ఓనర్ గారు చెప్తారు."), ("C", "సరే, తర్వాత వస్తాను.")], 2000),
+    ([("C", "Do you have two kilo moong dal?"), ("S", "Yes, the owner will tell the rate."), ("C", "Okay, I'll come back.")],
+     2000),
+])
+def test_rule12_quantity_without_price_and_no_commitment_asks_no_decision(turns, qty):
+    (t,) = run(turns).transactions
+    assert (t.state, t.qty_milli, t.needs_decision, t.offers) == ("NEGOTIATING", qty, False, [])
+
+
+@pytest.mark.parametrize("turns,qty", [
+    ([("C", "Chana dal 1 kilo bhi de do."), ("S", "Haan, de deta hoon."), ("C", "Theek hai.")], 1000),
+    ([("C", "Moong dal aur chana dal, ek ek kilo."), ("S", "Moong 130."), ("C", "Theek hai moong de do. Aur chana?"),
+      ("S", "Chana bhi de dunga."), ("C", "Haan.")], 1000),
+])
+def test_rule13_goods_committed_without_a_price_ask_the_owner_never_agreed(turns, qty):
+    a = run(turns)
+    t = [x for x in a.transactions if x.product_id == SKU["PUL-CHA"]][0]
+    assert (t.state, t.qty_milli, t.needs_decision, t.agreement) == ("NEGOTIATING", qty, True, "not_agreed")
+    assert t.agreed_price_paise is None and t.agreed_total_paise is None and not t.offers
+    assert any("owner must set the price" in x for x in t.uncertainty)
+
+
+def test_rule11_product_only_identified_is_pending():
+    (t,) = run([("C", "Bhaiya, ghee hai?"), ("S", "Haan hai."), ("C", "Achha, baad mein lungi.")]).transactions
+    assert (t.state, t.needs_decision) == ("PENDING", False)
+
+
+def test_rule11_protocol_overrides_are_listed_and_applied():
+    from test_sunday_kirana_fixtures import R8_OVERRIDES
+    assert set(R8_OVERRIDES) == {"dev13n20", "d18-n21"}
+    for f, cid in (("dev13", "dev13n20"), ("dev18", "d18-n21"), ("dev18", "d18-n31"), ("dev13", "dev13n18")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- the engineer-written R8.1 set as a whole
+ENG_OPEN = {"r8e-17": "product correction ('Tamata kaadu, ullipaya') still opens a PENDING line for the rejected product"}
+
+
+@pytest.mark.parametrize("case", [pytest.param(c, id=c.id, marks=[pytest.mark.xfail(reason=ENG_OPEN[c.id], strict=True)]
+                                               if c.id in ENG_OPEN else []) for c in ENG])
+def test_engineer_r81_case(case):
+    assert not evaluate(case)
+    assert not price_bound_nonprice(case)
+
+
+def test_engineer_set_number_roles():
+    assert len(ENG) >= 23 and sum(len(v) for v in NUMS.values()) >= 80
+    mism = [f"{c.id} {e}" for c in ENG for e in role_mismatches(c)]
+    assert len(mism) <= 1, mism  # r8e-07 u2 "44 kilo, 88 hua": the engine takes the total 88 and leaves 44 unclear
