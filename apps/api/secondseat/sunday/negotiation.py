@@ -2929,8 +2929,26 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     x.state == "AGREED" and x.agreed_idx is not None
                     and x.offers[x.agreed_idx].price <= 2 * _paise(info.price) <= 4 * x.offers[x.agreed_idx].price
                     for x in txns))
+                # Round 8 (owner decision 2): the shopkeeper's product-less DIFFERENT price after the one sale was agreed
+                # and nothing else is open ("ye wala bada hai, pachaas lagega", "కిలో నూట ఇరవై ఐదు అవుతుంది"): a revision of
+                # that sale, even without a "wait"/"new rate" cue. It must be a plausible price for it (per unit or as the
+                # total, within half to double of the agreed unit price); anything else is not tied to it.
+                s_rev = False
+                if (t is None and role == "shopkeeper" and eff == "shopkeeper" and info.price is not None
+                        and info.qty is None and not (info.cancel or info.oos or info.unclear or info.accept
+                                                      or info.discount) and n_open() == 0):
+                    # ("ye wala" is allowed: with one sale in the conversation "this one" can only be it)
+                    ags = [x for x in txns if x.state == "AGREED" and x.agreed_idx is not None]
+                    if len(ags) == 1 and ags[0].bundle is None:
+                        o = ags[0].offers[ags[0].agreed_idx]
+                        up = _unit_price(o.price, o.basis, o.oq or ags[0].qty)
+                        pz = _paise(info.price)
+                        reads = [Fraction(pz)] if (info.per_unit or not ags[0].qty) else [
+                            Fraction(pz), Fraction(pz * 1000, ags[0].qty)]
+                        s_rev = bool(up) and not _restates(o, pz, ags[0].qty) and any(
+                            Fraction(1, 2) <= r / up <= 2 for r in reads)
                 # ("this one" is allowed here: it is resolved only when exactly one product is in context, below)
-                if has_num and (info.earlier or info.corr or info.revise or retract) and not (
+                if has_num and (info.earlier or info.corr or info.revise or retract or s_rev) and not (
                         info.cancel or info.oos or info.unclear or _unknown_product(clause.toks)):
                     # A correction or revision that names no product ("wait, 40 now", "ruko, ab 40", "aagandi, ippudu
                     # 40", "sorry, 58"): it applies only when exactly one product context is plausible (one agreed sale,

@@ -196,3 +196,28 @@ def test_product_less_restatement_confirms_the_sale_just_agreed_not_the_open_pro
 def test_dev18_onions_restated_terms():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev18.txt") if c.id == "d18-n01"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 4: product-less revision by the shopkeeper
+@pytest.mark.parametrize("turns", [
+    # engineer-written: Hindi-romanised, Telugu script, English; no "wait"/"new rate" cue
+    [("C", "Ek bread."), ("S", "Paintalis rupaye."), ("C", "Theek hai."), ("S", "Ye wala bada hai, pachaas lagega.")],
+    [("C", "బాస్మతి రెండు కిలోలు."), ("S", "కిలో నూట ఇరవై."), ("C", "సరే."), ("S", "ఇది వేరే బ్యాగ్, కిలో నూట ముప్పై.")],
+    [("C", "One kilo sugar."), ("S", "Forty-four."), ("C", "Okay."), ("S", "This one is forty-eight.")],
+])
+def test_shopkeeper_product_less_new_price_after_one_agreement_reopens_it(turns):
+    (t,) = run(turns).transactions
+    assert t.state == "NEGOTIATING" and t.agreement == "revised_unaccepted" and t.needs_decision
+    assert t.agreed_price_paise is None and len(t.revisions) == 1
+
+
+def test_product_less_price_far_from_the_agreed_one_is_not_a_revision():
+    # engineer-written: Rs 500 after a Rs 45 agreement is cash or something else, not a new price for it
+    (t,) = run([("C", "Ek bread."), ("S", "45."), ("C", "Theek hai."), ("S", "500.")]).transactions
+    assert t.state == "AGREED" and t.agreed_price_paise == 4500
+
+
+def test_dev_revisions_without_a_cue():
+    for f, cid in (("dev18", "d18-n36"), ("dev16", "d16-36")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
