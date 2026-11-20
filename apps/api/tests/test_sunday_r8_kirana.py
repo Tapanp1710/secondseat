@@ -267,3 +267,30 @@ def test_cash_handed_over_and_change_are_never_prices(turns, sku, unit):
 def test_dev16_payment_in_telugu():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-22"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 7: number readings (role of each number)
+@pytest.mark.parametrize("turns,sku,qty,unit,total", [
+    # engineer-written examples, one per reading
+    ([("C", "Ek kilo toor dal."), ("S", "Dedh sau."), ("C", "Theek hai, dedh sau hi do.")], "PUL-TOO", 1000, 15000, 15000),
+    ([("C", "బియ్యం పది కిలోలు."), ("S", "పది కిలోలు ఐదు వందల యాభై."), ("C", "ఐదు వందలకు ఇవ్వండి."), ("S", "సరే.")],
+     "GRN-RIC", 10000, 5000, 50000),
+    ([("C", "One and a half kilo onions."), ("S", "Forty-five a kilo."), ("C", "Ok.")], "VEG-ONI", 1500, 4500, 6750),
+    ([("C", "Hari mirch paav kilo."), ("S", "Assi kilo, paav ka bees."), ("C", "Theek hai.")], "VEG-CHI", 250, 8000, 2000),
+    ([("C", "Chawal 4 kilo."), ("S", "Do sau hoga."), ("C", "Theek hai, do sau. Pack kar do.")], "GRN-RIC", 4000, 5000, 20000),
+    ([("C", "Chai patti ek packet."), ("S", "Ek sau bees."), ("C", "Ek sau das do to le lungi."), ("S", "Theek hai, ek sau das.")],
+     "BEV-TEA", 1000, 11000, 11000),
+    ([("C", "Bananas one and a half kg."), ("S", "Sixty per kg, ninety for one and a half."), ("C", "Ok.")],
+     "FRU-BAN", 1500, 6000, 9000),
+])
+def test_number_readings_give_quantity_and_price_their_roles(turns, sku, qty, unit, total):
+    (t,) = run(turns).transactions
+    assert t.product_id == SKU[sku]
+    assert (t.state, t.qty_milli, t.agreed_price_paise, t.agreed_total_paise) == ("AGREED", qty, unit, total)
+
+
+def test_dev_number_readings():
+    for f, cid in (("dev15", "dev15n13"), ("dev16", "d16-03"), ("dev16", "d16-14"), ("dev16", "d16-38"),
+                   ("dev18", "d18-n11"), ("dev19", "d19-n25")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid

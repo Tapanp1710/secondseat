@@ -708,7 +708,11 @@ _NATIVE_WORDS = {
     # Round 6.1: "the earlier one" (पहले वाला / पुराना / ముందుది / పాత)
     "पहले": "pehle", "वाला": "wala", "वाली": "wali", "वाले": "wale", "पुराना": "purana", "पुरानी": "purani",
     "पुराने": "purane", "ముందుది": "mundudi", "పాత": "paata",
+    # Round 8: Telugu dative hundreds ("ఐదు వందలకు ఇవ్వు" = give it for five hundred) and Hindi "तो" (then)
+    "వందలకు": "vandala ki", "వందలకి": "vandala ki", "వందకు": "vanda ki", "వందకి": "vanda ki", "तो": "to",
 }
+# Round 8: romanised Telugu dative hundreds, split like the script forms above
+_ASCII_SPLIT = {"vandalaku": "vandala ki", "vandalaki": "vandala ki", "vandaku": "vanda ki", "vandaki": "vanda ki"}
 
 
 def _native_table() -> dict[str, str]:
@@ -803,6 +807,8 @@ def _normalise_pairs(text: str) -> list[tuple[str, str]]:
                         r = v
                         break
             out.extend((x, w) for x in (r.split() if r else [w]))
+        elif w in _ASCII_SPLIT:
+            out.extend((x, w) for x in _ASCII_SPLIT[w].split())
         else:
             out.append((w, w))
     return out
@@ -960,6 +966,12 @@ def _merge_numbers(raw: list[str], src: list[str] | None = None) -> list[_Tok]:
             out.append(_Tok(w, Fraction(1, 4), True, src=sp(i, i + 1)))  # "mirchi assi kilo, paav bees": a quarter (kilo) for 20
             i += 1
             continue
+        if w in _PAAV and i + 2 < n and raw[i + 1] in ("ka", "ki", "ke") and (
+                raw[i + 2][0].isdigit() or _parse_en(raw, i + 2) or _parse_hi(raw, i + 2) or _parse_te(raw, i + 2)):
+            # Round 8: "mirchi assi kilo, paav ka bees": a quarter (kilo) for 20, never a count of 20
+            out.append(_Tok(w, Fraction(1, 4), True, src=sp(i, i + 1)))
+            i += 1
+            continue
         if (w in _PAAV or w == "pav") and i + 1 < n and raw[i + 1] == "bhar":
             out += [_Tok(w, Fraction(1, 4), True, src=sp(i, i + 2)), _Tok("kilo")]  # "paav bhar" = a quarter (kilo)
             i += 2
@@ -986,6 +998,13 @@ def _merge_numbers(raw: list[str], src: list[str] | None = None) -> list[_Tok]:
                 # "50 mein do", "40 ka do": give (it) for that price; "ka do kilo" keeps the number
                 or (w == "do" and i > 1 and raw[i - 1] in _DO_PRICE_POST and raw[i - 2][0].isdigit()
                     and not (i + 1 < n and raw[i + 1] in _UNITS))
+                # Round 8: "dedh sau hi do" (give it for just that), "ek sau das do to" (give it for that, then ...)
+                or (w == "do" and i > 1 and raw[i - 1] in ("hi", "hee") and (
+                    raw[i - 2][0].isdigit() or raw[i - 2] == "sau" or _canon_num(raw[i - 2]) in _NUM_KNOWN)
+                    and raw[i - 2] not in _UNITS and not (i + 1 < n and raw[i + 1] in _UNITS))
+                or (w == "do" and i > 0 and i + 1 < n and raw[i + 1] in ("to", "toh", "tho") and (
+                    raw[i - 1][0].isdigit() or raw[i - 1] == "sau" or _canon_num(raw[i - 1]) in _NUM_KNOWN)
+                    and raw[i - 1] not in _UNITS)
                 # a final "do" with no unit/price word after it is the verb "give" ("aloo ek kilo do")
                 or (w == "do" and i > 0 and all(x in _DO_TAIL for x in raw[i + 1:]))
                 or (i > 0 and raw[i - 1] in _ENG_PREV)
@@ -996,7 +1015,13 @@ def _merge_numbers(raw: list[str], src: list[str] | None = None) -> list[_Tok]:
         res = _parse_en(raw, i) or _parse_hi(raw, i) or _parse_te(raw, i)
         if res:
             val, j = res
-            out.append(_Tok(" ".join(raw[i:j]), Fraction(val), src=sp(i, j)))
+            v = Fraction(val)
+            if j + 1 < n and raw[j] == "and" and (raw[j + 1] == "half" or (
+                    raw[j + 1] == "a" and j + 2 < n and raw[j + 2] == "half")):
+                # Round 8: "one and a half (kg)" = 1.5, never "one" plus a stray "half"
+                j += 2 if raw[j + 1] == "half" else 3
+                v += Fraction(1, 2)
+            out.append(_Tok(" ".join(raw[i:j]), v, src=sp(i, j)))
             i = j
             continue
         out.append(_Tok(w))
@@ -1434,8 +1459,17 @@ class _Info:
             self.roles[idx] = role
 
 
+# Round 8: "pack kar do", "pack it" use "pack" as the verb (put it in a bag), never the unit: "do sau. Pack kar do" is Rs 200
+# and "pack it", not 200 packs
+_PACK_VERB_NEXT = {"kar", "karo", "kardo", "karna", "karke", "kariye", "kijiye", "it", "them", "this", "that", "cheyyi",
+                   "cheyandi", "cheyyandi", "chey", "chesi", "up"}
+
+
 def _is_unit(toks: list[_Tok], k: int) -> bool:
-    return 0 <= k < len(toks) and toks[k].val is None and toks[k].text in _UNITS
+    if not (0 <= k < len(toks) and toks[k].val is None and toks[k].text in _UNITS):
+        return False
+    return not (toks[k].text in ("pack", "packet") and k + 1 < len(toks) and toks[k + 1].val is None
+                and toks[k + 1].text in _PACK_VERB_NEXT)
 
 
 def _per_cue(toks, j, used, allow_ek, direct):
@@ -1590,7 +1624,8 @@ def _scan(toks: list[_Tok], prod_starts: set[int], prod_ends: set[int] = frozens
         if prv in _BEFORE_PRICE and not _is_unit(toks, i + 1):
             used[i] = True
             soft_at.add(i)
-            if (prv == "for" and t.val <= 25 and t.val.denominator == 1 and i >= 2 and toks[i - 2].val is not None
+            # (Round 8: also a fraction: "ninety for one and a half")
+            if (prv == "for" and t.val <= 25 and i >= 2 and toks[i - 2].val is not None
                     and toks[i - 2].val > t.val and nxt not in _PRICE_WORDS):
                 qtys.append((i, t.val, None))  # "ninety for two": a total for that many, not a price of Rs 2
                 continue
