@@ -2990,6 +2990,15 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                     last_decisive = eff
                     continue
                 t = open_for(pid)
+                if (t is None and latest_closed(pid) is None and not has_num and eff in _ROLES
+                        and k + 1 < len(clauses) and clauses[k + 1].item is not None
+                        and clauses[k + 1].item.product_id != pid
+                        and [x.text for x in clause.toks if x.val is None and x.text not in (",", ".", "...")][
+                            -1:] in (["kaadu"], ["kadu"], ["nahi"], ["nahin"], ["not"], ["no"])
+                        and len([x for x in clause.toks if x.val is None]) <= 4):
+                    # Round 8 (R8.1 rule 15): a product correction ("Tamata kaadu, ullipaya 2 kilo", "पनीर नहीं, घी",
+                    # "పనీర్ కాదు, నెయ్యి"): the terms go to the corrected product; the rejected one gets no transaction
+                    continue
                 if (t is None and latest_closed(pid) is None and role == "customer" and not has_num
                         and any(i2.cancel for c2, i2 in zip(clauses, infos) if c2.item is not None and c2 is not clause)
                         and not (info.accept or info.reject or info.cancel or info.oos or info.unclear or info.discount)

@@ -336,7 +336,7 @@ def test_rule11_protocol_overrides_are_listed_and_applied():
 
 
 # --------------------------------------------------------------------------- the engineer-written R8.1 set as a whole
-ENG_OPEN = {"r8e-17": "product correction ('Tamata kaadu, ullipaya') still opens a PENDING line for the rejected product"}
+ENG_OPEN: dict[str, str] = {}  # (r8e-17, product correction, was open until step 14)
 
 
 @pytest.mark.parametrize("case", [pytest.param(c, id=c.id, marks=[pytest.mark.xfail(reason=ENG_OPEN[c.id], strict=True)]
@@ -463,3 +463,21 @@ def test_dev_bystander_products():
     for f, cid in (("dev19", "d19-n27"), ("dev18", "d18-n28"), ("dev16", "d16-29")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 14: product corrections (rule 15)
+@pytest.mark.parametrize("turns,sku", [
+    # engineer-written: Telugu-romanised, Devanagari, Telugu script, English
+    ([("C", "Tamata kaadu, ullipaya 2 kilo."), ("S", "Ullipaya kilo 45."), ("C", "Sare.")], "VEG-ONI"),
+    ([("C", "पनीर नहीं, घी आधा लीटर।"), ("S", "घी तीन सौ दस।"), ("C", "ठीक है।")], "OIL-GHE"),
+    ([("C", "పనీర్ కాదు, నెయ్యి ఒక లీటర్."), ("S", "ఆరు వందల ఇరవై."), ("C", "సరే.")], "OIL-GHE"),
+    ([("C", "Tomato no, onion two kilo."), ("S", "Forty-five a kilo."), ("C", "Okay.")], "VEG-ONI"),
+])
+def test_product_correction_opens_no_line_for_the_rejected_product(turns, sku):
+    (t,) = run(turns).transactions
+    assert t.product_id == SKU[sku] and t.state == "AGREED"
+
+
+def test_dev19_product_correction():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev19.txt") if c.id == "d19-n07"]
+    assert not evaluate(c)
