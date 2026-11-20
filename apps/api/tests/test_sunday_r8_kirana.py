@@ -121,3 +121,53 @@ def test_number_roles_never_raise_on_odd_input():
     a = analyse([Utt(1, "customer", None), Utt(2, "shopkeeper", "₹ 40"), Utt(3, None, "5 - 6 kilo")], CAT, ended=True)
     assert all(r.role in NUMBER_ROLES for r in a.number_roles)
     assert analyse([], CAT).number_roles == []
+
+
+# --------------------------------------------------------------------------- step 2: quantity corrections (rule 15)
+# The r7/kir7 failure class: "Aloo 3 kaadu, 4 kilo" read as a Rs 3 price and a second sale. Engineer-written examples in
+# romanised Hindi/Telugu, Devanagari and Telugu script, English, digits and number words.
+QTY_CORR = [
+    ([("C", "Aloo 3 kilo, kitne ka?"), ("S", "40 kilo."), ("C", "38 mein do."), ("S", "Chalo 38."),
+      ("C", "Aloo 3 kaadu, 4 kilo kar do.")], "VEG-POT", 4000, 3800),
+    ([("C", "Aloo teen kilo dena."), ("S", "Chalis rupaye kilo."), ("C", "Theek hai. Teen nahi, chaar kilo.")],
+     "VEG-POT", 4000, 4000),
+    ([("C", "दो पैकेट दूध।"), ("S", "अट्ठाईस का एक।"), ("C", "ठीक है। दो नहीं, तीन पैकेट।")], "DAI-MLK", 3000, 2800),
+    ([("C", "పాలు రెండు ప్యాకెట్లు."), ("S", "ఒక్కటి ఇరవై ఎనిమిది."), ("C", "సరే. రెండు కాదు, మూడు ప్యాకెట్లు.")],
+     "DAI-MLK", 3000, 2800),
+    ([("C", "Onion 2 kg."), ("S", "45 a kilo."), ("C", "Okay. Onion 3 kg not 2.")], "VEG-ONI", 3000, 4500),
+    ([("C", "టమాటా 2 కిలోలు."), ("S", "కిలో 30."), ("C", "2 కాదు, 3 కిలోలు. సరే.")], "VEG-TOM", 3000, 3000),
+    ([("C", "आलू 3 किलो।"), ("S", "40 किलो।"), ("C", "ठीक है, 3 नहीं 4 किलो दो।")], "VEG-POT", 4000, 4000),
+]
+
+
+@pytest.mark.parametrize("turns,sku,qty,unit", QTY_CORR)
+def test_quantity_correction_never_creates_a_price_or_a_second_sale(turns, sku, qty, unit):
+    a = run(turns)
+    ts = [t for t in a.transactions if t.product_id == SKU[sku]]
+    assert len(ts) == 1 and len(a.transactions) == 1, [(t.product_name, t.state, t.qty_milli) for t in a.transactions]
+    t = ts[0]
+    assert (t.state, t.qty_milli, t.agreed_price_paise) == ("AGREED", qty, unit)
+    last = len(turns)
+    assert all(o.utterance_id != last for o in t.offers), "the corrected quantity turn put a price on the table"
+    rej = [r for r in a.number_roles if r.utterance_id == last and r.role == "qty_rejected"]
+    assert len(rej) == 1 and rej[0].exact
+
+
+def test_quantity_correction_before_any_price_invents_no_price():
+    a = run([("C", "Bhaiya doodh do nahi, teen packet dena.")], ended=False)
+    (t,) = a.transactions
+    assert (t.state, t.qty_milli, t.offers, t.needs_decision) == ("NEGOTIATING", 3000, [], False)
+
+
+def test_product_less_quantity_correction_with_two_agreed_sales_is_not_guessed():
+    a = run([("C", "Aloo 2 kilo aur pyaaz 2 kilo."), ("S", "Aloo 40, pyaaz 45."), ("C", "Theek hai."),
+             ("C", "2 nahi, 3 kilo.")])
+    assert [(t.state, t.qty_milli) for t in a.transactions] == [("AGREED", 2000), ("AGREED", 2000)]
+    assert any("quantity correction" in x["reason"] for x in a.unresolved)
+
+
+def test_dev19_aloo_3_kaadu_4_kilo():
+    (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev19.txt") if c.id == "d19-n29"]
+    assert not evaluate(c)
+    a = _case_analysis(c)
+    assert not [r for r in a.number_roles if r.utterance_id == 5 and r.role in PRICE_ROLES and r.value == "3"]
