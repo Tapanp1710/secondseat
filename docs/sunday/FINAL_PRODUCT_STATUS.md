@@ -9,7 +9,17 @@ Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and 
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
-> **Round 7 (2026-11-19, latest).** New independent sets (dev18, dev19, blind7) with a protocol written first.
+> **Round 8 (2026-11-22, latest).** Annotation guidelines R8.1 and new independent sets (dev20 meetings, val21, xv21,
+> blind8) under a protocol written first; dev20 negotiations/questions were never produced (author stopped by an API
+> safeguard). Four engineering candidates were scored once on held-out validation. Only the Kirana negotiation
+> candidate passed and was merged (number roles with evidence, quantity corrections never become prices, product-only
+> and quantity-without-price rules). Meetings (breaks earlier blind floors), cross-meeting linking (unsupported links
+> 0 -> 3) and Ask (one unrefused change request; the rule requires none) were not merged; their branches are kept.
+> blind8 (scored once): decisions P 0.650 / R 0.333; actions P 0.946 / R 0.778; withdrawn still current 4; invented
+> owners/deadlines 0; negotiations 10/25 (the Kirana validation gain did not reproduce); Ask 48/60 = 0.800.
+> Kaira is not production-ready. See FINAL_TEST_REPORT.md R8.
+
+> **Round 7 (2026-11-19).** New independent sets (dev18, dev19, blind7) with a protocol written first.
 > - The meeting and Kirana extractor candidates improved development numbers strongly but failed the pre-registered
 >   dev19 check (meetings: withdrawn decisions still current 2 → 4; Kirana: AGREED precision 0.783 → 0.750). They were
 >   not merged. Extraction code is therefore unchanged from round 6.1.

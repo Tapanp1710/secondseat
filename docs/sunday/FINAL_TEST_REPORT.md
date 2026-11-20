@@ -1,6 +1,81 @@
 # Sunday: final test report
 
-## R7. Round 7: intelligence reliability and evidence-based improvement (2026-11-19, latest)
+## R8. Round 8: evidence-driven intelligence reconstruction (2026-11-22, latest)
+
+Records: docs/sunday/datasets/ (AUTHOR_ADDENDUM_R8.md = guidelines R8.1, PROTOCOL_R8.md written before any round-8
+data existed, PROVENANCE_R8.md, FIRST_SIGHT_DEV20.md, VALIDATION_R8.md, BLIND8_RESULTS.md, dev20 guidelines);
+tools: scripts/kaira_eval/ (score_r8.py, score_cross_r8.py, validate_r8.py, secret_scan_r8.py).
+
+**Annotation policy (R8.1).** Deterministic rules for a product named with no price (PENDING, no decision), a quantity
+with no price (NEGOTIATING; a decision only when both sides committed to the goods, flagged `price_missing`), number
+roles (a quantity correction never creates a price or a second sale), short contextual replies, revision vs new
+decision, ambiguous withdrawal -> clarification, and cross-meeting relation types with an evidence span. Missing
+information is never a zero price or an implicit agreement.
+
+**Datasets.** Independent author subagents (spec + addendum + seed catalogue only; never saw system output): dev20
+meetings (30, development); val21 meetings (24), negotiations (30), questions (90) and the xv21 cross-meeting series
+(24 meetings, 44 relation entries) for validation; blind8 meetings (30), negotiations (25), questions (60) for the final
+evaluation. SHA-256 manifests verified before every use. **dev20 negotiations and questions do not exist**: their author
+was stopped by an API safeguard, the owner chose to proceed without them, and the protocol carries a dated note (no
+threshold changed). Kirana and Ask were developed on dev10-dev19 only, which are development data, not validation.
+
+**dev20 first sight (4ab9884, development).** Decisions P 4/21 = 0.190, R 4/54 = 0.074; actions P 49/57 = 0.860,
+R 49/67 = 0.731; cross-meeting link recall 0/11.
+
+**Candidates (four engineers, isolated worktrees) and the pre-registered validation rules (each scored once vs 4ab9884).**
+| Candidate | Development (tuned on) | Validation (scored once) | Outcome |
+|---|---|---|---|
+| Kirana r8/kir8 73d9dfc | dev10-19 279/330 -> 315/330, AGREED P 259/276 -> 273/273 | val21: 12/30 -> 15/30; AGREED P 12/16 -> 13/16; number-role errors 4 -> 4; duplicates 1 -> 1; no language lost a case (McNemar 3 fixed / 0 broken, p = 0.25) | **merged** (85fb83a) |
+| Meetings r8/meet8 ae727a2 | dev20 decisions P .190 -> .561, R .074 -> .426 | val21: decisions P 9/20 -> 18/31, R 9/38 -> 18/38; actions unchanged 43/46, 43/52; withdrawn current 3 -> 1; rule passed | **not merged**: breaks three earlier blind floors that hold on the base (blind4 deadlines, blind5 decisions, blind6 deadlines; aggregate only) and adds an unapproved "next <weekday>" deadline policy |
+| Cross-meeting r8/link8 c1d2bcb | dev20 supported links 0 -> 3, unsupported 1 -> 0 | xv21: supported 1 -> 1, **unsupported 0 -> 3** | **not merged** |
+| Ask r8/ask8 7b64a47 | dev grounding violations 2 -> 0, routing unchanged | val21: routing 64/90 -> 67/90, wrong-confident 13 -> 13, **grounding violations 6 -> 1 (rule requires 0)** | **not merged** |
+
+Rejected branches and worktrees are kept (tags r8-cand-*); their validation sets are spent.
+
+**blind8 (frozen 85fb83a = 4ab9884 + Kirana; scored once in each of four configurations; c1 decides).**
+| Metric | Result (c1, no artifacts) | Round 7 blind7 (different set) | Target |
+|---|---|---|---|
+| Decision precision | 13/20 = 0.650 [0.42, 0.85] | 0.636 | >= 0.90 not met |
+| Decision recall | 13/39 = 0.333 [0.18, 0.50] | 0.296 | >= 0.80 not met |
+| Action precision | 35/37 = 0.946 [0.87, 1.00] | 0.907 | >= 0.90 met |
+| Action recall | 35/45 = 0.778 [0.66, 0.90] | 0.636 | >= 0.90 not met |
+| Withdrawn decisions still current | 4 (within meetings); 0 across meetings | 4 | 0 not met |
+| Invented owners / deadlines | 0 / 0 | 0 / 0 | met |
+| Negotiations | 10/25 = 0.40 [0.23, 0.59]; AGREED P 14/19 | 17/25 | 25/25 not met |
+| Ask routing | 48/60 = 0.800 [0.68, 0.88] (default mode 49/60) | 55/60 | >= 0.95 not met |
+| Unsupported business figures | 0 untraced, 0 foreign evidence | 0 | met |
+| Duplicate sales | 0 duplicate transactions | - | met |
+| Unsupported cross-meeting links | 0 (no links made; link recall 0/4) | - | met only vacuously |
+
+Base 4ab9884 (c4) scores identically on meetings, Ask and cross-meeting (code unchanged) and 10/25 on negotiations with
+AGREED P 15/20 and 4 number-role errors (integrated: 5). **The Kirana validation gain did not reproduce on blind8.**
+Per language, meeting decisions tp/fp/fn: en 3/1/8, hi-en 3/3/12, te-en 7/3/6; native-script meetings 9/6/17.
+Ask (/10): en 8, hi-deva 9, hi-rom 7, mix 7, te-rom 8, te-tel 9. Negotiations: en 2/5, hi 3/4, hi-rom 1/4, mix 2/4,
+te 2/4, te-rom 0/4. Ask grounding: 3 of 6 change requests not refused; the database never changed. Abstention 86/87.
+Round-7 numbers come from a different blind set; differences are not evidence of improvement.
+
+### Regression (integration branch 85fb83a, fresh database per mode)
+| Suite | Result |
+|---|---|
+| Backend, default (model artifacts present) | 4090 passed, 1 failed, 50 skipped, 6 xfailed |
+| Backend, rules-only (`SUNDAY_EMBED=off`) | 4076 passed, 1 failed, 64 skipped, 6 xfailed |
+| Backend, no artifacts (`SUNDAY_MODEL_DIR` empty) | 4081 passed, 1 failed, 59 skipped, 6 xfailed |
+| Pinned-port files (forecasting/ledger/sim-clock; seed integrity) | 33 passed; 33 passed |
+| Migrations | 35 checked against origin/main OK; 35 applied |
+| Branding check | exit 0 |
+| Kaira web (apps/sunday): lint, tsc, vitest, build | clean, clean, 166/166, build OK |
+| SecondSeat web (apps/web): lint, tsc, vitest, build | clean, clean, 73/73, build OK |
+| Browser (Playwright, local API + web) | 44 passed |
+| Secret scan (tracked tree + commits to push) | clean (placeholders and test fakes only) |
+
+The single backend failure in every mode is the known blind-5 policy incompatibility
+`test_sunday_r5_blind5_eval.py::test_blind5_negotiations_no_more_failures` (fails identically on base 4ab9884; fixture
+and threshold unchanged).
+
+**Assessment.** Kaira is not production-ready: on blind8 only action precision, no invented owners/deadlines, grounded
+figures, no duplicate sales and no unsupported links (none made) meet their targets.
+
+## R7. Round 7: intelligence reliability and evidence-based improvement (2026-11-19)
 
 Records: docs/sunday/datasets/ (author spec, round-7 addendum, per-set guidelines, the protocol written before any
 round-7 data existed, FIRST_SIGHT_DEV18.md, DEV19_RESULT.md, BLIND7_RESULTS.md); tools: scripts/kaira_eval/.
