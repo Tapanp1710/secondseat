@@ -148,6 +148,22 @@ Multilingual (Telugu, Hindi, English and code-switching between them)
       से]") drops the words before it; "(...)" without digits is an annotation; Telugu revision cues ("రేటు మారింది",
       "కొత్త స్టాక్", "ఒక్క నిమిషం"); "nakko" declines; an acceptance verb after "<qty> <unit>" is not an unknown product.
 
+  * Round 8 (guidelines R8.1, AUTHOR_ADDENDUM_R8.md rules 11-18; tests/test_sunday_r8_kirana.py; steps and numbers in
+    the round-8 STEPS record):
+    - number roles: every number gets a role with evidence (``Analysis.number_roles``: utterance id, exact source text,
+      normalised reading, value, role, product); a proposed price is reported as a price only when the engine bound it;
+    - quantity corrections ("Aloo 3 kaadu, 4 kilo", "do nahi teen packet", "3 kg not 2") are ``qty_rejected`` and correct
+      the same sale in place, never a price or a second sale; a product correction ("Tamata kaadu, ullipaya") opens no
+      line for the rejected product; restated agreed terms are the same sale;
+    - payment / change ("ye lo 100", "ఇదిగో 300, చిల్లర", "12 wapas"), durations, bulk-condition quantities ("5 kilo
+      teesukunte 42"), "paav ka 20", "dedh sau hi do", "one and a half", Telugu dative hundreds, "pack kar do";
+    - a "both/together" price after item prices is a bundle; the shopkeeper's product-less new price after the single
+      agreement reopens it; a yes said into the phone, an "ok" to a carry-bag question, a decline of "the delivery" /
+      "cover" touch no product; a bystander's product takes no terms from the customer;
+    - decisions: product only named -> PENDING (rule 11); quantity without a price asks for a decision only when both
+      parties committed to the goods (rules 12/13, never a price invented); a live contested price that stalls asks for a
+      "Not agreed" decision.
+
 Confidence (0..1, rounded to 2 dp)
   AGREED     start 0.90; -0.15 quantity not stated (assumed 1 unit);
              -0.10 quantity changed during negotiation; -0.25 agreed total was
