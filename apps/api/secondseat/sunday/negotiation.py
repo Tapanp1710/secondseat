@@ -1121,8 +1121,9 @@ _EXTRA_ALIASES: dict[str, list[str]] = {
     "chilli": ["pachimirchi", "pachi mirchi", "pachimirapakaya", "mirapakaya", "పచ్చిమిర్చి", "మిరపకాయ"],
     "coriander": ["kothimeera", "kottimeera", "kotthimeera", "కొత్తిమీర"],
     "banana": ["aratipandu", "arati pandu", "aratipandlu", "arati pandlu", "అరటిపండు", "అరటి పండు", "అరటిపండ్లు"],
-    "apple": ["ఆపిల్"],
+    "apple": ["ఆపిల్", "ఆపిల్స్", "యాపిల్", "యాపిల్స్"],  # (Round 8: plural / alternative Telugu spellings)
     "rice": ["biyyam", "బియ్యం"],
+    "basmati": ["బాస్మతి", "బాస్మతి బియ్యం", "basmati biyyam"],  # Round 8: "బాస్మతి బియ్యం" is basmati, not plain rice
     "atta": ["godhuma pindi", "godhumapindi", "గోధుమ పిండి", "గోధుమపిండి"],
     "toor dal": ["kandi pappu", "kandipappu", "pappu", "కందిపప్పు", "కంది పప్పు", "పప్పు"],
     "moong dal": ["pesara pappu", "pesarapappu", "పెసరపప్పు", "పెసర పప్పు"],
@@ -1139,7 +1140,7 @@ _EXTRA_ALIASES: dict[str, list[str]] = {
     "paneer": ["పనీర్"],
     "eggs": ["gudlu", "guddu", "kodi gudlu", "kodiguddu", "గుడ్లు", "గుడ్డు"],
     "tea": ["tea podi", "teapodi", "టీ పొడి"],
-    "soap": ["sabbu", "సబ్బు"],
+    "soap": ["sabbu", "సబ్బు", "saabun"],
 }
 
 
@@ -1188,6 +1189,9 @@ def _find_products(toks: list[_Tok], index: list[_Entry]):
                 continue
             if k == 1 and s + 1 < len(toks) and toks[s + 1].text in _FIRST_PERSON:
                 continue  # "aata hu" (I'll come) is a verb, not the product "aata"
+            if k == 1 and tk.text in ("daal", "dal", "daala") and s + 1 < len(toks) and toks[s + 1].text in (
+                    "doon", "dun", "du", "dunga", "dungi", "diya", "diye", "di", "dijiye", "deta", "deti", "dete"):
+                continue  # Round 8: "daal doon" (shall I put it in) is the verb "daalna", not the product dal
             if all(toks[s + x].val is None and _word_eq(toks[s + x].text, e.words[x])
                    for x in range(1, k)):
                 cands.append((s, s + k, ei))

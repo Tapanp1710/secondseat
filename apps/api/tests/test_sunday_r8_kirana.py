@@ -508,3 +508,23 @@ def test_dev_live_contested():
                    ("dev19", "d19-n15")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 16: product lexicon
+@pytest.mark.parametrize("text,sku", [
+    # engineer-written
+    ("యాపిల్స్ ఒక కిలో.", "FRU-APP"), ("బాస్మతి బియ్యం రెండు కిలోలు.", "GRN-BAS"), ("Saabun teen dena.", "HOU-SOP"),
+])
+def test_product_spellings(text, sku):
+    assert [t.product_id for t in run([("C", text)]).transactions] == [SKU[sku]]
+
+
+def test_daal_doon_is_a_verb_not_dal():
+    a = run([("C", "Pyaaz do kilo."), ("S", "Pyaaz 45. Aur bhi kuch daal doon?")])
+    assert [t.product_id for t in a.transactions] == [SKU["VEG-ONI"]]
+
+
+def test_dev_lexicon():
+    for f, cid in (("dev15", "dev15n36"), ("dev18", "d18-n07"), ("dev18", "d18-n25"), ("dev19", "d19-n04")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
