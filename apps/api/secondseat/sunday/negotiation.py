@@ -721,6 +721,10 @@ _NATIVE_WORDS = {
 _ASCII_SPLIT = {"vandalaku": "vandala ki", "vandalaki": "vandala ki", "vandaku": "vanda ki", "vandaki": "vanda ki"}
 
 
+_NON_GOODS_NATIVE = {"डिलीवरी": "delivery", "थैली": "thaili", "थैला": "thaila", "कवर": "cover", "डिलिवरी": "delivery",
+                     "డెలివరీ": "delivery", "కవర్": "cover", "సంచి": "thaili"}
+
+
 def _native_table() -> dict[str, str]:
     rev: dict[int, str] = {}
     for w, v in _HI.items():
@@ -738,6 +742,7 @@ def _native_table() -> dict[str, str]:
         for ok_, ov in ones.items():
             out[_fold(tk + ok_)] = f"{tv} {ov}"
     out.update({_fold(k): v for k, v in _NATIVE_WORDS.items()})
+    out.update({_fold(k): v for k, v in _NON_GOODS_NATIVE.items()})
     return out
 
 
@@ -1318,6 +1323,26 @@ def _accept_after_aside(text) -> bool:
     return False
 
 
+# Round 8 (R8.1 rule 14): things that are not goods of the shop: a delivery, a carry bag / cover. A decline, a price or
+# an "ok" about them never touches a product ("cancel the delivery", "Cover vaddu", "Want a carry bag? Two rupees").
+# ("bag" alone is not one: "the new bag is 140" is the product's own stock; a "carry bag" is)
+_NON_GOODS = {"delivery", "deliver", "delivering", "carry", "carrybag", "cover", "covers", "thaili", "thaila", "theli",
+              "polythene", "polithin", "receipt"}
+
+
+def _non_goods_object(toks: list, cm_start: int, cm_end: int) -> bool:
+    """Round 8: the word right before a postposed decline ("cover vaddu", "delivery cancel") or within three words after
+    a leading one ("cancel the delivery", "cancel my milk delivery") is a non-goods thing."""
+    words = [x.text for x in toks]
+    pos, acc = [], 0
+    for k, w in enumerate(words):
+        pos.append(acc)
+        acc += len(w) + 1
+    before = [k for k in range(len(words)) if pos[k] < cm_start][-1:]
+    after = [k for k in range(len(words)) if pos[k] >= cm_end][:3]
+    return any(toks[k].val is None and toks[k].text in _NON_GOODS for k in before + after)
+
+
 _WALA = {"wala", "wali", "wale", "vala", "vali", "vale", "valla", "vaallu"}
 _PERSON = {"uncle", "aunty", "auntie", "bhaiya", "bhai", "didi", "aadmi", "ladka", "ladki", "dukan", "dukaan", "shop",
            "seth", "sethji", "anna", "akka", "amma", "garu", "kottu", "customer", "log", "sahab", "saab", "ji"}
@@ -1808,6 +1833,8 @@ def _scan(toks: list[_Tok], prod_starts: set[int], prod_ends: set[int] = frozens
         # "in my days it was... never mind. Make it fifty-two": "never mind" drops what was being said, not the purchase,
         # when a new price follows it in the same breath
         cm = None
+    if cm and _non_goods_object(toks, cm.start(), cm.end()):
+        cm = None  # Round 8: "cancel the delivery", "Cover vaddu": the decline is about that thing, not the goods
     if cm or any(
             toks[i].text in _DROP_VERBS and ((i + 1) in prod_starts or (
                 i + 2 < n and toks[i + 1].text in ("the", "those", "these") and (i + 2) in prod_starts) or (
@@ -2405,6 +2432,7 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
         return acted
 
     turn_text: dict[int, str] = {}  # Round 8: raw text of each turn of a known party
+    nongoods_turns: set[int] = set()  # Round 8: turns that spoke only about a non-goods thing (bag, delivery)
     num_log: list[tuple] = []  # Round 8: (utterance, clauses, infos) of every scanned piece, for the number roles
     bundles_all: list[_B] = []
     unident_now = [False]  # the current piece was said by a voice with no speaker role
@@ -2525,7 +2553,9 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
             if hit:
                 continue
 
-        mentions = [m for m in _find_products(toks, index) if not _person_descriptor(toks, m[1])]
+        mentions = [m for m in _find_products(toks, index) if not _person_descriptor(toks, m[1]) and not (
+            # Round 8 (R8.1 rule 14): "my milk delivery", "doodh ki delivery": a service, not an order of the product
+            m[1] < len(toks) and toks[m[1]].val is None and toks[m[1]].text in ("delivery", "deliveries"))]
         if txns:
             mentions = _context_mentions(toks, mentions, short_forms, [x.item for x in txns])
         mentions = _paav_measure(toks, mentions, txns)
@@ -2948,6 +2978,14 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                 if k in dist_k:
                     t.note("one quantity was said for several products (each)")
             else:
+                if any(x.val is None and x.text in _NON_GOODS for x in clause.toks) and not info.cancel:
+                    # Round 8 (R8.1 rule 14): "Want a carry bag? Two rupees." -- a price or quantity about a non-goods
+                    # thing is never a term of a product; a following generic "ok" answers it and accepts nothing
+                    for k2 in list(info.roles):
+                        if info.roles[k2] in ("price", "qty"):
+                            info.roles[k2] = "other"
+                    nongoods_turns.add(uid)
+                    continue
                 last_t = touched[-1] if touched else None
                 if (last_t is not None and last_t.state == "AGREED" and last_t.agreed_idx is not None and has_num
                         and eff != "unknown" and len(clauses) == 1
@@ -2999,6 +3037,10 @@ def analyse(utterances: list[Utt], catalogue: list[CatalogueItem], ended: bool =
                             continue
                 if (info.accept and not has_num and len(clauses) == 1 and _role(u) in _ROLES
                         and not (info.cancel or info.reject or info.oos or info.unclear or info.discount or info.demo)):
+                    other_ = "shopkeeper" if _role(u) == "customer" else "customer"
+                    ans_ = next((i_ for i_, r_ in reversed(turn_log) if i_ != uid and r_ == other_), None)
+                    if ans_ in nongoods_turns:
+                        continue  # Round 8: the "ok" answers the bag / delivery question, not a price
                     cover = answered_offers(uid, _role(u), eff)
                     if info.prior_ref:
                         for x in [x for x in cover if x.reopened]:

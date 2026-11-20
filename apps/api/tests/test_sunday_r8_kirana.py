@@ -383,3 +383,29 @@ def test_yes_back_at_the_counter_with_the_price_still_accepts():
 def test_dev16_phone_sare():
     (c,) = [c for c in load(FIXTURES.parent / "kirana_negotiations_dev16.txt") if c.id == "d16-20"]
     assert not evaluate(c)
+
+
+# --------------------------------------------------------------------------- step 10: non-goods things (rule 14)
+def test_ok_to_a_carry_bag_price_accepts_no_product():
+    # engineer-written
+    a = run([("C", "Atta 5 kilo aur cheeni 1 kilo."), ("S", "Atta 45 kilo, cheeni 44."), ("S", "Thaili chahiye? 5 rupaye."),
+             ("C", "Haan.")])
+    assert [t.state for t in a.transactions] == ["NEGOTIATING", "NEGOTIATING"]
+    assert [r.role for r in a.number_roles if r.utterance_id == 3] == ["other"]
+
+
+@pytest.mark.parametrize("turns", [
+    [("C", "Toor dal 2 kilo, sunflower oil 1 litre."), ("S", "Toor 150, oil 140."), ("C", "Delivery cancel karo, main le jaungi."),
+     ("C", "Theek hai dono.")],
+    [("C", "Rendu kilo tamata, oka kilo ullipaya."), ("S", "Tamata 35, ullipaya 45. Cover kavala?"),
+     ("C", "Cover vaddu. Sare.")],
+])
+def test_declining_a_delivery_or_a_cover_cancels_no_product(turns):
+    a = run(turns)
+    assert len(a.transactions) == 2 and all(t.state != "CANCELLED" for t in a.transactions)
+
+
+def test_dev_non_goods():
+    for f, cid in (("dev19", "d19-n19"), ("dev19", "d19-n28")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
