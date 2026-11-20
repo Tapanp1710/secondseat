@@ -1897,7 +1897,8 @@ def _scan(toks: list[_Tok], prod_starts: set[int], prod_ends: set[int] = frozens
 _NOT_A_PRODUCT = _STOP | _TOGETHER | _SHARED_ANY | _TOTAL_WORDS | _ONLY_WORDS | _REQUEST_WORDS | frozenset("""
 lete leta leti loge logi lenge liya liye lijiye lena lun loon lu toh to agar if you take taking buy buying teesukunte
 teeskunte tisukunte teesukunta teesukuntanu kontanu konte konnaa konna istara istaru iste ichina ivvali
-milake milakar total final last fixed rate bhav daam""".split())
+milake milakar total final last fixed rate bhav daam
+bag bags bori bora sack pouch means mean will would comes costs cost becomes""".split())  # Round 8: packaging / verbs
 
 
 def _unknown_product(toks: list[_Tok]) -> bool:

@@ -528,3 +528,19 @@ def test_dev_lexicon():
     for f, cid in (("dev15", "dev15n36"), ("dev18", "d18-n07"), ("dev18", "d18-n25"), ("dev19", "d19-n04")):
         (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
         assert not evaluate(c), cid
+
+
+# --------------------------------------------------------------------------- step 17: "<qty> <unit> bag / means" is no product
+def test_packaging_or_verb_after_a_quantity_is_not_an_unknown_product():
+    # engineer-written
+    (t,) = run([("C", "Sugar, the five kg bag?"), ("S", "Five kg bag is two-twenty."), ("C", "Okay, two-twenty.")]).transactions
+    assert (t.state, t.qty_milli, t.agreed_total_paise) == ("AGREED", 5000, 22000)
+    # a real unknown product still is one
+    a = run([("C", "2 kg bhindi kitne ka?"), ("S", "60.")])
+    assert not a.transactions and a.unresolved
+
+
+def test_dev_unknown_product_words():
+    for f, cid in (("dev16", "d16-10"), ("dev19", "d19-n01")):
+        (c,) = [c for c in load(FIXTURES.parent / f"kirana_negotiations_{f}.txt") if c.id == cid]
+        assert not evaluate(c), cid
