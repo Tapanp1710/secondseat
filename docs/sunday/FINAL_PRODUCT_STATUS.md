@@ -9,7 +9,14 @@ Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and 
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
-> **Round 8 (2026-11-22, latest).** Annotation guidelines R8.1 and new independent sets (dev20 meetings, val21, xv21,
+> **Round 9 (2026-11-22, latest).** Corrective round under guidelines R9.1 (refusal boundary, meeting lifecycle,
+> Kirana number roles) with new independent dev22 / val22 / final9 sets and a pre-registered protocol. Three candidates
+> were scored once on val22; none met its rule, so nothing was merged and the code is unchanged from round 8:
+> meetings (no held-out change), Ask (refusal recall 15/31 -> 27/31 and unsafe acceptances 15 -> 4, but one false
+> refusal where the rule allows none), Kirana (9 -> 10/30, but duplicate transactions 2 where the rule requires 0).
+> final9 was not scored and stays sealed. Branches are kept. Kaira is not production-ready. See FINAL_TEST_REPORT.md R9.
+
+> **Round 8 (2026-11-22).** Annotation guidelines R8.1 and new independent sets (dev20 meetings, val21, xv21,
 > blind8) under a protocol written first; dev20 negotiations/questions were never produced (author stopped by an API
 > safeguard). Four engineering candidates were scored once on held-out validation. Only the Kirana negotiation
 > candidate passed and was merged (number roles with evidence, quantity corrections never become prices, product-only

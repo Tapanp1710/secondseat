@@ -11,7 +11,12 @@ BUSINESS_INTELLIGENCE_VALIDATION.md. Validation tools: `scripts/validate_recordi
 **Next execution mission (blockers, environment, readiness), 2026-11-16:** see **docs/sunday/NEXT_EXECUTION_REPORT.md**
 and docs/sunday/DEPLOYMENT_APPROVAL_CHECKLIST.md (deployment gated: not approved).
 
-**Round 8, 2026-11-22 (latest):**
+**Round 9, 2026-11-22 (latest):**
+- Guidelines R9.1 and independent dev22 / val22 / final9 sets with a pre-registered protocol (docs/sunday/datasets/).
+- Candidates for meetings, Ask refusal boundary and Kirana number roles; none met its val22 rule; nothing merged.
+- final9 not scored (no integrated candidate); stays sealed. See FINAL_TEST_REPORT.md R9.
+
+**Round 8, 2026-11-22:**
 - Guidelines R8.1 and independent dev20 (meetings) / val21 / xv21 / blind8 sets with a pre-registered protocol
   (docs/sunday/datasets/); dev20 negotiations/questions were never produced (safeguard stop, documented).
 - Merged: Kirana negotiation candidate (passed val21). Not merged: meetings, cross-meeting linking, Ask.

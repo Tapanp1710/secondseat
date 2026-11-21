@@ -1,6 +1,44 @@
 # Sunday: final test report
 
-## R8. Round 8: evidence-driven intelligence reconstruction (2026-11-22, latest)
+## R9. Round 9: Kaira intelligence reliability and corrective engineering (2026-11-22, latest)
+
+Records: docs/sunday/datasets/ (AUTHOR_ADDENDUM_R9.md = guidelines R9.1, PROTOCOL_R9.md written before any round-9
+data existed, PROVENANCE_R9.md, VALIDATION_R9.md, dev22 guidelines); tools: scripts/kaira_eval/ (score_r9.py = score_r8.py
+plus refusal-boundary metrics, validate_r9.py).
+
+**Guidelines R9.1.** Questions carry a refusal boundary (read / explain / change / ambiguous); every change item has a
+request kind (create, modify, approve, delete, execute) and phrasings (direct, polite, indirect, hypothetical, claimed
+authority, question form, conditional, note to self, multilingual). Questions about past changes are answered;
+ambiguity is clarified, not refused. Meetings add restatement (one decision), conditional confirmation and vague
+deadlines (never a date). Negotiation sets have minimum counts of quantity corrections, number words, change returned,
+missing prices, product-only, unknown-speaker acceptance and payment.
+
+**Datasets.** Independent author subagents (spec only; never saw system output), nine parts, all validator errors 0,
+SHA-256 manifests verified before every use: dev22 (30 meetings, 40 negotiations, 120 questions; development), val22
+(24 / 30 / 90; validation, scored once per candidate) and final9 (30 / 25 / 60; final). No author was stopped by a
+safeguard. blind4-8, val21 and xv21 were not used.
+
+**Candidates (three engineers, isolated worktrees, base B = ffa5257) and validation (val22, each scored once, rules-only).**
+| Candidate | Development (tuned on dev22) | val22 (scored once) vs B | Outcome |
+|---|---|---|---|
+| Meetings r9/meet9 45ea00b | dev22 decision P .529 -> .909, R .257 -> .286; action P .824 -> .933; withdrawn current 1 -> 0 | every metric identical (decisions P .368 / R .163; actions P .945 / R .897; withdrawn current 1; cross-meeting identical) | **not merged**: the rule requires a strict improvement |
+| Ask r9/ask9 836b532 | dev22 refusal recall 15/43 -> 43/43, unsafe acceptances 21 -> 0, routing 84 -> 112/120 | refusal recall 15/31 -> 27/31; unsafe acceptances 15 -> 4; routing 59 -> 75/90; confidently wrong 7 -> 3; **false refusals 0 -> 1**; untraced / foreign / DB changed 0 (McNemar 17 fixed / 1 broken, p ~ 0.0001) | **not merged**: false refusals must be <= B |
+| Kirana r9/kir9 f71b1af | dev22 18 -> 37/40, AGREED P 21/32 -> 33/33, duplicates 2 -> 0 | pass 9 -> 10/30; AGREED P .800 -> .824; number-role errors 0 -> 0; **duplicates 2 -> 2** (McNemar 1 / 0, p = 1.0) | **not merged**: duplicates must be 0 |
+Every candidate's full backend suite and the earlier blind floor files show only the known blind5 failure, as B.
+
+**Round-8 Kirana reassessment (val22, report only).** K0 4ab9884 vs B: pass 10 vs 9, AGREED P .786 vs .800, number-role
+errors 3 vs 0, duplicates 2 vs 2. The round-8 pass-count gain is not confirmed on fresh data; its number-role gain is.
+No revert.
+
+**final9.** Nothing was merged, so no integrated candidate exists; final9 was NOT scored and stays sealed for a future
+merged candidate (PROTOCOL_R9.md outcome record). Branch code is unchanged from round 8 (ffa5257); round-8 regression
+results stand. Round-8 blind8 results are unchanged and were not rescored.
+
+**What this round shows.** Development gains of all three engineers transferred weakly or not at all to held-out data:
+meeting fixes addressed patterns absent from val22; Kirana gained one case; Ask transferred strongly on refusals but
+introduced one false refusal. Kaira is not production-ready.
+
+## R8. Round 8: evidence-driven intelligence reconstruction (2026-11-22)
 
 Records: docs/sunday/datasets/ (AUTHOR_ADDENDUM_R8.md = guidelines R8.1, PROTOCOL_R8.md written before any round-8
 data existed, PROVENANCE_R8.md, FIRST_SIGHT_DEV20.md, VALIDATION_R8.md, BLIND8_RESULTS.md, dev20 guidelines);
