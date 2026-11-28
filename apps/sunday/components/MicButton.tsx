@@ -3,30 +3,35 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { joinResults, recognitionCtor, SPEECH_LANGS, speechErrorText, type RecognitionLike } from '@/lib/speech';
 
-/** Speak a question: browser speech recognition fills the question box (text only; Kaira never speaks back). */
+/** Speak a question: browser speech recognition fills the question box (text only; Kaira never speaks back).
+ * The question is asked automatically only when the recogniser delivered a FINAL result and no error occurred;
+ * a half-heard phrase (stopped early, network error) stays in the box for the person to check and send. */
 export function MicButton({ onText, onFinal, disabled }: { onText: (t: string) => void; onFinal?: (t: string) => void; disabled?: boolean }) {
   const [lang, setLang] = useState('hi-IN');
   const [on, setOn] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState<boolean | null>(null);
   const rec = useRef<RecognitionLike | null>(null);
-  const last = useRef('');
+  const finalText = useRef('');
+  const failed = useRef(false);
   useEffect(() => { setOk(!!recognitionCtor()); return () => rec.current?.abort(); }, []);
 
   function start() {
     const C = recognitionCtor();
     if (!C) return;
-    setErr(''); last.current = '';
+    setErr(''); finalText.current = ''; failed.current = false;
     const r = new C();
     r.lang = lang; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
-    r.onresult = (e) => { const { final, interim } = joinResults(e.results); const t = (final + ' ' + interim).trim(); last.current = final || t; onText(t); };
-    r.onerror = (e) => { const m = speechErrorText(e.error); if (m) setErr(m); };
-    r.onend = () => { setOn(false); rec.current = null; if (last.current && onFinal) onFinal(last.current); };
+    r.onresult = (e) => { const { final, interim } = joinResults(e.results); finalText.current = final; onText((final + ' ' + interim).trim()); };
+    r.onerror = (e) => { failed.current = true; const m = speechErrorText(e.error); if (m) setErr(m); };
+    r.onend = () => { setOn(false); rec.current = null; if (finalText.current && !failed.current && onFinal) onFinal(finalText.current); };
     rec.current = r;
-    try { r.start(); setOn(true); } catch { setErr('The microphone could not start.'); }
+    try { r.start(); setOn(true); } catch { rec.current = null; setErr('The microphone could not start. Type your question instead.'); }
   }
 
-  if (ok === false) return null;
+  if (ok === false) {
+    return <p className="max-w-[9rem] text-xs text-fog-500" data-testid="mic-unsupported">Voice questions need Chrome or Edge. Type, or dictate with Wispr Flow.</p>;
+  }
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">

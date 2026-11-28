@@ -23,6 +23,11 @@ export function VoiceLine({ biz, cid, onSent, disabledHint }: { biz: string; cid
   const [supported, setSupported] = useState<boolean | null>(null);
   const rec = useRef<RecognitionLike | null>(null);
   const base = useRef('');
+  // the person edited the box while listening: later results of that session must not overwrite the edit
+  const edited = useRef(false);
+  // one request at a time, and one idempotency key per text, so a double click or retry never adds the line twice
+  const sending = useRef(false);
+  const pendingKey = useRef<{ text: string; key: string } | null>(null);
 
   useEffect(() => { setSupported(!!recognitionCtor()); return () => rec.current?.abort(); }, []);
   useEffect(() => { if (!cid) { rec.current?.abort(); setListening(false); } }, [cid]);
@@ -34,7 +39,9 @@ export function VoiceLine({ biz, cid, onSent, disabledHint }: { biz: string; cid
     const r = new Ctor();
     r.lang = lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
     base.current = text ? text + ' ' : '';
+    edited.current = false;
     r.onresult = (e) => {
+      if (edited.current) return;
       const { final, interim: tail } = joinResults(e.results);
       if (final) { setText(tidy(base.current + final)); setViaMic(true); }
       setInterim(tail);
@@ -42,22 +49,25 @@ export function VoiceLine({ biz, cid, onSent, disabledHint }: { biz: string; cid
     r.onerror = (e) => { const m = speechErrorText(e.error); if (m) setErr(m); };
     r.onend = () => { setListening(false); setInterim(''); rec.current = null; };
     rec.current = r;
-    try { r.start(); setListening(true); } catch (e) { setErr(errorText(e)); }
+    try { r.start(); setListening(true); } catch { rec.current = null; setErr('The microphone could not start. Try again, or type / dictate into the box.'); }
   }
   function stopMic() { rec.current?.stop(); }
 
   async function add() {
     const t = tidy(text);
-    if (!cid || !t || busy) return;
+    if (!cid || !t || sending.current) return;
+    sending.current = true;
     if (listening) stopMic();
+    if (pendingKey.current?.text !== t) pendingKey.current = { text: t, key: `${cid}-${newKey()}` };
     setBusy(true); setErr('');
     try {
-      await api.utterance(biz, cid, { text: t, speaker_role: role, client_key: `${cid}-${newKey()}`, origin: 'typed' });
+      await api.utterance(biz, cid, { text: t, speaker_role: role, client_key: pendingKey.current.key, origin: 'typed' });
+      pendingKey.current = null;
       setText(''); setInterim(''); setViaMic(false);
       setRole((r) => (r === 'customer' ? 'shopkeeper' : 'customer')); // conversations alternate; the shopkeeper can change it
       onSent();
     } catch (e) { setErr(errorText(e)); }
-    finally { setBusy(false); }
+    finally { sending.current = false; setBusy(false); }
   }
 
   const off = !cid;
@@ -90,7 +100,7 @@ export function VoiceLine({ biz, cid, onSent, disabledHint }: { biz: string; cid
         <div className="min-w-0 flex-1">
           <label className="sr-only" htmlFor="voice-line-text">The line, as heard. Correct it before adding.</label>
           <textarea id="voice-line-text" rows={3} disabled={off} value={text} maxLength={4000}
-            onChange={(e) => { setText(e.target.value); setViaMic(false); }}
+            onChange={(e) => { setText(e.target.value); setViaMic(false); if (listening) { edited.current = true; stopMic(); } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void add(); } }}
             placeholder={off ? disabledHint : 'Speak, type, or dictate (Wispr Flow / keyboard mic) here, then check the words'}
             className="h-full w-full rounded-xl border border-ink-600 bg-ink-900 p-3 text-base text-fog-100 placeholder:text-fog-600" />

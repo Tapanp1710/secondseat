@@ -12,14 +12,22 @@ shop* → *Fill the demo shop owner account* → *Continue* → *Sharma Kirana S
 |---|---|
 | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) | Problem, user, why voice, what it does, what is different, limitations |
 | [DEMO_SCRIPT_2MIN.md](DEMO_SCRIPT_2MIN.md) | The two-minute live demo, shot by shot, with narration |
-| [VIDEO_PACKAGE.md](VIDEO_PACKAGE.md) | What the included recording is, and how to record the narrated public video |
+| [VIDEO_PACKAGE.md](VIDEO_PACKAGE.md) | The two included recordings (silent WebM, narrated MP4) and how to record a human-narrated version |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Diagram, AI vs deterministic responsibilities, trust guarantees |
 | [DOCKER.md](DOCKER.md) | Docker setup, settings, reset, troubleshooting |
-| [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28 Nov 2026 and the results |
+| [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28–29 Nov 2026 and the results |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Deliverables and their real status (live link: not available) |
+| [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) | Final release verification (29 Nov): what ran, on which build, results, fixes |
+| [JUDGE_PREPARATION.md](JUDGE_PREPARATION.md) | Submission descriptions, 2-minute talk, 20 judge Q&As, claims register |
+| [ROUND2_OFFICIAL_REQUIREMENTS.md](ROUND2_OFFICIAL_REQUIREMENTS.md) | Everything public about Round 2, with sources (the private statement is not included) |
+| [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md) | Hosting state, isolated staging plan, approvals still needed |
+| [SECURITY_RELEASE_AUDIT.md](SECURITY_RELEASE_AUDIT.md) | Security and privacy audit with live probes; settings required before going public |
+| [PRODUCT_QA.md](PRODUCT_QA.md) · [VOICE_TEST_REPORT.md](VOICE_TEST_REPORT.md) · [DOCKER_QA.md](DOCKER_QA.md) · [MEDIA_QA.md](MEDIA_QA.md) | QA reports (first-time judge view, voice input, Docker, video and deck) |
+| [HUMAN_NARRATION_SCRIPT.md](HUMAN_NARRATION_SCRIPT.md) | Script and shot list for a human-voiced or live-speech recording |
 | [ROUND2_ALIGNMENT.md](ROUND2_ALIGNMENT.md) | Alignment with the official Round 2 statement (not yet readable here) and the public themes |
 | `video/` | Narration script and the scripts that produce the narrated MP4 (local voice) |
 | [deck/kaira-deck.html](deck/kaira-deck.html) · `deck/kaira-deck.pdf` | Seven-slide idea and technical deck |
+| `media/kaira-narrated-walkthrough.mp4` · `.srt` | Narrated 2:11 walkthrough (synthetic local voice; counter lines typed, said in the narration) and subtitles |
 | `media/kaira-demo-walkthrough.webm` | Silent screen recording of the running app |
 | `screenshots/` | Desktop and mobile screenshots used in the deck |
 

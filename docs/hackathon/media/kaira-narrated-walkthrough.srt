@@ -1,0 +1,124 @@
+1
+00:00:01,040 --> 00:00:05,228
+At a busy kirana counter, every sale is
+spoken.
+
+2
+00:00:05,268 --> 00:00:11,974
+Customers bargain in Telugu, Hindi and
+English, often in the same sentence.
+
+3
+00:00:12,014 --> 00:00:18,360
+Writing each sale down is almost
+impossible, so the shop's books drift.
+
+4
+00:00:19,111 --> 00:00:23,551
+Kaira turns that conversation into
+verified bookkeeping.
+
+5
+00:00:23,591 --> 00:00:27,471
+The owner records consent and starts the
+counter.
+
+6
+00:00:27,511 --> 00:00:33,151
+Each line is spoken with the Speak button,
+or dictated with Wispr Flow,
+
+7
+00:00:33,191 --> 00:00:38,271
+into this editable box, and can be
+corrected before it is added.
+
+8
+00:00:38,311 --> 00:00:43,471
+In this recording, the Telugu lines are
+typed into that same box.
+
+9
+00:00:44,212 --> 00:00:51,510
+The customer asks for 3 kilos of potatoes,
+hears ₹40 a kilo, then says:
+
+10
+00:00:51,550 --> 00:00:55,878
+"3 kaadu, 4 kilos, give it for 38".
+
+11
+00:00:55,918 --> 00:01:02,692
+Kaira reads this as a quantity correction,
+not a price, and not a second sale.
+
+12
+00:01:03,440 --> 00:01:07,765
+When the conversation ends, Kaira proposes
+one sale:
+
+13
+00:01:07,805 --> 00:01:12,214
+4 kg of potatoes at ₹38/kg,
+
+14
+00:01:12,254 --> 00:01:18,510
+₹152, with the exact words behind every
+number.
+
+15
+00:01:19,265 --> 00:01:24,046
+Nothing changes until the owner approves
+these exact terms.
+
+16
+00:01:24,086 --> 00:01:26,498
+Then the sale is applied once.
+
+17
+00:01:26,538 --> 00:01:32,627
+Potato stock goes from 55.5 to 51.5 kg,
+
+18
+00:01:32,667 --> 00:01:37,448
+and today's revenue shows ₹152,
+
+19
+00:01:37,488 --> 00:01:40,145
+both read back from the database.
+
+20
+00:01:40,888 --> 00:01:46,630
+Now the owner types a question in Telugu:
+how many potatoes are left?
+
+21
+00:01:46,670 --> 00:01:50,401
+The answer comes from the shop's own
+records.
+
+22
+00:01:50,441 --> 00:01:56,099
+Ask Kaira only reads the books; asked to
+change a price, it refuses.
+
+23
+00:01:56,139 --> 00:02:00,038
+The books change only through an approved
+sale.
+
+24
+00:02:00,578 --> 00:02:03,994
+Kaira. Your AI business companion.
+
+25
+00:02:04,034 --> 00:02:06,128
+Your business speaks.
+
+26
+00:02:06,168 --> 00:02:07,957
+Kaira understands.
+
+27
+00:02:07,997 --> 00:02:10,498
+Your books stay accurate.

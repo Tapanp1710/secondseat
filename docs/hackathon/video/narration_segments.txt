@@ -3,5 +3,5 @@ Kaira turns that conversation into verified bookkeeping. The owner records conse
 The customer asks for three kilos of potatoes, hears forty rupees a kilo, then says: three kaadu, four kilos, give it for thirty eight. Kaira reads this as a quantity correction, not a price, and not a second sale.
 When the conversation ends, Kaira proposes one sale: four kilos of potatoes at thirty eight rupees a kilo, one hundred and fifty two rupees, with the exact words behind every number.
 Nothing changes until the owner approves these exact terms. Then the sale is applied once. Potato stock goes from fifty five point five to fifty one point five kilos, and today's revenue shows one hundred and fifty two rupees, both read back from the database.
-Now the owner asks, in Telugu, how many potatoes are left, and the answer comes from the shop's own records. If anyone asks Kaira to change a price, it refuses. The books change only through an approved sale.
+Now the owner types a question in Telugu: how many potatoes are left? The answer comes from the shop's own records. Ask Kaira only reads the books; asked to change a price, it refuses. The books change only through an approved sale.
 Kaira. Your AI business companion. Your business speaks. Kaira understands. Your books stay accurate.

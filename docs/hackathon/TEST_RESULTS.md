@@ -1,6 +1,6 @@
 # Test results (28–29 Nov 2026, local Windows 11 laptop)
 
-Starting commit `c8fd446` (tag `r10-start-c8fd446`). Synthetic data only. Nothing below was run against a hosted
+Starting commit `c8fd446` (tag `r10-start-c8fd446`). The full suites ran on the release candidate `084a50d` (tag `r10-rc1-084a50d`); later changes and the re-checks run on them are listed at the end ("After rc1"). Synthetic data only. Nothing below was run against a hosted
 service.
 
 ## Kaira web app (`apps/sunday`)
@@ -81,3 +81,11 @@ Idle memory: web 102 MiB, API 113 MiB, database 66 MiB.
 - `test_sunday_r3_ai.py::test_malformed_model_replies_fall_back_to_the_deterministic_answer[what needs my attention
   today-oversized]` failed once while the browser suite ran on the same machine; it passed on its own (49/49 in that
   file) and in the clean run above. Treated as a load-related flake; no backend code changed this round.
+
+## After rc1 (29 Nov 2026)
+
+Web fixes (rupee figures in Ask, newest-first sales trend, voice-input fixes), the Docker port binding and `api.sh` port,
+and the v2 video were made after rc1; see FINAL_VERIFICATION_REPORT.md. Re-checked on the final code: lint and type
+check clean, Vitest 177/177, counter engine 40/40, Docker images rebuilt and healthy, new end-to-end spec 2/2 on the
+Docker stack. No backend source changed after rc1, so the backend result above stands (not re-run: no disk for a new
+test database).

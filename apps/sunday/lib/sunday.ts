@@ -80,6 +80,10 @@ export function formatFigure(f: { value: string | number; unit?: string | null }
   if (m && typeof f.value === 'number' && Number.isFinite(f.value)) {
     return { value: (f.value / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 }), unit: m[1] };
   }
+  // money is stored in paise: show rupees ("₹304"), never "30,400 paise"
+  if (unit === 'paise' && typeof f.value === 'number' && Number.isFinite(f.value)) {
+    return { value: formatPaiseShort(f.value), unit: '' };
+  }
   if (typeof f.value === 'number' && Number.isFinite(f.value)) {
     return { value: f.value.toLocaleString('en-IN', { maximumFractionDigits: 2 }), unit };
   }
@@ -110,7 +114,7 @@ export const SUGGESTED: Record<'kirana' | 'fashion', string[]> = {
   kirana: [
     'How much did I sell today?', 'aloo ka stock kitna hai?', 'ఏ సరుకులు తక్కువగా ఉన్నాయి?', 'What should I reorder?',
     'Show my pending sales', 'What needs my attention today?', 'Which products are requested but unavailable?',
-    'Why did sales decline this week?',
+    'How did sales change this week?',
   ],
   fashion: ['What are the open action items?', 'What decisions came from the last meeting?', 'What are the open questions?'],
 };

@@ -1,61 +1,62 @@
 # Submission checklist (Scaler × Wispr Flow, India Runs on Voice, Round 2)
 
-Updated 29 Nov 2026. Application code: tags `r10-rc1-084a50d` and `r10-rc2-c95041b` (no application code changed since rc1); final submission tag `r10-final-*` (see git).
+Updated 29 Nov 2026. Final local tag: `r10-submission-*` (see git). Nothing pushed or deployed.
 
-**The official Round 2 problem statement and rubric have not been read** (authenticated dashboard; see
-ROUND2_ALIGNMENT.md). Check them before submitting.
+**The official Round 2 problem statement, rubric and submission form have not been read** (participant dashboard only;
+ROUND2_OFFICIAL_REQUIREMENTS.md, ROUND2_ALIGNMENT.md).
 
 ## Completed and verified
 
 | Item | Evidence |
 |---|---|
-| Codebase (local branch `hackathon/sunday-autonomous-build`) | Clean tree; outgoing range reviewed (rounds 7–10 commits only); secret scan of round-10 commits: no hits |
-| Docker execution | `docker compose -f docker-compose.kaira.yml up --build` → http://localhost:3300; clean-volume start, setup, health checks, persistence across down/up, end-to-end browser test passed (TEST_RESULTS.md) |
-| Core workflow on the real app | Telugu haggle → proposed 4 kg × ₹38 = ₹152 with evidence → confirm → stock 55.5 → 51.5 kg, revenue ₹152 (database-read) → Telugu stock question answered from records; replayed confirmation refused; rejection leaves stock unchanged |
-| Tests | Backend 4117 passed / 1 known failure (blind5); web unit 176/176; Playwright 45 passed / 1 skipped |
-| Project description | PROJECT_OVERVIEW.md |
+| Codebase (branch `hackathon/sunday-autonomous-build`, local) | Clean tree; secret scan clean; FINAL_VERIFICATION_REPORT.md |
+| Docker execution | `docker compose -f docker-compose.kaira.yml up --build` → http://localhost:3300 (this machine only); rebuilt with the final code, healthy; DOCKER.md, DOCKER_QA.md |
+| Core workflow on the real app | End-to-end spec 2/2 on the final Docker build: Telugu/Hindi haggle → proposed 4 kg × ₹38 = ₹152 with evidence → confirm → stock −4 kg, revenue +₹152 → replay refused → reload persists → Ask reads the updated database; rejection changes nothing |
+| Tests | Vitest 177/177; counter engine 40/40; Playwright 45 passed / 1 skipped (dev); backend 4117 passed / 1 known blind5 failure (rc1; backend unchanged since) |
+| Security review | SECURITY_RELEASE_AUDIT.md: no cross-tenant or unauthenticated access found |
+| Project description | PROJECT_OVERVIEW.md; short and long versions in JUDGE_PREPARATION.md §1 |
 | Architecture | ARCHITECTURE.md |
-| Two-minute script | DEMO_SCRIPT_2MIN.md |
-| Idea deck | `deck/kaira-deck.pdf` (7 slides, real screenshots) + `deck/kaira-deck.html` (editable source) |
-| Silent real-app recording | `media/kaira-demo-walkthrough.webm` |
-| Narrated walkthrough MP4 | `media/kaira-narrated-walkthrough.mp4`: 2:09, H.264 1280×720 25 fps + AAC 48 kHz; decoded without errors, narration in sync, frames checked. Narration is a synthetic local voice (Microsoft Heera); counter lines are typed and the narration says so |
+| Two-minute script and judge Q&A | DEMO_SCRIPT_2MIN.md, JUDGE_PREPARATION.md |
+| Idea deck | `deck/kaira-deck.pdf` (7 slides, re-rendered, no overflow) + `deck/kaira-deck.html` (source) |
+| Narrated walkthrough video | `media/kaira-narrated-walkthrough.mp4` v2: 2:11, H.264 1280×720 25 fps + AAC, −16.1 LUFS; decode, sync and frames checked; subtitles `.srt`, poster `.png`. Synthetic local voice; counter lines typed and the narration says so |
 
 ## Completed but not independently verified
 
-| Item | Why not verified |
+| Item | Why |
 |---|---|
-| Speak button with a live microphone (Telugu / Hindi / English) | No microphone in this environment; only the helpers and the box it fills are tested |
-| Wispr Flow dictation into the counter box | Desktop app not available to automation; it types into the focused box like a keyboard |
-| Deck fit to the official rubric | Rubric not readable |
+| Speak button with a live microphone (te-IN / hi-IN / en-IN) | No microphone here; tested with a simulated speech API (VOICE_TEST_REPORT.md) |
+| Wispr Flow dictation into the counter box | Desktop app not reachable by automation |
+| Deck and video fit to the official rubric and limits | Rubric not readable (video is 2:11; trim if a 2:00 limit applies) |
 
 ## Blocked by missing permissions
 
-| Item | Blocker | What unblocks it |
-|---|---|---|
-| Official problem statement and rubric | Chrome extension not connected; dashboard needs your session | Connect the Claude Chrome extension (signed in to the dashboard), or paste the statement and rubric |
-| Public live link | No authorised backend host: the Render connector is not authorised in this session; the Vercel team visible here has no project for this repository (a push would not deploy there). A Supabase project named "kaira" (created 22 Nov, active) exists; its purpose and isolation are not confirmed, so it was not used or modified. CallKaro's project was not touched | Authorise Render (or provide a small VM), say which database may hold the public demo (a new, separate Supabase project is safest), and **explicitly approve** the push and the public deployment. Procedure below |
-| Push of the branch | Not authorised; Render auto-deploy behaviour unverifiable | Your explicit go-ahead after checking Render's branch / auto-deploy settings |
-
-## Requires your physical action
-
-| Item | Action |
+| Item | Blocker |
 |---|---|
-| Live-microphone check | Chrome → http://localhost:3300 → counter → allow microphone → *Speak* in Telugu and Hindi; check the words, *Add*, finish the haggle, confirm |
-| Wispr Flow check | Click into the counter box, dictate with Wispr Flow, check, *Add* |
-| Public video link | Upload `media/kaira-narrated-walkthrough.mp4` (YouTube unlisted / Drive) and paste the link in the form; better: record your own voice-over or a live-speech run first (VIDEO_PACKAGE.md) |
-| Submission form | Fill in from PROJECT_OVERVIEW.md; attach / link the deck, video and repository |
+| Official statement / rubric / form | Dashboard needs your login; the Claude Chrome extension is not connected |
+| Public live link | Render not connected in this session; Vercel team has no Kaira project; Supabase free quota is full and the existing `kaira` project's purpose is unconfirmed; explicit approval to deploy publicly not given (DEPLOYMENT_READINESS.md) |
+| Push of the branch | Not authorised (a push runs CI only, per DEPLOYMENT_READINESS.md) |
 
-## Live link: exact procedure once authorised
+## OWNER ACTIONS REQUIRED
 
-1. Database: a new Supabase project (free tier) only for the demo. Run `deploy/kaira/setup.sh` against it from a
-   machine with the repository (`MIGRATE_DATABASE_URL` = its owner URL, `SEED_DATABASE_URL` = `ss_seeder`, new
-   passwords; `SEED_DB_HOST` = its host so the seed's remote-host guard allows it).
-2. API: Render web service from `deploy/kaira/Dockerfile.api` (Docker runtime), env: `DATABASE_URL` (ss_api via the
-   Supabase pooler, port 6543, `sslmode=require`), `JWT_SECRET` (≥ 32 random chars), `APP_ENV=production`,
-   `COOKIE_SECURE=true`, `ALLOWED_ORIGINS=<web URL>`, `LIVE_STT_PROVIDER=none`, `SUNDAY_LLM_PROVIDER=none`.
-   Auto-deploy: off, or limited to a dedicated branch.
-3. Web: Vercel project for `apps/sunday` with `API_ORIGIN=<Render URL>`; decide whether to set
-   `NEXT_PUBLIC_DEMO_EMAIL/PASSWORD` (makes the synthetic demo password visible in the page; acceptable only for a
-   synthetic-only demo database).
-4. Acceptance: open the URL in a private window, sign in, run the counter → confirm → Ask flow, reload, check that
-   only the demo businesses are visible.
+1. **Read the Round 2 dashboard** (needs your login). Copy the problem statement, rubric with weights, mandatory
+   features, deliverables / formats and the cutoff time with time zone into ROUND2_ALIGNMENT.md (checklist there), or
+   paste them to Claude. Check especially whether you must show that you *built by voice* with Wispr Flow (the public
+   page says "build your answer by voice"), the video length limit, and whether a live link is mandatory.
+   *Prepared:* alignment matrix and retrieval checklist. *Blocked until done:* any compliance claim.
+2. **Microphone test** (your hardware, ~5 min): Chrome → http://localhost:3300 → sign in (fill button) → Counter →
+   consent → Start → language తెలుగు → *Speak* the four lines in DEMO_SCRIPT_2MIN.md, checking each before *Add* →
+   End conversation → the proposed sale must read 4 kg × ₹38 = ₹152 → Confirm → stock drops by 4 kg and revenue rises by
+   ₹152. Repeat one line in Hindi. Deny the microphone once and check the message (VOICE_TEST_REPORT.md has the full
+   procedure). *Blocked until done:* calling live speech "tested".
+3. **Wispr Flow test**: click into the counter box, dictate one line with Wispr Flow, check it, *Add*.
+4. **Video**: upload `media/kaira-narrated-walkthrough.mp4` (YouTube unlisted or Drive) and paste the link into the
+   form. Optional but better: record a human voice-over (HUMAN_NARRATION_SCRIPT.md) or a live-speech run
+   (VIDEO_PACKAGE.md).
+5. **Live link (only if required)**: connect Render, choose a database dedicated to the demo (confirm what the `kaira`
+   Supabase project is, or use Neon / Render Postgres), generate new secrets and a new demo password, and explicitly
+   approve the push and a public deployment. Plan and required public-demo settings: DEPLOYMENT_READINESS.md,
+   SECURITY_RELEASE_AUDIT.md. Without it, submit the repository + Docker instructions.
+6. **Repository access for judges**: decide whether to push the branch (needs your approval; runs CI only) and whether
+   the repository must be public.
+7. **Submit the form** before the cutoff with the descriptions in JUDGE_PREPARATION.md §1, the deck PDF, the video link
+   and the repository link.

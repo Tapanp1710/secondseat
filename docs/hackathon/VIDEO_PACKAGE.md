@@ -11,14 +11,19 @@
   says *Typed / dictated*): a headless browser has no microphone. It is not a recording of live speech.
 - `screenshots/`: stills from the same run (desktop 1280×800, mobile 390×844).
 
-### Narrated version: `media/kaira-narrated-walkthrough.mp4` (exported and checked 29 Nov 2026)
+### Narrated version: `media/kaira-narrated-walkthrough.mp4` (v2, exported and checked 29 Nov 2026)
+
+v2 (same real footage as v1) re-voices segment 6 so it no longer over-claims ("Ask Kaira only reads the books; asked to change
+a price, it refuses") and says the Telugu question is typed, and replaces the volume boost with loudness normalisation.
+Speech resumes at 1:41.0 (segment 6) and 2:00.7 (segment 7). v1 is kept on E:\kaira-video\kaira-narrated.mp4.
 
 | Property | Value |
 |---|---|
-| Duration | 2:09 (129.1 s) |
+| Duration | 2:11 (130.6 s) |
 | Video | H.264, 1280×720 (16:9), 25 fps, 3227 frames, yuv420p |
 | Audio | AAC, 48 kHz, mono |
-| Size | 3.7 MB (SHA-256 starts `03d3724dc67c5657`) |
+| Size | 3.7 MB (SHA-256 starts `7998e28af996d51f`); subtitles `media/kaira-narrated-walkthrough.srt`, poster `media/kaira-video-poster.png` |
+| Loudness | −16.1 LUFS integrated, true peak −1.4 dBFS (loudness-normalised; v1 clipped at +1.3 dBTP, see MEDIA_QA.md) |
 | Narration | Synthetic: the local, offline Windows voice Microsoft Heera (en-IN). No cloud or paid service. Not a human voice |
 | Footage | Real screen recording of the release candidate in Docker on a fresh synthetic demo shop |
 
@@ -36,9 +41,8 @@ A master copy and the intermediate files are on `E:\kaira-video` (outside the re
 
 ### Reproducing it
 
-Files in `video/`: `narration_segments.txt` (script), `tts_local_voice.ps1` (renders seg1..7.wav),
-`apps/sunday/e2e/record-narrated.mjs` (repository root) (records the paced walkthrough, writes `timeline.json` with the start of
-each segment), `mux_narrated.sh` (ffmpeg: delays each segment to its start, H.264 720p + AAC MP4).
+Files in `video/`: `narration_segments.txt` (script), `tts_local_voice.ps1` (renders seg1..7.wav), `mux_narrated.sh` (ffmpeg: delays each segment to its start, H.264 720p + AAC MP4); plus `apps/sunday/e2e/record-narrated.mjs` (relative to
+the repository root), which records the paced walkthrough and writes `timeline.json` with the start of each segment.
 
 To regenerate (about 5 minutes; use a drive with free space, e.g. E:):
 
@@ -55,7 +59,7 @@ cd apps\sunday; node e2e\record-narrated.mjs http://localhost:3300 E:\kaira-vide
 # 4. mux with Debian's ffmpeg in a throwaway container
 copy ..\..\docs\hackathon\video\mux_narrated.sh E:\kaira-video\mux.sh
 docker run --rm -v "E:\kaira-video:/w" python:3.11-slim sh /w/mux.sh
-copy E:\kaira-video\kaira-narrated.mp4 ..\..\docs\hackathon\media\
+copy E:\kaira-video\kaira-narrated.mp4 ..\..\docs\hackathon\media\kaira-narrated-walkthrough.mp4
 ```
 
 Watch the whole MP4 before publishing. The synthetic voice is clear but not natural; **a human voice-over over the same
@@ -63,8 +67,10 @@ screen recording is better for a public submission** (OBS or Clipchamp: import `
 `narration_segments.txt`, export MP4). Either way the recording types the Telugu lines into the Speak box; a recording
 with live speech (steps below) shows the voice input itself.
 
-There is **no public video URL yet**. A narrated version with real speech must be recorded by a person (steps below);
-upload it (YouTube unlisted or Drive) and paste the link into SUBMISSION_CHECKLIST.md.
+There is **no public video URL yet**. The narrated MP4 exists (synthetic voice, typed lines, 2:11 against a ~2:00 script;
+trim if the official rules set a hard limit). A human-narrated or live-speech version is optional and must be recorded
+by a person (steps below). Upload the chosen file (YouTube unlisted or Drive), paste the link into the submission form
+and record it in SUBMISSION_CHECKLIST.md.
 
 ## Recording the narrated public video (about 2 minutes)
 

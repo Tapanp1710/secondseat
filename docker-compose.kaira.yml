@@ -67,7 +67,7 @@ services:
     depends_on:
       api: { condition: service_healthy }
     ports:
-      - "${KAIRA_WEB_PORT:-3300}:3200"
+      - "127.0.0.1:${KAIRA_WEB_PORT:-3300}:3200"   # this machine only (see SECURITY_RELEASE_AUDIT.md before exposing it)
     restart: unless-stopped
 
 volumes:

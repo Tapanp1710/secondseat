@@ -40,7 +40,7 @@
   <h1>Kaira</h1>
   <p class="big" style="margin-top:8px">Your AI Business Companion</p>
   <p class="quote" style="margin-top:56px">Your business speaks. Kaira understands.<br>Your books stay accurate.</p>
-  <p>Voice-first bookkeeping for kirana stores: the counter conversation becomes a verified sale, in Telugu, Hindi and English.</p>
+  <p>Voice-first bookkeeping for kirana stores: the counter conversation becomes an owner-approved sale, in Telugu, Hindi and English.</p>
   <div class="foot"><span>Demo workspace · synthetic data only</span><span>1 / 7</span></div>
 </section>
 
@@ -68,9 +68,9 @@
     <img class="shot" src="../screenshots/03-counter-understood.png" alt="Counter: Telugu lines and what Kaira understood">
     <div>
       <p>Tap <b>Speak</b>, pick who is talking, and the browser's speech recognition writes the words into an editable box. Fix a misheard word, then add the line.</p>
-      <p>Wispr Flow or the phone keyboard's microphone dictate into the same box.</p>
+      <p>Wispr Flow or the phone keyboard's microphone dictate into the same box (OS dictation; no Wispr API integration).</p>
       <p>Kaira never speaks back at the counter: the customer would hear it.</p>
-      <p class="muted">Tested: Telugu and Hindi in native script, romanised, number words, no punctuation, and English, with the same correction-aware result.</p>
+      <p class="muted">Tested as written text (what a recogniser produces): Telugu and Hindi in native script, romanised, number words, no punctuation, and English, with the same correction-aware result. Live microphone not yet tested.</p>
     </div>
   </div>
   <div class="foot"><span>Kaira</span><span>3 / 7</span></div>
@@ -103,7 +103,7 @@
     <tr><td>Understanding</td><td>Multilingual negotiation state machine (Telugu, Hindi, English; scripts and romanised) with evidence; abstains when unsure</td><td>Rules, auditable</td></tr>
     <tr><td>Proposed sale</td><td>Versioned decision; "Not agreed" deals need the owner to enter exact terms</td><td>Kaira proposes</td></tr>
     <tr><td>Apply</td><td>One Postgres transaction: order, stock movement, revenue; idempotent; check constraints</td><td><b>Owner approves</b></td></tr>
-    <tr><td>Answers</td><td>Ask Kaira refuses change requests first, then answers from SQL with evidence</td><td>SQL</td></tr>
+    <tr><td>Answers</td><td>Ask Kaira only reads: scope and change requests are checked first, then answers come from SQL with evidence</td><td>SQL</td></tr>
   </table>
   <p class="muted" style="margin-top:18px">Next.js 15 · React 19 · FastAPI · PostgreSQL 17 with row-level security · Docker Compose. An optional LLM layer may only reword computed facts (number-grounded); it is off in the demo.</p>
   <div class="foot"><span>Kaira</span><span>5 / 7</span></div>
@@ -119,7 +119,7 @@
       <p><span class="ok">✓</span> Unknown voices cannot accept a deal</p>
       <p><span class="ok">✓</span> Replayed confirmation records nothing more</p>
       <p><span class="ok">✓</span> Each shop isolated by Postgres row-level security</p>
-      <p><span class="ok">✓</span> "Set the aloo price to 30" through Ask is refused: nothing changes</p>
+      <p><span class="ok">✓</span> Ask Kaira only reads the books: it cannot change prices or records</p>
     </div>
     <img class="shot" src="../screenshots/07-ask-telugu.png" alt="Ask Kaira in Telugu">
   </div>
@@ -132,9 +132,9 @@
   <div class="grid2">
     <div>
       <p class="big">Working (local / Docker)</p>
-      <p>Voice counter → proposed sale with evidence → approval → stock and revenue once → Ask Kaira and today's briefing → reorder suggestions.</p>
-      <p class="big" style="margin-top:22px">Measured</p>
-      <p>On sealed, independently written negotiation sets the engine fully solves about a third of hard haggles and prefers "needs your decision" over a wrong sale. That is why the owner approves every sale.</p>
+      <p>Counter → proposed sale with evidence → approval → stock and revenue once → Ask Kaira, briefing, reorder.</p><p class="muted">Lines typed or dictated; the Speak button still needs a live-microphone test.</p>
+      <p class="big" style="margin-top:14px">Measured</p>
+      <p>Held-out haggles fully solved: 10 of 25 (round 8) and 9 of 30 (round 9). When unsure it asks rather than guesses, so the owner approves every sale.</p>
     </div>
     <div>
       <p class="big">Next</p>

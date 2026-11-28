@@ -27,7 +27,7 @@ function Section({ s }: { s: NormSection }) {
       {s.rows.length > 0 && TREND.has(s.key) && <Spark rows={s.rows} title={s.title} />}
       {s.rows.length > 0 && (
         <ul className="divide-y divide-ink-700">
-          {s.rows.slice(0, 8).map((r, i) => {
+          {(s.key === 'sales_trend' ? s.rows.slice(-8).reverse() : s.rows.slice(0, 8)).map((r, i) => {
             const facts = rowFacts(r).slice(0, 4);
             return (
               <li key={i} className="flex flex-wrap justify-between gap-x-3 py-1.5 text-sm">

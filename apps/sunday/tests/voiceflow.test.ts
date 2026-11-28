@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { currentStep, flowState, openDecisions } from '../lib/flow';
 import { joinResults, recognitionCtor, speechErrorText, speechLang, SPEECH_LANGS, tidy } from '../lib/speech';
-import { factLabel } from '../lib/sunday';
+import { factLabel, formatFigure } from '../lib/sunday';
 import type { Decision } from '../lib/api';
 
 const dec = (status: Decision['status'], applied: number | null = null) => ({ status, applied_order_id: applied }) as unknown as Decision;
@@ -54,11 +54,20 @@ describe('browser speech input helpers', () => {
     const r = (t: string, f: boolean) => Object.assign([{ transcript: t }], { isFinal: f });
     expect(joinResults([r('Aloo 3 kaadu,', true), r(' 4 kilo', false)])).toEqual({ final: 'Aloo 3 kaadu,', interim: '4 kilo' });
     expect(tidy('  a   b ')).toBe('a b');
+    // separate final phrases are joined with a space even when the engine gives none (hi-IN does this)
+    expect(joinResults([r('नमस्ते', true), r('जी', true)]).final).toBe('नमस्ते जी');
   });
   it('explains errors in plain words and stays quiet on a user abort', () => {
     expect(speechErrorText('not-allowed')).toMatch(/permission/i);
     expect(speechErrorText('aborted')).toBe('');
     expect(speechErrorText('weird')).toMatch(/weird/);
+  });
+});
+
+describe('Ask figures', () => {
+  it('shows money in rupees, never in paise', () => {
+    expect(formatFigure({ value: 30400, unit: 'paise' })).toEqual({ value: '₹304', unit: '' });
+    expect(formatFigure({ value: 5050, unit: 'paise' }).value).toBe('₹50.50');
   });
 });
 

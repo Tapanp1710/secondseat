@@ -38,8 +38,9 @@ these wrong silently corrupts the books.
    today's revenue, read back from the database.
 6. **Ask.** "How much did I sell today?", "aloo ka stock kitna hai?", "ఏ సరుకులు తక్కువగా ఉన్నాయి?", "What should I
    reorder?" are answered from the shop's own records with the evidence, by voice or text. *Today's briefing* combines
-   today's sales, what needs attention and what to reorder. Requests to *change* something through Ask ("set the aloo
-   price to 30") are refused: nothing is changed.
+   today's sales, what needs attention and what to reorder. Ask only reads: it has no way to change prices or records. A
+   change request such as "set the aloo price to 30" is answered with a refusal and nothing changes (on held-out sets
+   some change requests were not recognised as such and got an ordinary answer instead; the records never changed).
 
 ## What makes it different
 
@@ -49,16 +50,16 @@ these wrong silently corrupts the books.
 - **Built for messy speech.** Corrections, counteroffers, partial acceptance across products, payment and change, and
   unknown speakers are handled explicitly; ambiguity becomes a question for the owner, never a guess.
 - **Trustworthy by construction.** Versioned, idempotent confirmations; row-level tenant isolation in Postgres;
-  consent required before any conversation; raw audio is never stored; Kaira never speaks over a customer.
-- **Measured honestly.** The language engine is evaluated on independently written, sealed test sets with
+  consent required before any conversation; raw audio is never stored; Kaira never speaks (no speech synthesis anywhere).
+- **Measured honestly.** The language engine is evaluated on held-out, independently written sets, each scored once under
   pre-registered rules (docs/sunday/FINAL_TEST_REPORT.md). Results are reported as they are, including weaknesses.
 
 ## Working today (verified in this repository)
 
 | Capability | Status |
 |---|---|
-| Counter: browser speech input (te-IN / hi-IN / en-IN), editable lines, speaker toggle | Working (Chrome / Edge) |
-| Typed / OS dictation (e.g. Wispr Flow) into the same box | Working |
+| Counter: browser speech input (te-IN / hi-IN / en-IN), editable lines, speaker toggle | Implemented for Chrome / Edge; tested with a simulated speech API, **not yet with a live microphone** |
+| Typed / OS dictation (e.g. Wispr Flow) into the same box | Typing tested; Wispr Flow works as OS dictation into the box but was **not tested here** |
 | Labelled sample replay of a Hindi–Telugu code-mixed haggle with a quantity correction | Working |
 | Negotiation understanding, proposed sale with evidence and uncertainty | Working (rule-based) |
 | Confirm / edit / clarify / defer / reject; version-bound, idempotent | Working |

@@ -37,13 +37,14 @@ export function recognitionCtor(w: unknown = typeof window === 'undefined' ? und
 
 /** Split recognition results into the settled text and the still-changing tail. */
 export function joinResults(results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>): { final: string; interim: string } {
-  let final = '', interim = '';
+  // Each result is a separate phrase; some engines (e.g. hi-IN) give no leading space, so phrases are joined with one.
+  const final: string[] = [], interim: string[] = [];
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
     const t = r.length ? r[0].transcript : '';
-    if (r.isFinal) final += t; else interim += t;
+    (r.isFinal ? final : interim).push(t);
   }
-  return { final: tidy(final), interim: tidy(interim) };
+  return { final: tidy(final.join(' ')), interim: tidy(interim.join(' ')) };
 }
 
 export function tidy(s: string): string { return s.replace(/\s+/g, ' ').trim(); }

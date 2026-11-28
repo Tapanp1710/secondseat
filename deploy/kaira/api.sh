@@ -7,4 +7,4 @@ if [ -z "$JWT_SECRET" ]; then
   export JWT_SECRET
   echo "api: no JWT_SECRET given; generated a random one for this run"
 fi
-exec uvicorn secondseat.main:app --host 0.0.0.0 --port 8010 --proxy-headers
+exec uvicorn secondseat.main:app --host 0.0.0.0 --port "${PORT:-8010}" --proxy-headers
