@@ -32,7 +32,9 @@ function Terms({ t, label }: { t: DecisionTerms; label: string }) {
   );
 }
 
-export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decision; biz: string; onChanged: (d?: Decision) => void; review?: boolean }) {
+// `inline`: shown inside another page (the counter) as a <section>, so the Decisions page stays the one place with decision <article>s.
+export function DecisionCard({ d, biz, onChanged, review = false, inline = false }: { d: Decision; biz: string; onChanged: (d?: Decision) => void; review?: boolean; inline?: boolean }) {
+  const Root = inline ? 'section' : 'article';
   const [mode, setMode] = useState<Mode>('none');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -77,7 +79,7 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
   const editMsg = editError(qty, price, editedQty, editedPrice);
 
   return (
-    <article className="rounded-xl border border-ink-700 bg-ink-850 p-4" aria-label={describeSale(p)} data-agreement={d.agreement}>
+    <Root className="rounded-xl border border-ink-700 bg-ink-850 p-4" aria-label={describeSale(p)} data-agreement={d.agreement} data-testid={inline ? 'counter-decision' : undefined}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="break-words text-base text-fog-100">{describeSale(p)}</h3>
@@ -232,6 +234,6 @@ export function DecisionCard({ d, biz, onChanged, review = false }: { d: Decisio
           )}
         </div>
       )}
-    </article>
+    </Root>
   );
 }

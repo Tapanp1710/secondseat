@@ -182,7 +182,7 @@ export default function Counter() {
         n++;
         await refresh();
       }
-      setScriptMsg(`Replayed ${n} written line${n === 1 ? '' : 's'}. End the conversation to see the proposed sale.`);
+      setScriptMsg(`Sent ${n} typed line${n === 1 ? '' : 's'}.`);
     } catch (e) { setErr(errorText(e)); }
     finally { setScripting(false); }
   }
@@ -232,8 +232,9 @@ export default function Counter() {
               <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>I confirm that people at this counter know Kaira may transcribe the conversation, and I agree to it.</span>
             </label>
-            <p className="text-sm text-fog-300" data-testid="speech-provider">Server listening (live microphone): <span className={provider && providerReady(provider) ? 'text-fog-100' : 'text-amberx'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
-            {provider && !providerReady(provider) && <p className="text-xs text-amberx">{provider.detail || 'Live listening is off. You can still use the scripted demo below.'}</p>}
+            <p className="text-sm text-fog-300">After you start: tap <span className="text-fog-100">Speak</span> for each line (browser speech recognition, Telugu / Hindi / English), or type / dictate.</p>
+            <p className="text-xs text-fog-500" data-testid="speech-provider">Continuous server listening: <span className={provider && providerReady(provider) ? 'text-fog-300' : 'text-fog-500'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
+            {provider && !providerReady(provider) && <p className="text-xs text-fog-500">{provider.detail || 'Live listening is off. You can still use the scripted demo below.'}</p>}
             <Button variant="primary" disabled={!consent || busy} onClick={() => void startConversation()}>{busy ? 'Starting…' : 'Start counter conversation'}</Button>
             {conv && conv.status === 'ended' && <p className="text-xs text-fog-500">The last conversation has ended. Its transcript and proposed sales are below; all decisions are in <Link className="text-glow-soft hover:underline" href={`/b/${id}/decisions`}>Decisions</Link>.</p>}
           </div>
@@ -245,7 +246,7 @@ export default function Counter() {
             {!capture.capturing
               ? <Button disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> {capture.state === 'starting' ? 'Starting…' : 'Start listening'}</Button>
               : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop listening</Button>}
-            <Button variant="danger" disabled={busy || capture.state === 'stopping'} onClick={() => void endConversation()}>End conversation &amp; propose</Button>
+            <Button variant="danger" disabled={busy || capture.state === 'stopping'} onClick={() => void endConversation()}>End conversation</Button>
             {capture.capturing && <span className="text-xs text-fog-500">Only speech is uploaded. Silence is dropped on this device.</span>}
           </div>
         )}
@@ -268,18 +269,18 @@ export default function Counter() {
       {conv && (
         <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Card><h2 className="mb-3 text-sm text-fog-300">Transcript</h2><TranscriptList items={conv.utterances} partial={partial} emptyHint="Nothing heard yet. Start listening or use the scripted demo below." /></Card>
-          <Card><h2 className="mb-3 text-sm text-fog-300">What Kaira understood</h2><TxnCards txns={conv.transactions} /></Card>
+          <Card><h2 className="mb-3 text-sm text-fog-300">Negotiations: what Kaira understood</h2><TxnCards txns={conv.transactions} /></Card>
         </div>
       )}
 
       {conv && conv.decisions.length > 0 && (
         <section aria-label="Proposed sales from this conversation" className="space-y-3">
           <h2 className="text-sm text-fog-300">Proposed sales: nothing changes until you confirm</h2>
-          {conv.decisions.map((d) => <DecisionCard key={d.id} d={d} biz={id} onChanged={(x) => void decisionChanged(x)} />)}
+          {conv.decisions.map((d) => <DecisionCard key={d.id} d={d} biz={id} inline onChanged={(x) => void decisionChanged(x)} />)}
         </section>
       )}
       {conv && cid && conv.transactions.length > 0 && conv.decisions.length === 0 && (
-        <p className="text-sm text-fog-500">When the customer is done, press <span className="text-fog-300">End conversation &amp; propose</span>. Agreed deals become proposed sales for you to check.</p>
+        <p className="text-sm text-fog-500">When the customer is done, press <span className="text-fog-300">End conversation</span>. Agreed deals become proposed sales for you to check.</p>
       )}
 
       {impact && (
@@ -303,7 +304,7 @@ export default function Counter() {
           <textarea className="w-full rounded-lg border border-ink-600 bg-ink-900 p-3 font-mono text-sm" rows={5} value={script} onChange={(e) => setScript(e.target.value)} aria-label="Scripted lines, one per line, prefixed with customer: or shopkeeper:" />
         </label>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="primary" disabled={!cid || scripting} onClick={() => void runScript()}>{scripting ? 'Replaying…' : 'Replay sample'}</Button>
+          <Button variant="primary" disabled={!cid || scripting} onClick={() => void runScript()}>{scripting ? 'Sending…' : 'Send lines'}</Button>
           {!cid && <span className="text-xs text-fog-500">Start a counter conversation first.</span>}
           {scriptMsg && <span role="status" className="text-xs text-fog-300">{scriptMsg}</span>}
         </div>

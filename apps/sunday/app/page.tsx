@@ -26,7 +26,7 @@ export default function Home() {
           </li>
         ))}
       </ol>
-      <Link href="/login" className="mt-10 inline-flex min-h-[48px] items-center rounded-xl bg-glow px-8 text-base font-medium text-ink-950 hover:bg-glow-soft">Open the demo shop</Link>
+      <Link href="/login" className="mt-10 inline-flex min-h-[48px] items-center rounded-xl bg-glow px-8 text-base font-medium text-ink-950 hover:bg-glow-soft">Sign in to the demo shop</Link>
       <p className="mt-3 text-xs text-fog-600">Demo workspace with synthetic data only.</p>
     </main>
   );

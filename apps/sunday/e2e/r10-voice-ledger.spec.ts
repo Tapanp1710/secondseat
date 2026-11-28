@@ -44,12 +44,12 @@ test('voice-to-verified-ledger: replayed multilingual counter → approve → st
 
   // the sample is labelled as a written replay, never as a recording
   await expect(page.getByText('A written sample, not a recording and not live.')).toBeVisible();
-  await page.getByRole('button', { name: 'Replay sample' }).click();
-  await expect(page.getByText(/Replayed 7 written lines/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Send lines' }).click();
+  await expect(page.getByText(/Sent 7 typed lines/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('log').getByText('Aloo theek hai 38. Aloo 3 kaadu, 4 kilo kar do.', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: /End conversation/ }).click();
-  const sale = page.locator('article', { hasText: 'Potatoes' }).filter({ hasText: '4 kg' }).first();
+  const sale = page.getByTestId('counter-decision').filter({ hasText: 'Potatoes' }).filter({ hasText: '4 kg' }).first();
   await expect(sale).toBeVisible({ timeout: 30_000 });
   await expect(sale.getByText('Evidence')).toBeVisible();
   await expect(sale.getByText(/3 kaadu, 4 kilo/)).toBeVisible();
@@ -57,7 +57,7 @@ test('voice-to-verified-ledger: replayed multilingual counter → approve → st
   expect((await potatoes(page)).stock_milli).toBe(before.stock_milli);
 
   // onions were never agreed: no plain confirm
-  const onions = page.locator('article', { hasText: 'Onions' }).first();
+  const onions = page.getByTestId('counter-decision').filter({ hasText: 'Onions' }).first();
   await expect(onions.getByTestId('agreement-badge')).toBeVisible();
 
   await sale.getByRole('button', { name: 'Confirm' }).click();
@@ -84,7 +84,7 @@ test('voice-to-verified-ledger: replayed multilingual counter → approve → st
 
   // persists after reload
   await page.reload();
-  await expect(page.locator('article', { hasText: 'Potatoes' }).filter({ hasText: 'Confirmed' }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('counter-decision').filter({ hasText: 'Potatoes' }).filter({ hasText: 'Confirmed' }).first()).toBeVisible({ timeout: 30_000 });
 
   // Ask Kaira, Hindi question, answered from the records
   await page.goto('/b/kirana/ask?q=' + encodeURIComponent('aloo ka stock kitna hai?'));

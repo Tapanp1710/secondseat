@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaira — voice-first bookkeeping for kirana stores</title>
+<style>
+  :root { --ink:#0b0d12; --ink2:#10131a; --line:#222735; --fog:#e9ecf3; --fog2:#b4bacb; --fog3:#7e869b; --glow:#7aa2ff; --amber:#f2b24c; --ok:#5fd0a0; --red:#ef6a6a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #07080b; color: var(--fog); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif; }
+  .slide { width: 1280px; height: 720px; margin: 24px auto; background: var(--ink); border: 1px solid var(--line); border-radius: 18px; padding: 56px 64px; position: relative; overflow: hidden; page-break-after: always; break-after: page; }
+  @media print { body { background: var(--ink); } .slide { margin: 0; border: 0; border-radius: 0; } @page { size: 1280px 720px; margin: 0; } }
+  h1 { font-size: 64px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 40px; margin: 0 0 24px; }
+  .kicker { color: var(--glow); font-size: 14px; letter-spacing: .3em; text-transform: uppercase; margin-bottom: 14px; }
+  p, li { font-size: 22px; line-height: 1.45; color: var(--fog2); }
+  .big { font-size: 30px; color: var(--fog); }
+  .muted { color: var(--fog3); font-size: 16px; }
+  .orb { position: absolute; right: -80px; top: -80px; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #f2c36b, #c98a2e 55%, transparent 70%); opacity: .35; }
+  .flow { display: flex; gap: 10px; margin-top: 36px; }
+  .flow div { flex: 1; background: var(--ink2); border: 1px solid var(--line); border-radius: 14px; padding: 18px; font-size: 18px; color: var(--fog); }
+  .flow div span { display: block; font-size: 14px; color: var(--fog3); margin-top: 6px; line-height: 1.35; }
+  .flow div.h { border-color: var(--ok); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .shot { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+  .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 14px; margin-right: 6px; border: 1px solid var(--line); color: var(--fog2); }
+  .ok { color: var(--ok); } .amber { color: var(--amber); } .red { color: var(--red); }
+  table { border-collapse: collapse; width: 100%; font-size: 18px; }
+  td, th { border-bottom: 1px solid var(--line); padding: 9px 8px; text-align: left; color: var(--fog2); vertical-align: top; }
+  th { color: var(--fog); font-weight: 600; }
+  .quote { font-size: 34px; color: var(--fog); border-left: 4px solid var(--amber); padding-left: 20px; margin: 18px 0; }
+  .foot { position: absolute; bottom: 28px; left: 64px; right: 64px; display: flex; justify-content: space-between; color: var(--fog3); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <div class="orb"></div>
+  <div class="kicker">India Runs on Voice · Small business</div>
+  <h1>Kaira</h1>
+  <p class="big" style="margin-top:8px">Your AI Business Companion</p>
+  <p class="quote" style="margin-top:56px">Your business speaks. Kaira understands.<br>Your books stay accurate.</p>
+  <p>Voice-first bookkeeping for kirana stores: the counter conversation becomes a verified sale, in Telugu, Hindi and English.</p>
+  <div class="foot"><span>Demo workspace · synthetic data only</span><span>1 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h2>Every sale is spoken. Almost none is written down.</h2>
+  <div class="grid2">
+    <div>
+      <p>A kirana owner sells across the counter all day: customers ask, bargain, correct themselves and switch languages mid-sentence.</p>
+      <p>Recording each sale means typing into English accounting software while the queue waits. So stock drifts, revenue is a guess, and "what should I reorder?" is answered from memory.</p>
+    </div>
+    <div>
+      <p class="quote" style="font-size:28px">"Aloo 3 kaadu, 4 kilo. 38 mein do."</p>
+      <p>Not 3, make it <b>4 kg</b> of potatoes, and a counteroffer of <b>₹38</b>. A transcript alone gets this wrong: a ₹3 price, two sales, or an "agreed" price that never was.</p>
+      <p class="muted">Getting it wrong silently corrupts the books. That is the real problem voice has to solve.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Kaira</span><span>2 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Voice interaction</div>
+  <h2>Speak, check, add. In తెలుగు, हिन्दी or English.</h2>
+  <div class="grid2">
+    <img class="shot" src="../screenshots/03-counter-understood.png" alt="Counter: Telugu lines and what Kaira understood">
+    <div>
+      <p>Tap <b>Speak</b>, pick who is talking, and the browser's speech recognition writes the words into an editable box. Fix a misheard word, then add the line.</p>
+      <p>Wispr Flow or the phone keyboard's microphone dictate into the same box.</p>
+      <p>Kaira never speaks back at the counter: the customer would hear it.</p>
+      <p class="muted">Tested: Telugu and Hindi in native script, romanised, number words, no punctuation, and English, with the same correction-aware result.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Kaira</span><span>3 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Voice → verified ledger</div>
+  <h2>AI proposes. The owner decides. The database computes.</h2>
+  <div class="flow">
+    <div>Captured<span>Lines of the conversation, with who said them</span></div>
+    <div>Understood<span>Products, quantities, quotes, counteroffers, corrections</span></div>
+    <div>Proposed<span>4 kg × ₹38 = ₹152, with the words behind each number</span></div>
+    <div>Approved<span>The owner confirms the exact terms and version</span></div>
+    <div class="h">Applied<span class="ok">Stock and revenue change once, with an audit trail</span></div>
+  </div>
+  <div class="grid2" style="margin-top:26px">
+    <img class="shot" src="../screenshots/04-proposed-sale-evidence.png" alt="Proposed sale with evidence">
+    <img class="shot" src="../screenshots/06-business-updated.png" alt="Business updated: stock before and after">
+  </div>
+  <div class="foot"><span>Kaira</span><span>4 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>Deterministic where money is involved</h2>
+  <table>
+    <tr><th>Step</th><th>How</th><th>Who decides</th></tr>
+    <tr><td>Speech → text</td><td>Browser speech recognition / OS dictation; editable before it counts</td><td>Speech model + owner</td></tr>
+    <tr><td>Understanding</td><td>Multilingual negotiation state machine (Telugu, Hindi, English; scripts and romanised) with evidence; abstains when unsure</td><td>Rules, auditable</td></tr>
+    <tr><td>Proposed sale</td><td>Versioned decision; "Not agreed" deals need the owner to enter exact terms</td><td>Kaira proposes</td></tr>
+    <tr><td>Apply</td><td>One Postgres transaction: order, stock movement, revenue; idempotent; check constraints</td><td><b>Owner approves</b></td></tr>
+    <tr><td>Answers</td><td>Ask Kaira refuses change requests first, then answers from SQL with evidence</td><td>SQL</td></tr>
+  </table>
+  <p class="muted" style="margin-top:18px">Next.js 15 · React 19 · FastAPI · PostgreSQL 17 with row-level security · Docker Compose. An optional LLM layer may only reword computed facts (number-grounded); it is off in the demo.</p>
+  <div class="foot"><span>Kaira</span><span>5 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Trust</div>
+  <h2>Evidence, privacy and human approval</h2>
+  <div class="grid2">
+    <div>
+      <p><span class="ok">✓</span> Consent before any conversation exists (database constraint)</p>
+      <p><span class="ok">✓</span> Raw audio never stored; transcripts can be redacted</p>
+      <p><span class="ok">✓</span> Unknown voices cannot accept a deal</p>
+      <p><span class="ok">✓</span> Replayed confirmation records nothing more</p>
+      <p><span class="ok">✓</span> Each shop isolated by Postgres row-level security</p>
+      <p><span class="ok">✓</span> "Set the aloo price to 30" through Ask is refused: nothing changes</p>
+    </div>
+    <img class="shot" src="../screenshots/07-ask-telugu.png" alt="Ask Kaira in Telugu">
+  </div>
+  <div class="foot"><span>Kaira</span><span>6 / 7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Where it stands</div>
+  <h2>Working today, honestly measured</h2>
+  <div class="grid2">
+    <div>
+      <p class="big">Working (local / Docker)</p>
+      <p>Voice counter → proposed sale with evidence → approval → stock and revenue once → Ask Kaira and today's briefing → reorder suggestions.</p>
+      <p class="big" style="margin-top:22px">Measured</p>
+      <p>On sealed, independently written negotiation sets the engine fully solves about a third of hard haggles and prefers "needs your decision" over a wrong sale. That is why the owner approves every sale.</p>
+    </div>
+    <div>
+      <p class="big">Next</p>
+      <p>Hosted pilot with one real shop · Indian-language speech on the server (Sarvam) · replies in Telugu and Hindi · supplier purchase orders from reorder suggestions, still owner-approved.</p>
+      <p class="muted" style="margin-top:28px">No customers, revenue or partnerships are claimed. All data shown is synthetic.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Kaira · Your business speaks. Kaira understands. Your books stay accurate.</span><span>7 / 7</span></div>
+</section>
+
+</body>
+</html>

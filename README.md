@@ -1,5 +1,8 @@
 # Kaira (hackathon build) — on branch `hackathon/sunday-autonomous-build`
 
+> **India Runs on Voice submission:** [`docs/hackathon/README.md`](docs/hackathon/README.md). Run the demo with
+> `docker compose -f docker-compose.kaira.yml up --build` and open http://localhost:3300.
+
 > Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 **Kaira understands business activity and turns it into operations, decisions and intelligence.** One platform, two
