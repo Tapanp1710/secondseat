@@ -1,41 +1,61 @@
 # Submission checklist (Scaler × Wispr Flow, India Runs on Voice, Round 2)
 
-**Read this first.** The official Round 2 problem statement and judging rubric are published only on the authenticated
-participant dashboard (released 27 Nov 2026). They could not be read from this environment. The public hackathon page
-lists the dates (problem live 27 Nov, submit 29 Nov), the themes (civic, healthcare, education, **small business**,
-everyday access) and says each round's rules and evaluation criteria are shared when the round goes live. Before
-submitting, compare the statement with PROJECT_OVERVIEW.md and adjust the story if the emphasis differs.
+Updated 29 Nov 2026. Release candidate: tag `r10-rc1-084a50d` (code); documentation updates after it are listed in git.
 
-The deliverables below are the ones named in the build brief (codebase, Docker, live link, video, deck, description).
-Check the dashboard for any additional field (team details, problem-statement answers, form text).
+**The official Round 2 problem statement and rubric have not been read** (authenticated dashboard; see
+ROUND2_ALIGNMENT.md). Check them before submitting.
 
-| Deliverable | Status | Where / what is missing |
+## Completed and verified
+
+| Item | Evidence |
+|---|---|
+| Codebase (local branch `hackathon/sunday-autonomous-build`) | Clean tree; outgoing range reviewed (rounds 7–10 commits only); secret scan of round-10 commits: no hits |
+| Docker execution | `docker compose -f docker-compose.kaira.yml up --build` → http://localhost:3300; clean-volume start, setup, health checks, persistence across down/up, end-to-end browser test passed (TEST_RESULTS.md) |
+| Core workflow on the real app | Telugu haggle → proposed 4 kg × ₹38 = ₹152 with evidence → confirm → stock 55.5 → 51.5 kg, revenue ₹152 (database-read) → Telugu stock question answered from records; replayed confirmation refused; rejection leaves stock unchanged |
+| Tests | Backend 4117 passed / 1 known failure (blind5); web unit 176/176; Playwright 45 passed / 1 skipped |
+| Project description | PROJECT_OVERVIEW.md |
+| Architecture | ARCHITECTURE.md |
+| Two-minute script | DEMO_SCRIPT_2MIN.md |
+| Idea deck | `deck/kaira-deck.pdf` (7 slides, real screenshots) + `deck/kaira-deck.html` (editable source) |
+| Silent real-app recording | `media/kaira-demo-walkthrough.webm` |
+
+## Completed but not independently verified
+
+| Item | Why not verified |
+|---|---|
+| Speak button with a live microphone (Telugu / Hindi / English) | No microphone in this environment; only the helpers and the box it fills are tested |
+| Wispr Flow dictation into the counter box | Desktop app not available to automation; it types into the focused box like a keyboard |
+| Deck fit to the official rubric | Rubric not readable |
+
+## Blocked by missing permissions
+
+| Item | Blocker | What unblocks it |
 |---|---|---|
-| Codebase | ✅ Ready locally | Branch `hackathon/sunday-autonomous-build` of `Tapanp1710/secondseat`. **Not pushed**: the remote branch is behind by the round-8 to round-10 commits. Push only after checking what your hosting does on a push (see below) |
-| Docker execution | ✅ Verified | `docker compose -f docker-compose.kaira.yml up --build` → http://localhost:3300 (clean-volume build, setup, health checks and the end-to-end browser test passed). Guide: DOCKER.md |
-| Working live link | ❌ Not available | No hosting this environment can safely deploy to: the Vercel connector is signed in to a different account's team with no project for this repository, and the Render connector is not authorised. No URL has been created or claimed. Options in "Live link" below |
-| Public video walkthrough | ⚠️ Partly | Silent screen recording of the real app: `media/kaira-demo-walkthrough.webm` (lines typed into the speech box, see VIDEO_PACKAGE.md). A narrated video with live speech still has to be recorded and uploaded by a person; no public URL exists yet |
-| Idea / technical deck | ✅ Ready | `deck/kaira-deck.html` (7 slides, real screenshots) and `deck/kaira-deck.pdf` |
-| Project description | ✅ Ready | PROJECT_OVERVIEW.md (problem, user, why voice, how it works, differentiation, limitations) |
-| Two-minute demo script | ✅ Ready | DEMO_SCRIPT_2MIN.md |
-| Architecture | ✅ Ready | ARCHITECTURE.md |
-| Test evidence | ✅ Ready | TEST_RESULTS.md |
-| Official rubric mapping | ❌ Not possible here | Rubric not accessible; see the first paragraph |
+| Official problem statement and rubric | Chrome extension not connected; dashboard needs your session | Connect the Claude Chrome extension (signed in to the dashboard), or paste the statement and rubric |
+| Public live link | No authorised backend host: the Render connector is not authorised in this session; the Vercel team visible here has no project for this repository (a push would not deploy there). A Supabase project named "kaira" exists but was not touched (it may be meant for production) | Authorise Render (or provide a small VM), say which database may hold the public demo (a new, separate Supabase project is safest), and **explicitly approve** the push and the public deployment. Procedure below |
+| Push of the branch | Not authorised; Render auto-deploy behaviour unverifiable | Your explicit go-ahead after checking Render's branch / auto-deploy settings |
+| Narrated MP4 | C: drive full (5–17 MB free); the cleanup of build output this session created (`apps/web/.next`, 280 MB, from the round-8 build) and stopping an orphaned dev server (port 3200) were blocked by the safety classifier | Free ~300 MB on C: (or allow those two actions); then the steps in VIDEO_PACKAGE.md take ~5 minutes |
 
-## Live link: what it would take
+## Requires your physical action
 
-1. A hosting account you control and have authorised: e.g. Render (web service from `deploy/kaira/Dockerfile.api`
-   plus a Postgres) and Vercel or Render for `apps/sunday` with `API_ORIGIN` set; or one small VM running
-   `docker-compose.kaira.yml` behind HTTPS.
-2. A separate demo database (never production) seeded with `deploy/kaira/setup.sh`.
-3. `COOKIE_SECURE=true`, a real `JWT_SECRET`, `ALLOWED_ORIGINS` set to the public web origin, and new values for every
-   `KAIRA_*` password. Do **not** build the web image with the demo-fill button for a public site unless you accept
-   that the synthetic demo password is visible in the page.
-4. Before any `git push`: the repository's `ci.yml` runs tests only, but connected Vercel / Render projects may
-   auto-deploy the pushed branch. Check their settings first.
+| Item | Action |
+|---|---|
+| Live-microphone check | Chrome → http://localhost:3300 → counter → allow microphone → *Speak* in Telugu and Hindi; check the words, *Add*, finish the haggle, confirm |
+| Wispr Flow check | Click into the counter box, dictate with Wispr Flow, check, *Add* |
+| Narrated video (best quality) | Record your own voice-over over `screen.webm` or a live run (VIDEO_PACKAGE.md), export MP4, upload (YouTube unlisted / Drive), paste the link in the form |
+| Submission form | Fill in from PROJECT_OVERVIEW.md; attach / link the deck, video and repository |
 
-## Claims check
+## Live link: exact procedure once authorised
 
-Every capability in PROJECT_OVERVIEW.md was exercised in this repository on 28 Nov 2026 (browser end-to-end test on the
-dev stack and on the Docker stack; API probes; unit and backend tests). Accuracy figures come from the sealed
-evaluation records in docs/sunday/FINAL_TEST_REPORT.md. No user numbers, partnerships or benchmarks are claimed.
+1. Database: a new Supabase project (free tier) only for the demo. Run `deploy/kaira/setup.sh` against it from a
+   machine with the repository (`MIGRATE_DATABASE_URL` = its owner URL, `SEED_DATABASE_URL` = `ss_seeder`, new
+   passwords; `SEED_DB_HOST` = its host so the seed's remote-host guard allows it).
+2. API: Render web service from `deploy/kaira/Dockerfile.api` (Docker runtime), env: `DATABASE_URL` (ss_api via the
+   Supabase pooler, port 6543, `sslmode=require`), `JWT_SECRET` (≥ 32 random chars), `APP_ENV=production`,
+   `COOKIE_SECURE=true`, `ALLOWED_ORIGINS=<web URL>`, `LIVE_STT_PROVIDER=none`, `SUNDAY_LLM_PROVIDER=none`.
+   Auto-deploy: off, or limited to a dedicated branch.
+3. Web: Vercel project for `apps/sunday` with `API_ORIGIN=<Render URL>`; decide whether to set
+   `NEXT_PUBLIC_DEMO_EMAIL/PASSWORD` (makes the synthetic demo password visible in the page; acceptable only for a
+   synthetic-only demo database).
+4. Acceptance: open the URL in a private window, sign in, run the counter → confirm → Ask flow, reload, check that
+   only the demo businesses are visible.

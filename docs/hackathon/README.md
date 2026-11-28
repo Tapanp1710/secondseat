@@ -17,6 +17,8 @@ shop* → *Fill the demo shop owner account* → *Continue* → *Sharma Kirana S
 | [DOCKER.md](DOCKER.md) | Docker setup, settings, reset, troubleshooting |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28 Nov 2026 and the results |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Deliverables and their real status (live link: not available) |
+| [ROUND2_ALIGNMENT.md](ROUND2_ALIGNMENT.md) | Alignment with the official Round 2 statement (not yet readable here) and the public themes |
+| `video/` | Narration script and the scripts that produce the narrated MP4 (local voice) |
 | [deck/kaira-deck.html](deck/kaira-deck.html) · `deck/kaira-deck.pdf` | Seven-slide idea and technical deck |
 | `media/kaira-demo-walkthrough.webm` | Silent screen recording of the running app |
 | `screenshots/` | Desktop and mobile screenshots used in the deck |
