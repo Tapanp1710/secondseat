@@ -1,6 +1,21 @@
 # Sunday: final test report
 
-## R9. Round 9: Kaira intelligence reliability and corrective engineering (2026-11-22, latest)
+## R10. Round 10: hackathon submission build (2026-11-29, latest)
+
+Scope: product completion for the India Runs on Voice hackathon (docs/hackathon/). No backend logic changed; no
+migration; no evaluation set, threshold or label changed; no sealed set opened or scored.
+- Web: voice-first counter (browser speech recognition te-IN / hi-IN / en-IN into an editable line, speaker toggle,
+  typed / OS dictation in the same box), workflow steps (captured → understood → proposed → approved → applied),
+  approval on the counter with stock / revenue before → after read back from the database, Ask voice input and
+  today's briefing, demo-workspace banner, landing page, plain analytics labels. Kaira still never speaks.
+- Docker: `docker-compose.kaira.yml` (db, setup job: migrations + role passwords + synthetic seed, api, web on 3300).
+- Tests: Vitest 176/176; Playwright full suite 45 passed, 1 skipped (live-voice needs the dev-fixture STT provider);
+  new end-to-end spec 2/2 on the dev and Docker stacks; new backend test file (27 spoken-form counter cases) passed;
+  full backend suite: see docs/hackathon/TEST_RESULTS.md (the known blind5 failure remains).
+- Not done: public deployment (no authorised hosting reachable), live-microphone and Wispr Flow tests (need a person).
+Kaira is not production-ready.
+
+## R9. Round 9: Kaira intelligence reliability and corrective engineering (2026-11-22)
 
 Records: docs/sunday/datasets/ (AUTHOR_ADDENDUM_R9.md = guidelines R9.1, PROTOCOL_R9.md written before any round-9
 data existed, PROVENANCE_R9.md, VALIDATION_R9.md, dev22 guidelines); tools: scripts/kaira_eval/ (score_r9.py = score_r8.py

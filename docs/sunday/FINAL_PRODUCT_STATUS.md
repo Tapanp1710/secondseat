@@ -9,7 +9,12 @@ Date 2026-11-18, after round 6 (Kaira: generalisation, intelligence quality and 
 Feature classification: FINAL_ACCEPTANCE_MATRIX.md. Test evidence: FINAL_TEST_REPORT.md. How the work was done:
 FINAL_EXECUTION_REPORT.md.
 
-> **Round 9 (2026-11-22, latest).** Corrective round under guidelines R9.1 (refusal boundary, meeting lifecycle,
+> **Round 10 (2026-11-29, latest).** Hackathon submission build: voice-first counter (browser speech recognition,
+> editable lines), approval on the counter with stock and revenue read back from the database, Ask voice input and
+> today's briefing, one-command Docker demo, submission package (docs/hackathon/). Backend logic unchanged; accuracy
+> as measured in rounds 8–9. No public deployment. Kaira is not production-ready.
+
+> **Round 9 (2026-11-22).** Corrective round under guidelines R9.1 (refusal boundary, meeting lifecycle,
 > Kirana number roles) with new independent dev22 / val22 / final9 sets and a pre-registered protocol. Three candidates
 > were scored once on val22; none met its rule, so nothing was merged and the code is unchanged from round 8:
 > meetings (no held-out change), Ask (refusal recall 15/31 -> 27/31 and unsafe acceptances 15 -> 4, but one false
