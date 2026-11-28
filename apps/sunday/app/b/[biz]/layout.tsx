@@ -66,7 +66,14 @@ export default function BizLayout({ children, params }: { children: React.ReactN
           </nav>
         </aside>
         <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
-          <div className="mx-auto max-w-5xl">{children}</div>
+          <div className="mx-auto max-w-5xl">
+            {business.demo_data !== false && (
+              <p className="mb-4 rounded-lg border border-amberx/40 bg-amberx/10 px-3 py-1.5 text-center text-[11px] font-medium tracking-wider text-amberx" data-testid="demo-banner">
+                DEMO WORKSPACE · SYNTHETIC DATA
+              </p>
+            )}
+            {children}
+          </div>
         </main>
       </div>
     </BizContext.Provider>

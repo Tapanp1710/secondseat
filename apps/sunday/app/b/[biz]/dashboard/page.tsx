@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { Mic } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useBiz } from '@/components/BizContext';
 import { AnalyticsPanel } from '@/components/AnalyticsPanel';
@@ -96,6 +97,16 @@ export default function Dashboard() {
   return (
     <div>
       <PageTitle title="Dashboard" sub={`${business.name} at a glance`} />
+      {business.kind === 'kirana' && (
+        <Link href={`/b/${id}/counter`} data-testid="counter-cta"
+          className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-glow/40 bg-glow/10 px-5 py-4 hover:bg-glow/15">
+          <span>
+            <span className="block text-base text-fog-100">Start at the counter</span>
+            <span className="block text-sm text-fog-300">Speak the deal in Telugu, Hindi or English. Approve the sale. The books update.</span>
+          </span>
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-glow text-ink-950"><Mic size={26} aria-hidden /></span>
+        </Link>
+      )}
       {s.error && <ErrorBox message={s.message} onRetry={() => void s.reload()} />}
       {s.loading && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>}
       {s.data && (

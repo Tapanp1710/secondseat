@@ -7,16 +7,34 @@ import { Orb } from '@/components/Orb';
 import { DemoRecording } from '@/components/DemoRecording';
 import { SpeakerEnrol } from '@/components/SpeakerEnrol';
 import { TranscriptList, TxnCards } from '@/components/Conversation';
+import { DecisionCard } from '@/components/DecisionCard';
+import { FlowSteps } from '@/components/FlowSteps';
+import { VoiceLine } from '@/components/VoiceLine';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
 import { canRedact, isRedacted } from '@/lib/privacy';
 import { Badge, Button, Card, ErrorBox, PageTitle } from '@/components/ui';
-import { api, errorText, newKey, type ConversationDetail, type LiveEvent, type ProviderInfo } from '@/lib/api';
+import { api, errorText, newKey, type ConversationDetail, type Decision, type LiveEvent, type ProviderInfo, type Unit } from '@/lib/api';
+import { flowState } from '@/lib/flow';
+import { formatPaiseShort, formatQty } from '@/lib/format';
 import { parseScript } from '@/lib/format';
 import { counterOrbState } from '@/lib/orbState';
 import { providerLabel, providerReady } from '@/lib/transcript';
 
-const SAMPLE = 'customer: I need one kg of potatoes for 50 rupees\nshopkeeper: It is 60\ncustomer: Make it 55\nshopkeeper: Okay, 55';
+// A written sample (Hindi + Telugu words, romanised): the customer corrects the potato quantity ("3 kaadu, 4 kilo" = not 3,
+// 4 kilo), bargains 40 -> 38, and leaves the onions undecided. Replayed line by line through the same pipeline.
+const SAMPLE = [
+  'customer: Aloo 3 kilo aur ullipaya 2 kilo. Aloo kitne ka?',
+  'shopkeeper: Aloo 40.',
+  'customer: 38 mein do.',
+  'shopkeeper: Chalo 38. Ullipaya bhi 38 kavala? Nahi milega, ullipaya 45.',
+  'customer: Aloo theek hai 38. Aloo 3 kaadu, 4 kilo kar do.',
+  'shopkeeper: Haan 4 kilo, 38 wala.',
+  'customer: Ullipaya baad mein chusta.',
+].join('\n');
+const REPLAY_GAP_MS = 700;
+
+type Impact = { name: string; unit: Unit; before: number | null; after: number; orderId: number | null; revenueToday: number; ordersToday: number };
 
 const ORB_TEXT = {
   idle: 'Idle. Not listening.',
@@ -45,6 +63,8 @@ export default function Counter() {
   const [uploading, setUploading] = useState(false);
   const [provider, setProvider] = useState<ProviderInfo | null>(null);
   const [providerErr, setProviderErr] = useState(false);
+  const [impact, setImpact] = useState<Impact | null>(null);
+  const stockBefore = useRef<Map<number, number>>(new Map());
   const refreshing = useRef(false);
   const refreshAgain = useRef(false);
 
@@ -73,14 +93,37 @@ export default function Counter() {
     finally { refreshing.current = false; refreshAgain.current = false; }
   }, [id, conv?.id]);
 
+  // Stock of each product with an open decision, read from the database before anyone confirms it.
+  useEffect(() => {
+    for (const d of conv?.decisions ?? []) {
+      const pid = d.proposal.product_id;
+      if (d.status === 'confirmed' || stockBefore.current.has(pid)) continue;
+      stockBefore.current.set(pid, NaN);
+      api.product(id, pid).then((p) => stockBefore.current.set(pid, p.stock_milli)).catch(() => stockBefore.current.delete(pid));
+    }
+  }, [conv?.decisions, id]);
+
+  async function decisionChanged(d?: Decision) {
+    await refresh();
+    if (!d || d.status !== 'confirmed') return;
+    try {
+      const [p, s] = await Promise.all([api.product(id, d.proposal.product_id), api.summary(id)]);
+      const b = stockBefore.current.get(d.proposal.product_id);
+      setImpact({ name: p.name, unit: p.unit, before: b !== undefined && !Number.isNaN(b) ? b : null, after: p.stock_milli,
+        orderId: d.applied_order_id, revenueToday: s.revenue_today_paise, ordersToday: s.orders_today });
+      stockBefore.current.set(d.proposal.product_id, p.stock_milli);
+    } catch (e) { setErr(errorText(e)); }
+  }
+
   // Resume the latest active counter conversation, if any.
   useEffect(() => {
     let live = true;
     (async () => {
       try {
         const list = await api.conversations(id, 'counter');
-        const active = list.items.find((c) => c.status === 'active');
-        if (active && live) setConv(await api.conversation(id, active.id));
+        // the active conversation, else the most recent one (newest first), so its outcome stays visible after a reload
+        const shown = list.items.find((c) => c.status === 'active') ?? list.items[0];
+        if (shown && live) setConv(await api.conversation(id, shown.id));
         const p = await api.decisions(id, 'pending');
         if (live) setPending(p.items.length);
       } catch (e) { if (live) setErr(errorText(e)); }
@@ -110,7 +153,7 @@ export default function Counter() {
     try {
       const c = await api.createConversation(id, 'counter', 'Counter');
       setConv({ ...c, utterances: [], transactions: [], decisions: [] });
-      setConsent(false);
+      setConsent(false); setImpact(null);
     } catch (e) { setErr(errorText(e)); }
     finally { setBusy(false); }
   }
@@ -134,11 +177,12 @@ export default function Counter() {
     try {
       let n = 0;
       for (const l of lines) {
+        if (n > 0) await new Promise((r) => setTimeout(r, REPLAY_GAP_MS));
         await api.utterance(id, cid, { text: l.text, speaker_role: l.role, client_key: `${cid}-${newKey()}`, origin: 'demo_script' });
         n++;
         await refresh();
       }
-      setScriptMsg(`Sent ${n} typed line${n === 1 ? '' : 's'}.`);
+      setScriptMsg(`Replayed ${n} written line${n === 1 ? '' : 's'}. End the conversation to see the proposed sale.`);
     } catch (e) { setErr(errorText(e)); }
     finally { setScripting(false); }
   }
@@ -165,10 +209,10 @@ export default function Counter() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Counter" sub="Kaira listens only after you start it, and only for this conversation" />
+      <PageTitle title="Counter" sub="Speak the deal. Kaira proposes the sale with evidence. You approve it. Then stock and revenue change." />
 
-      <Card className="flex flex-col items-center gap-3 py-8 text-center">
-        <Orb state={orb} level={capture.capturing ? capture.level : 0} size={240} />
+      <Card className="flex flex-col items-center gap-3 py-5 text-center">
+        <Orb state={orb} level={capture.capturing ? capture.level : 0} size={120} />
         <p className="text-sm text-fog-300" role="status">{orbText}</p>
         {capture.reconnecting && <p className="text-xs text-amberx">Connection lost, retrying. Audio is held briefly and re-sent.</p>}
         {pending > 0 && <Link href={`/b/${id}/decisions`} className="text-sm text-amberx underline-offset-4 hover:underline">{pending} decision{pending === 1 ? '' : 's'} waiting for you</Link>}
@@ -188,24 +232,33 @@ export default function Counter() {
               <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>I confirm that people at this counter know Kaira may transcribe the conversation, and I agree to it.</span>
             </label>
-            <p className="text-sm text-fog-300" data-testid="speech-provider">Speech recognition: <span className={provider && providerReady(provider) ? 'text-fog-100' : 'text-amberx'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
+            <p className="text-sm text-fog-300" data-testid="speech-provider">Server listening (live microphone): <span className={provider && providerReady(provider) ? 'text-fog-100' : 'text-amberx'}>{providerErr ? 'Not available (cannot reach the server)' : provider ? providerLabel(provider) : 'checking…'}</span></p>
             {provider && !providerReady(provider) && <p className="text-xs text-amberx">{provider.detail || 'Live listening is off. You can still use the scripted demo below.'}</p>}
             <Button variant="primary" disabled={!consent || busy} onClick={() => void startConversation()}>{busy ? 'Starting…' : 'Start counter conversation'}</Button>
-            {conv && conv.status === 'ended' && <p className="text-xs text-fog-500">The previous conversation ended. Decisions from it are in <Link className="text-glow-soft hover:underline" href={`/b/${id}/decisions`}>Decisions</Link>.</p>}
+            {conv && conv.status === 'ended' && <p className="text-xs text-fog-500">The last conversation has ended. Its transcript and proposed sales are below; all decisions are in <Link className="text-glow-soft hover:underline" href={`/b/${id}/decisions`}>Decisions</Link>.</p>}
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <Badge tone="green">Active</Badge>
             <Badge tone="slate" title="Conversation state reported by the server">{conv?.state}</Badge>
-            <span className="text-xs text-fog-500">Speech recognition: {providerLabel(provider)}</span>
+            <span className="text-xs text-fog-500">Server listening: {providerLabel(provider)}</span>
             {!capture.capturing
-              ? <Button variant="primary" disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> {capture.state === 'starting' ? 'Starting…' : 'Start listening'}</Button>
+              ? <Button disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> {capture.state === 'starting' ? 'Starting…' : 'Start listening'}</Button>
               : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop listening</Button>}
-            <Button variant="danger" disabled={busy || capture.state === 'stopping'} onClick={() => void endConversation()}>End conversation</Button>
+            <Button variant="danger" disabled={busy || capture.state === 'stopping'} onClick={() => void endConversation()}>End conversation &amp; propose</Button>
             {capture.capturing && <span className="text-xs text-fog-500">Only speech is uploaded. Silence is dropped on this device.</span>}
           </div>
         )}
       </Card>
+
+      {cid && (
+        <Card>
+          <h2 className="mb-3 text-sm text-fog-300">Speak a line</h2>
+          <VoiceLine biz={id} cid={cid} onSent={() => void refresh()} disabledHint="Start a counter conversation first" />
+        </Card>
+      )}
+
+      {conv && !isRedacted(conv) && <Card><FlowSteps state={flowState(conv)} /></Card>}
 
       {conv && isRedacted(conv) && <RemovedNotice at={conv.redacted_at} />}
       {canRedact(isOwner, conv) && conv && (
@@ -215,19 +268,42 @@ export default function Counter() {
       {conv && (
         <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Card><h2 className="mb-3 text-sm text-fog-300">Transcript</h2><TranscriptList items={conv.utterances} partial={partial} emptyHint="Nothing heard yet. Start listening or use the scripted demo below." /></Card>
-          <Card><h2 className="mb-3 text-sm text-fog-300">Negotiations</h2><TxnCards txns={conv.transactions} /></Card>
+          <Card><h2 className="mb-3 text-sm text-fog-300">What Kaira understood</h2><TxnCards txns={conv.transactions} /></Card>
         </div>
       )}
 
+      {conv && conv.decisions.length > 0 && (
+        <section aria-label="Proposed sales from this conversation" className="space-y-3">
+          <h2 className="text-sm text-fog-300">Proposed sales: nothing changes until you confirm</h2>
+          {conv.decisions.map((d) => <DecisionCard key={d.id} d={d} biz={id} onChanged={(x) => void decisionChanged(x)} />)}
+        </section>
+      )}
+      {conv && cid && conv.transactions.length > 0 && conv.decisions.length === 0 && (
+        <p className="text-sm text-fog-500">When the customer is done, press <span className="text-fog-300">End conversation &amp; propose</span>. Agreed deals become proposed sales for you to check.</p>
+      )}
+
+      {impact && (
+        <div data-testid="impact"><Card className="border-okx/50">
+          <h2 className="text-sm text-okx">Business updated: sale recorded once{impact.orderId ? ` (order ${impact.orderId})` : ''}</h2>
+          <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+            <div className="rounded-lg bg-ink-900 p-3"><dt className="text-xs text-fog-500">{impact.name} in stock</dt>
+              <dd className="mt-1 text-lg text-fog-100">{impact.before !== null ? <>{formatQty(impact.before, impact.unit)} → </> : null}<span className="text-okx">{formatQty(impact.after, impact.unit)}</span></dd></div>
+            <div className="rounded-lg bg-ink-900 p-3"><dt className="text-xs text-fog-500">Revenue today</dt><dd className="mt-1 text-lg text-fog-100">{formatPaiseShort(impact.revenueToday)}</dd></div>
+            <div className="rounded-lg bg-ink-900 p-3"><dt className="text-xs text-fog-500">Orders today</dt><dd className="mt-1 text-lg text-fog-100">{impact.ordersToday}</dd></div>
+          </dl>
+          <p className="mt-2 text-xs text-fog-500">Read back from the database after you confirmed. <Link className="text-glow-soft hover:underline" href={`/b/${id}/ask?q=${encodeURIComponent('How much did I sell today?')}`}>Ask Kaira about today</Link></p>
+        </Card></div>
+      )}
+
       <Card>
-        <h2 className="text-sm text-fog-300">Scripted demo</h2>
-        <p className="mt-1 text-xs text-amberx">Typed/scripted input, not audio. These lines skip the microphone and go straight to the same deal-detection pipeline.</p>
+        <h2 className="text-sm text-fog-300">Sample conversation (replay)</h2>
+        <p className="mt-1 text-xs text-amberx">A written sample, not a recording and not live. The lines are sent one by one to the same deal-detection pipeline as spoken lines.</p>
         <label className="mt-3 block text-sm">
           <span className="sr-only">Scripted lines</span>
           <textarea className="w-full rounded-lg border border-ink-600 bg-ink-900 p-3 font-mono text-sm" rows={5} value={script} onChange={(e) => setScript(e.target.value)} aria-label="Scripted lines, one per line, prefixed with customer: or shopkeeper:" />
         </label>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="primary" disabled={!cid || scripting} onClick={() => void runScript()}>{scripting ? 'Sending…' : 'Send lines'}</Button>
+          <Button variant="primary" disabled={!cid || scripting} onClick={() => void runScript()}>{scripting ? 'Replaying…' : 'Replay sample'}</Button>
           {!cid && <span className="text-xs text-fog-500">Start a counter conversation first.</span>}
           {scriptMsg && <span role="status" className="text-xs text-fog-300">{scriptMsg}</span>}
         </div>

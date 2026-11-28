@@ -108,11 +108,15 @@ export function dataLabelText(label: string | null | undefined): string | null {
 }
 export const SUGGESTED: Record<'kirana' | 'fashion', string[]> = {
   kirana: [
-    'Why did sales decline this week?', 'What should I reorder?', 'Which products are requested but unavailable?',
-    'Which customers negotiate most?', 'What decisions did I make last month?', 'What needs my attention today?',
+    'How much did I sell today?', 'aloo ka stock kitna hai?', 'ఏ సరుకులు తక్కువగా ఉన్నాయి?', 'What should I reorder?',
+    'Show my pending sales', 'What needs my attention today?', 'Which products are requested but unavailable?',
+    'Why did sales decline this week?',
   ],
   fashion: ['What are the open action items?', 'What decisions came from the last meeting?', 'What are the open questions?'],
 };
+
+/** Today's briefing for a shop: what was sold, what needs attention, what to reorder (each an ordinary Ask answer). */
+export const BRIEFING_QUESTIONS = ['How much did I sell today?', 'What needs my attention today?', 'What should I reorder?'];
 
 // ---------- idempotency ----------
 /** One key per user intent; the same key is returned on retry until the intent succeeds (then call release). */
@@ -171,6 +175,11 @@ function toEvidence(v: unknown): Evidence[] {
     .map((e) => ({ type: String(e.type), id: e.id as string | number, label: typeof e.label === 'string' ? e.label : undefined }));
 }
 
+/** A field name for people: units that the value formatting already applies ("paise" -> ₹, "milli" -> units) are dropped. */
+export function factLabel(key: string): string {
+  return key.replace(/_?(paise|milli)(?=_|$)/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || key;
+}
+
 export function fmtScalar(key: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
   if (typeof v === 'number') {
@@ -201,7 +210,7 @@ export function normalizeSection(key: string, raw: unknown): NormSection | null 
   const skip = ['title', 'rule', 'evidence', 'text', ...ROW_KEYS, ...LINE_KEYS];
   for (const [k, v] of Object.entries(raw)) {
     if (skip.includes(k)) continue;
-    if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') base.facts.push([k.replace(/_/g, ' '), fmtScalar(k, v)]);
+    if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') base.facts.push([factLabel(k), fmtScalar(k, v)]);
   }
   return base.rows.length || base.lines.length || base.facts.length ? base : null;
 }
@@ -286,7 +295,7 @@ export function rowFacts(r: Row): [string, string][] {
   const out: [string, string][] = [];
   for (const [k, v] of Object.entries(r)) {
     if (LABEL_KEYS.includes(k) || k === 'id' || k === 'product_id') continue;
-    if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') out.push([k.replace(/_/g, ' '), fmtScalar(k, v)]);
+    if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') out.push([factLabel(k), fmtScalar(k, v)]);
   }
   return out;
 }

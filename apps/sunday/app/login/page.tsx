@@ -8,6 +8,11 @@ import { Button, Field, inputCls } from '@/components/ui';
 import { errorText } from '@/lib/api';
 import { requestOrbState } from '@/lib/orbState';
 
+// Set only for a local / hackathon demo build (docker-compose.kaira.yml) whose database holds synthetic demo accounts.
+// Never set these for a deployment with real users: they are compiled into the browser bundle.
+const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL ?? '';
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? '';
+
 export default function LoginPage() {
   const { user, loading, signIn, signOutError, retrySignOut } = useAuth();
   const [retrying, setRetrying] = useState(false);
@@ -41,7 +46,12 @@ export default function LoginPage() {
         )}
         {error && <p role="alert" className="text-sm text-redx">{error}</p>}
         <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</Button>
-        <p className="text-center text-xs text-fog-600">Demo accounts: see docs/DEMO_GUIDE.md</p>
+        {DEMO_EMAIL && DEMO_PASSWORD ? (
+          <button type="button" data-testid="fill-demo" onClick={() => { setEmail(DEMO_EMAIL); setPassword(DEMO_PASSWORD); }}
+            className="w-full rounded-lg border border-amberx/40 bg-amberx/10 px-3 py-2 text-xs text-amberx hover:bg-amberx/20">
+            Fill the demo shop owner account (synthetic demo data)
+          </button>
+        ) : <p className="text-center text-xs text-fog-600">Demo accounts: see docs/DEMO_GUIDE.md</p>}
       </form>
       <Link href="/" className="mt-8 text-xs text-fog-600 hover:text-fog-300">Back</Link>
     </main>
