@@ -31,7 +31,7 @@ export function MicButton({ onText, onFinal, disabled }: { onText: (t: string) =
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <button type="button" disabled={disabled || ok === null} onClick={() => (on ? rec.current?.stop() : start())}
-          aria-label={on ? 'Stop the microphone' : 'Speak your question'} aria-pressed={on}
+          aria-label={on ? 'Stop the microphone' : 'Use microphone'} aria-pressed={on}
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${on ? 'bg-redx text-ink-950' : 'bg-glow text-ink-950 hover:bg-glow-soft'}`}>
           {on ? <Square size={18} aria-hidden /> : <Mic size={20} aria-hidden />}
         </button>

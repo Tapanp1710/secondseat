@@ -1,0 +1,24 @@
+# Kaira API (FastAPI, Python 3.11). Build context: repository root.
+# Holds the API code plus the migration and seed scripts (the one-shot `setup` service reuses this image).
+# No secrets are copied: configuration comes only from environment variables at run time.
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+
+COPY apps/api/requirements.txt apps/api/requirements.txt
+RUN pip install -r apps/api/requirements.txt
+
+COPY apps/api/secondseat apps/api/secondseat
+COPY database/migrations database/migrations
+COPY scripts/migrate.py scripts/set_role_passwords.py scripts/scram_verifier.py scripts/create_demo_users.py scripts/seed_sunday.py scripts/
+COPY deploy/kaira/setup.sh deploy/kaira/api.sh deploy/kaira/
+
+RUN useradd --create-home --uid 10001 kaira && chmod +x deploy/kaira/*.sh
+USER kaira
+
+WORKDIR /app/apps/api
+EXPOSE 8010
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/api/health', timeout=4).status == 200 else 1)"
+CMD ["/app/deploy/kaira/api.sh"]

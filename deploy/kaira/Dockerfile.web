@@ -1,0 +1,28 @@
+# Kaira web (Next.js 15). Build context: apps/sunday.
+# API_ORIGIN is baked into the Next.js rewrites at build time: the browser calls /api/* on this origin and the web server
+# forwards to the API container (same-origin, first-party session cookie).
+FROM node:20-slim AS build
+WORKDIR /web
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ARG API_ORIGIN=http://api:8010
+# Optional, demo builds only: shows a "fill the demo account" button on the sign-in page (synthetic accounts only).
+ARG NEXT_PUBLIC_DEMO_EMAIL=
+ARG NEXT_PUBLIC_DEMO_PASSWORD=
+ENV API_ORIGIN=$API_ORIGIN NEXT_PUBLIC_DEMO_EMAIL=$NEXT_PUBLIC_DEMO_EMAIL NEXT_PUBLIC_DEMO_PASSWORD=$NEXT_PUBLIC_DEMO_PASSWORD \
+    NEXT_TELEMETRY_DISABLED=1
+RUN rm -f .env.local && npm run build && npm prune --omit=dev
+
+FROM node:20-slim
+WORKDIR /web
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=build /web/package.json ./package.json
+COPY --from=build /web/node_modules ./node_modules
+COPY --from=build /web/.next ./.next
+COPY --from=build /web/next.config.mjs ./next.config.mjs
+USER node
+EXPOSE 3200
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=6 \
+  CMD node -e "fetch('http://127.0.0.1:3200/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["npx", "next", "start", "-p", "3200", "-H", "0.0.0.0"]

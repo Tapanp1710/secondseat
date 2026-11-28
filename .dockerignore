@@ -1,0 +1,14 @@
+# Build context of deploy/kaira/Dockerfile.api is the repository root: send only what the image needs (allow-list).
+*
+!apps/api/requirements.txt
+!apps/api/secondseat
+!database/migrations
+!scripts/migrate.py
+!scripts/set_role_passwords.py
+!scripts/scram_verifier.py
+!scripts/create_demo_users.py
+!scripts/seed_sunday.py
+!deploy/kaira
+**/__pycache__
+**/*.pyc
+apps/api/secondseat/sunday/fixtures

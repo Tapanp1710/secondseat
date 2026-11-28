@@ -1,0 +1,74 @@
+# Kaira: the complete local demo in Docker (database, one-shot setup, API, web). SYNTHETIC demo data only.
+#
+#   docker compose -f docker-compose.kaira.yml up --build      then open http://localhost:3300
+#
+# Only the web port is published (3300 by default, KAIRA_WEB_PORT to change it); the database and API are reachable only
+# inside the compose network. The plain docker-compose.yml (test database on 54330) is unaffected.
+# All values below are for this local demo with synthetic data. Override them for anything else; never reuse them.
+name: kaira
+
+x-db-urls: &db-urls
+  MIGRATE_DATABASE_URL: postgresql://postgres:${KAIRA_DB_PASSWORD:-kaira-local-demo}@db:5432/postgres
+  SEED_DATABASE_URL: postgresql://ss_seeder:${KAIRA_SEEDER_PASSWORD:-kaira-local-seeder}@db:5432/postgres
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${KAIRA_DB_PASSWORD:-kaira-local-demo}
+      POSTGRES_DB: postgres
+    volumes:
+      - kaira-db:/var/lib/postgresql/data
+      - ./database/local/00_supabase_shim.sql:/docker-entrypoint-initdb.d/00_supabase_shim.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  setup:
+    build: { context: ., dockerfile: deploy/kaira/Dockerfile.api }
+    image: kaira-api:local
+    command: ["/app/deploy/kaira/setup.sh"]
+    environment:
+      <<: *db-urls
+      SS_API_PASSWORD: ${KAIRA_API_DB_PASSWORD:-kaira-local-api}
+      SS_SEEDER_PASSWORD: ${KAIRA_SEEDER_PASSWORD:-kaira-local-seeder}
+      DEMO_USER_PASSWORD: ${KAIRA_DEMO_PASSWORD:-KairaDemo-2026}
+      SEED_DB_HOST: db
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: kaira-api:local
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://ss_api:${KAIRA_API_DB_PASSWORD:-kaira-local-api}@db:5432/postgres
+      JWT_SECRET: ${KAIRA_JWT_SECRET:-}
+      ALLOWED_ORIGINS: http://localhost:${KAIRA_WEB_PORT:-3300}
+      COOKIE_SECURE: "false"
+      LIVE_STT_PROVIDER: none
+      SUNDAY_LLM_PROVIDER: none
+      LLM_PROVIDER: none
+      SUNDAY_WORKER_MODE: inline
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/sunday
+      dockerfile: ../../deploy/kaira/Dockerfile.web
+      args:
+        API_ORIGIN: http://api:8010
+        NEXT_PUBLIC_DEMO_EMAIL: ravi.kirana@demo.sunday.app
+        NEXT_PUBLIC_DEMO_PASSWORD: ${KAIRA_DEMO_PASSWORD:-KairaDemo-2026}
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "${KAIRA_WEB_PORT:-3300}:3200"
+    restart: unless-stopped
+
+volumes:
+  kaira-db:
