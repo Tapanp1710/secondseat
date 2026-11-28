@@ -23,8 +23,25 @@ dashboard, paste the statement and rubric into the empty table at the end, and r
 | Built with Wispr Flow | Wispr Flow works as system-wide dictation into Kaira's text box; there is **no** Wispr API integration. Whether the build itself must be dictated with Wispr Flow is not stated publicly | VoiceLine placeholder and help text | **Unable to verify** the requirement |
 | Submit the build by 29 Nov | Local release candidate tagged; Docker one-command run | TEST_RESULTS.md, DOCKER.md | Code ready; submission is your action |
 | Working live link (named in the build brief, not on the public page) | Not deployed | SUBMISSION_CHECKLIST.md "Live link" | **Missing** (blocked: hosting authorisation and your explicit approval) |
-| Video walkthrough (named in the build brief) | Silent real-app recording; narrated pipeline prepared (local voice) | VIDEO_PACKAGE.md | **Partially satisfied**: narrated MP4 not exported (disk full) |
+| Video walkthrough (named in the build brief) | Narrated 2:09 MP4 of the real app (synthetic local voice; counter lines typed, said in the narration) | `media/kaira-narrated-walkthrough.mp4`, VIDEO_PACKAGE.md | **Partially satisfied**: exported and checked; not human-narrated, no live speech shown, not uploaded |
 | Idea deck (named in the build brief) | 7-slide deck, real screenshots | `deck/kaira-deck.pdf` | Satisfied for the build brief; rubric fit **unable to verify** |
+
+## What the owner must copy from the participant dashboard (private; not yet seen)
+
+Copy each item **verbatim** (or screenshot it) into the table below, then re-check every row:
+
+1. **Round 2 problem statement**: the full text, including any target user, setting, language or "must use voice"
+   wording.
+2. **Evaluation criteria**: every rubric criterion with its weight or points, and any tie-break rule.
+3. **Mandatory features or constraints**: e.g. must use Wispr Flow (for building or in the product), required
+   languages, offline / no paid APIs, open-source licence, team-size rules.
+4. **Required deliverables and formats**: repository link (public or private? branch?), Docker requirement, live-link
+   requirement and how long it must stay up, video (maximum length, hosting, narration language), deck (format, slide
+   limit), project description length, any form fields or declarations (original work, AI tools used).
+5. **Submission cutoff**: exact date, time **and time zone**, and whether edits are allowed after submitting.
+
+Then, for each criterion, mark the row *Satisfied and verified* only with evidence (a file, a test or a screen in the
+video); otherwise *Partially satisfied*, *Missing* or *Unable to verify*.
 
 ## To fill in from the dashboard
 

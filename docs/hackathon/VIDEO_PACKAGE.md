@@ -11,33 +11,51 @@
   says *Typed / dictated*): a headless browser has no microphone. It is not a recording of live speech.
 - `screenshots/`: stills from the same run (desktop 1280×800, mobile 390×844).
 
-### Narrated version: prepared, not yet exported
+### Narrated version: `media/kaira-narrated-walkthrough.mp4` (exported and checked 29 Nov 2026)
 
-A narrated MP4 is ready to produce from the real app with a **local, offline Windows voice** (Microsoft Heera, en-IN;
-no cloud or paid service). Status on 29 Nov 2026: the narration (7 segments, 2:04) was rendered and a paced 2:10
-screen recording of the real Docker app was made with segment start times logged; the final mux to MP4 failed because
-the C: drive was full (5 MB free). No narrated MP4 exists yet.
+| Property | Value |
+|---|---|
+| Duration | 2:09 (129.1 s) |
+| Video | H.264, 1280×720 (16:9), 25 fps, 3227 frames, yuv420p |
+| Audio | AAC, 48 kHz, mono |
+| Size | 3.7 MB (SHA-256 starts `03d3724dc67c5657`) |
+| Narration | Synthetic: the local, offline Windows voice Microsoft Heera (en-IN). No cloud or paid service. Not a human voice |
+| Footage | Real screen recording of the release candidate in Docker on a fresh synthetic demo shop |
+
+Checks done: full decode with no errors; speech resumes within about 0.15 s of each logged segment start (silence
+detection); frames at 0:08, 0:30, 0:55, 1:10, 1:30, 1:48 and 2:05 inspected and match the narration (landing page,
+counter, Telugu lines with the *Typed* badge and Potatoes 4 kg AGREED, the ₹152 proposed sale with evidence, *Business
+updated* 55.5 → 51.5 kg and ₹152, Ask refusing a price change, closing page).
+
+What it honestly shows: the Telugu counter lines are **typed** into the box the Speak button fills, and the narration
+says so ("In this recording, the Telugu lines are typed into that same box"). It is **not** a live-microphone or Wispr
+Flow recording. A human voice-over over the same screen recording, or a live-speech recording (steps below), is still
+better for a public submission.
+
+A master copy and the intermediate files are on `E:\kaira-video` (outside the repository, to spare C:).
+
+### Reproducing it
 
 Files in `video/`: `narration_segments.txt` (script), `tts_local_voice.ps1` (renders seg1..7.wav),
 `apps/sunday/e2e/record-narrated.mjs` (repository root) (records the paced walkthrough, writes `timeline.json` with the start of
 each segment), `mux_narrated.sh` (ffmpeg: delays each segment to its start, H.264 720p + AAC MP4).
 
-To finish (about 5 minutes, needs ~300 MB free on C:):
+To regenerate (about 5 minutes; use a drive with free space, e.g. E:):
 
 ```powershell
 # 1. fresh demo shop (stock 55.5 kg)
 docker compose -f docker-compose.kaira.yml down -v; docker compose -f docker-compose.kaira.yml up -d
 # 2. narration (writes seg1.wav..seg7.wav next to the segments file)
-mkdir $env:TEMP\kaira-narr; copy docs\hackathon\video\narration_segments.txt $env:TEMP\kaira-narr\segments.txt
-powershell -ExecutionPolicy Bypass -File docs\hackathon\video\tts_local_voice.ps1 -Out $env:TEMP\kaira-narr
-copy docs\hackathon\video\durations.json $env:TEMP\kaira-narr\
+mkdir E:\kaira-video; copy docs\hackathon\video\narration_segments.txt E:\kaira-video\segments.txt
+powershell -ExecutionPolicy Bypass -File docs\hackathon\video\tts_local_voice.ps1 -Out E:\kaira-video
+copy docs\hackathon\video\durations.json E:\kaira-video\
 # 3. paced screen recording of the real app
-cd apps\sunday; node e2e\record-narrated.mjs http://localhost:3300 $env:TEMP\kaira-narr\video $env:TEMP\kaira-narr\durations.json
-#    rename the .webm in $env:TEMP\kaira-narr\video to screen.webm; put the "starts" it prints into mux_narrated.sh (S=...)
+cd apps\sunday; node e2e\record-narrated.mjs http://localhost:3300 E:\kaira-video\video E:\kaira-video\durations.json
+#    rename the .webm in E:\kaira-video\video to screen.webm; put the "starts" it prints into mux_narrated.sh (S=...)
 # 4. mux with Debian's ffmpeg in a throwaway container
-copy ..\..\docs\hackathon\video\mux_narrated.sh $env:TEMP\kaira-narr\mux.sh
-docker run --rm -v "$env:TEMP\kaira-narr:/w" python:3.11-slim sh /w/mux.sh
-copy $env:TEMP\kaira-narr\kaira-narrated.mp4 ..\..\docs\hackathon\media\
+copy ..\..\docs\hackathon\video\mux_narrated.sh E:\kaira-video\mux.sh
+docker run --rm -v "E:\kaira-video:/w" python:3.11-slim sh /w/mux.sh
+copy E:\kaira-video\kaira-narrated.mp4 ..\..\docs\hackathon\media\
 ```
 
 Watch the whole MP4 before publishing. The synthetic voice is clear but not natural; **a human voice-over over the same

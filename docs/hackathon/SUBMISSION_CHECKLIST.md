@@ -1,6 +1,6 @@
 # Submission checklist (Scaler × Wispr Flow, India Runs on Voice, Round 2)
 
-Updated 29 Nov 2026. Release candidate: tag `r10-rc1-084a50d` (code); documentation updates after it are listed in git.
+Updated 29 Nov 2026. Application code: tags `r10-rc1-084a50d` and `r10-rc2-c95041b` (no application code changed since rc1); final submission tag `r10-final-*` (see git).
 
 **The official Round 2 problem statement and rubric have not been read** (authenticated dashboard; see
 ROUND2_ALIGNMENT.md). Check them before submitting.
@@ -18,6 +18,7 @@ ROUND2_ALIGNMENT.md). Check them before submitting.
 | Two-minute script | DEMO_SCRIPT_2MIN.md |
 | Idea deck | `deck/kaira-deck.pdf` (7 slides, real screenshots) + `deck/kaira-deck.html` (editable source) |
 | Silent real-app recording | `media/kaira-demo-walkthrough.webm` |
+| Narrated walkthrough MP4 | `media/kaira-narrated-walkthrough.mp4`: 2:09, H.264 1280×720 25 fps + AAC 48 kHz; decoded without errors, narration in sync, frames checked. Narration is a synthetic local voice (Microsoft Heera); counter lines are typed and the narration says so |
 
 ## Completed but not independently verified
 
@@ -32,9 +33,8 @@ ROUND2_ALIGNMENT.md). Check them before submitting.
 | Item | Blocker | What unblocks it |
 |---|---|---|
 | Official problem statement and rubric | Chrome extension not connected; dashboard needs your session | Connect the Claude Chrome extension (signed in to the dashboard), or paste the statement and rubric |
-| Public live link | No authorised backend host: the Render connector is not authorised in this session; the Vercel team visible here has no project for this repository (a push would not deploy there). A Supabase project named "kaira" exists but was not touched (it may be meant for production) | Authorise Render (or provide a small VM), say which database may hold the public demo (a new, separate Supabase project is safest), and **explicitly approve** the push and the public deployment. Procedure below |
+| Public live link | No authorised backend host: the Render connector is not authorised in this session; the Vercel team visible here has no project for this repository (a push would not deploy there). A Supabase project named "kaira" (created 22 Nov, active) exists; its purpose and isolation are not confirmed, so it was not used or modified. CallKaro's project was not touched | Authorise Render (or provide a small VM), say which database may hold the public demo (a new, separate Supabase project is safest), and **explicitly approve** the push and the public deployment. Procedure below |
 | Push of the branch | Not authorised; Render auto-deploy behaviour unverifiable | Your explicit go-ahead after checking Render's branch / auto-deploy settings |
-| Narrated MP4 | C: drive full (5–17 MB free); the cleanup of build output this session created (`apps/web/.next`, 280 MB, from the round-8 build) and stopping an orphaned dev server (port 3200) were blocked by the safety classifier | Free ~300 MB on C: (or allow those two actions); then the steps in VIDEO_PACKAGE.md take ~5 minutes |
 
 ## Requires your physical action
 
@@ -42,7 +42,7 @@ ROUND2_ALIGNMENT.md). Check them before submitting.
 |---|---|
 | Live-microphone check | Chrome → http://localhost:3300 → counter → allow microphone → *Speak* in Telugu and Hindi; check the words, *Add*, finish the haggle, confirm |
 | Wispr Flow check | Click into the counter box, dictate with Wispr Flow, check, *Add* |
-| Narrated video (best quality) | Record your own voice-over over `screen.webm` or a live run (VIDEO_PACKAGE.md), export MP4, upload (YouTube unlisted / Drive), paste the link in the form |
+| Public video link | Upload `media/kaira-narrated-walkthrough.mp4` (YouTube unlisted / Drive) and paste the link in the form; better: record your own voice-over or a live-speech run first (VIDEO_PACKAGE.md) |
 | Submission form | Fill in from PROJECT_OVERVIEW.md; attach / link the deck, video and repository |
 
 ## Live link: exact procedure once authorised
