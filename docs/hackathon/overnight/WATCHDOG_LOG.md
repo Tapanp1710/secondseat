@@ -49,4 +49,16 @@ Gaps, all documentation or bookkeeping, and how each was corrected:
 
 ## Audit 2 (gap closure)
 
-The same auditor re-checked the six gaps on the tagged commit. Result: see the next section.
+The same auditor re-checked the corrections on commit `f132578`, read-only.
+
+**Verdict: AUTONOMOUS_WORK_COMPLETE — OWNER_ACTIONS_REMAIN.**
+
+- Gaps 2–6 are closed, and SUBMISSION_CHECKLIST.md names `r10-hardened-final` with no wildcard left.
+- Nothing regressed:
+  - both working trees are clean;
+  - the original checkout is still at `6287416`;
+  - the 5 historical tags and `apps/sunday` are unchanged;
+  - the diff touches only the 8 corrected documents;
+  - no forbidden claims.
+- Gap 1 is closed by the coordinator: the tag `r10-hardened-final` is created on the commit that adds this
+  section (checked with `git tag --points-at HEAD`).
