@@ -66,10 +66,13 @@ async function startConversation(page: Page) {
 
 test.beforeEach(async ({ page }) => { await page.addInitScript(MOCKS); await login(page); });
 
-test('no microphone on page load; idle orb and its status agree (mocked mic)', async ({ page }) => {
+test('no microphone on page load; the orb shows only real state and its status agrees (mocked mic)', async ({ page }) => {
   await openCounter(page);
-  await expect(orb(page)).toHaveAttribute('data-orb-state', 'idle');
-  await expect(status(page)).toHaveText(ORB_STATUS_TEXT.idle);
+  // idle, unless real decisions are waiting on the server (other specs may leave some): then "awaiting approval"
+  const pendingNow = (await (await page.request.get('/api/sunday/b/kirana/decisions?status=pending')).json()).items.length;
+  const want = pendingNow > 0 ? 'confirmation' : 'idle';
+  await expect(orb(page)).toHaveAttribute('data-orb-state', want);
+  await expect(status(page)).toHaveText(ORB_STATUS_TEXT[want]);
   await startConversation(page);
   await page.waitForTimeout(800);
   expect((await media(page)).calls).toBe(0);
@@ -149,7 +152,10 @@ test('typed haggle → awaiting approval → approved only after the server conf
   await expect(orb(page)).not.toHaveAttribute('data-orb-state', /approved|applied/); // nothing before the server answers
   await sale.getByRole('button', { name: /Yes, record/ }).click();
   await expect(page.getByTestId('impact')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('impact')).toContainText('51.5');
+  // exactly 4 kg left the stock (the shop may have sold potatoes in other tests before, so compare before/after)
+  const m = (await page.getByTestId('impact').innerText()).match(/([\d.]+) kg\s*→\s*([\d.]+) kg/);
+  expect(m, 'impact card shows stock before → after').not.toBeNull();
+  expect(Math.round((Number(m![1]) - Number(m![2])) * 1000)).toBe(4000);
   await expect(orb(page)).toHaveAttribute('data-orb-state', /approved|applied|confirmation/);
   await expect(orb(page)).toHaveAttribute('data-orb-state', /applied|confirmation/, { timeout: 10_000 });
 });
