@@ -6,7 +6,7 @@ import { TranscriptList } from '@/components/Conversation';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
 import { canRedact, isRedacted } from '@/lib/privacy';
-import { Badge, Button, Card, Empty, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
+import { Badge, Button, Card, ErrorBox, Field, PageTitle, SkeletonList, inputCls, useAsync } from '@/components/ui';
 import { api, errorText, newKey, type ConversationDetail, type MeetingConditional, type MeetingEvidence, type MeetingInsights, type MeetingLineRef, type Utterance } from '@/lib/api';
 import { evidenceTime, formatDateTime } from '@/lib/format';
 import { blockedByLabel, conditionLabel, displaySpeaker, dueLabel, meetingSourceLabel, meetingStatusInfo } from '@/lib/sunday';
@@ -72,22 +72,22 @@ function ConditionalCard({ k, byId }: { k: MeetingConditional; byId: Map<number,
 function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utterance[] }) {
   const byId = new Map(utterances.map((u) => [u.id, u]));
   return (
-    <div className="space-y-4">
-      <section aria-label="Summary"><h3 className="mb-1 text-sm text-fog-300">Summary</h3>
+    <div className="k-rows [&>*]:py-4 [&>*:first-child]:pt-0">
+      <section aria-label="Summary"><h3 className="mb-2 text-sm font-semibold text-fog-200">Summary</h3>
         {ins.summary.length ? <ul className="list-inside list-disc text-sm">{ins.summary.map((s, i) => <li key={i}>{s}</li>)}</ul> : <p className="text-sm text-fog-500">No summary.</p>}</section>
-      <section aria-label="Decisions"><h3 className="mb-1 text-sm text-fog-300">Decisions</h3>
+      <section aria-label="Decisions"><h3 className="mb-2 text-sm font-semibold text-fog-200">Decisions</h3>
         {ins.decisions.length ? <ul className="space-y-2 text-sm">{ins.decisions.map((s, i) => <li key={i}><span data-testid="decision-text">{s.text}</span> <span className="text-fog-500">({displaySpeaker(s.speaker)})</span> <StatusBadge status={s.status} /><Source u={byId.get(s.utterance_id)} />
           {s.ratified_by_utterance_id != null && s.ratified_by_utterance_id !== s.utterance_id ? <span className="block text-xs text-fog-500">Agreed: <Source u={byId.get(s.ratified_by_utterance_id)} /></span> : null}
           <EvidenceLines ev={s.evidence} />
           {s.supersedes ? <span className="block text-xs text-fog-500" data-testid="decision-replaces">Replaces an earlier decision{s.supersedes.same_meeting === false ? ' from another meeting' : ''}: <Related r={s.supersedes} byId={byId} /></span> : null}
           {s.condition_met ? <span className="block text-xs text-fog-500" data-testid="decision-condition-met">Condition met ({s.condition_met.condition}){s.condition_met.condition_evidence ? <>: <Related r={s.condition_met.condition_evidence} byId={byId} /></> : null}</span> : null}</li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.conditional_decisions?.length ? (
-        <section aria-label="Conditional decisions"><h3 className="mb-1 text-sm text-fog-300">Conditional decisions</h3>
+        <section aria-label="Conditional decisions"><h3 className="mb-2 text-sm font-semibold text-fog-200">Conditional decisions</h3>
           <p className="mb-1 text-xs text-fog-500">Decided only if the condition holds. Not in force until someone confirms the condition; tasks that depend on them wait.</p>
           <ul className="space-y-2 text-sm">{ins.conditional_decisions.map((k, i) => <ConditionalCard key={i} k={k} byId={byId} />)}</ul></section>
       ) : null}
       {ins.disputed_decisions?.length ? (
-        <section aria-label="Needs clarification"><h3 className="mb-1 text-sm text-fog-300">Needs clarification</h3>
+        <section aria-label="Needs clarification"><h3 className="mb-2 text-sm font-semibold text-fog-200">Needs clarification</h3>
           <p className="mb-1 text-xs text-fog-500">Someone corrected these agreed terms and nobody confirmed the correction. They are not current.</p>
           <ul className="space-y-2 text-sm">{ins.disputed_decisions.map((d, i) => (
             <li key={i}>{d.text} <span className="text-fog-500">({displaySpeaker(d.speaker)})</span> <StatusBadge status="needs_clarification" /><Source u={byId.get(d.utterance_id)} />
@@ -95,7 +95,7 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
               <EvidenceLines ev={d.evidence} />
             </li>))}</ul></section>
       ) : null}
-      <section aria-label="Action items"><h3 className="mb-1 text-sm text-fog-300">Action items</h3>
+      <section aria-label="Action items"><h3 className="mb-2 text-sm font-semibold text-fog-200">Action items</h3>
         {ins.action_items.length ? (
           <ul className="space-y-2 text-sm">{ins.action_items.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center gap-2"><span data-testid="action-text" className={a.status === 'cancelled' ? 'line-through' : undefined}>{a.text}</span>
@@ -108,23 +108,23 @@ function Insights({ ins, utterances }: { ins: MeetingInsights; utterances: Utter
             </li>))}</ul>
         ) : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.blockers?.length ? (
-        <section aria-label="Blockers"><h3 className="mb-1 text-sm text-fog-300">Blockers and dependencies</h3>
+        <section aria-label="Blockers"><h3 className="mb-2 text-sm font-semibold text-fog-200">Blockers and dependencies</h3>
           <ul className="space-y-2 text-sm">{ins.blockers.map((b, i) => (
             <li key={i}><span data-testid="blocker-text">{b.text}</span> <span className="text-fog-500">({displaySpeaker(b.speaker)})</span><Source u={byId.get(b.utterance_id)} />
               {b.waits_on ? <span className="block text-xs text-fog-500">Waits on: {b.waits_on}</span> : null}
               {b.blocks ? <span className="block text-xs text-fog-500">Holds: <Source u={byId.get(b.blocks.utterance_id)} /></span> : null}
             </li>))}</ul></section>
       ) : null}
-      <section aria-label="Open questions"><h3 className="mb-1 text-sm text-fog-300">Open questions</h3>
+      <section aria-label="Open questions"><h3 className="mb-2 text-sm font-semibold text-fog-200">Open questions</h3>
         {ins.open_questions.length ? <ul className="list-inside list-disc text-sm">{ins.open_questions.map((q, i) => <li key={i}><span data-testid="question-text">{q.text}</span><Source u={byId.get(q.utterance_id)} /></li>)}</ul> : <p className="text-sm text-fog-500">None found.</p>}</section>
       {ins.proposals?.length ? (
-        <section aria-label="Proposals, not agreed"><h3 className="mb-1 text-sm text-fog-300">Proposals, not agreed</h3>
+        <section aria-label="Proposals, not agreed"><h3 className="mb-2 text-sm font-semibold text-fog-200">Proposals, not agreed</h3>
           <p className="mb-1 text-xs text-fog-500">Suggested in the meeting but never agreed. They are not decisions.</p>
           <ul className="space-y-2 text-sm">{ins.proposals.map((p, i) => <li key={i}>{p.text} <span className="text-fog-500">({displaySpeaker(p.speaker)})</span> <StatusBadge status={p.status ?? 'proposed'} /><Source u={byId.get(p.utterance_id)} />
             {p.rejected_by_utterance_id != null ? <span className="block text-xs text-fog-500">Turned down: <Source u={byId.get(p.rejected_by_utterance_id)} /></span> : null}</li>)}</ul></section>
       ) : null}
       {ins.withdrawn_decisions?.length || ins.withdrawals?.length ? (
-        <section aria-label="Withdrawn decisions"><h3 className="mb-1 text-sm text-fog-300">Withdrawn or replaced (history, not current)</h3>
+        <section aria-label="Withdrawn decisions"><h3 className="mb-2 text-sm font-semibold text-fog-200">Withdrawn or replaced (history, not current)</h3>
           <ul className="space-y-2 text-sm">{(ins.withdrawn_decisions ?? []).map((w, i) => {
             const replaced = w.status === 'superseded';
             const sameAsEnd = !!w.superseded_by && w.superseded_by.utterance_id === w.withdrawn_by_utterance_id;
@@ -174,32 +174,55 @@ export default function Meetings() {
   return (
     <div>
       <PageTitle title="Meetings" sub="Capture a meeting, then analyse it into decisions and action items" />
-      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <Card>
-            <h2 className="mb-3 text-sm text-fog-300">New meeting</h2>
+      <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <aside className="k-panel min-w-0 overflow-hidden lg:sticky lg:top-6" aria-label="Meetings list">
+          <div className="p-4 sm:p-5">
+            <h2 className="mb-3 text-sm font-semibold text-fog-200">New meeting</h2>
             <div className="space-y-3">
               <Field label="Title"><input className={inputCls} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Weekly production sync" /></Field>
-              <label className="flex items-start gap-2 text-xs text-fog-300"><input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Everyone in this meeting agrees to it being transcribed.</label>
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-fog-300"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#82a7ff]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />Everyone in this meeting agrees to it being transcribed.</label>
               <Button variant="primary" className="w-full" disabled={!consent || creating} onClick={() => void create()}>{creating ? 'Creating…' : 'Create meeting'}</Button>
               {err && <p role="alert" className="text-xs text-redx">{err}</p>}
             </div>
-          </Card>
-          {list.loading && <SkeletonList rows={3} />}
-          {list.error && <ErrorBox message={list.message} onRetry={() => void list.reload()} />}
-          {list.data && list.data.items.length === 0 && <Empty title="No meetings yet" hint="Create one above to get started." />}
-          <ul className="space-y-2">
-            {list.data?.items.map((m) => (
-              <li key={m.id}>
-                <button onClick={() => setSel(m.id)} aria-current={sel === m.id} className={`w-full rounded-xl border px-4 py-3 text-left text-sm ${sel === m.id ? 'border-glow/60 bg-ink-850' : 'border-ink-700 hover:bg-ink-850'}`}>
-                  <span className="block">{m.title}</span>
-                  <span className="mt-0.5 flex items-center gap-2 text-xs text-fog-500">{formatDateTime(m.started_at)} <Badge tone={m.status === 'active' ? 'green' : 'slate'}>{m.status}</Badge>{m.redacted_at ? <Badge tone="red">Removed</Badge> : null}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>{sel ? <MeetingDetail key={sel} biz={id} cid={sel} onChanged={() => void list.reload(true)} /> : <Empty title="Select a meeting" hint="Pick one from the list, or create a new meeting." />}</div>
+          </div>
+          <div className="border-t border-white/[0.07]">
+            <h2 className="flex items-baseline gap-2 px-4 pb-1 pt-4 text-sm font-semibold text-fog-200 sm:px-5">Meetings{list.data && <span className="k-num font-normal text-fog-500">{list.data.items.length}</span>}</h2>
+            {list.loading && <div className="px-4 pb-4 sm:px-5"><SkeletonList rows={3} /></div>}
+            {list.error && <div className="px-4 pb-4 sm:px-5"><ErrorBox message={list.message} onRetry={() => void list.reload()} /></div>}
+            {list.data && list.data.items.length === 0 && <p className="px-4 pb-5 pt-1 text-sm text-fog-500 sm:px-5">No meetings yet. Create one above to get started.</p>}
+            <ul className="max-h-[32rem] overflow-y-auto px-2 pb-2 lg:max-h-[calc(100vh-24rem)]" aria-label="Meetings">
+              {list.data?.items.map((m) => {
+                const on = sel === m.id;
+                return (
+                  <li key={m.id}>
+                    <button onClick={() => setSel(m.id)} aria-current={on} className={`k-trans relative w-full rounded-k-sm px-3 py-2.5 text-left text-sm ${on ? 'bg-glow/10' : 'hover:bg-white/[0.04]'}`}>
+                      {on && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-glow" aria-hidden />}
+                      <span className={`block truncate ${on ? 'text-fog-100' : 'text-fog-200'}`}>{m.title}</span>
+                      <span className="mt-0.5 flex items-center gap-2 text-xs text-fog-500"><span className="k-num">{formatDateTime(m.started_at)}</span>{m.redacted_at ? <Badge tone="red">Removed</Badge> : <Badge tone={m.status === 'active' ? 'green' : 'slate'}>{m.status}</Badge>}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </aside>
+        <div className="min-w-0">{sel ? <MeetingDetail key={sel} biz={id} cid={sel} onChanged={() => void list.reload(true)} /> : (
+          <section className="k-panel px-6 py-12 text-center sm:py-16">
+            <p className="text-sm font-medium text-fog-200">Select a meeting</p>
+            <p className="mx-auto mt-1 max-w-md text-sm text-fog-500">Pick one from the list, or create a new meeting.</p>
+            <ol className="mx-auto mt-8 grid max-w-2xl gap-4 text-left sm:grid-cols-3">
+              {[['Capture', 'Record from the microphone, upload a WAV, or type lines as Name: what they said.'],
+                ['Analyse', 'Kaira reads the transcript into decisions, action items, blockers and open questions.'],
+                ['Check the source', 'Every item shows who said it and when, so nothing is taken on trust.']].map(([h, t], i) => (
+                <li key={h} className="k-inset p-4">
+                  <p className="k-label">Step {i + 1}</p>
+                  <p className="mt-1 text-sm font-medium text-fog-100">{h}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-fog-500">{t}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}</div>
       </div>
     </div>
   );
@@ -260,30 +283,33 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg">{conv.title}</h2>
-        <span className="flex flex-wrap gap-2">{redacted && <Badge tone="red">Removed</Badge>}<Badge tone={active ? 'green' : 'slate'}>{conv.status}</Badge></span>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="break-words text-xl font-semibold tracking-[-0.01em] text-fog-100">{conv.title}</h2>
+          <p className="mt-0.5 text-xs text-fog-500"><span className="k-num">{formatDateTime(conv.started_at)}</span> · <span className="k-num">{conv.utterances.length}</span> line{conv.utterances.length === 1 ? '' : 's'}</p>
+        </div>
+        <span className="flex flex-wrap gap-2">{redacted ? <Badge tone="red">Removed</Badge> : <Badge tone={active ? 'green' : 'slate'}>{conv.status}</Badge>}</span>
       </div>
       {redacted && <RemovedNotice at={conv.redacted_at} />}
       {(err || capture.error) && <ErrorBox message={err || capture.error} onRetry={() => { setErr(''); capture.clearError(); void load(); }} />}
 
       {active && (
         <Card>
-          <h3 className="mb-3 text-sm text-fog-300">Add to the meeting</h3>
+          <h3 className="mb-3 text-sm font-semibold text-fog-200">Add to the meeting</h3>
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">
               {!capture.capturing
                 ? <Button variant="primary" disabled={capture.state === 'starting'} onClick={() => void capture.start()}><Mic size={14} aria-hidden /> Capture from microphone</Button>
                 : <Button onClick={() => void capture.stop()}><Square size={14} aria-hidden /> Stop capture</Button>}
               {capture.capturing && <span className="text-xs text-fog-500" aria-live="polite">Capturing. Only speech is uploaded.</span>}
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-3 py-2 text-sm hover:bg-ink-700 focus-within:outline focus-within:outline-2 focus-within:outline-glow">
+              <label className="k-trans inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-k-sm border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-sm text-fog-100 hover:border-white/20 hover:bg-white/[0.08] focus-within:outline focus-within:outline-2 focus-within:outline-glow">
                 <Upload size={14} aria-hidden /> {busy === 'upload' ? 'Uploading…' : 'Upload meeting recording (WAV)'}
                 <input ref={fileRef} type="file" accept=".wav,audio/wav,audio/x-wav" className="sr-only" disabled={!!busy}
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
               </label>
             </div>
             <label className="block text-sm">
-              <span className="mb-1 block text-fog-300">Type lines (one per line, for example Asha: Let&apos;s ship on Friday)</span>
+              <span className="mb-1.5 block text-xs font-medium text-fog-300">Type lines (one per line, for example Asha: Let&apos;s ship on Friday)</span>
               <textarea className={inputCls} rows={3} value={lines} onChange={(e) => setLines(e.target.value)} />
             </label>
             <Button disabled={!lines.trim() || !!busy} onClick={() => void addLines()}>{busy === 'lines' ? 'Adding…' : 'Add typed lines'}</Button>
@@ -292,7 +318,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
       )}
 
       <Card>
-        <h3 className="mb-1 text-sm text-fog-300">Transcript</h3>
+        <h3 className="mb-0.5 text-sm font-semibold text-fog-200">Transcript</h3>
         <p className="mb-3 text-xs text-fog-500">Each line shows where it came from: live speech recognition, an uploaded recording, or typed text.</p>
         <TranscriptList items={conv.utterances} partial={partial} showRoleLabels={false} emptyHint="No lines yet. Capture audio, upload a WAV, or type lines above." />
       </Card>
@@ -307,7 +333,7 @@ function MeetingDetail({ biz, cid, onChanged }: { biz: string; cid: string; onCh
         <RedactConversation biz={biz} cid={cid} before={async () => { if (capture.capturing) await capture.stop(); }}
           onRedacted={() => { void load(); onChanged(); }} />
       )}
-      {ins && <Card><h3 className="mb-1 text-sm text-fog-300">Insights</h3>{source && <p className="mb-3"><Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge></p>}<Insights ins={ins} utterances={conv.utterances} /></Card>}
+      {ins && <Card><div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3"><h3 className="text-sm font-semibold text-fog-200">Insights</h3>{source && <Badge tone={source.startsWith('Captured') ? 'green' : 'blue'}>{source}</Badge>}</div><Insights ins={ins} utterances={conv.utterances} /></Card>}
     </div>
   );
 }
