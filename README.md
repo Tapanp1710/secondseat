@@ -1,4 +1,4 @@
-# Kaira (hackathon build) — on branch `hackathon/sunday-autonomous-build`
+# Kaira (hackathon build), release `r10-submission-6287416` (branch `hackathon/sunday-autonomous-build`)
 
 > **India Runs on Voice submission:** [`docs/hackathon/README.md`](docs/hackathon/README.md). Run the demo with
 > `docker compose -f docker-compose.kaira.yml up --build` and open http://localhost:3300.
@@ -6,8 +6,10 @@
 > Sunday was renamed Kaira on 2026-11-18 ("Kaira — Your AI Business Companion"). Only the product name changed: code identifiers such as `apps/sunday`, `/api/sunday`, `SUNDAY_*` and `docs/sunday/` keep their names (docs/sunday/KAIRA_RENAME.md).
 
 **Kaira understands business activity and turns it into operations, decisions and intelligence.** One platform, two
-synthetic demo businesses: **Kirana** (grocery counter: Kaira quietly follows the shopkeeper's negotiation, extracts the
-final agreed sale, and queues it for an explicit confirmation before stock or revenue change) and **WovenWhale** (fashion:
+synthetic demo businesses: **Kirana** (grocery counter: once consent is recorded and a conversation
+is started, the shopkeeper speaks each line with the *Speak* button, using browser speech recognition, or dictates or
+types it; there is no always-on listening in the demo. Kaira extracts the final agreed sale and queues it for an
+explicit confirmation before stock or revenue change) and **WovenWhale** (fashion:
 meeting transcripts become summaries, decisions, action items and searchable memory).
 
 - Run it: [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md) · API contract: [`docs/sunday/API.md`](docs/sunday/API.md)
@@ -61,7 +63,7 @@ generated history (15 May – 10 Nov 2026). **All business data is synthetic.**
 | Scenarios | Operational | 9 kinds, fixed seeds, fingerprinted, stored only in `scenario_runs`. |
 | Early warnings | Operational with limits | Scan on page view (10-min throttle), every 15 min while the API is awake, and every 3 h via GitHub Actions **once its two secrets are set**. Free hosting sleeps, so timing is best-effort. |
 | Assistant | Operational | Deterministic planner always available; LLM providers optional (none configured by default); optional local model. |
-| Voice | Operational with limits | Browser speech recognition/synthesis (Chrome/Edge; Firefox has no recognition → text). Server speech is not configured. Automated tests use scripted speech events; no real-device test has been recorded. |
+| Voice | Operational with limits | Browser speech recognition/synthesis in the SecondSeat assistant (`apps/web`) only; Kaira (`apps/sunday`) never uses speech synthesis (Chrome/Edge; Firefox has no recognition → text). Server speech is not configured. Automated tests use scripted speech events; no real-device test has been recorded. |
 | Multi-tenant hosting | Unavailable | One organisation per deployment. |
 
 ## Run locally

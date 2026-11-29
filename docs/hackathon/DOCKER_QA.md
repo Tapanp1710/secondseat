@@ -42,7 +42,7 @@ Recommendation: add one sentence to DOCKER.md saying so.
 ## Verified items
 
 - **Compose file is valid.** `docker compose -f docker-compose.kaira.yml config --quiet` succeeds. The project name is `kaira`, the network is `kaira_default` and the volume resolves to **`kaira_kaira-db`** (the only volume).
-- **Ports.** Only `3300 -> 3200` is published (`kaira-web-1 0.0.0.0:3300->3200/tcp`). `db` (5432/tcp) and `api` (8010/tcp) are unpublished. `KAIRA_WEB_PORT` also feeds `ALLOWED_ORIGINS`, so changing the port keeps CORS correct.
+- **Ports.** Only `3300 -> 3200` is published (`kaira-web-1 0.0.0.0:3300->3200/tcp` at review time; since rc2 the compose file binds `127.0.0.1:3300` only). `db` (5432/tcp) and `api` (8010/tcp) are unpublished. `KAIRA_WEB_PORT` also feeds `ALLOWED_ORIGINS`, so changing the port keeps CORS correct.
 - **Startup order.** `db` must be `service_healthy` (`pg_isready`). Then `setup` must be `service_completed_successfully`. Then `api` must be `service_healthy` (`/api/health`, which queries the database and returns `{"database":"ok"}`). Only then does `web` start. `setup` has `restart: "no"`; `api` and `web` have `unless-stopped`.
 - **Current health.** `kaira-db-1`, `kaira-api-1` and `kaira-web-1` are all Up (healthy). `kaira-setup-1` exited with code 0.
   - `GET /` returns 200. `GET /api/health` through the web proxy returns 200 with `status ok, database ok`.

@@ -68,7 +68,7 @@
     <img class="shot" src="../screenshots/03-counter-understood.png" alt="Counter: Telugu lines and what Kaira understood">
     <div>
       <p>Tap <b>Speak</b>, pick who is talking, and the browser's speech recognition writes the words into an editable box. Fix a misheard word, then add the line.</p>
-      <p>Wispr Flow or the phone keyboard's microphone dictate into the same box (OS dictation; no Wispr API integration).</p>
+      <p>Wispr Flow or the phone keyboard's microphone can dictate into the same box (OS dictation; no Wispr API integration; not tested in this build).</p>
       <p>Kaira never speaks back at the counter: the customer would hear it.</p>
       <p class="muted">Tested as written text (what a recogniser produces): Telugu and Hindi in native script, romanised, number words, no punctuation, and English, with the same correction-aware result. Live microphone not yet tested.</p>
     </div>
@@ -100,7 +100,7 @@
   <table>
     <tr><th>Step</th><th>How</th><th>Who decides</th></tr>
     <tr><td>Speech → text</td><td>Browser speech recognition / OS dictation; editable before it counts</td><td>Speech model + owner</td></tr>
-    <tr><td>Understanding</td><td>Multilingual negotiation state machine (Telugu, Hindi, English; scripts and romanised) with evidence; abstains when unsure</td><td>Rules, auditable</td></tr>
+    <tr><td>Understanding</td><td>Multilingual negotiation state machine (Telugu, Hindi, English; scripts and romanised) with evidence; built to abstain when unsure</td><td>Rules, auditable</td></tr>
     <tr><td>Proposed sale</td><td>Versioned decision; "Not agreed" deals need the owner to enter exact terms</td><td>Kaira proposes</td></tr>
     <tr><td>Apply</td><td>One Postgres transaction: order, stock movement, revenue; idempotent; check constraints</td><td><b>Owner approves</b></td></tr>
     <tr><td>Answers</td><td>Ask Kaira only reads: scope and change requests are checked first, then answers come from SQL with evidence</td><td>SQL</td></tr>
@@ -115,8 +115,8 @@
   <div class="grid2">
     <div>
       <p><span class="ok">✓</span> Consent before any conversation exists (database constraint)</p>
-      <p><span class="ok">✓</span> Raw audio never stored; transcripts can be redacted</p>
-      <p><span class="ok">✓</span> Unknown voices cannot accept a deal</p>
+      <p><span class="ok">✓</span> Raw audio never stored (voice enrolment keeps derived features only); transcripts can be redacted</p>
+      <p><span class="ok">✓</span> A line with no identified speaker cannot accept a deal (the owner tags who is speaking)</p>
       <p><span class="ok">✓</span> Replayed confirmation records nothing more</p>
       <p><span class="ok">✓</span> Each shop isolated by Postgres row-level security</p>
       <p><span class="ok">✓</span> Ask Kaira only reads the books: it cannot change prices or records</p>
@@ -132,13 +132,13 @@
   <div class="grid2">
     <div>
       <p class="big">Working (local / Docker)</p>
-      <p>Counter → proposed sale with evidence → approval → stock and revenue once → Ask Kaira, briefing, reorder.</p><p class="muted">Lines typed or dictated; the Speak button still needs a live-microphone test.</p>
+      <p>Counter → proposed sale with evidence → approval → stock and revenue once → Ask Kaira, briefing, reorder.</p><p class="muted">Lines typed in testing; Speak and OS dictation (Wispr Flow) not yet tested live.</p>
       <p class="big" style="margin-top:14px">Measured</p>
-      <p>Held-out haggles fully solved: 10 of 25 (round 8) and 9 of 30 (round 9). When unsure it asks rather than guesses, so the owner approves every sale.</p>
+      <p>Held-out haggles fully solved: 10 of 25 (round 8) and 9 of 30 (round 9). Built to mark doubtful deals <i>Not agreed</i>, it still errs (5 of 19 &lsquo;agreed&rsquo; deals wrong), so the owner approves every sale.</p>
     </div>
     <div>
       <p class="big">Next</p>
-      <p>Hosted pilot with one real shop · Indian-language speech on the server (Sarvam) · replies in Telugu and Hindi · supplier purchase orders from reorder suggestions, still owner-approved.</p>
+      <p>Hosted pilot with one real shop · Indian-language speech on the server (Sarvam) · replies in Telugu and Hindi · sending supplier purchase orders (drafts from reorder suggestions already exist; nothing is sent), still owner-approved.</p>
       <p class="muted" style="margin-top:28px">No customers, revenue or partnerships are claimed. All data shown is synthetic.</p>
     </div>
   </div>

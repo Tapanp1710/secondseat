@@ -1,145 +1,143 @@
-# Kaira voice input: test report (R10 final)
+# Kaira voice input: test report (R10, re-verified at 6287416)
 
-Branch `hackathon/sunday-autonomous-build`, HEAD `f5ec393`. Tested 2026-11-29 against the local Docker demo
-(http://localhost:3300) with headless Chromium (Playwright). **No physical microphone was used, and Wispr Flow was not
-tested.** No result below shows that live speech recognition works with a real voice.
+Re-verified 2026-11-29 against release `r10-submission-6287416` (worktree `E:\Kaira-R10-Hardening`, HEAD `6287416`).
+The previous round (HEAD `f5ec393`) found defects D1–D8. This round re-reads the code at `6287416` and re-runs the
+automated tests that can run without a microphone.
 
-## 1. The five input paths (kept apart on purpose)
+**No physical microphone was used, and Wispr Flow was not run.** Nothing in this report shows that live speech
+recognition works with a real voice. Mocked browser recognition is reported as **SIMULATED PASS**. The hardware paths
+are listed as **NOT TESTED** until the owner runs section 5.
 
-| Path | What it is | Where | What was tested here |
+## 1. Tests run in this round
+
+| Suite | Command | Where | Result |
 |---|---|---|---|
-| A. Browser Web Speech API | `webkitSpeechRecognition` in Chrome/Edge. The browser's own online service turns speech into text, and Kaira receives only the text the person adds. | `components/VoiceLine.tsx` (Counter "Speak"), `components/MicButton.tsx` (Ask), `lib/speech.ts` | The UI logic, driven by a **fake** recogniser injected with `page.addInitScript`. Real recognition quality and real permission prompts can only be tested with a microphone (section 4). |
-| B. Wispr Flow / OS dictation | The OS dictation tool types text into whichever box has focus. Kaira has **no Wispr Flow API integration** and cannot tell dictated text from typed text. | the Counter textarea `#voice-line-text` and the Ask input | Only simulated: Playwright `keyboard.insertText` into the focused box. Wispr Flow itself was not run. |
-| C. Keyboard | Typing into the same box, then Add or Ctrl+Enter | same | Tested |
-| D. Sample replay | A written script sent line by line as `origin: demo_script` ("A written sample, not a recording and not live") | `app/b/[biz]/counter/page.tsx` (SAMPLE, `runScript`) | Not re-run here: it is covered by `e2e/r10-voice-ledger.spec.ts`, which ends a conversation and confirms a decision, and this agent may do neither |
-| E. Server STT (live microphone stream / uploaded audio) | `useLiveCapture` → `/live` → `secondseat/live/stt.py` (dev_fixture / Sarvam / faster-whisper); upload → `sunday/live.py:upload` | Counter "Start listening", DemoRecording panel | In Docker the provider is `none`. "Start listening" returns 503 and the page shows "Speech recognition is not available on this server. Use the scripted input instead." The DemoRecording panel is hidden because `/demo/counter_clear.wav` returns 404. Speaker verification (`speaker.py`) only runs on this path, so it was not exercised. |
+| Front-end speech helpers + never-speaks invariant | `npx vitest run tests/voiceflow.test.ts tests/neverSpeaks.test.ts` | `C:\Users\Tarun Pendyala\Desktop\hackathon\secondseat\apps\sunday` (same commit `6287416`. `cmp` confirms that `VoiceLine.tsx`, `MicButton.tsx`, `lib/speech.ts` and both test files are byte-identical to the worktree. The worktree has no `node_modules`.) | **2 files, 13 tests passed, 0 failed** (vitest 4.1.12, 0.8 s) |
+| Spoken-counter NLU, DB-free (te/hi native script, romanised, number words, no punctuation, code-mixed) | `python -m pytest -q tests/test_sunday_r10_spoken_counter.py -p no:cacheprovider` | `C:\Users\Tarun Pendyala\Desktop\hackathon\secondseat\apps\api` (the test file is byte-identical to the worktree) | **27 passed, 0 failed** (3.8 s). No database was needed. |
 
-## 2. Test matrix
+What these tests cover:
 
-Evidence: `E:\kaira-qa\voice\results.json` (raw PASS/FAIL lines), screenshots in `E:\kaira-qa\voice\*.png`, and the
-stored rows in `E:\kaira-qa\voice\utterances.json`. Test conversation: `b9a6db45-e73b-4363-a516-de630da12272`
-("Voice QA (agent voice) - do not end"). It was left **active** and was not ended. Utterances 16–21 are this agent's.
-Utterances 22–23 (tomato lines) were added later by another process, because this was the only active counter
-conversation at the time.
+- `voiceflow.test.ts` "browser speech input helpers" checks the locales `te-IN`/`hi-IN`/`en-IN` and the hi-IN fallback,
+  that the constructor is detected only where the browser has one, the final/interim split, **phrase joining with a
+  space (the D1 regression case `नमस्ते`+`जी` → `नमस्ते जी`)**, and the error-message mapping (`aborted` stays silent).
+- `neverSpeaks.test.ts` checks that no file under `app/`, `components/` or `lib/` uses `speechSynthesis` or
+  `SpeechSynthesisUtterance`, and that the counter page has no speaking path.
 
-| # | Test | Method | Executed | Result | Evidence |
+The fixes for D2, D3, D4, D6 and D7 are inside React components. **No unit test covers them.** They were verified by
+reading the code (section 2). The Playwright fake-recogniser run from the previous round was **not** repeated against
+`6287416` in this round, because no browser or Docker run was done.
+
+Wispr Flow integration check: `grep -rniI wispr` over `*.ts, *.tsx, *.py, *.js, *.json` (excluding `node_modules`)
+matches only three user-facing strings: `VoiceLine.tsx:105` (placeholder), `VoiceLine.tsx:120` (unsupported-browser
+note) and `MicButton.tsx:33` (unsupported note). There is **no Wispr Flow SDK, API call, key or dependency**. Wispr Flow
+can only work as OS-level dictation typing into a focused text box.
+
+Server-side transcription: `docker-compose.kaira.yml:53` sets `LIVE_STT_PROVIDER: none`, so faster-whisper and Sarvam
+are off in Docker.
+
+## 2. Previous findings re-verified (code at `6287416`, paths under `apps/sunday/`)
+
+| ID | Finding (f5ec393) | Status | Evidence at 6287416 |
+|---|---|---|---|
+| D1 | Final phrases glued together without a space (`नमस्ते जीआप कैसे हैं`) | **FIXED** | `lib/speech.ts:39-48`: `joinResults` collects each result separately and returns `tidy(final.join(' '))`. Both `VoiceLine.tsx:45` and `MicButton.tsx:25` use it. Unit-tested at `tests/voiceflow.test.ts:56`, which passes. |
+| D2 | Editing the box while listening was overwritten by the next result | **FIXED** (code read) | `VoiceLine.tsx:103`: in `onChange`, if listening, it sets `edited.current = true` and calls `stopMic()`. `VoiceLine.tsx:44`: `onresult` returns early when `edited.current` is set, so late results of that session are ignored. `startMic` resets the flag (`:42`). |
+| D3 | Two activations in one task created two utterances | **FIXED** (code read) | `VoiceLine.tsx:29,58-59,70`: the `sending` ref is checked and set synchronously at the top of `add()` and cleared in `finally`. `:30,61,65`: one `client_key` is kept per pending text and regenerated only when the text changes or after a successful send, so a retry reuses the key and the server can dedupe it. |
+| D4 | Ask auto-submitted a half-heard fragment on Stop or a `network` error | **FIXED** (code read) | `MicButton.tsx:25`: `finalText` holds only final text. `:26`: any `onerror` sets `failed` (this includes `aborted`, which is stricter than proposed). `:27`: `onFinal` runs only if `finalText && !failed`. Interim text stays in the box through `onText`. |
+| D5 | Chrome ending a continuous session drops the pending interim words, and there is no auto-restart | **OPEN** (known, documented) | `VoiceLine.tsx:50`: `onend` calls `setInterim('')` without appending the pending interim text to the box. Workaround: the person taps Speak again (or types). |
+| D6 | Ask page in a browser without the Speech API had no explanation | **FIXED** | `MicButton.tsx:32-34` renders "Voice questions need Chrome or Edge. Type, or dictate with Wispr Flow." (`data-testid="mic-unsupported"`). |
+| D7 | `start()` throwing showed the raw `InvalidStateError` and kept the failed instance | **FIXED** | `VoiceLine.tsx:52`: the catch sets `rec.current = null` and shows "The microphone could not start. Try again, or type / dictate into the box." `MicButton.tsx:29` does the same. |
+| D8 | Lines recognised by browser speech are stored as `transcript_origin = 'typed'` | **OPEN** (known, documented) | `VoiceLine.tsx:64` still sends `origin: 'typed'` even when `viaMic` is true. `apps/api/secondseat/routers/sunday.py:177` allows only `Literal["typed", "demo_script"]`. `database/migrations/0021_sunday.sql:131` has no browser-speech value. Consequence: stored data cannot prove that a line was spoken. Docs and pitch must say "added through the counter box" rather than "stored spoken lines". |
+
+New observation from this round:
+
+| ID | Sev | Location | Note |
+|---|---|---|---|
+| N1 | Low | `VoiceLine.tsx:56-66` | If **Add** is pressed while still listening, `add()` calls `stopMic()` but does not set `edited.current`. If Chrome delivers a late final result after the API call has already returned and cleared the box, `onresult` (`:46`) would put that text back. The line would not be stored twice, but it would reappear in the box. The previous run (test #19, f5ec393) did not show this, because the late result arrived before the response. Minimal fix: set `edited.current = true` in `add()` before calling `stopMic()`. Not fixed. |
+
+## 3. Input-kind matrix
+
+Legend: **SIMULATED PASS** = passed with a mocked recogniser or simulated typing (Playwright fake at f5ec393 and/or unit
+test at 6287416). **CODE-VERIFIED** = fix confirmed by reading the code at 6287416, with no executed test this round.
+**AUTOMATED PASS** = a real test of that path (no hardware involved). **NOT TESTED** = needs the owner. **N/A** = the
+path cannot do this. **OFF** = disabled in Docker.
+
+Columns:
+
+- **Simulated recognition**: fake `webkitSpeechRecognition` or `joinResults` unit test.
+- **Typed text**: keyboard into the counter box.
+- **Wispr Flow**: OS dictation into the box.
+- **Live browser mic**: Chrome Web Speech API with a real voice.
+- **Server STT**: faster-whisper / Sarvam via `/live` or upload.
+
+| Case | Simulated recognition | Typed text | Wispr Flow dictation | Live browser mic | Server STT |
 |---|---|---|---|---|---|
-| 1 | te-IN: interim then final | fake recogniser, Counter | yes | PASS. `rec.lang=te-IN`, continuous, interimResults. The interim text shows in italics and the box stays empty until the result is final. The final text lands in the box with the badge "Heard by browser speech". | lang-te-IN.png |
-| 2 | hi-IN interim → final | same | yes | PASS | lang-hi-IN.png |
-| 3 | en-IN interim → final | same | yes | PASS | lang-en-IN.png |
-| 4 | Language select disabled while listening (all three) | same | yes | PASS. Disabled while on, enabled after Stop. | results.json |
-| 5 | Two final results in one session | fake: `["नमस्ते जी",final],["आप कैसे हैं",final]` | yes | **FAIL.** The box shows `नमस्ते जीआप कैसे हैं` (no space between the results). See D1. | results.json |
-| 6 | Empty result (empty final, zero results) | fake | yes | PASS. Existing text is kept and there are no page errors. | results.json |
-| 7 | `not-allowed` | fake onerror + onend | yes | PASS. Shows "Microphone permission was refused…", and the Speak button comes back. | error-not-allowed.png |
-| 8 | `no-speech` | same | yes | PASS. "No speech was heard…" | results.json |
-| 9 | `network` | same | yes | PASS. "…speech service could not be reached (it needs the internet)…" | results.json |
-| 10 | `audio-capture`, `aborted` | same | yes | PASS. "No microphone was found…" for audio-capture. `aborted` stays silent. | results.json |
-| 11 | onend interruption (Chrome ends the session itself) | fake: final + pending interim, then onend | yes | PASS with caveat. The final text is kept and the UI leaves listening mode. There is no auto-restart, so the person taps again. The pending interim words are dropped. See D5. | results.json |
-| 12 | Stop then restart, three sessions append | fake | yes | PASS. Box reads `first part second part third`, with a new recogniser per start. | results.json |
-| 13 | Edit the box while still listening, then a new final arrives | fake | yes | **FAIL.** The edit is overwritten: `base onetwo`. See D2 (and D1). | results.json |
-| 14 | Correct the recognised text before Add | fake final, then the text is edited, then Add | yes | PASS. The stored text is the corrected text, `speaker_role=customer`, and the badge switches to "Typed / dictated". | GET conversation, utt 16 |
-| 15 | Double-click Add (real mouse dblclick) | Playwright `dblclick` | yes | PASS. Exactly **one** utterance (1→2), verified via `GET /api/sunday/b/kirana/conversations/<id>` | utt 17 |
-| 16 | Two activations in the same task | `btn.click(); btn.click()` in one `evaluate` | yes | **FAIL.** Two utterances were created (ids 18, 19). See D3. | utt 18–19 |
-| 17 | Ctrl+Enter pressed twice | Playwright `press` ×2 | yes | PASS. One utterance. | utt 20 |
-| 18 | Speaker toggle alternation | Add customer → label "Add as Me (shopkeeper)" → Add → "Add as Customer". A manual choice is respected. | yes | PASS | utt 16, 17 |
-| 19 | Add while still listening, then a late final arrives after stop() | fake | yes | PASS. "Good evening" is stored once and the box stays empty. | utt 21, add-while-listening.png |
-| 20 | `start()` throws | fake throws InvalidStateError | yes | PASS with caveat. The UI does not get stuck, but it shows the raw message "InvalidStateError: already started". See D7. | results.json |
-| 21 | OS dictation into the focused box | `keyboard.insertText` (simulation of B) | yes | PASS. Telugu text lands in the box with the badge "Typed / dictated". **Not a Wispr Flow test.** | results.json |
-| 22 | Ask MicButton: onFinal auto-asks | fake, te-IN, interim then final then onend | yes | PASS. continuous=false, select disabled while on, the box fills with interim and then final text. No request is sent before onend, then exactly one POST ask `{"question":"ఈరోజు ఎంత అమ్మాను?"}` | ask-mic.png |
-| 23 | Ask: Stop with only an interim result | fake | yes | **FAIL.** It auto-asks the fragment `"how much did"`. See D4. | results.json |
-| 24 | Ask: `no-speech` | fake | yes | PASS. No request is sent and an alert is shown. | results.json |
-| 25 | Ask: `network` error after an interim | fake | yes | **FAIL.** It auto-asks the fragment `"stock of"` even though recognition failed. See D4. | results.json |
-| 26 | No Speech API: Counter | init script removes both constructors | yes | PASS. Shows "This browser has no built-in speech recognition (use Chrome or Edge). Typing and OS dictation such as Wispr Flow still work in the box." Speak is disabled and the box stays enabled. | noapi-counter.png |
-| 27 | No Speech API: Ask | same | yes | PASS with caveat. The mic button is hidden and typing works, but **no fallback text** is shown. See D6. | results.json |
-| 28 | Server STT status | `GET /api/sunday/live/provider` | yes | `{"provider":"none","ready":false,"detail":"Live transcription is not configured on this server."}` | results.json |
-| 29 | "Start listening" in Docker (fake media device, mic permission granted) | Playwright, `--use-fake-device-for-media-stream` | yes | PASS (honest failure). `POST …/live` returns 503 and the page shows "Speech recognition is not available on this server…". No utterance is created. | start-listening-503.png |
-| 30 | Uploaded audio (DemoRecording) | HEAD `/demo/counter_clear.wav` | yes | 404, so the panel is not rendered in Docker. The upload path is untestable here. | — |
-| 31 | No uncaught page errors during the counter run | `pageerror` listener | yes | PASS (0) | results.json |
-| 32 | Spoken-counter NLU, 9 forms × 3 tests (te/hi script, romanised, number words, no punctuation) | `python -m pytest apps/api/tests/test_sunday_r10_spoken_counter.py -q -p no:cacheprovider` (venv, DB-free) | yes | **27 passed** in 4.3 s | terminal |
-| 33 | Front-end unit tests: voiceflow, audio, audio_lifecycle, neverSpeaks | `npx vitest run …` (already installed, no install or build) | yes | **38 passed** (4 files) | terminal |
-| 34 | Real voice, Chrome, te/hi/en | physical microphone | **no** | not tested: no microphone here | section 4 |
-| 35 | Real permission prompt and denial | physical browser | **no** | only the error-code handling was tested (#7) | section 4 |
-| 36 | Wispr Flow into the Counter and Ask boxes | Wispr Flow on the owner's PC | **no** | not tested | section 4 |
-| 37 | Server STT with a real provider (Sarvam / faster-whisper), speaker verification | needs a key or model, outside Docker | **no** | provider is off in Docker | — |
+| Telugu (te-IN) | SIMULATED PASS (f5ec393 #1). Locale unit test passes. | AUTOMATED PASS (NLU pytest, 27/27) | NOT TESTED (only `keyboard.insertText` was simulated, f5ec393 #21) | NOT TESTED | OFF |
+| Hindi (hi-IN) | SIMULATED PASS (#2) | AUTOMATED PASS (NLU) | NOT TESTED | NOT TESTED | OFF |
+| English (en-IN) | SIMULATED PASS (#3) | AUTOMATED PASS | NOT TESTED | NOT TESTED | OFF |
+| Native script | SIMULATED PASS | AUTOMATED PASS (NLU, te/hi script) | NOT TESTED | NOT TESTED | OFF |
+| Romanised | N/A (Chrome te/hi output is native script) | AUTOMATED PASS (NLU, romanised forms) | NOT TESTED (Wispr Flow may output romanised or English) | N/A | OFF |
+| Code-switching | SIMULATED PASS (fake text only) | AUTOMATED PASS (NLU, code-mixed forms) | NOT TESTED | NOT TESTED (one locale per session, so mixed speech quality is unknown) | OFF |
+| Transcript correction before Add | SIMULATED PASS (#14). CODE-VERIFIED for edit-while-listening (D2 fixed). | AUTOMATED PASS (it is the same box) | NOT TESTED | NOT TESTED | OFF |
+| Empty recognition | SIMULATED PASS (#6: existing text kept, no error) | N/A (Add is disabled when the box is empty, `VoiceLine.tsx:112`) | NOT TESTED | NOT TESTED | OFF |
+| Mic denied (`not-allowed`) | SIMULATED PASS (#7). Message mapping is unit-tested. | N/A (typing still works) | N/A (OS permission, not Kaira's) | NOT TESTED (real prompt and Block) | OFF |
+| Recognition failure (`network`, `no-speech`, `audio-capture`, start throws) | SIMULATED PASS (#8–10). Start-throw CODE-VERIFIED (D7 fixed). Ask does not auto-submit on error: CODE-VERIFIED (D4 fixed). | N/A | NOT TESTED | NOT TESTED | AUTOMATED PASS for the honest failure (503 message, f5ec393 #29) |
+| Session ended by the browser | SIMULATED PASS with caveat: interim words are lost (**D5 OPEN**) | N/A | N/A | NOT TESTED | OFF |
+| Stop / restart | SIMULATED PASS (#12, three sessions append) | N/A | N/A | NOT TESTED | OFF |
+| Rapid double-click on Add | SIMULATED PASS (#15, dblclick, one row). Same-task double activation CODE-VERIFIED (D3 fixed). | same as simulated | same box, same guard | NOT TESTED | OFF |
+| Duplicate utterance prevention | CODE-VERIFIED: `sending` ref plus one idempotency key per text (`VoiceLine.tsx:58-65`) | same | same | NOT TESTED | OFF |
+| Origin recorded in the database | Stored as `typed` (**D8 OPEN**) | `typed` (correct) | `typed` (Wispr Flow cannot be told apart from typing) | `typed` (**D8**) | `live_stt`/`sarvam`/`upload` (OFF) |
+| Kaira never speaks | AUTOMATED PASS (`neverSpeaks.test.ts`, 2/2) | same | same | same (static check of all sources) | same |
 
-Headless Chromium does expose `webkitSpeechRecognition` (typeof `function`), but it has no microphone, so the
-native object was not exercised.
+## 4. Input paths (unchanged from f5ec393 and confirmed at 6287416)
 
-## 3. Defects
+- **A. Browser Web Speech API**: `components/VoiceLine.tsx` (counter, continuous), `components/MicButton.tsx` (Ask,
+  single phrase), `lib/speech.ts`. The browser's online service produces the text. Kaira receives only text and never
+  receives audio.
+- **B. Wispr Flow / OS dictation**: types into `#voice-line-text` or the Ask input. There is no integration (section 1
+  grep), and Kaira cannot tell dictated text from typed text.
+- **C. Keyboard**: the same box, then **Add** or Ctrl+Enter.
+- **D. Sample replay**: `origin: demo_script`, labelled as a written sample.
+- **E. Server STT**: `LIVE_STT_PROVIDER: none` in Docker. "Start listening" honestly returns 503. Speaker verification
+  runs only on this path and is not exercised.
 
-| ID | Sev | Location | Repro | Proposed minimal fix |
-|---|---|---|---|---|
-| D1 | Medium | `apps/sunday/lib/speech.ts:205` (`final += t`) | One session returns two final results, and the second has no leading space (common for te/hi). The box reads `नमस्ते जीआप कैसे हैं`. Words get glued together and the parser may misread quantities or prices. | Join with a space: `if (r.isFinal) final += ' ' + t; else interim += ' ' + t;` (the existing `tidy()` collapses the extra spaces). Add a unit case to `tests/voiceflow.test.ts`. |
-| D2 | Medium | `apps/sunday/components/VoiceLine.tsx:36,39,93` | Start Speak, get a final result, then type a correction while still listening. The next result runs `setText(base + final)` and wipes the correction. | On textarea `onChange` while listening, stop the recogniser (`if (listening) stopMic()`). Or, in `onChange`, rebase `base.current = e.target.value + ' '` and count already-consumed results from `e.resultIndex`. |
-| D3 | Low | `apps/sunday/components/VoiceLine.tsx:51,55` | Two activations of Add in the same task create two utterances (ids 18 and 19). `busy` is React state and is not yet true for the second call, and each call uses a new `client_key`, so the server cannot dedupe. A real mouse double-click and Ctrl+Enter twice were fine. | Add a `sending = useRef(false)` guard checked and set synchronously at the top of `add()`. Better still, keep one `client_key` per pending text (regenerate it only after a successful send) so the server's `on conflict (conversation_id, idempotency_key)` dedupes retries. |
-| D4 | Medium | `apps/sunday/components/MicButton.tsx:137,139` | On Ask, tap the mic and say part of a question. If you tap Stop before it is final, or a `network` error occurs, `onend` auto-submits the interim fragment ("how much did", "stock of"). | Set `last.current = final` (never the interim text). Set a `failed` ref in `onerror` (any code except `aborted`) and skip `onFinal` when it is set. Leave the interim text in the box for the person to send by hand. |
-| D5 | Low | `apps/sunday/components/VoiceLine.tsx:43` | Chrome ends a continuous session by itself (silence or time limit) while interim words are pending, and those words disappear. There is also no auto-restart. | In `onend`, if `interim` is not empty, append it to the box (marked as unconfirmed). Optionally show "Microphone stopped, tap Speak to continue". |
-| D6 | Low | `apps/sunday/components/MicButton.tsx:144` | In a browser without the Speech API, the Ask page silently has no mic button. The Counter page explains why. | Return a short note instead of `null`: "Voice input needs Chrome or Edge; typing or OS dictation (Wispr Flow) works here." |
-| D7 | Low | `apps/sunday/components/VoiceLine.tsx:45` | If `start()` throws, the raw text "InvalidStateError: already started" is shown, and `rec.current` keeps the failed instance. | Show "The microphone could not start. Tap again or type." (as MicButton does) and set `rec.current = null` in the catch. |
-| D8 | Low (provenance) | `apps/sunday/components/VoiceLine.tsx:55`; `apps/api/secondseat/routers/sunday.py:177`; `database/migrations/0021_sunday.sql:131` | Lines recognised by browser speech are stored as `transcript_origin = 'typed'`, so the database cannot tell spoken lines from typed ones. Only the transient UI badge can. Claims about spoken lines cannot be audited from the data. | Add `'browser_speech'` to the API `Literal` and the DB check (new migration), and send `origin: viaMic ? 'browser_speech' : 'typed'`. Until then, the docs must not say "spoken" for stored lines. |
+## 5. Owner physical test checklist (about 5 minutes, Chrome, http://localhost:3300)
 
-No defect was found in the server-side NLU for the five spoken forms (test #32).
+Use a fresh database (`docker compose -f docker-compose.kaira.yml down -v && ... up --build`), because step 9 changes
+stock and revenue. You need a working microphone and internet (Chrome's recogniser is online). Record pass/fail and the
+recognised text for each step, then update the "Live browser mic" and "Wispr Flow" columns above with only what you
+observed.
 
-## 4. Owner procedure: physical microphone and Wispr Flow (not yet done)
-
-Prerequisites: Windows PC with a working microphone, an internet connection (Chrome's recogniser is an online service),
-Google Chrome (current), and the Docker demo running at http://localhost:3300. `localhost` counts as a secure context,
-so the microphone is allowed over http. Use a **fresh** counter conversation. Ending it and confirming decisions is the
-owner's choice, but it changes the demo's stock and revenue, so do that last or on a reset database.
-
-### 4.1 Browser speech: Counter (path A)
-
-1. In Chrome, open http://localhost:3300/login and sign in as `ravi.kirana@demo.sunday.app`. Open Kirana, then Counter.
-2. Tick the consent box and click **Start counter conversation**. The "Speak a line" card appears.
-3. **Permission test.** Select **Customer**, Language **తెలుగు (Telugu)**, then tap **Speak**. Chrome asks to use
-   the microphone. Click **Block**.
-   - Expected: the red alert "Microphone permission was refused…" appears, and the button returns to **Speak**.
-   - Then click the padlock icon in the address bar, open Site settings, set Microphone to **Allow**, and reload.
-4. **Telugu.** Language: Telugu, speaker: Customer. Tap **Speak** and say clearly: *"ఆలుగడ్డలు మూడు కిలోలు ఇవ్వండి, ఎంత?"*
-   - Expected: grey italic interim words while you speak, then Telugu script in the box (digits or number words are
-     both fine), the badge **Heard by browser speech**, and "● Microphone on" while listening. The Language select is
-     greyed out while listening.
-   - Tap **Stop**, correct any wrong word in the box, and click **Add as Customer**. The line appears once in the
-     Transcript and the button changes to **Add as Me (shopkeeper)**.
-5. **Hindi.** Language **हिन्दी**, speaker: Shopkeeper (auto-selected). Say: *"आलू चालीस रुपये किलो।"* Then Stop, check
-   the text, and Add.
-6. **Code-mixed English.** Language **English (India)**, speaker: Customer. Say: *"Not three, make it four kilo. Do it
-   for thirty eight."* Then Stop and Add.
-7. **Acceptance.** Shopkeeper, Hindi. Say: *"ठीक है, अड़तीस।"* Then Stop and Add.
-   - Expected after step 7: the Negotiations card shows one potato deal, 4 kg at ₹38/kg (₹152), and no sale exists
-     until the conversation is ended **and** you confirm.
-8. **Silence.** Tap **Speak** and say nothing for about 10 s. Expected: the alert "No speech was heard…" or the
-   microphone simply turns off (Chrome behaviour varies), and nothing is added.
-9. **Offline.** Turn Wi-Fi off, tap **Speak**, and talk. Expected: the alert "…speech service could not be reached…".
-   Turn Wi-Fi back on.
-10. **Long pause.** Speak one sentence, stay silent for about 15 s, then speak again. Write down whether Chrome
-    stopped by itself (expected: it may stop, and you tap Speak again; see D5).
-11. Write down, for each line: what you said, what appeared in the box, whether you corrected it, and the stored
-    transcript text.
-
-### 4.2 Browser speech: Ask (path A)
-
-1. Open **Ask**, select **తెలుగు** next to the mic, tap the mic, and say *"ఈరోజు ఎంత అమ్మాను?"*. Then stay silent.
-   - Expected: the question box fills in, and when Chrome finishes the question is asked automatically **once**. The
-     answer shows figures with evidence.
-2. Repeat in Hindi (*"आज कितना बिका?"*) and English (*"How much did I sell today?"*).
-3. Known issue (D4): if you tap Stop mid-sentence, the partial sentence is asked. Write down whether this happens.
-
-### 4.3 Wispr Flow (path B, OS dictation; Kaira has no Wispr Flow integration)
-
-1. Start Wispr Flow on Windows and confirm that it dictates into Notepad.
-2. Counter: click inside the "Speak, type, or dictate…" box so it has focus. **Do not** tap Kaira's Speak button.
-   Use Wispr Flow's hotkey and say *"Aloo teen kilo dena, kitne ka hai?"*
-   - Expected: the text appears in the box with the badge **Typed / dictated**. Kaira receives text only. Check it,
-     then click **Add as …**. The line appears once.
-3. Repeat with Telugu or Hindi if Wispr Flow is set to those languages. Write down which language setting was used
-   and what text came out (Wispr Flow may output romanised or English text).
-4. Ask: click in "Your question" and dictate *"How much did I sell today?"*. Then press Enter. Wispr Flow does not
-   auto-submit; Enter or the Ask button does.
-5. Record the result as "Wispr Flow dictation into the text box worked / did not work". Do not describe it as an
-   integration.
-
-### 4.4 What to record
-
-For each step: date, Chrome version, OS, microphone model, language, what was said, what was recognised, the correction
-made, pass/fail, and a screenshot. Update the matrix rows #34–36 only with what was actually observed.
+1. Open http://localhost:3300 in Chrome, sign in as the demo owner, and go to Kirana → **Counter**. Tick consent, then
+   click **Start counter conversation**.
+2. **Mic denial.** Language **తెలుగు**, tap **Speak**, and click **Block** in Chrome's prompt.
+   - Expected: the red alert "Microphone permission was refused…". The button returns to **Speak**, and typing still
+     works.
+   - Then use padlock → Site settings → Microphone → **Allow**, and reload.
+3. **te-IN line 1.** Speaker **Customer**, Language **తెలుగు**. Tap Speak and say *"ఆలుగడ్డలు 3 కిలోలు ఇవ్వండి, ఎంత?"*
+   - Expected: grey interim words, then Telugu text in the box, the badge **Heard by browser speech**, and the language
+     select greyed out.
+   - Tap Stop, fix any word, and click **Add as Customer**. The line appears once.
+4. **te-IN line 2.** The speaker switches to **Me** automatically. Say *"కిలో 40 రూపాయలు."*, then Stop, check and Add.
+5. **te-IN line 3.** Customer: *"3 కాదు, 4 కిలోలు. 38 కి ఇవ్వండి."* While the mic is still on, type one correction
+   in the box.
+   - Expected: the mic stops and your edit is **not** overwritten (D2 fix). Then Add.
+6. **te-IN line 4.** Me: *"సరే, 38."*, then Stop and Add. Double-click **Add** quickly.
+   - Expected: exactly one new line (D3 fix).
+7. **Check.** The Potatoes card shows **4 kg, agreed ₹38**. Nothing is recorded yet.
+8. **hi-IN line.** Language **हिन्दी**. Speak *"आलू 40 रुपये किलो।"* and check that Devanagari text appears with a space
+   between phrases (D1 fix).
+   - Then **clear the box without adding it**, so the deal stays as it is.
+9. Click **End conversation**.
+   - Expected: the proposed sale is **4 kg × ₹38 = ₹152**, with Evidence lines.
+   - Click **Confirm**, then **Yes, record this sale**. Expected: **Potatoes in stock 55.5 kg → 51.5 kg**, and Revenue
+     today ₹152.
+10. **Wispr Flow.** Start a new counter conversation. Click inside the text box, and **do not** tap Speak. Use Wispr
+    Flow's hotkey and say *"Aloo teen kilo dena, kitne ka hai?"*
+    - Expected: the text appears with the badge **Typed / dictated**. Add it, and it appears once. Record which language
+      Wispr Flow output.
+11. **Ask.** Go to Ask, select **తెలుగు**, tap the mic and say *"ఆలుగడ్డ స్టాక్ ఎంత ఉంది?"*
+    - Expected: it is asked once, automatically, and the answer reads 51.5 kg.
+    - Then tap the mic, start a sentence, and tap Stop mid-sentence. Expected: the fragment stays in the box and is
+      **not** auto-asked (D4 fix).
+12. **Long pause.** On the counter, tap Speak, say one phrase, and stay silent for about 15 s. Write down whether Chrome
+    stopped by itself and whether any trailing words were lost (D5, known open).

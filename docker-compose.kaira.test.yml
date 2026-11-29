@@ -1,0 +1,42 @@
+# Kaira: TEST-ONLY override for running the Playwright suite against a separate, throw-away Docker stack.
+# SYNTHETIC demo data only. Never use these settings for a demo shown to people or for anything hosted.
+#
+# Use ONLY together with the base file, under its own project name (own containers, network and database volume
+# "kaira-test_kaira-db"; the demo project "kaira" and its volume are not touched). Bash / Git Bash:
+#
+#   KAIRA_WEB_PORT=3310 docker compose -p kaira-test -f docker-compose.kaira.yml -f docker-compose.kaira.test.yml up -d --build
+#
+# PowerShell:   $env:KAIRA_WEB_PORT='3310'; docker compose -p kaira-test -f docker-compose.kaira.yml -f docker-compose.kaira.test.yml up -d --build
+#
+# Why KAIRA_WEB_PORT and not a `ports:` entry here: Compose MERGES `ports` lists from override files (an entry here would be
+# added next to 127.0.0.1:3300, which the demo stack already holds), and the `!override` / `!reset` YAML tags that would
+# replace the list need Compose v2.24+; this machine has v2.20.2. The base file already publishes
+# 127.0.0.1:${KAIRA_WEB_PORT}:3200, so setting KAIRA_WEB_PORT=3310 moves the test stack's web port without touching
+# the list. The `:?` guard below makes `config` / `up` fail if it is not set, instead of silently colliding with 3300.
+#
+# Tear down (removes the kaira-test containers AND the kaira-test volume; never run `down -v` without `-p kaira-test`):
+#   KAIRA_WEB_PORT=3310 docker compose -p kaira-test -f docker-compose.kaira.yml -f docker-compose.kaira.test.yml down -v
+#
+# See docs/hackathon/overnight/TEST_ENV_NOTES.md for the failure analysis and the Playwright command.
+
+services:
+  setup:
+    # Own image tag, so building the test stack never re-tags the demo stack's kaira-api:local.
+    image: kaira-api:test
+
+  api:
+    image: kaira-api:test
+    environment:
+      # Must stay "development": the dev_fixture speech adapter is refused when APP_ENV=production (live/stt.py get_provider).
+      APP_ENV: development
+      ALLOWED_ORIGINS: http://localhost:${KAIRA_WEB_PORT:?set KAIRA_WEB_PORT=3310 for the kaira-test project (see header)},http://127.0.0.1:${KAIRA_WEB_PORT}
+      # Development speech adapter: does NOT recognise audio. Each detected speech segment gets the next line of the
+      # fixed synthetic script apps/api/secondseat/live/fixtures/dev_script.txt (shipped in the image), stored with
+      # transcript_origin='dev_fixture' and shown as "Simulated (development)". Needed only so the microphone-path specs
+      # (mic-denied, failure-modes network loss) can open a live stream; none of them asserts recognised words.
+      LIVE_STT_PROVIDER: dev_fixture
+      # Every browser test signs in through the one Next.js proxy, so the API sees a single client address
+      # (TRUSTED_PROXY_HOPS stays 0 = the default). Raise only the all-attempts-per-address budget for this test client.
+      # Failed sign-ins per address (LOGIN_RATE_LIMIT_PER_MINUTE) and per account (LOGIN_ACCOUNT_FAILURES_PER_MINUTE)
+      # keep their defaults (10 / 10), so the brute-force protections are still exercised as shipped.
+      LOGIN_ATTEMPTS_PER_MINUTE: "300"

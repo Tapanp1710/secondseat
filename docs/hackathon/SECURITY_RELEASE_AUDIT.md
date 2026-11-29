@@ -1,5 +1,9 @@
 # Kaira: security release audit (R10 final)
 
+> **Update, 29 Nov 2026 (branch `r10-final-hardening`):** findings F1, F2, F3 and F5 are fixed in code and tested; see
+> **§6** for what changed, the evidence and the risks that remain. §1–§5 are the original audit of `f5ec393`, kept as
+> written. §4 is superseded by §6.3 and docs/hackathon/DEPLOYMENT_RUNBOOK.md.
+
 Scope: branch `hackathon/sunday-autonomous-build` at `f5ec393` (tag `r10-final-f5ec393`), the local Docker demo at
 `http://localhost:3300` (containers `kaira-db-1`, `kaira-api-1`, `kaira-web-1`), audited on 2026-11-29.
 Method: I read the code listed below and probed the running demo with Python `httpx` through the same-origin web proxy
@@ -241,3 +245,67 @@ limit (`login-fail:<email>`, 10 failures/min, `routers/api.py:62-67`) still appl
 * Coverage limits of this audit: the browser bundle scan covered the chunks referenced by six routes, not every
   lazily loaded chunk. No authenticated fuzzing of the meeting and upload routes was done on the shared demo, because
   they write state.
+
+## 6. Round 10 hardening (29 Nov 2026, branch `r10-final-hardening`)
+
+Implemented by the coordinator, reviewed independently (diff review of `8d5439d`, findings R1–R8 below), and tested on a
+fresh, seeded local Postgres 17 (`tests/test_r10_public_demo_security.py`, plus the existing security suites).
+
+### 6.1 Status of the original findings
+
+| # | Status | What changed | Evidence |
+|---|---|---|---|
+| F1 shared owner login | **Fixed for a public demo** | No shared login in public mode: `setup.sh` with `KAIRA_PUBLIC_DEMO=1` skips `create_demo_users.py` and the shared shop accounts. `scripts/provision_demo_visitors.py` (seeder role, insert-only) gives each visitor an isolated synthetic shop `v_<batch>_NN`, with the same catalogue and history as the local demo (potatoes 55.5 kg), and their own owner login `visitor-<batch>-NN-<random>@demo.sunday.app`. Its random password is written once to a new owner-only file outside the repo. Visitors have the lowest SecondSeat role (`viewer`). `scripts/retire_demo_visitors.py` (owner role) deactivates one batch: sessions end on the next request and nothing is deleted. `Dockerfile.web` refuses a public build (`KAIRA_PUBLIC_DEMO=1`) that would bundle a demo login. The local Docker demo keeps its shared synthetic login (127.0.0.1 only) | Tests: each visitor sees only their own shop, not other visitors' or the shared shops (403/404). The full 4 kg × ₹38 = ₹152 haggle runs inside a visitor shop: stock 55.5 → 51.5 kg, revenue +₹152; another visitor cannot confirm it; a second confirmation is refused (409) and changes nothing. Retiring a batch ends its live session (401), keeps its rows and audit trail, and leaves other batches and the shared demo working. Provisioning refuses to overwrite a file or write inside the repo |
+| F2 shared / spoofable login bucket | **Fixed** (with the hosting caveat in 6.4) | `auth.client_key` uses `X-Forwarded-For` only for `TRUSTED_PROXY_HOPS` appending proxies (default 0 = TCP peer). The entry is taken from the right; all header lines are joined, ports stripped and non-IP values ignored. Per address, sign-in now limits FAILED attempts (`LOGIN_RATE_LIMIT_PER_MINUTE`, 10) and all attempts (`LOGIN_ATTEMPTS_PER_MINUTE`, 30); successes never count as failures. The per-account failure limit (10) is unchanged. `--forwarded-allow-ips='*'` is removed from both Render blueprints (uvicorn would otherwise replace the peer with the client-chosen left-most entry), and both now set `TRUSTED_PROXY_HOPS=2`. The limiter is bounded: lookups never create keys, idle keys are dropped, at most 50,000 keys | Tests: forged left-most entries are never chosen; failed sign-ins from one address do not lock out another; 12 successful sign-ins behind one shared address are never throttled; the all-attempts cap; the per-account limit across rotating addresses; several headers, ports, IPv6 and garbage; the limiter memory bound |
+| F3 development settings | **Fixed for production** | With `APP_ENV=production` the API refuses to start if `COOKIE_SECURE=false` or any `ALLOWED_ORIGINS` entry is `*` or not `https://`, and warns when `ALLOWED_HOSTS` is unset or hops = 0. New `ALLOWED_HOSTS` (Starlette TrustedHostMiddleware): any other Host header gets 400. API docs and schema were already off in production (`main.py`) and are now covered by a test. The local compose file stays development by design (port bound to 127.0.0.1 since rc2) | Tests: production startup refused (subprocess); in production `/api/docs` and `/api/openapi.json` return 404 and a foreign Host returns 400; development unchanged (schema 200, no host check) |
+| F4 CSRF "deny cross-site" only | Unchanged (accepted) | An Origin allow-list check would break local use through `127.0.0.1` vs `localhost`; SameSite=Lax remains the main defence | Existing CSRF tests pass |
+| F5 account-existence timing | **Fixed** | An unknown e-mail is checked against a dummy bcrypt hash of the same cost | Test: both paths call the password check |
+| F6 no script-src CSP | Unchanged (accepted) | — | — |
+| F7 default DB role passwords | Unchanged; the runbook requires fresh values for any hosted database | DEPLOYMENT_RUNBOOK.md | — |
+
+### 6.2 Independent review of the hardening diff
+
+| # | Finding (reviewer severity) | Resolution |
+|---|---|---|
+| R1 | High: existing SecondSeat production (`render.yaml`, autoDeploy from `main`) would get hops 0, i.e. one global sign-in bucket | Both blueprints set `TRUSTED_PROXY_HOPS=2` (Vercel → Render edge); calibrate after deploying (runbook). Nothing was pushed or deployed |
+| R2 | Medium: with a publicly reachable API and hops ≥ 1, a client calling the API directly can forge the entry that sits hops-from-the-right and so choose a bucket | **Open, documented (6.4).** Fixing it needs a hosting change: a private API service, or a secret header added by the web proxy. The per-account limit still caps password guessing |
+| R3 | Medium: limiter memory unbounded with attacker-chosen keys | Fixed (bounded limiter, with test) |
+| R4 | Medium: guessable visitor e-mails allow targeted lockout | Fixed (random 8-hex suffix, with test) |
+| R5 | Low: only the first `X-Forwarded-For` header is read | Fixed (all lines joined, with test) |
+| R6 | Low: visitor password file permissions | Fixed (created with `O_EXCL`, mode 0600 on POSIX) |
+| R7 | Low: `ALLOWED_HOSTS` without the internal names breaks the health check / proxy | Documented: include the public API host, the name the web proxy uses (e.g. `api` in Docker) and `127.0.0.1` for container health checks (runbook) |
+| R8 | Info: runbook out of date after the commit | Runbook updated |
+
+The reviewer checked these and found no issue:
+- retire SQL: validated batch, bound parameters, anchored patterns, and a cross-check of the email number against the shop number;
+- seeder privileges;
+- no passwords on stdout or in logs;
+- the timing equaliser's cost;
+- production guards fail closed;
+- the `Dockerfile.web` guard and `setup.sh` public mode;
+- uvicorn 0.54 proxy-header handling;
+- CSRF, RLS and audit unchanged.
+
+### 6.3 Settings for a public demo (replaces §4)
+
+- API environment: `APP_ENV=production`, `COOKIE_SECURE=true`, `ALLOWED_ORIGINS=https://<web host>` and `ALLOWED_HOSTS=<api host>[,api,127.0.0.1]`.
+- `TRUSTED_PROXY_HOPS` calibrated for the hosting topology.
+- A fresh `JWT_SECRET` and fresh database role passwords.
+- `KAIRA_PUBLIC_DEMO=1` for setup and for the web build, with no `NEXT_PUBLIC_DEMO_*` values.
+- Visitor logins provisioned and handed out privately.
+- LLM and live-speech providers set to `none`.
+- A dedicated new database, never a production one.
+
+Step by step: DEPLOYMENT_RUNBOOK.md.
+
+### 6.4 Remaining risks
+
+* **R2 (above):** when hops ≥ 1, direct calls to a public API can choose their bucket. Mitigation needs a private API or a
+  shared secret between web and API. Until then the per-address limits are best-effort and the per-account limit is the
+  firm one.
+* The local Docker demo (127.0.0.1:3300) still uses one shared synthetic login and, with hops 0, one sign-in address
+  for every browser on the machine. That is acceptable only because it is not reachable from other machines.
+* Inside their own shop a visitor is a full owner (prices, stock and settings of that shop). That is the
+  demonstration, and it cannot affect other shops.
+* `PUBLIC_DEMO_NOT_READY`: no hosting is authorised and no dedicated database exists, so none of this has been
+  verified on a public host (DEPLOYMENT_READINESS.md).

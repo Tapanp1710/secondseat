@@ -14,29 +14,29 @@ Writing each sale down is almost
 impossible, so the shop's books drift.
 
 4
-00:00:19,111 --> 00:00:23,551
+00:00:19,111 --> 00:00:22,864
 Kaira turns that conversation into
 verified bookkeeping.
 
 5
-00:00:23,591 --> 00:00:27,471
+00:00:23,456 --> 00:00:26,898
 The owner records consent and starts the
 counter.
 
 6
-00:00:27,511 --> 00:00:33,151
-Each line is spoken with the Speak button,
-or dictated with Wispr Flow,
+00:00:27,475 --> 00:00:32,564
+In this recording, the Telugu lines are
+typed into this editable box,
 
 7
-00:00:33,191 --> 00:00:38,271
-into this editable box, and can be
-corrected before it is added.
+00:00:32,604 --> 00:00:35,883
+and each can be corrected before it is
+added.
 
 8
-00:00:38,311 --> 00:00:43,471
-In this recording, the Telugu lines are
-typed into that same box.
+00:00:36,447 --> 00:00:42,977
+The Speak button and Wispr Flow can fill the
+same box, but neither has been tested live yet.
 
 9
 00:00:44,212 --> 00:00:51,510

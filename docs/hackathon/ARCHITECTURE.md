@@ -42,7 +42,7 @@ flowchart LR
 | Speech → text | Browser speech service (Chrome / Edge) or OS dictation; optional server STT (Whisper / Sarvam) | Speech model, outside Kaira's trust boundary | `apps/sunday/components/VoiceLine.tsx`, `lib/speech.ts`; `apps/api/secondseat/live/stt.py` |
 | Human check of the words | The owner edits the line before adding it | Human | `VoiceLine.tsx` |
 | Language normalisation | Script detection, romanisation, number words (Telugu / Hindi / English) | Deterministic | `apps/api/secondseat/sunday/lang.py` |
-| Negotiation understanding | Products, quantities, units, quoted vs accepted prices, corrections, payment/change, who accepted | Deterministic rules with evidence; abstains when unsure | `sunday/negotiation.py` |
+| Negotiation understanding | Products, quantities, units, quoted vs accepted prices, corrections, payment/change, who accepted | Deterministic rules with evidence; built to abstain (*Not agreed*, *needs clarification*) when unsure, but still makes measured mistakes (docs/sunday/FINAL_TEST_REPORT.md R8, R9) | `sunday/negotiation.py` |
 | Proposed sale | Decision row with version, terms, evidence, uncertainty, agreement flag | Deterministic | `sunday/decisions.py`, migrations 0021–0032 |
 | Approval | Confirm / edit / clarify / defer / reject, bound to version and exact terms | **Human** | `components/DecisionCard.tsx`, `routers/sunday.py` |
 | Applying the sale | Order, stock movement, revenue, audit, exactly once | Deterministic SQL in one transaction | `sunday/decisions.py` |
@@ -58,10 +58,11 @@ flowchart LR
   (database check constraint `status = 'confirmed' ⇔ applied_order_id is not null`).
 - **Tenant isolation**: every `sd` table is protected by Postgres row-level security keyed to a transaction-local
   business id; the API connects as a low-privilege role.
-- **Consent and privacy**: a conversation cannot exist without consent (`check (consent)`); raw audio is never stored;
-  transcripts can be redacted by the owner.
+- **Consent and privacy**: a conversation cannot exist without consent (`check (consent)`); raw audio is never stored
+  (the optional voice enrolment keeps derived voice features only); transcripts can be redacted by the owner.
 - **Never speaks**: no speech synthesis anywhere in the web app (enforced by a test).
-- **Unknown stays unknown**: an unidentified speaker cannot establish acceptance.
+- **Unknown stays unknown**: a line with no identified speaker cannot accept a deal (in the browser path the owner
+  tags who is speaking on every line).
 
 ## Stack
 

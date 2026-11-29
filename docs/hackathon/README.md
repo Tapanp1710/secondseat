@@ -18,12 +18,15 @@ shop* → *Fill the demo shop owner account* → *Continue* → *Sharma Kirana S
 | [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28–29 Nov 2026 and the results |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Deliverables and their real status (live link: not available) |
 | [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) | Final release verification (29 Nov): what ran, on which build, results, fixes |
-| [JUDGE_PREPARATION.md](JUDGE_PREPARATION.md) | Submission descriptions, 2-minute talk, 20 judge Q&As, claims register |
+| [JUDGE_PREPARATION.md](JUDGE_PREPARATION.md) | Submission descriptions, 2-minute talk, judge Q&A with file citations, claims register, red-team findings |
 | [ROUND2_OFFICIAL_REQUIREMENTS.md](ROUND2_OFFICIAL_REQUIREMENTS.md) | Everything public about Round 2, with sources (the private statement is not included) |
 | [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md) | Hosting state, isolated staging plan, approvals still needed |
+| [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md) | Step-by-step public synthetic demo procedure (not run) |
 | [SECURITY_RELEASE_AUDIT.md](SECURITY_RELEASE_AUDIT.md) | Security and privacy audit with live probes; settings required before going public |
 | [PRODUCT_QA.md](PRODUCT_QA.md) · [VOICE_TEST_REPORT.md](VOICE_TEST_REPORT.md) · [DOCKER_QA.md](DOCKER_QA.md) · [MEDIA_QA.md](MEDIA_QA.md) | QA reports (first-time judge view, voice input, Docker, video and deck) |
 | [HUMAN_NARRATION_SCRIPT.md](HUMAN_NARRATION_SCRIPT.md) | Script and shot list for a human-voiced or live-speech recording |
+| [overnight/OVERNIGHT_FINAL_REPORT.md](overnight/OVERNIGHT_FINAL_REPORT.md) | Final hardening round after `r10-submission-6287416`: what changed and what is still open |
+| [overnight/TEST_ENV_NOTES.md](overnight/TEST_ENV_NOTES.md) | Why the Docker Playwright run was incomplete and how to run it cleanly |
 | [ROUND2_ALIGNMENT.md](ROUND2_ALIGNMENT.md) | Alignment with the official Round 2 statement (not yet readable here) and the public themes |
 | `video/` | Narration script and the scripts that produce the narrated MP4 (local voice) |
 | [deck/kaira-deck.html](deck/kaira-deck.html) · `deck/kaira-deck.pdf` | Seven-slide idea and technical deck |

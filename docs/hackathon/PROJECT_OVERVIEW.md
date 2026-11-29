@@ -21,13 +21,15 @@ these wrong silently corrupts the books.
 
 1. **Speak.** On the Counter screen the owner taps *Speak*, picks who is talking (customer / me) and the language
    (తెలుగు, हिन्दी, English). The browser's speech recognition writes the words into an editable box; the owner can fix a
-   misheard word before adding the line. Typing and OS-level dictation (Wispr Flow, the phone keyboard microphone) work
-   in the same box.
+   misheard word before adding the line. Typing works in the same box, and so should OS-level dictation such as Wispr
+   Flow or the phone keyboard's microphone (supported by design; neither *Speak* with a live microphone nor OS
+   dictation has been tested in this build, and there is no Wispr Flow integration).
 2. **Understand.** Each line goes to Kaira's negotiation engine, which tracks every product being discussed: quantity,
    unit, quoted prices, counteroffers, corrections, payment and change, and who accepted what. It runs deterministic,
    multilingual rules (Telugu and Hindi in native script and romanised, code-mixed with English) and keeps the exact
    words behind every field.
-3. **Propose, with evidence.** When the conversation ends, each agreed deal becomes a *proposed sale*: product,
+3. **Propose, with evidence.** As soon as a deal is agreed (and, when the conversation ends, for open deals that had a
+   price or a quantity both sides committed to) Kaira shows a *proposed sale*: product,
    quantity, unit price, total, the transcript lines that support it, and anything Kaira is unsure about. A deal whose
    price the customer never accepted is labelled *Not agreed* and cannot be confirmed without the owner entering the
    exact terms.
@@ -48,9 +50,12 @@ these wrong silently corrupts the books.
   shown comes from SQL over integer paise and integer milli-units.
 - **Evidence for every claim.** Each proposed field links to the words that were said.
 - **Built for messy speech.** Corrections, counteroffers, partial acceptance across products, payment and change, and
-  unknown speakers are handled explicitly; ambiguity becomes a question for the owner, never a guess.
+  unknown speakers are handled explicitly; ambiguity is flagged for the owner (*Not agreed*, *needs clarification*)
+  instead of being recorded. The engine can still be wrong (on the round-8 blind set 5 of the 19 deals it called agreed
+  were wrong; docs/sunday/FINAL_TEST_REPORT.md R8), so nothing is recorded without the owner's approval.
 - **Trustworthy by construction.** Versioned, idempotent confirmations; row-level tenant isolation in Postgres;
-  consent required before any conversation; raw audio is never stored; Kaira never speaks (no speech synthesis anywhere).
+  consent required before any conversation; raw audio is never stored (the optional voice enrolment keeps derived voice
+  features only); Kaira never speaks (no speech synthesis anywhere in the Kaira web app).
 - **Measured honestly.** The language engine is evaluated on held-out, independently written sets, each scored once under
   pre-registered rules (docs/sunday/FINAL_TEST_REPORT.md). Results are reported as they are, including weaknesses.
 
@@ -59,7 +64,7 @@ these wrong silently corrupts the books.
 | Capability | Status |
 |---|---|
 | Counter: browser speech input (te-IN / hi-IN / en-IN), editable lines, speaker toggle | Implemented for Chrome / Edge; tested with a simulated speech API, **not yet with a live microphone** |
-| Typed / OS dictation (e.g. Wispr Flow) into the same box | Typing tested; Wispr Flow works as OS dictation into the box but was **not tested here** |
+| Typed / OS dictation (e.g. Wispr Flow) into the same box | Typing tested; Wispr Flow should work as OS dictation into the box (by design) but was **not tested here** |
 | Labelled sample replay of a Hindi–Telugu code-mixed haggle with a quantity correction | Working |
 | Negotiation understanding, proposed sale with evidence and uncertainty | Working (rule-based) |
 | Confirm / edit / clarify / defer / reject; version-bound, idempotent | Working |
@@ -72,15 +77,20 @@ these wrong silently corrupts the books.
 
 ## Limitations (stated plainly)
 
-- **Accuracy is not solved.** On held-out, independently written negotiation sets the engine fully passes about a
-  third of cases (9/30 on the round-9 validation set, 10/25 on the round-8 blind set); it prefers *not agreed / needs clarification* over a wrong
-  sale, so the owner's confirmation is essential, not decorative.
+- **Accuracy is not solved.** On held-out, independently written negotiation sets the engine fully passes 10 of
+  25 cases on the round-8 blind set and 9 of 30 on the round-9 validation set. It is built to prefer *not agreed / needs
+  clarification* over a wrong sale, but it still makes mistakes (5 of 19 "agreed" deals wrong on the blind set; 2
+  duplicate transactions on the validation set, caught only by owner review; docs/sunday/FINAL_TEST_REPORT.md R8, R9),
+  so the owner's confirmation is essential, not decorative.
 - **Speech recognition is the browser's.** The *Speak* button uses the browser's built-in speech service (Chrome and
   Edge send audio to their provider; Kaira receives only text). Kaira's own server-side live listening is English-only
   locally (Whisper tiny.en) or needs a Sarvam key, which this demo does not use. There is no Wispr Flow API
-  integration: Wispr Flow works as system-wide dictation into the text box.
+  integration: Wispr Flow is meant to work as system-wide dictation into the text box (not tested in this build).
 - **Replies are in English.** Questions in Telugu and Hindi are understood; answers are English text.
 - **No voice replies by design.** Kaira never speaks at the counter (a customer would hear it and the microphone would
   pick it up).
 - **Synthetic data only**, one demo shop. No payments, POS or accounting integrations.
-- **Not production-ready.** Single-instance rate limiting, demo-grade speaker matching, no hosted deployment yet.
+- **Not production-ready.** Single-instance rate limiting; one shared demo owner login in the local demo (unsafe to
+  publish as is); in the browser path the owner tags who is speaking (server-side speaker matching is demo-grade);
+  understanding uses a curated vocabulary and the shop's catalogue (unknown products create nothing); a sale cannot be
+  recorded when book stock is short; proposals expire after 48 hours; no hosted deployment yet.

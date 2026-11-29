@@ -1,5 +1,8 @@
 # Kaira: product QA, first-time judge view (R10 final)
 
+> Note (final round): the evidence folder `E:\kaira-qa\product-qa\` no longer exists; the paths below are a record
+> only. Findings 1, 2 and 6 were fixed in `r10-submission-6287416` (FINAL_VERIFICATION_REPORT.md).
+
 Agent: product-qa. Build audited: the local Docker demo at http://localhost:3300 (kaira-web-1, kaira-api-1, kaira-db-1),
 source at HEAD `f5ec393`. Date: 2026-11-29. No application code was changed.
 

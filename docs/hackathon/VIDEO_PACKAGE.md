@@ -11,40 +11,54 @@
   says *Typed / dictated*): a headless browser has no microphone. It is not a recording of live speech.
 - `screenshots/`: stills from the same run (desktop 1280×800, mobile 390×844).
 
-### Narrated version: `media/kaira-narrated-walkthrough.mp4` (v2, exported and checked 29 Nov 2026)
+### Narrated version: `media/kaira-narrated-walkthrough.mp4` (v3, exported and checked 29 Nov 2026)
+
+v3 re-voices segment 2 only (0:19.1–0:43.0) so it no longer says the lines "are spoken with the Speak button, or dictated
+with Wispr Flow": it now says the lines are typed in this recording and that neither live path has been tested yet. Video
+stream copied bit-for-bit from v2; all other speech unchanged. v2 is archived at `E:\kaira-media-archive\kaira-narrated-walkthrough-v2.mp4`.
 
 v2 (same real footage as v1) re-voices segment 6 so it no longer over-claims ("Ask Kaira only reads the books; asked to change
 a price, it refuses") and says the Telugu question is typed, and replaces the volume boost with loudness normalisation.
-Speech resumes at 1:41.0 (segment 6) and 2:00.7 (segment 7). v1 is kept on E:\kaira-video\kaira-narrated.mp4.
+Speech resumes at 1:41.0 (segment 6) and 2:00.7 (segment 7). v1 and the external master folder `E:\kaira-video` no
+longer exist (removed during disk recovery): **the repository file is the only master**; back it up before any edit.
 
-| Property | Value |
+| Property | Value (v3, re-measured 29 Nov 2026, MEDIA_QA.md sections 10 and 11) |
 |---|---|
-| Duration | 2:11 (130.6 s) |
-| Video | H.264, 1280×720 (16:9), 25 fps, 3227 frames, yuv420p |
-| Audio | AAC, 48 kHz, mono |
-| Size | 3.7 MB (SHA-256 starts `7998e28af996d51f`); subtitles `media/kaira-narrated-walkthrough.srt`, poster `media/kaira-video-poster.png` |
-| Loudness | −16.1 LUFS integrated, true peak −1.4 dBFS (loudness-normalised; v1 clipped at +1.3 dBTP, see MEDIA_QA.md) |
+| Duration | 2:11 (130.600 s) |
+| Video | H.264 High, 1280×720 (16:9), 25 fps constant, 3,265 frames, yuv420p |
+| Audio | AAC-LC, 48 kHz, mono |
+| Size | 3,687,467 bytes (SHA-256 `a9268c80c261ac0390ca0065e3a780d96f604d5c1f921deae7b545c9a9bb51cf`); subtitles `media/kaira-narrated-walkthrough.srt` (27 cues), poster `media/kaira-video-poster.png` |
+| Loudness | −15.9 LUFS integrated, true peak −1.3 dBFS (loudness-normalised; v1 clipped at +1.3 dBTP, see MEDIA_QA.md) |
 | Narration | Synthetic: the local, offline Windows voice Microsoft Heera (en-IN). No cloud or paid service. Not a human voice |
 | Footage | Real screen recording of the release candidate in Docker on a fresh synthetic demo shop |
 
-Checks done: full decode with no errors; speech resumes within about 0.15 s of each logged segment start (silence
-detection); frames at 0:08, 0:30, 0:55, 1:10, 1:30, 1:48 and 2:05 inspected and match the narration (landing page,
-counter, Telugu lines with the *Typed* badge and Potatoes 4 kg AGREED, the ₹152 proposed sale with evidence, *Business
-updated* 55.5 → 51.5 kg and ₹152, Ask refusing a price change, closing page).
+Checks done (29 Nov 2026, MEDIA_QA.md sections 10 and 11): v2 re-verified, then v3 (segment 2 re-voiced; video stream
+identical to v2): full decode with no errors; −15.9 LUFS, true peak −1.3 dBTP, no full-scale samples; each segment's first subtitle cue is within 0.13 s of the measured speech
+onset (silence detection); frames at 0:05, 0:30, 1:00, 1:30, 1:46 and 2:05 inspected and match the narration (landing
+page, counter idle / not listening, Telugu lines with the *Typed* badge and Potatoes 4 kg AGREED, 4 kg × ₹38 = ₹152
+with evidence, *Business updated* 55.5 → 51.5 kg and ₹152, Ask answering 51.5 kg, closing page). No personal data in
+frames or file metadata.
 
 What it honestly shows: the Telugu counter lines are **typed** into the box the Speak button fills, and the narration
 says so ("In this recording, the Telugu lines are typed into that same box"). It is **not** a live-microphone or Wispr
-Flow recording. A human voice-over over the same screen recording, or a live-speech recording (steps below), is still
-better for a public submission.
+Flow recording. One soft spot: the sentence just before (0:27–0:38) says "Each line is spoken with the Speak button, or
+dictated with Wispr Flow"; both paths are untested (TEST_RESULTS.md), so a re-voice should say "can be spoken … (not
+yet tested live)" (MEDIA_QA.md M1). A human voice-over over the same screen recording, or a live-speech recording
+(steps below), is still better for a public submission.
 
-A master copy and the intermediate files are on `E:\kaira-video` (outside the repository, to spare C:).
+The external master and intermediate files (`E:\kaira-video`: v1, `screen.webm`, seg*.wav, `timeline.json`) were
+**lost in disk recovery**. Only the repository files remain. For a human voice-over over the identical footage, take the
+video stream from the repo MP4 without re-encoding:
+`ffmpeg -i docs/hackathon/media/kaira-narrated-walkthrough.mp4 -an -c:v copy screen-from-mp4.mp4`.
+`video/timeline_last_run.json` and `video/durations.json` in the repo keep the logged segment timings.
 
 ### Reproducing it
 
 Files in `video/`: `narration_segments.txt` (script), `tts_local_voice.ps1` (renders seg1..7.wav), `mux_narrated.sh` (ffmpeg: delays each segment to its start, H.264 720p + AAC MP4); plus `apps/sunday/e2e/record-narrated.mjs` (relative to
 the repository root), which records the paced walkthrough and writes `timeline.json` with the start of each segment.
 
-To regenerate (about 5 minutes; use a drive with free space, e.g. E:):
+To regenerate from scratch (about 5 minutes; use a drive with free space, e.g. E:; `E:\kaira-video` below is a new
+working folder, not the lost one; a fresh run gives slightly different timings, so regenerate the SRT too):
 
 ```powershell
 # 1. fresh demo shop (stock 55.5 kg)
@@ -89,7 +103,7 @@ the screen with voice.
 |---|---|---|---|
 | 1 | Landing page, slow scroll over the 4 steps | 0:00–0:10 | The kirana problem: every sale is spoken, almost none is written down |
 | 2 | Dashboard, *Start at the counter* | 0:10–0:20 | Kaira turns the counter conversation into verified bookkeeping |
-| 3 | Counter: consent, Speak in Telugu, Add ×4 | 0:20–0:55 | Speak, check, add. Wispr Flow dictation works in the same box |
+| 3 | Counter: consent, Speak in Telugu, Add ×4 | 0:20–0:55 | Speak, check, add. Wispr Flow can dictate into the same box (say "works" only after trying it on camera) |
 | 4 | *What Kaira understood* + End conversation | 0:55–1:10 | "3 kaadu, 4 kilo": a correction, not a price and not a second sale |
 | 5 | Proposed sale: terms, evidence | 1:10–1:20 | Every number has the words behind it |
 | 6 | Confirm exact terms → *Business updated* | 1:20–1:40 | Nothing changes until the owner approves; then exactly once |
