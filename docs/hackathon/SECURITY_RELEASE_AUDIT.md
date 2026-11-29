@@ -300,9 +300,8 @@ Step by step: DEPLOYMENT_RUNBOOK.md.
 
 ### 6.4 Remaining risks
 
-* **R2 (above):** when hops ≥ 1, direct calls to a public API can choose their bucket. Mitigation needs a private API or a
-  shared secret between web and API. Until then the per-address limits are best-effort and the per-account limit is the
-  firm one.
+* **R2 (above), resolved by topology for the recommended deployment (29 Nov 2026):** `deploy/kaira/Dockerfile.public` runs the API on the container's loopback interface, so it cannot be called directly. Verified locally: the port is closed even from the same Docker network (DEPLOYMENT_RUNBOOK.md §0). It still applies to the two-service layout, where direct calls to the public API can choose their
+  bucket; there the per-address limits are best-effort and the per-account limit is the firm one.
 * The local Docker demo (127.0.0.1:3300) still uses one shared synthetic login and, with hops 0, one sign-in address
   for every browser on the machine. That is acceptable only because it is not reachable from other machines.
 * Inside their own shop a visitor is a full owner (prices, stock and settings of that shop). That is the

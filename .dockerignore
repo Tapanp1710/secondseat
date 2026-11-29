@@ -11,6 +11,17 @@
 !scripts/provision_demo_visitors.py
 !scripts/retire_demo_visitors.py
 !deploy/kaira
+# web sources for deploy/kaira/Dockerfile.public (never node_modules, .next or local env files)
+!apps/sunday/package.json
+!apps/sunday/package-lock.json
+!apps/sunday/app
+!apps/sunday/components
+!apps/sunday/lib
+!apps/sunday/next.config.mjs
+!apps/sunday/next-env.d.ts
+!apps/sunday/postcss.config.mjs
+!apps/sunday/tailwind.config.ts
+!apps/sunday/tsconfig.json
 **/__pycache__
 **/*.pyc
 apps/api/secondseat/sunday/fixtures

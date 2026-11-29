@@ -16,6 +16,10 @@ shop* → *Fill the demo shop owner account* → *Continue* → *Sharma Kirana S
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Diagram, AI vs deterministic responsibilities, trust guarantees |
 | [DOCKER.md](DOCKER.md) | Docker setup, settings, reset, troubleshooting |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28–29 Nov 2026 and the results |
+| [FINAL_SUBMISSION_REPORT.md](FINAL_SUBMISSION_REPORT.md) | **Start here:** submission decision, release, tests, security, what is still open |
+| [FINAL_OWNER_ACTIONS.md](FINAL_OWNER_ACTIONS.md) | The owner actions still blocked, with exact steps (dashboard, voice test, push, video, live link, form) |
+| [SUBMISSION_FORM_PACKAGE.md](SUBMISSION_FORM_PACKAGE.md) | Ready-to-paste form text (title, descriptions, architecture, languages, verified functionality, limitations) |
+| [ROUND2_FINAL_COMPLIANCE.md](ROUND2_FINAL_COMPLIANCE.md) | Official Round 2 requirements: UNVERIFIED until the dashboard is read |
 | [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Deliverables and their real status (live link: not available) |
 | [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) | Final release verification (29 Nov): what ran, on which build, results, fixes |
 | [JUDGE_PREPARATION.md](JUDGE_PREPARATION.md) | Submission descriptions, 2-minute talk, judge Q&A with file citations, claims register, red-team findings |

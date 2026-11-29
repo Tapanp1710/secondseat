@@ -1,0 +1,28 @@
+# Render Blueprint: Kaira PUBLIC SYNTHETIC DEMO (one web service; the API is private inside the container).
+# Not applied automatically: the owner creates it in Render (New → Blueprint → this file) after approving the exact target.
+# Runbook: docs/hackathon/DEPLOYMENT_RUNBOOK.md §0. Database: a NEW dedicated demo database only (never a production one,
+# never the unconfirmed Supabase project "kaira"). Free plan, no paid API, no auto-deploy.
+services:
+  - type: web
+    name: kaira-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: r10-final-hardening        # the approved branch (must be pushed first)
+    autoDeploy: false                  # deploy deliberately, never on push
+    dockerfilePath: ./deploy/kaira/Dockerfile.public
+    dockerContext: .
+    healthCheckPath: /api/health       # web → in-container proxy → API → database
+    envVars:
+      - { key: APP_ENV, value: production }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: TRUSTED_PROXY_HOPS, value: "1" }     # Render edge → this container; calibrate with runbook §8
+      - { key: ALLOWED_HOSTS, value: "127.0.0.1" }  # the API only ever receives the in-container proxy's Host
+      - { key: LLM_PROVIDER, value: none }
+      - { key: SUNDAY_LLM_PROVIDER, value: none }
+      - { key: LIVE_STT_PROVIDER, value: none }
+      - { key: SUNDAY_WORKER_MODE, value: inline }
+      - { key: DATABASE_POOL_SIZE, value: "4" }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: DATABASE_URL, sync: false }          # ss_api role URL of the dedicated demo database (TLS)
+      - { key: ALLOWED_ORIGINS, sync: false }       # https://kaira-demo.onrender.com (the real hostname)
