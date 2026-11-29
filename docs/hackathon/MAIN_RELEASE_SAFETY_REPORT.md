@@ -2,6 +2,21 @@
 
 ## Verdict: BLOCKED BEFORE PUSH (nothing pushed, production untouched)
 
+**Second attempt (30 Nov 2026, after the owner said "go ahead"): still blocked, for the same two reasons.**
+- No Render tool is available in this session (a tool search for "render" finds none; there is no CLI and no API key).
+- The Vercel connector still lists only the team "vikramdevunuri6's projects", with 0 projects matching "secondseat".
+
+So neither Render Auto-Deploy nor Blueprint Auto Sync could be disabled and read back, and neither the Vercel
+`main` block nor any deployment IDs could be verified. No push was made.
+
+**Scheduler workflow** (`.github/workflows/sunday-scheduler.yml`, new on `main` with this push): it **cannot affect
+production.**
+- It has `permissions: {}`, deploys nothing and calls no deploy hook.
+- It exits 0 with a notice when `SUNDAY_API_URL` or `SUNDAY_CRON_TOKEN` is unset.
+- Even if they were set to the production API, the live service runs `main`'s old code, which has no
+  `/api/sunday/internal/scheduled` route, so the call returns 404 and changes nothing.
+- The repository's secrets could not be listed (no `gh` CLI); neither case changes production.
+
 Two mandatory safety conditions **cannot be verified** from this session, so `main` and the tag were **not pushed**, as
 the release instructions require.
 
