@@ -5,7 +5,7 @@
 Local only (not pushed, not deployed). Working copy: git worktree `E:\Kaira-R10-Hardening`, so the release history and
 tags are shared with the original checkout, which is unchanged. Synthetic data only. Machine: Windows 11 laptop, 8 cores;
 C: 15.5 GB free at the start of the round, 6.1 GB at the end (Docker's disk image on C: grew during the builds).
-Release tag: see overnight/OVERNIGHT_FINAL_REPORT.md.
+Release tag: `r10-hardened-final`. **Release status: NOT READY — OWNER ACTIONS REMAIN** (overnight/OVERNIGHT_FINAL_REPORT.md).
 
 ### What changed
 

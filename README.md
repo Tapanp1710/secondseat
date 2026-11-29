@@ -1,4 +1,6 @@
-# Kaira (hackathon build), release `r10-submission-6287416` (branch `hackathon/sunday-autonomous-build`)
+# Kaira (hackathon build), release `r10-hardened-final` (branch `r10-final-hardening`)
+
+**Release status: NOT READY — OWNER ACTIONS REMAIN** (overnight/OVERNIGHT_FINAL_REPORT.md).
 
 > **India Runs on Voice submission:** [`docs/hackathon/README.md`](docs/hackathon/README.md). Run the demo with
 > `docker compose -f docker-compose.kaira.yml up --build` and open http://localhost:3300.

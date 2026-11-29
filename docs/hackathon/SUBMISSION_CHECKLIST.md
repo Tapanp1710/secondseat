@@ -1,7 +1,7 @@
 # Submission checklist (Scaler × Wispr Flow, India Runs on Voice, Round 2)
 
-Updated 29 Nov 2026 (final hardening round). Release: branch `r10-final-hardening`, tag `r10-hardened-*` (exact tag
-and commit in overnight/OVERNIGHT_FINAL_REPORT.md). Previous release `r10-submission-6287416` is unchanged. Local only:
+Updated 29 Nov 2026 (final hardening round). Release: branch `r10-final-hardening`, tag `r10-hardened-final`
+(commits in overnight/OVERNIGHT_FINAL_REPORT.md). **Release status: NOT READY — OWNER ACTIONS REMAIN** (overnight/OVERNIGHT_FINAL_REPORT.md). Previous release `r10-submission-6287416` is unchanged. Local only:
 nothing pushed or deployed.
 
 **The official Round 2 problem statement, rubric and submission form have not been read.** They are on the participant

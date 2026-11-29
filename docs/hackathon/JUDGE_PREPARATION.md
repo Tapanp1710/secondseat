@@ -1,7 +1,8 @@
 # Judge preparation
 
-Refreshed 29 Nov 2026 (final red-team round) for release **`r10-submission-6287416`**. A security-hardening release
-will follow; until it is tagged and confirmed, nothing in this file assumes it (see the PENDING note in §6).
+Refreshed 29 Nov 2026 (final red-team round). Current release: **`r10-hardened-final`** (branch `r10-final-hardening`,
+built on `r10-submission-6287416` plus the public-demo security hardening, confirmed and verified; see §6).
+**Release status: NOT READY — OWNER ACTIONS REMAIN** (overnight/OVERNIGHT_FINAL_REPORT.md).
 Documentation only: no code, test or other document was changed by this review.
 
 Kaira is a working **local prototype** (Docker), **not production-ready**, with **synthetic data only**. The official
@@ -162,8 +163,9 @@ cross-shop references. Privacy: a conversation cannot exist without consent (`ch
 audio (the optional server STT keeps audio in memory until transcribed, and is off in Docker); the optional voice
 enrolment card stores **derived voice features** (a speaker profile), never audio; owners can redact transcripts; the
 Kaira web app has no speech synthesis. Caveats: the browser's speech recognition sends audio to the browser vendor; the
-local demo runs `APP_ENV=development` with `COOKIE_SECURE=false`; the demo owner password is public, so publishing this
-release as is would make every visitor the owner of a shared shop (SECURITY F1).
+local demo runs `APP_ENV=development` with `COOKIE_SECURE=false`; the local demo's owner password is public, which is acceptable only because the local demo listens on
+127.0.0.1. Public mode (`KAIRA_PUBLIC_DEMO=1`) has no shared login: each visitor gets an isolated synthetic shop and
+their own login (SECURITY_RELEASE_AUDIT.md §6).
 *Backed by:* `apps/api/secondseat/auth.py`, `main.py`; `apps/api/secondseat/sunday/core.py` (`member`);
 `database/migrations/0029_sunday_business_rls.sql`, `0030_sunday_composite_fks.sql`, `0021_sunday.sql`
 (`check (consent)`, `sd.speaker_profiles`); `apps/api/secondseat/live/__init__.py`; `apps/api/secondseat/sunday/speaker.py`;
@@ -220,10 +222,10 @@ decides, the database computes" is enforced in code, not in a prompt.
   line, no load test (TR; SECURITY §5).
 - **What does it cost?** No paid API in the demo (STT and LLM off in compose). The video voice is the offline Windows
   voice.
-- **How well tested?** Final code: Vitest 177/177, counter engine 40/40, e2e voice-ledger 2/2 on Docker. Full Playwright
-  on the dev stack (rc1): 45 passed, 1 skipped. On the final Docker build: 29 passed, 5 failed, 2 skipped, and **10 of
-  the 46 tests did not run** (serial specs stop after a failure), so a clean Docker run is still owed (TEN §1). Backend
-  4117 passed, 1 known failure (blind5), on rc1 with no backend change since (FVR).
+- **How well tested?** Final code: Playwright **44 passed, 2 skipped, 0 failed** (all 46 tests ran, on a separate Docker
+  test stack; the skips need a demo WAV and a real server speech model); backend **4139 passed, 1 known failure**
+  (blind5) on a fresh database; security suites 115 passed; Vitest 177/177; e2e voice-ledger 2/2 on the rebuilt Docker
+  demo (FVR).
 - **Is the video real?** Real screen recording of the Docker app on a fresh synthetic shop; counter lines and the Ask
   question are **typed**, and the narration says so; synthetic offline voice; 2:11 (VIDEO_PACKAGE).
 - **What is not built?** Payments, POS, accounting or supplier integrations; sending purchase orders (drafts exist and
@@ -258,7 +260,7 @@ S = supported, Q = needs the stated qualifier, U = unsupported as stated.
 | 17 | "About a third" of haggles | PROJECT_OVERVIEW:75 | 10/25 = 40 %, 9/30 = 30 % | Q: quote the fractions |
 | 18 | Consent before any conversation | deck 6 | `check (consent)` | S |
 | 19 | Tenant isolation (RLS) | deck 5–6 | migration 0029; tests; SECURITY §2.2 | S |
-| 20 | Full Playwright suite passes apart from environment failures | FVR:55 | TEN §1: 10 of 46 tests did not run | Q: a clean Docker run is owed |
+| 20 | Full Playwright suite passes apart from environment failures | FVR:55 | FVR (final round): all 46 ran on a separate Docker test stack | S: 44 passed / 2 skipped / 0 failed |
 | 21 | Public live deployment | — | none | Not available (DEPLOYMENT_READINESS: PUBLIC_DEMO_NOT_READY) |
 | 22 | No customers, revenue or partnerships | deck 7 | synthetic seed | S |
 
@@ -275,16 +277,16 @@ are not listed below.
 
 ---
 
-## 6. PENDING COORDINATOR CONFIRMATION (do not present as done)
+## 6. Security hardening (confirmed by the coordinator, release `r10-hardened-final`)
 
-A security-hardening round is in progress on branch `r10-final-hardening` (uncommitted at the time of this review).
-Only once the coordinator confirms, tags and verifies it may the docs and the talk say: "this release adds per-visitor
-isolated demo shops instead of a shared owner login for any public demo; proxy-aware sign-in throttling
-(`TRUSTED_PROXY_HOPS`); Host header validation (`ALLOWED_HOSTS`); and a production start-up check that refuses insecure
-cookies." Until then, judges must be told: **this release is safe as a local demo only; publishing it as is would share
-one owner login (SECURITY F1) and one sign-in rate-limit bucket (F2).** After confirmation, update Q11, the release tag
-at the top of this file, SUBMISSION_CHECKLIST.md, FINAL_VERIFICATION_REPORT.md and the F1–F3 status in
-SECURITY_RELEASE_AUDIT.md.
+Confirmed, committed and verified (SECURITY_RELEASE_AUDIT.md §6; FINAL_VERIFICATION_REPORT.md). It is fine to say:
+"For a public demo, each visitor gets an isolated synthetic shop and their own login, so there is no shared owner
+password. Sign-in throttling knows about proxies (`TRUSTED_PROXY_HOPS`), so one visitor cannot lock out the others.
+The API checks the Host header (`ALLOWED_HOSTS`), and in production it refuses to start with insecure cookies or
+non-https origins." Still true, and say it if asked:
+- No public deployment exists yet (PUBLIC_DEMO_NOT_READY).
+- The local Docker demo keeps one shared synthetic login on 127.0.0.1.
+- One hosting-dependent risk remains open (R2: on a publicly reachable API, direct calls can choose their sign-in bucket).
 
 ---
 

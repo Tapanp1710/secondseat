@@ -18,6 +18,6 @@ BLOCKED_RESOURCE, REJECTED_UNSAFE. "Verified by" names someone other than the wo
 | T7b | Narration fix (segment 2 over-claimed live voice) | Re-voice agent | MP4 v3, SRT, narration_segments.txt, MEDIA_QA.md §11 | COMPLETED_VERIFIED | Coordinator: diff review; v2 archived with matching SHA (`E:\kaira-media-archive`) |
 | T8 | Judge prep + red team | Judge agent | JUDGE_PREPARATION.md (35 findings) | COMPLETED_VERIFIED | 23 applied by the doc integrator, 12 by the coordinator (owned files); spot-checked (chip exists in `lib/sunday.ts:115`) |
 | T8b | Apply red-team corrections, re-render deck | Doc-integrator agent | 9 docs + deck HTML/PDF (7 pages) | COMPLETED_VERIFIED | Coordinator diff review |
-| T9 | Watchdog / final audit | Independent audit agent (end of session) | overnight/WATCHDOG_LOG.md | See WATCHDOG_LOG.md | — |
-| T10 | Final report, release tag | Coordinator | overnight/OVERNIGHT_FINAL_REPORT.md, tag | See OVERNIGHT_FINAL_REPORT.md | — |
+| T9 | Watchdog / final audit | Independent audit agent (end of session) | overnight/WATCHDOG_LOG.md | COMPLETED_VERIFIED | Audit 1: GAPS_FOUND (6 documentation/bookkeeping gaps, no code or test gaps); all corrected; WATCHDOG_LOG.md |
+| T10 | Final report, release tag | Coordinator | overnight/OVERNIGHT_FINAL_REPORT.md, tag `r10-hardened-final` | COMPLETED_VERIFIED | Release status: NOT READY — OWNER ACTIONS REMAIN |
 | O1–O8 | Owner actions | Owner | overnight/OWNER_ACTIONS.md | BLOCKED_OWNER_ACTION | — |

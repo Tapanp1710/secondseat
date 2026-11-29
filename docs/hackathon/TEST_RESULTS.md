@@ -92,7 +92,8 @@ test database).
 
 ## Final hardening round (29 Nov 2026, branch `r10-final-hardening`)
 
-Full details: FINAL_VERIFICATION_REPORT.md (top section). Summary on the final code:
+Release `r10-hardened-final`. **Release status: NOT READY — OWNER ACTIONS REMAIN** (overnight/OVERNIGHT_FINAL_REPORT.md). Full details: FINAL_VERIFICATION_REPORT.md (top section). Summary on the
+final code:
 
 | Suite | Result |
 |---|---|
