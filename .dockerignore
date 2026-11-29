@@ -8,6 +8,8 @@
 !scripts/scram_verifier.py
 !scripts/create_demo_users.py
 !scripts/seed_sunday.py
+!scripts/provision_demo_visitors.py
+!scripts/retire_demo_visitors.py
 !deploy/kaira
 **/__pycache__
 **/*.pyc
