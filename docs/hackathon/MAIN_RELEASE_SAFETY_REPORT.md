@@ -1,6 +1,28 @@
 # Main release safety report (30 Nov 2026)
 
-## Verdict: BLOCKED BEFORE PUSH (nothing pushed, production untouched)
+## Final result (30 Nov 2026): PUSHED; health unchanged; API code origin NEEDS OWNER CHECK
+
+The owner configured and verified both production safeguards in the platform dashboards (Render Auto-Deploy off and
+Blueprint sync paused; Vercel `main` deployment block) and authorised the Git release only.
+
+| Check | Result |
+|---|---|
+| Pre-push state | Tree clean. Local `main` `99e1f80` = fast-forward of `origin/main` `e0d2880` (262 ahead, 0 behind). Tag `r10-product-complete` → `e1df212` (tag object `1df03f7`), not on the remote |
+| Push (2026-11-29T19:33:27Z) | `git push origin refs/heads/main:refs/heads/main refs/tags/r10-product-complete:refs/tags/r10-product-complete`, normal, no force. Result: `e0d2880..99e1f80 main -> main`, `[new tag] r10-product-complete` |
+| Remote read-back | `refs/heads/main` = `99e1f800fe7c063d2aee003043bee0b156eee99c`. `refs/tags/r10-product-complete` = `1df03f7…` (annotated) → `e1df212ddd83f4c634e6c0807ba6da8ee9bc226f`, unchanged |
+| CI | **Not verified.** The repository is private and this session has no GitHub API tool (no `gh` CLI, no GitHub connector). Check GitHub → Actions for the `CI` run on `99e1f80` |
+| Frontend (health / fingerprint, not deployment ID) | 19:33:40Z and 19:37:41Z: HTTP 200 with build ID `34ejfVRO3BFjYkjOq_i3a`, the same as the pre-push baseline (19:23:38Z). **No new frontend build is serving.** The Vercel deployment ID was not readable |
+| API health (not deployment ID) | 19:23:38Z (before), 19:33:40Z and 19:37:41Z: HTTP 200 `{"status":"ok","database":"ok","version":"1.0.0"}` |
+| API code fingerprint | Read-only, after the push: `GET /api/sunday/businesses` and `/api/sunday/live/provider` → **401**, while unknown paths (`/api/zz-not-a-route-check`, `/api/sunday/zz-not-a-route`) → 404. So the live API **serves Kaira routes**, which the previous `main` (`e0d2880`, `routers/api.py` only) does **not** have. The live API is therefore not running `e0d2880` code. These routes were **not probed before the push**, so this session cannot tell whether that code was already live (for example, a deploy from another branch earlier) or was deployed after the push. Telling the versions apart read-only is not possible: the one observable difference (sign-in timing) would write an audit row to the production database, so it was not tried |
+| Deployment IDs | **Not verified** (no Render or Vercel access to the production projects). Not claimed unchanged |
+| Migrations / data | None run by this session. No production write requests were made (only GET requests) |
+
+**Owner action now:** open Render → `secondseat-api` (`srv-dbs56ae7bikc73ekk6ng`) → Events / Deploys. If a deploy of
+`99e1f80` (or any deploy after 19:33Z) appears, it was triggered despite the safeguard. In that case, do not run
+migrations; roll back to the previous deploy or cancel it, then report. If the latest deploy predates the push, production
+was already serving Kaira-era code before this release and nothing changed.
+
+## Earlier verdict (before the owner configured the safeguards): BLOCKED BEFORE PUSH
 
 **Second attempt (30 Nov 2026, after the owner said "go ahead"): still blocked, for the same two reasons.**
 - No Render tool is available in this session (a tool search for "render" finds none; there is no CLI and no API key).
