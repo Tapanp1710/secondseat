@@ -123,17 +123,29 @@ from test_sunday_api import OWNER_URL, RAVI, seeded  # noqa: E402
 from conftest import DEMO_PASSWORD  # noqa: E402
 
 
-@pytest.fixture()
-def visitors(tmp_path, monkeypatch):
-    """Two isolated visitor shops in a fresh batch; yields (batch, [(biz, email, password), ...])."""
+def _provision(batch: str, count: int, out) -> list[tuple]:
     import provision_demo_visitors as prov
+    old = os.environ.get("SEED_DATABASE_URL")
+    os.environ["SEED_DATABASE_URL"] = OWNER_URL
+    try:
+        assert prov.main(["--batch", batch, "--count", str(count), "--out", str(out)]) == 0
+    finally:
+        if old is None:
+            os.environ.pop("SEED_DATABASE_URL", None)
+        else:
+            os.environ["SEED_DATABASE_URL"] = old
+    return [tuple(ln.split("\t")) for ln in out.read_text(encoding="utf-8").splitlines() if not ln.startswith("#")]
+
+
+@pytest.fixture(scope="module")
+def visitors(tmp_path_factory):
+    """Two isolated visitor shops, provisioned ONCE per run: shops cannot be deleted (append-only ledgers), so the suite
+    adds only three businesses in total (these two + one in the retire test) to the test database. Other tests count
+    businesses (e.g. one daily report job per business), so keep this number small."""
     batch = "t" + uuid.uuid4().hex[:6]
-    monkeypatch.setenv("SEED_DATABASE_URL", OWNER_URL)
-    out = tmp_path / "logins.txt"
-    assert prov.main(["--batch", batch, "--count", "2", "--out", str(out)]) == 0
-    rows = [ln.split("\t") for ln in out.read_text(encoding="utf-8").splitlines() if not ln.startswith("#")]
+    rows = _provision(batch, 2, tmp_path_factory.mktemp("visitors") / "logins.txt")
     assert len(rows) == 2 and len({r[2] for r in rows}) == 2  # a different password per visitor
-    return batch, [tuple(r) for r in rows]
+    return batch, rows
 
 
 def _login(app, email, pw, xff=None):
@@ -248,18 +260,13 @@ def test_visitor_shop_has_the_demo_catalogue_and_owner_approval_is_still_require
 
 @seeded
 def test_retiring_a_batch_ends_its_sessions_and_touches_nothing_else(app, visitors, monkeypatch, tmp_path):
-    import provision_demo_visitors as prov
     import retire_demo_visitors as retire
-    batch, rows = visitors
-    (b1, e1, p1), _ = rows
+    # the batch to retire: its own single shop; the module's visitor batch is the unrelated one that must survive
+    batch = "r" + uuid.uuid4().hex[:6]
+    (b1, e1, p1), = _provision(batch, 1, tmp_path / "retire.txt")
+    _, ((ob, oe, op), _) = visitors
     c1, _ = _login(app, e1, p1)
     assert c1.get("/api/sunday/businesses").status_code == 200
-    # a second, unrelated batch must survive
-    other = "u" + uuid.uuid4().hex[:6]
-    monkeypatch.setenv("SEED_DATABASE_URL", OWNER_URL)
-    out = tmp_path / "other.txt"
-    assert prov.main(["--batch", other, "--count", "1", "--out", str(out)]) == 0
-    ob, oe, op = [ln.split("\t") for ln in out.read_text(encoding="utf-8").splitlines() if not ln.startswith("#")][0]
     with psycopg.connect(OWNER_URL) as o:
         before = o.execute("select count(*) from sd.products where business_id = %s", (b1,)).fetchone()[0]
         active_before = o.execute("select count(*) from ss.app_users where active").fetchone()[0]
@@ -271,7 +278,7 @@ def test_retiring_a_batch_ends_its_sessions_and_touches_nothing_else(app, visito
     assert _login(app, RAVI, DEMO_PASSWORD)[1].status_code == 200  # shared local demo unaffected
     with psycopg.connect(OWNER_URL) as o:
         assert o.execute("select count(*) from sd.products where business_id = %s", (b1,)).fetchone()[0] == before
-        assert o.execute("select count(*) from ss.app_users where active").fetchone()[0] == active_before - 2
+        assert o.execute("select count(*) from ss.app_users where active").fetchone()[0] == active_before - 1
         assert o.execute("select count(*) from ss.audit_events where actor = %s and action = 'auth.login'", (e1,)).fetchone()[0] >= 1
 
 
