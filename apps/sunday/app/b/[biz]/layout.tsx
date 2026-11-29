@@ -52,10 +52,8 @@ export default function BizLayout({ children, params }: { children: React.ReactN
             {/* brand + business */}
             <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3 md:block md:px-5 md:pb-5 md:pt-6">
               <div className="flex min-w-0 items-center gap-3 md:block">
-                <Link href="/select" className="flex items-center gap-2.5 text-fog-200 hover:text-fog-100" title="Choose a business">
-                  <KairaMark />
-                  <span className="text-[13px] font-semibold tracking-[0.28em]">KAIRA</span>
-                </Link>
+                <Link href="/select" className="flex items-center gap-2.5 text-[13px] font-semibold tracking-[0.28em] text-fog-200 hover:text-fog-100" title="Choose a business">
+                  <KairaMark />KAIRA</Link>
                 <div className="min-w-0 md:mt-6">
                   <p className="hidden text-2xs font-medium uppercase tracking-[0.08em] text-fog-600 md:block">Business</p>
                   <p className="truncate text-sm font-medium text-fog-100 md:mt-1 md:text-[15px]">{business.name}</p>
