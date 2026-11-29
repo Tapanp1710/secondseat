@@ -11,7 +11,8 @@ RUN pip install -r apps/api/requirements.txt
 
 COPY apps/api/secondseat apps/api/secondseat
 COPY database/migrations database/migrations
-COPY scripts/migrate.py scripts/set_role_passwords.py scripts/scram_verifier.py scripts/create_demo_users.py scripts/seed_sunday.py scripts/
+COPY scripts/migrate.py scripts/set_role_passwords.py scripts/scram_verifier.py scripts/create_demo_users.py scripts/seed_sunday.py \
+     scripts/provision_demo_visitors.py scripts/retire_demo_visitors.py scripts/
 COPY deploy/kaira/setup.sh deploy/kaira/api.sh deploy/kaira/
 
 RUN useradd --create-home --uid 10001 kaira && chmod +x deploy/kaira/*.sh

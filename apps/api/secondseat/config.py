@@ -111,10 +111,40 @@ class Settings(BaseSettings):
     max_request_bytes: int = Field(1024 * 1024, alias="MAX_REQUEST_BYTES", ge=64 * 1024, le=64 * 1024 * 1024)
 
     rate_limit_per_minute: int = Field(60, alias="RATE_LIMIT_PER_MINUTE")
+    # Sign-in throttling (docs/hackathon/SECURITY_RELEASE_AUDIT.md, round 10 hardening). Per client address: FAILED
+    # sign-ins (brute force) and ALL attempts (bcrypt CPU); successful sign-ins never count as failures, so visitors sharing
+    # one address are not locked out by each other's successful logins. Per account: failed sign-ins from any address.
     login_rate_limit_per_minute: int = Field(10, alias="LOGIN_RATE_LIMIT_PER_MINUTE")
-    # Failed sign-ins per account per minute (any client address). The per-address limit above is keyed by the first
-    # X-Forwarded-For entry, which a client can choose; this one cannot be bypassed that way. Successful sign-ins never count.
+    login_attempts_per_minute: int = Field(30, alias="LOGIN_ATTEMPTS_PER_MINUTE", ge=1, le=10000)
     login_account_failures_per_minute: int = Field(10, alias="LOGIN_ACCOUNT_FAILURES_PER_MINUTE", ge=1, le=1000)
+    # How the client address is found (auth.client_key). 0 (default): X-Forwarded-For is ignored; the TCP peer is the
+    # client. N > 0: the N-th X-Forwarded-For entry from the right, i.e. the address seen by the outermost of N trusted
+    # proxies that each APPEND (or overwrite) the header. Only count proxies that always do so: the Next.js rewrite proxy
+    # does not append (it keeps a client-supplied header), so it never counts. See docs/hackathon/DEPLOYMENT_RUNBOOK.md.
+    trusted_proxy_hops: int = Field(0, alias="TRUSTED_PROXY_HOPS", ge=0, le=5)
+    # Host header allow-list (comma separated). Set: other Host headers get 400. Unset: not checked (local development);
+    # production without it logs a warning at startup.
+    allowed_hosts: str | None = Field(None, alias="ALLOWED_HOSTS")
+
+    @property
+    def hosts(self) -> list[str]:
+        return [h.strip().lower() for h in (self.allowed_hosts or "").split(",") if h.strip()]
+
+    def production_problems(self) -> tuple[list[str], list[str]]:
+        """(fatal, warnings) for APP_ENV=production. Fatal problems stop the API from starting; nothing is checked
+        outside production, so local Docker and development keep working over plain http."""
+        if not self.is_production:
+            return [], []
+        fatal, warn = [], []
+        if not self.cookie_secure:
+            fatal.append("COOKIE_SECURE must be true in production (session cookies only over HTTPS)")
+        if any(o == "*" or not o.startswith("https://") for o in self.origins):
+            fatal.append("ALLOWED_ORIGINS must list only https:// origins in production (no '*' or http://)")
+        if not self.hosts:
+            warn.append("ALLOWED_HOSTS is not set: the Host header is not validated")
+        if self.trusted_proxy_hops == 0:
+            warn.append("TRUSTED_PROXY_HOPS=0: behind a proxy every visitor shares one sign-in rate-limit address")
+        return fatal, warn
 
     @property
     def origins(self) -> list[str]:

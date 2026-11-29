@@ -28,6 +28,11 @@ log = logging.getLogger("secondseat")
 install_safe_logging()  # logged exceptions: type, SQLSTATE and frames only, never their text (transcripts, SQL parameters, URLs)
 
 settings = get_settings()
+_fatal, _warnings = settings.production_problems()
+for _w in _warnings:
+    log.warning("%s", json.dumps({"event": "production_config_warning", "detail": _w}))
+if _fatal:  # never serve production with insecure session cookies or wildcard / plain-http origins
+    raise RuntimeError("unsafe production configuration: " + "; ".join(_fatal))
 
 
 @asynccontextmanager
@@ -49,6 +54,9 @@ app = FastAPI(lifespan=lifespan, title="SecondSeat API", version=__version__,
 # innermost of the three: an oversized body is refused before routing/handlers, and the 413 still gets CORS and the
 # request-id/security headers of the outer layers
 app.add_middleware(BodySizeLimit, default_limit=settings.max_request_bytes)
+if settings.hosts:  # Host header allow-list (ALLOWED_HOSTS): another Host gets 400 before routing
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts)
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=True,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 

@@ -140,7 +140,16 @@ limiter = RateLimiter()
 
 
 def client_key(request: Request) -> str:
-    # The first X-Forwarded-For entry is chosen by the client, so this key is only a coarse per-client bucket: anything that
-    # must not be bypassable (sign-in attempts) is ALSO limited per account (routers/api.py login).
-    fwd = request.headers.get("x-forwarded-for", "")
-    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown"))
+    """The client address used for per-address rate limits. X-Forwarded-For is trusted only as far as TRUSTED_PROXY_HOPS
+    says: with 0 (default) it is ignored and the TCP peer is the client; with N it is the N-th entry from the right (the
+    address the outermost of N appending proxies saw). Entries further left are chosen by the client and never used, so a
+    forged header cannot pick or rotate another visitor's bucket. Anything that must not be bypassable even when the hop
+    count is misconfigured (sign-in failures) is ALSO limited per account (routers/api.py login)."""
+    peer = request.client.host if request.client else "unknown"
+    hops = get_settings().trusted_proxy_hops
+    if hops <= 0:
+        return peer
+    entries = [e.strip() for e in request.headers.get("x-forwarded-for", "").split(",") if e.strip()]
+    if len(entries) < hops:  # the header did not pass through every trusted proxy: fall back to the peer
+        return peer
+    return entries[-hops][:64]

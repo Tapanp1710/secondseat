@@ -13,7 +13,7 @@ services:
     branch: hackathon/sunday-autonomous-build
     autoDeploy: false           # deploy deliberately (Manual Deploy) after migrations
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    startCommand: uvicorn secondseat.main:app --host 0.0.0.0 --port $PORT --proxy-headers
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION

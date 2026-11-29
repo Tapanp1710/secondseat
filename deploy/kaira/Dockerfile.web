@@ -10,6 +10,11 @@ ARG API_ORIGIN=http://api:8010
 # Optional, demo builds only: shows a "fill the demo account" button on the sign-in page (synthetic accounts only).
 ARG NEXT_PUBLIC_DEMO_EMAIL=
 ARG NEXT_PUBLIC_DEMO_PASSWORD=
+# KAIRA_PUBLIC_DEMO=1: a publicly reachable build. NEXT_PUBLIC_* values are compiled into the browser bundle, so the
+# build fails if a demo login is supplied (each visitor gets their own login instead; docs/hackathon/DEPLOYMENT_RUNBOOK.md).
+ARG KAIRA_PUBLIC_DEMO=0
+RUN if [ "$KAIRA_PUBLIC_DEMO" = "1" ] && [ -n "$NEXT_PUBLIC_DEMO_EMAIL$NEXT_PUBLIC_DEMO_PASSWORD" ]; then \
+      echo "refusing: NEXT_PUBLIC_DEMO_EMAIL / NEXT_PUBLIC_DEMO_PASSWORD must be empty in a public build" >&2; exit 1; fi
 ENV API_ORIGIN=$API_ORIGIN NEXT_PUBLIC_DEMO_EMAIL=$NEXT_PUBLIC_DEMO_EMAIL NEXT_PUBLIC_DEMO_PASSWORD=$NEXT_PUBLIC_DEMO_PASSWORD \
     NEXT_TELEMETRY_DISABLED=1
 RUN rm -f .env.local && npm run build && npm prune --omit=dev

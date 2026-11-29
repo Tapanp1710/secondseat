@@ -10,7 +10,7 @@ from .. import __version__
 from ..assistant import orchestrator
 from ..assistant.providers import llm_info
 from ..auth import (audit, clear_session, client_key, current_user, issue_session, limiter, require_role,
-                    revoke_session, verify_password)
+                    hash_password, revoke_session, verify_password)
 from ..config import get_settings
 from ..db import get_conn, one, rows, scalar
 from ..errors import ApiError, not_found
@@ -51,6 +51,9 @@ def meta(conn: Connection = Depends(get_conn), user: dict = Depends(current_user
 
 # ───────────────────────── auth ─────────────────────────
 
+_DUMMY_HASH = hash_password("timing-equaliser-never-a-real-password")
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=200)
@@ -58,18 +61,24 @@ class LoginIn(BaseModel):
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn: Connection = Depends(get_conn)):
-    limiter.check(f"login:{client_key(request)}", get_settings().login_rate_limit_per_minute)
-    acct = f"login-fail:{body.email.strip().lower()}"  # per account: a rotating X-Forwarded-For cannot reset it
-    if limiter.exceeded(acct, get_settings().login_account_failures_per_minute):
+    s = get_settings()
+    ip = client_key(request)
+    limiter.check(f"login:{ip}", s.login_attempts_per_minute)  # every attempt costs a bcrypt check
+    addr_fail = f"login-fail-ip:{ip}"  # failed attempts from this address; other visitors' successes never count
+    acct = f"login-fail:{body.email.strip().lower()}"  # per account: no client address, forged or real, resets it
+    if limiter.exceeded(addr_fail, s.login_rate_limit_per_minute) or limiter.exceeded(acct, s.login_account_failures_per_minute):
         raise ApiError(429, "rate_limited", "Too many failed sign-in attempts. Please wait a minute.")
     u = one(conn, "select id, email, display_name, role, password_hash, active from ss.app_users where lower(email) = lower(:e)", e=body.email)
-    if not u or not verify_password(body.password, u["password_hash"]) or not u["active"]:
+    # an unknown e-mail still pays for one bcrypt check, so response time does not reveal which accounts exist (F5)
+    ok = verify_password(body.password, u["password_hash"] if u else _DUMMY_HASH)
+    if not u or not ok or not u["active"]:
         limiter.hit(acct)
-        audit(conn, body.email, "auth.login_failed", None, {"ip": client_key(request)}); conn.commit()
+        limiter.hit(addr_fail)
+        audit(conn, body.email, "auth.login_failed", None, {"ip": ip}); conn.commit()
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect.")
     user = {"id": str(u["id"]), "email": u["email"], "display_name": u["display_name"], "role": u["role"]}
     issue_session(response, user)
-    audit(conn, u["email"], "auth.login", None, {"ip": client_key(request)}); conn.commit()
+    audit(conn, u["email"], "auth.login", None, {"ip": ip}); conn.commit()
     return {"user": user}
 
 

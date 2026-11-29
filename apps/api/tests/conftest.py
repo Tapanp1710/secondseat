@@ -11,6 +11,7 @@ os.environ.setdefault("JWT_SECRET", "test-secret-" + "x" * 40)
 os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("LOGIN_RATE_LIMIT_PER_MINUTE", "1000")
+os.environ.setdefault("LOGIN_ATTEMPTS_PER_MINUTE", "1000")
 os.environ.setdefault("LLM_PROVIDER", "none")
 
 
