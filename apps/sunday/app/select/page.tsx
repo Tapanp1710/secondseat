@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import { Orb } from '@/components/Orb';
 import { useRequireAuth } from '@/components/AuthProvider';
 import { ErrorBox, SkeletonList, useAsync, Empty } from '@/components/ui';
@@ -10,21 +11,33 @@ export default function SelectPage() {
   const biz = useAsync(() => api.businesses(), [user?.id]);
   if (authLoading || !user) return <main className="flex min-h-screen items-center justify-center"><Orb state="processing" size={120} /></main>;
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-4 py-10">
-      <Orb state="idle" size={120} />
-      <h1 className="mt-4 text-sm font-normal tracking-[0.3em] text-fog-300">Choose a business</h1>
-      <div className="mt-8 w-full space-y-3">
-        {biz.loading && <SkeletonList rows={2} />}
-        {biz.error && <ErrorBox message={biz.message} onRetry={() => void biz.reload()} />}
-        {biz.data && biz.data.items.length === 0 && <Empty title="No businesses yet" hint="This account is not a member of any business." />}
-        {biz.data?.items.map((b) => (
-          <Link key={b.id} href={`/b/${b.id}/dashboard`} className="block rounded-xl border border-ink-700 px-5 py-4 transition-colors hover:border-glow/60 hover:bg-ink-850">
-            <span className="block text-lg text-fog-100">{b.name}</span>
-            <span className="mt-0.5 block text-sm text-fog-500">{b.tagline}</span>
-          </Link>
-        ))}
+    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-5 py-10">
+      <div className="flex items-center gap-4">
+        <Orb state="idle" size={64} />
+        <div>
+          <p className="k-label">Kaira</p>
+          <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-fog-100">Choose a business</h1>
+        </div>
       </div>
-      <button onClick={() => void signOut()} className="mt-10 text-xs text-fog-600 hover:text-fog-300">Sign out</button>
+      <div className="k-panel mt-7 overflow-hidden p-0">
+        {biz.loading && <div className="p-4"><SkeletonList rows={2} /></div>}
+        {biz.error && <div className="p-4"><ErrorBox message={biz.message} onRetry={() => void biz.reload()} /></div>}
+        {biz.data && biz.data.items.length === 0 && <div className="p-4"><Empty title="No businesses yet" hint="This account is not a member of any business." /></div>}
+        <ul className="k-rows">
+          {biz.data?.items.map((b) => (
+            <li key={b.id}>
+              <Link href={`/b/${b.id}/dashboard`} className="k-trans group flex items-center justify-between gap-4 px-5 py-4 hover:bg-white/[0.04]">
+                <span className="min-w-0">
+                  <span className="block text-base font-medium text-fog-100">{b.name}</span>
+                  <span className="mt-0.5 block truncate text-sm text-fog-500">{b.tagline}</span>
+                </span>
+                <ChevronRight size={18} aria-hidden className="shrink-0 text-fog-600 transition-transform group-hover:translate-x-0.5 group-hover:text-glow" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <button onClick={() => void signOut()} className="mt-8 self-start text-xs text-fog-600 hover:text-fog-300">Sign out</button>
     </main>
   );
 }
