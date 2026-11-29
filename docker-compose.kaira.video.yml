@@ -1,0 +1,18 @@
+# Kaira: dedicated, repeatable DEMO-RECORDING stack (synthetic data only). Use only with the base file and its own project:
+#
+#   KAIRA_WEB_PORT=3330 docker compose -p kaira-video -f docker-compose.kaira.yml -f docker-compose.kaira.video.yml up -d --build
+#
+# Own containers, network and database volume (kaira-video_kaira-db), own API image tag (never re-tags the demo stack's
+# kaira-api:local). Every recording starts from a FRESH seed so the same script gives the same numbers (potatoes 55.5 kg,
+# ₹40/kg). Reset = tear down THIS project only:
+#
+#   KAIRA_WEB_PORT=3330 docker compose -p kaira-video -f docker-compose.kaira.yml -f docker-compose.kaira.video.yml down -v
+#
+# See docs/hackathon/KAIRA_DEMO_RUNBOOK.md.
+services:
+  setup:
+    image: kaira-api:video
+  api:
+    image: kaira-api:video
+    environment:
+      ALLOWED_ORIGINS: http://localhost:${KAIRA_WEB_PORT:?set KAIRA_WEB_PORT=3330 for the kaira-video project},http://127.0.0.1:${KAIRA_WEB_PORT}
