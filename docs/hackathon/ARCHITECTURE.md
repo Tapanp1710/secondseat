@@ -68,3 +68,30 @@ flowchart LR
 
 Next.js 15.5 · React 19 · Tailwind 3 · TypeScript 5.7 — FastAPI 0.162 · Pydantic 2 · SQLAlchemy Core 2.0 · psycopg 3 —
 PostgreSQL 17 — pytest · Vitest · Playwright — Docker Compose.
+
+## Voice orb (round 10, 30 Nov 2026)
+
+The counter's orb shows what Kaira is really doing, and only that. The states are: idle, waiting for microphone
+permission, listening, paused, processing, reviewing the conversation, awaiting owner approval, approved, sale applied,
+microphone blocked, and error. The status line under the orb always matches it.
+
+- **When the microphone turns on:** only after the owner presses *Speak this line* (and has given consent at the start
+  of the conversation). There is no background listening, no wake word and no auto-start.
+- **While it is on:** "● Microphone on mm:ss" is shown. *Pause* and *Stop* turn it off and release it at once, and so
+  does leaving the page or ending the conversation.
+- **Audio reactivity:**
+  - After the browser's speech recognition reports that audio has started, one metering stream feeds a Web Audio
+    analyser.
+  - The orb moves with the loudness. Nothing is recorded, stored or uploaded for it.
+  - Without Web Audio, the orb pulses without reacting.
+- **Correcting the transcript:** the words land in an editable box. Edit, then *Add*. Editing while listening stops the
+  microphone so later results cannot overwrite the edit.
+- **Approval:**
+  - Proposed sales wait for *Confirm* → *Yes, record this sale*.
+  - The orb shows *approved* only after the server confirmed it, and *sale applied* only after stock and revenue were
+    read back from the database.
+- **What the orb does not do:** speak, listen in the background, record audio, or show success before the server
+  confirms it.
+
+Tested with a **mocked** microphone in a real browser (`e2e/orb-voice.spec.ts`, 7/7). A physical microphone is not yet
+tested (owner action A2). Details: PRODUCT_COMPLETION_REPORT.md.

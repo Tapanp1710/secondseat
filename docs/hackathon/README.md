@@ -16,6 +16,11 @@ shop* → *Fill the demo shop owner account* → *Continue* → *Sharma Kirana S
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Diagram, AI vs deterministic responsibilities, trust guarantees |
 | [DOCKER.md](DOCKER.md) | Docker setup, settings, reset, troubleshooting |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | What was tested on 28–29 Nov 2026 and the results |
+| [KAIRA_FINAL_RELEASE_NOTES.md](KAIRA_FINAL_RELEASE_NOTES.md) | Final release (30 Nov): what is new, tests, the `main` push blocker |
+| [KAIRA_FINAL_BASELINE.md](KAIRA_FINAL_BASELINE.md) | Repository baseline and feature coverage matrix (what works, what is not implemented) |
+| [KAIRA_FINAL_QA_REPORT.md](KAIRA_FINAL_QA_REPORT.md) | Final test commands and results |
+| [PRODUCT_COMPLETION_REPORT.md](PRODUCT_COMPLETION_REPORT.md) | The voice orb and microphone lifecycle |
+| [KAIRA_DEMO_RUNBOOK.md](KAIRA_DEMO_RUNBOOK.md) · [KAIRA_VIDEO_STORYBOARD.md](KAIRA_VIDEO_STORYBOARD.md) · [KAIRA_SHOT_LIST.md](KAIRA_SHOT_LIST.md) · [KAIRA_VOICEOVER_SCRIPT.md](KAIRA_VOICEOVER_SCRIPT.md) · [KAIRA_VIDEO_QA.md](KAIRA_VIDEO_QA.md) | Repeatable demo, the two silent videos (`artifacts/maargh-video/`), narration script, shots, QA |
 | [FINAL_SUBMISSION_REPORT.md](FINAL_SUBMISSION_REPORT.md) | **Start here:** submission decision, release, tests, security, what is still open |
 | [FINAL_OWNER_ACTIONS.md](FINAL_OWNER_ACTIONS.md) | The owner actions still blocked, with exact steps (dashboard, voice test, push, video, live link, form) |
 | [SUBMISSION_FORM_PACKAGE.md](SUBMISSION_FORM_PACKAGE.md) | Ready-to-paste form text (title, descriptions, architecture, languages, verified functionality, limitations) |

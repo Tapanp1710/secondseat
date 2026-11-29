@@ -1,5 +1,16 @@
 # Final submission report (29 Nov 2026, 20:50 IST)
 
+## Update 30 Nov 2026 (voice orb and videos)
+
+- **Code:** the new release (branch `r10-orb-product-completion`, local tag `r10-product-complete`) adds the voice orb
+  and the truthful microphone lifecycle (PRODUCT_COMPLETION_REPORT.md).
+- **Videos:** two new silent 1080p masters from the real app, `artifacts/maargh-video/KAIRA_MAIN_DEMO_SILENT.mp4`
+  (2:47) and `KAIRA_COMPLETE_FEATURE_WALKTHROUGH_SILENT.mp4` (7:53), ready for your narration. The earlier narrated MP4
+  remains as well.
+- **Push to `main` held:** it would auto-deploy the live SecondSeat production services (KAIRA_FINAL_RELEASE_NOTES.md).
+- **Submission status is unchanged:** the dashboard, the microphone test, the repository access decision, the video
+  upload and the form are still owner actions.
+
 ## Decision
 
 **NOT READY — OWNER ACTIONS REMAIN**

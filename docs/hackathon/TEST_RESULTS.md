@@ -97,7 +97,7 @@ final code:
 
 | Suite | Result |
 |---|---|
-| Backend full suite, fresh Postgres 17 (migrations, SecondSeat seed, ledger replay, people/work and Sunday seeds) | **4139 passed, 1 failed** (known `blind5` baseline), 19 skipped, 6 xfailed; `test_seed_integrity.py` 33 / 33 |
+| Backend full suite, fresh Postgres 17 (migrations, SecondSeat seed, ledger replay, people/work and Kaira demo-shop seeds) | **4139 passed, 1 failed** (known `blind5` baseline), 19 skipped, 6 xfailed; `test_seed_integrity.py` 33 / 33 |
 | New public-demo security tests | 24 / 24 (security suites together: 115 passed) |
 | Web lint / types / Vitest | Clean / clean / 177 / 177 (no web code changed this round) |
 | Playwright, all 46 tests, separate Docker test stack | **44 passed, 2 skipped, 0 failed** |

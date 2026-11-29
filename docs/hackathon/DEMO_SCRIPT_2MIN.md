@@ -24,3 +24,15 @@ machine, and if recognition fails, type the lines or use the replay card.
   called agreed were wrong on the blind set; docs/sunday/FINAL_TEST_REPORT.md R8), which is why the owner approves every sale."
 - *Privacy?* "Consent comes first, Kaira never stores audio (the browser's recogniser does send it to the browser vendor), and each
   shop's data is isolated in the database."
+
+## Voice orb in the live demo (round 10)
+
+Point at the orb's status line as you go:
+- *Ready. Not listening.*
+- *Speak this line* → *Waiting for microphone permission…* → *Listening to the counter*, with the orb moving with your
+  voice and "● Microphone on" shown.
+- *Pause* → *Paused. Microphone off.*
+- After *End conversation*: *Reviewing the conversation* → *Awaiting owner approval*.
+- After confirming: *Approved. Sale recorded.* → *Sale applied. Stock and revenue updated.*
+
+If you type instead of speaking, say so.
