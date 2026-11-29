@@ -20,6 +20,8 @@ services:
         value: 3.11.9
       - key: APP_ENV
         value: production
+      - key: TRUSTED_PROXY_HOPS   # Vercel (sets X-Forwarded-For) -> Render edge (appends): the client is 2nd from the right.
+        value: "2"                # Calibrate after the first deploy (docs/hackathon/DEPLOYMENT_RUNBOOK.md); 0 = all visitors share one sign-in bucket
       - key: COOKIE_SECURE
         value: "true"
       - key: DATABASE_POOL_SIZE

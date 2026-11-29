@@ -114,21 +114,42 @@ def audit(conn: Connection, actor: str, action: str, target: str | None = None, 
 
 
 class RateLimiter:
-    """Small in-process sliding-window limiter (one Render instance; good enough here)."""
+    """Small in-process sliding-window limiter (one Render instance; good enough here). Bounded: keys can be chosen by a
+    client (an e-mail, an address), so a lookup never creates a key, idle keys are dropped, and at most MAX_KEYS are kept
+    (the least recently used go first)."""
+
+    MAX_KEYS = 50_000
+    WINDOW_S = 60
 
     def __init__(self) -> None:
         self.hits: dict[str, deque] = defaultdict(deque)
 
     def exceeded(self, key: str, limit: int, window_s: int = 60) -> bool:
         """True when `key` already has `limit` hits in the window (nothing is recorded)."""
+        q = self.hits.get(key)
+        if q is None:
+            return False
         now = time.monotonic()
-        q = self.hits[key]
         while q and now - q[0] > window_s:
             q.popleft()
+        if not q:
+            del self.hits[key]
+            return False
         return len(q) >= limit
 
     def hit(self, key: str) -> None:
-        self.hits[key].append(time.monotonic())
+        q = self.hits.pop(key, None) or deque()
+        q.append(time.monotonic())
+        self.hits[key] = q  # re-inserted last: dict order is least-recently-used first
+        if len(self.hits) > self.MAX_KEYS:
+            self._shrink()
+
+    def _shrink(self) -> None:
+        now = time.monotonic()
+        for k in [k for k, q in self.hits.items() if not q or now - q[-1] > self.WINDOW_S]:
+            del self.hits[k]
+        while len(self.hits) > self.MAX_KEYS:  # still too many live keys: drop the least recently used
+            del self.hits[next(iter(self.hits))]
 
     def check(self, key: str, limit: int, window_s: int = 60) -> None:
         if self.exceeded(key, limit, window_s):
@@ -149,7 +170,22 @@ def client_key(request: Request) -> str:
     hops = get_settings().trusted_proxy_hops
     if hops <= 0:
         return peer
-    entries = [e.strip() for e in request.headers.get("x-forwarded-for", "").split(",") if e.strip()]
+    joined = ",".join(request.headers.getlist("x-forwarded-for"))  # several headers count as one list, in order
+    entries = [e.strip() for e in joined.split(",") if e.strip()]
     if len(entries) < hops:  # the header did not pass through every trusted proxy: fall back to the peer
         return peer
-    return entries[-hops][:64]
+    return _ip(entries[-hops]) or peer
+
+
+def _ip(value: str) -> str | None:
+    """A forwarded entry as a canonical IP address (an IPv4 port or a bracketed IPv6 port is dropped), else None."""
+    import ipaddress
+    v = value.strip()
+    if v.startswith("["):
+        v = v[1:v.find("]")] if "]" in v else ""
+    elif v.count(":") == 1:
+        v = v.split(":", 1)[0]
+    try:
+        return str(ipaddress.ip_address(v))
+    except ValueError:
+        return None

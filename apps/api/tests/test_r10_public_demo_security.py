@@ -298,3 +298,38 @@ def test_unknown_accounts_cost_the_same_password_check(app, monkeypatch):
     assert _login(app, f"nobody-{uuid.uuid4().hex[:8]}@demo.sunday.app", WRONG)[1].status_code == 401
     assert _login(app, RAVI, WRONG)[1].status_code == 401
     assert len(calls) == 2 and all(h.startswith("$2") for h in calls)
+
+
+# ───────────── review follow-ups (no database) ─────────────
+
+def test_several_forwarded_headers_and_garbage_entries(monkeypatch):
+    monkeypatch.setattr(get_settings(), "trusted_proxy_hops", 1)
+    req = Request({"type": "http", "method": "POST", "path": "/", "client": ("10.0.0.5", 1), "query_string": b"",
+                   "headers": [(b"x-forwarded-for", b"198.51.100.1"), (b"x-forwarded-for", b"203.0.113.7")]})
+    assert client_key(req) == "203.0.113.7"  # the appended header, not the first one
+    assert client_key(_req("10.0.0.5", "203.0.113.7:4431")) == "203.0.113.7"
+    assert client_key(_req("10.0.0.5", "[2001:db8::1]:443")) == "2001:db8::1"
+    assert client_key(_req("10.0.0.5", "not-an-address")) == "10.0.0.5"
+    assert client_key(_req("10.0.0.5", "x" * 5000)) == "10.0.0.5"
+
+
+def test_rate_limiter_memory_is_bounded(monkeypatch):
+    from secondseat.auth import RateLimiter
+    rl = RateLimiter()
+    monkeypatch.setattr(RateLimiter, "MAX_KEYS", 100)
+    for i in range(1000):
+        assert not rl.exceeded(f"login-fail:attacker{i}@x.example", 10)  # lookups never create keys
+    assert len(rl.hits) == 0
+    for i in range(1000):
+        rl.hit(f"k{i}")
+    assert len(rl.hits) <= 100 and "k999" in rl.hits  # newest kept, oldest dropped
+    for _ in range(3):
+        rl.hit("k999")
+    assert rl.exceeded("k999", 4) and not rl.exceeded("k999", 5)
+
+
+def test_visitor_logins_are_not_guessable():
+    import re as _re
+    import provision_demo_visitors as prov
+    a, b = prov.visitor_email("a", 1), prov.visitor_email("a", 1)
+    assert a != b and _re.fullmatch(r"visitor-a-01-[0-9a-f]{8}@demo\.sunday\.app", a)

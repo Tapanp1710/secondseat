@@ -1,6 +1,6 @@
 """Retire one batch of public-demo visitor logins (the tenant-scoped demo reset).
 
-Deactivates the accounts `visitor-<batch>-NN@demo.sunday.app` that are owners of the matching synthetic shops
+Deactivates the accounts `visitor-<batch>-NN-<random>@demo.sunday.app` that are owners of the matching synthetic shops
 `v_<batch>_NN` (scripts/provision_demo_visitors.py). An inactive account is refused on its very next request
 (auth.current_user re-reads `active`), so existing sessions end immediately. Nothing is deleted: the shops, their
 ledger and the audit trail stay for review. No other account or business can match. Then provision a new batch.
@@ -22,9 +22,9 @@ from seed_sunday import guard  # noqa: E402
 
 SQL_MATCH = r"""from ss.app_users u
   join sd.business_members m on m.user_id = u.id and m.role = 'owner'
- where u.email ~ ('^visitor-' || %(b)s || '-[0-9]{2}@demo\.sunday\.app$')
+ where u.email ~ ('^visitor-' || %(b)s || '-[0-9]{2}-[0-9a-f]{8}@demo\.sunday\.app$')
    and m.business_id ~ ('^v_' || %(b)s || '_[0-9]{2}$')
-   and m.business_id = 'v_' || %(b)s || '_' || substring(u.email from '-([0-9]{2})@')"""
+   and m.business_id = 'v_' || %(b)s || '_' || substring(u.email from '-([0-9]{2})-[0-9a-f]{8}@')"""
 
 
 def main(argv: list[str] | None = None) -> int:

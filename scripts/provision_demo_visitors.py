@@ -3,7 +3,7 @@
 A public demo must not hand every visitor the same owner password (anyone could then act in the one shared shop, and
 one visitor's failed sign-ins could lock out the rest). Instead each visitor (judge, reviewer) gets their own shop
 `v_<batch>_<nn>` with the synthetic kirana catalogue, opening stock, a week of demo sales and synthetic suppliers, and
-their own account `visitor-<batch>-<nn>@demo.sunday.app` with a unique random password. Row-level security keeps every
+their own account `visitor-<batch>-<nn>-<random>@demo.sunday.app` with a unique random password. Row-level security keeps every
 shop separate (a visitor is a member of their own shop only); the account's SecondSeat role is `viewer`, the lowest.
 
 Runs with the ss_seeder role (it can insert, never update or delete). Idempotent: an existing shop or account is left
@@ -41,7 +41,9 @@ def shop_id(batch: str, n: int) -> str:
 
 
 def visitor_email(batch: str, n: int) -> str:
-    return f"visitor-{batch}-{n:02d}@{DOMAIN}"
+    """Random suffix: a visitor's sign-in name cannot be guessed from the batch, so nobody can lock visitors out with
+    deliberate failed sign-ins (the per-account limit) without first being given a login."""
+    return f"visitor-{batch}-{n:02d}-{secrets.token_hex(4)}@{DOMAIN}"
 
 
 def seed_shop(conn, bid: str, name: str, owner_id, rnd: random.Random) -> int:
@@ -113,8 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     with psycopg.connect(url) as conn:
         for n in range(1, a.count + 1):
             bid, email = shop_id(a.batch, n), visitor_email(a.batch, n)
-            if conn.execute("select 1 from sd.businesses where id = %s", (bid,)).fetchone() or \
-               conn.execute("select 1 from ss.app_users where lower(email) = lower(%s)", (email,)).fetchone():
+            if conn.execute("select 1 from sd.businesses where id = %s", (bid,)).fetchone():
                 print(f"{bid}: exists, left unchanged (password not shown again)")
                 continue
             pw = secrets.token_urlsafe(15)
@@ -130,7 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         conn.commit()  # all shops of the run, or none
     if created:
         out.parent.mkdir(parents=True, exist_ok=True)
-        with open(out, "x", encoding="utf-8") as f:
+        # created exclusively and readable by the owner only (POSIX; on Windows the folder's ACL applies)
+        with os.fdopen(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
             f.write("# Kaira public demo logins (synthetic shops). One line per visitor; hand each out privately.\n")
             for bid, email, pw in created:
                 f.write(f"{bid}\t{email}\t{pw}\n")
