@@ -97,3 +97,17 @@ them; I did not prune anything.
 
 Images named `kaira-backend:*` and `kaira-frontend:*` belong to the Codebenders project, not to this repository. This Kaira's
 images are `kaira-api:local` (280 MB) and `kaira-web:latest` (818 MB).
+
+## Final hardening round (29 Nov 2026, branch `r10-final-hardening`)
+
+| Check | Result |
+|---|---|
+| Separate test stack `docker compose -p kaira-test -f docker-compose.kaira.yml -f docker-compose.kaira.test.yml up -d --build` (KAIRA_WEB_PORT=3310) | First build **failed**: the root `.dockerignore` allow-list excluded the new visitor scripts (fixed in `542a57d`); second build healthy (db, api, web) on 127.0.0.1:3310, own volume `kaira-test_kaira-db`, own API image tag |
+| Full Playwright suite on the test stack (46 tests) | **44 passed, 2 skipped, 0 failed** (3.0 min). Skips: `demo-recording` (the demo WAV is not in the web image) and `live-voice` (needs a real server speech model). The test stack used `LIVE_STT_PROVIDER=dev_fixture` (fixed synthetic script, labelled "Simulated (development)", refused in production) and `LOGIN_ATTEMPTS_PER_MINUTE=300`; failure limits stayed at their defaults |
+| Public mode in the image: `run --rm -e KAIRA_PUBLIC_DEMO=1 setup` | Migrations and role passwords only; "public demo mode: no shared demo logins"; exit 0 |
+| `scripts/provision_demo_visitors.py` inside the API image | 2 isolated shops created; login file `-rw-------` |
+| Visitor probe through the web proxy (127.0.0.1:3310) | Visitor signs in (role `viewer`), sees only their own shop (potatoes 55.5 kg at ₹40), other visitor's shop and both shared shops → 404, wrong password → 401 (the captured synthetic test logins were deleted afterwards) |
+| Public web build guard (`--build-arg KAIRA_PUBLIC_DEMO=1` with a demo password) | Build refused at the guard step |
+| Test stack teardown | `down -v` with `-p kaira-test` only: removed `kaira-test_kaira-db`; `kaira_kaira-db` and all other volumes untouched |
+| Retained local demo rebuilt with the final code (`docker compose -f docker-compose.kaira.yml up -d --build`, volume kept) | db, api, web healthy; web on 127.0.0.1:3300; `e2e/r10-voice-ledger.spec.ts` **2 / 2 passed** |
+| Disk | C: 15.47 GB free at the start of the round → 6.1 GB after the builds (Docker's disk image on C: grows and does not shrink by itself); E: 30.6 GB. No prune, no volume deletion |

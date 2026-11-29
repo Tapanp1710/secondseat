@@ -89,3 +89,19 @@ and the v2 video were made after rc1; see FINAL_VERIFICATION_REPORT.md. Re-check
 check clean, Vitest 177/177, counter engine 40/40, Docker images rebuilt and healthy, new end-to-end spec 2/2 on the
 Docker stack. No backend source changed after rc1, so the backend result above stands (not re-run: no disk for a new
 test database).
+
+## Final hardening round (29 Nov 2026, branch `r10-final-hardening`)
+
+Full details: FINAL_VERIFICATION_REPORT.md (top section). Summary on the final code:
+
+| Suite | Result |
+|---|---|
+| Backend full suite, fresh Postgres 17 (migrations, SecondSeat seed, ledger replay, people/work and Sunday seeds) | **4139 passed, 1 failed** (known `blind5` baseline), 19 skipped, 6 xfailed; `test_seed_integrity.py` 33 / 33 |
+| New public-demo security tests | 24 / 24 (security suites together: 115 passed) |
+| Web lint / types / Vitest | Clean / clean / 177 / 177 (no web code changed this round) |
+| Playwright, all 46 tests, separate Docker test stack | **44 passed, 2 skipped, 0 failed** |
+| `e2e/r10-voice-ledger.spec.ts` on the rebuilt retained demo | 2 / 2 |
+
+Correction to an earlier statement in this file: the "dev stack" browser run used the faster-whisper server speech
+model, not `dev_fixture` (overnight/TEST_ENV_NOTES.md). The final Docker test stack used `dev_fixture`, which returns
+lines from a fixed synthetic script and is labelled "Simulated (development)"; no test asserts recognised words.
