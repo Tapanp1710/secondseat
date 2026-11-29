@@ -110,7 +110,8 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
 
 /** Figures in one row divided by hairlines (instead of a separate card per figure). */
 export function StatRow({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-white/[0.07] [&>*]:sm:px-5 [&>*:first-child]:sm:pl-0 ${className}`}>{children}</div>;
+  // two-up until there is room for four figures side by side (with the sidebar, that is the lg breakpoint)
+  return <div className={`grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-white/[0.07] [&>*]:lg:px-5 [&>*:first-child]:lg:pl-0 ${className}`}>{children}</div>;
 }
 
 export function PageTitle({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {

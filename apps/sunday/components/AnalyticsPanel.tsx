@@ -68,6 +68,8 @@ export type Col = { header: string; right?: boolean };
 export function DataTable({ caption, cols, rows, footer }: { caption: string; cols: Col[]; rows: { key: string | number; cells: React.ReactNode[] }[]; footer?: React.ReactNode }) {
   return (
     <div className="min-w-0">
+      {/* wide tables scroll inside their panel on tablets instead of widening the page; phones stack rows instead */}
+      <div className="overflow-x-auto sm:[scrollbar-width:thin]">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="max-sm:sr-only">
@@ -87,6 +89,7 @@ export function DataTable({ caption, cols, rows, footer }: { caption: string; co
           ))}
         </tbody>
       </table>
+      </div>
       {footer}
     </div>
   );
