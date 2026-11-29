@@ -186,7 +186,8 @@ export function Orb({
 
       // ambient halo / bloom
       const glow = (p.glow + (reactive ? lvl * 0.35 : 0)) * flick * (st === 'idle' ? 0.85 + 0.15 * breathe : 1);
-      const haloR = r * (1.85 + (reactive ? lvl * 0.4 : 0));
+      // the halo always fades out inside the canvas, so it never shows a square edge (even at a loud level)
+      const haloR = Math.min(c * 0.98, r * (1.85 + (reactive ? lvl * 0.4 : 0)));
       const halo = ctx.createRadialGradient(c, c, r * 0.7, c, c, haloR);
       halo.addColorStop(0, rgba(pal.rim, glow * 0.6));
       halo.addColorStop(0.45, rgba(pal.body, glow * 0.22));
@@ -377,6 +378,12 @@ export function Orb({
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.arc(c, c, r, 0, TAU);
+      ctx.stroke();
+      // glass reflection: a thin light arc just inside the upper-left rim
+      ctx.strokeStyle = `rgba(255,255,255,${(st === 'paused' ? 0.1 : 0.24) * flick})`;
+      ctx.lineWidth = lw * 1.3;
+      ctx.beginPath();
+      ctx.arc(c, c, r * 0.9, Math.PI * 1.08, Math.PI * 1.42);
       ctx.stroke();
 
       const glyphAlpha = st === 'approved' && age < 0.4 ? age / 0.4 : st === 'applied' ? 0.7 : 0.92;

@@ -5,7 +5,6 @@ import { api, errorText, newKey } from '@/lib/api';
 import { MicLevelMeter } from '@/lib/micLevel';
 import { recognitionCtor, ROLE_TEXT, SPEECH_LANGS, tidy, type LineRole } from '@/lib/speech';
 import { formatElapsed, VoiceLineController, type RecognitionCtor, type VoiceLineView, type VoicePhase } from '@/lib/voiceLine';
-import { Badge } from './ui';
 
 export type VoiceState = { phase: VoicePhase; levelSource: (() => number) | null };
 
@@ -16,9 +15,11 @@ export type VoiceState = { phase: VoicePhase; levelSource: (() => number) | null
  * reaches Kaira. Kaira never speaks back. The microphone is requested only when "Speak this line" is pressed; the
  * lifecycle (pause / resume / stop / denied / unmount) lives in lib/voiceLine.ts and is unit tested.
  */
-export function VoiceLine({ biz, cid, onSent, disabledHint, onVoiceState, onBusy }: {
+export function VoiceLine({ biz, cid, onSent, disabledHint, onVoiceState, onBusy, stage }: {
   biz: string; cid: string | null; onSent: () => void; disabledHint: string;
   onVoiceState?: (v: VoiceState) => void; onBusy?: (busy: boolean) => void;
+  /** The orb and its status line, drawn by the page; the microphone controls are composed directly under it. */
+  stage?: { orb: React.ReactNode; status: React.ReactNode };
 }) {
   const [role, setRole] = useState<LineRole>('customer');
   const [lang, setLang] = useState('hi-IN');
@@ -90,80 +91,125 @@ export function VoiceLine({ biz, cid, onSent, disabledHint, onVoiceState, onBusy
 
   const off = !cid;
   const err = sendErr || view.error;
-  const big = 'flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-40';
-  return (
-    <section aria-label="Add a line by voice" className="space-y-3" data-testid="voice-line">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-fog-500">Who is speaking?</span>
-        {(['customer', 'shopkeeper'] as LineRole[]).map((r) => (
-          <button key={r} type="button" aria-pressed={role === r} disabled={off} onClick={() => setRole(r)}
-            className={`min-h-[44px] rounded-full border px-4 text-sm ${role === r ? (r === 'customer' ? 'border-okx bg-okx/15 text-okx' : 'border-glow bg-glow/15 text-glow-soft') : 'border-ink-600 text-fog-300 hover:text-fog-100'} disabled:opacity-40`}>
-            {ROLE_TEXT[r]}
-          </button>
-        ))}
+  const btn = 'k-trans inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40';
+  const primary = 'bg-glow text-ink-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_22px_-10px_rgba(130,167,255,0.8)] hover:bg-glow-soft';
+  const controls = (
+    <div className="flex flex-wrap items-center gap-1.5 lg:justify-center">
+      {phase === 'paused' ? (
+        <button type="button" disabled={off} onClick={() => ctl.current?.resume()} aria-label="Resume the microphone" className={`${btn} ${primary}`}>
+          <Play size={17} aria-hidden /> Resume
+        </button>
+      ) : on ? (
+        <button type="button" onClick={() => ctl.current?.pause()} aria-label="Pause the microphone" disabled={phase === 'requesting'}
+          className={`${btn} border border-amberx/40 bg-amberx/10 text-amberx hover:bg-amberx/15 disabled:opacity-70`}>
+          <Pause size={17} aria-hidden /> {phase === 'requesting' ? 'Allow…' : 'Pause'}
+        </button>
+      ) : (
+        <button type="button" disabled={off || supported === false} onClick={() => ctl.current?.start()} aria-label="Speak this line" className={`${btn} ${primary}`}>
+          <Mic size={18} aria-hidden /> Speak
+        </button>
+      )}
+      {(on || phase === 'paused') && (
+        <button type="button" onClick={() => ctl.current?.stop()} aria-label="Stop the microphone"
+          className={`${btn} border border-redx/40 text-redx hover:bg-redx/10`}>
+          <Square size={14} aria-hidden /> Stop
+        </button>
+      )}
+    </div>
+  );
+  // Shown only while the microphone is really on. It never animates: the orb is the only moving thing.
+  const indicator = phase === 'listening' ? (
+    <span className="inline-flex items-center gap-1 rounded-full border border-redx/30 bg-redx/10 px-2.5 py-0.5 text-xs font-medium text-redx" role="status" data-testid="mic-indicator">
+      ● Microphone on <span className="k-num">{formatElapsed(ctl.current?.elapsedMs() ?? 0)}</span>
+    </span>
+  ) : null;
+  // With a stage, the orb's status line already says "waiting for permission" / "paused"; without one, say it here.
+  const phaseText = stage ? null : phase === 'requesting'
+    ? <span className="text-sm text-fog-300" role="status">Waiting for microphone permission…</span>
+    : phase === 'paused' ? <span className="text-sm text-amberx" role="status">Paused. Microphone off.</span> : null;
+
+  const entry = (
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="k-label">Who is speaking?</span>
+        <div className="inline-flex rounded-k-sm border border-white/10 bg-black/20 p-0.5">
+          {(['customer', 'shopkeeper'] as LineRole[]).map((r) => (
+            <button key={r} type="button" aria-pressed={role === r} disabled={off} onClick={() => setRole(r)}
+              className={`k-trans min-h-[44px] rounded-[8px] px-3.5 text-sm disabled:opacity-40 ${role === r ? 'bg-white/[0.09] text-fog-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-fog-500 hover:text-fog-200'}`}>
+              {ROLE_TEXT[r]}
+            </button>
+          ))}
+        </div>
         <label className="ml-auto flex items-center gap-2 text-xs text-fog-500">Language
-          <select className="min-h-[44px] rounded-lg border border-ink-600 bg-ink-900 px-2 text-sm text-fog-100" value={lang} disabled={on || phase === 'paused'}
+          <select className="k-trans min-h-[44px] rounded-k-sm border border-white/10 bg-black/25 px-2 text-sm text-fog-100 hover:border-white/15 focus:border-glow/60 focus:outline-none" value={lang} disabled={on || phase === 'paused'}
             onChange={(e) => setLang(e.target.value)} aria-label="Speech language">
             {SPEECH_LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
         </label>
       </div>
 
-      <div className="flex items-stretch gap-3">
-        <div className="flex shrink-0 flex-col gap-2">
-          {phase === 'paused' ? (
-            <button type="button" disabled={off} onClick={() => ctl.current?.resume()} aria-label="Resume the microphone"
-              className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-2xl bg-glow text-xs font-medium text-ink-950 hover:bg-glow-soft disabled:opacity-40">
-              <Play size={26} aria-hidden /> Resume
-            </button>
-          ) : on ? (
-            <button type="button" onClick={() => ctl.current?.pause()} aria-label="Pause the microphone" disabled={phase === 'requesting'}
-              className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-2xl bg-amberx text-xs font-medium text-ink-950 disabled:opacity-60">
-              <Pause size={26} aria-hidden /> {phase === 'requesting' ? 'Allow…' : 'Pause'}
-            </button>
-          ) : (
-            <button type="button" disabled={off || supported === false} onClick={() => ctl.current?.start()} aria-label="Speak this line"
-              className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-2xl bg-glow text-xs font-medium text-ink-950 hover:bg-glow-soft disabled:opacity-40">
-              <Mic size={28} aria-hidden /> Speak
-            </button>
-          )}
-          {(on || phase === 'paused') && (
-            <button type="button" onClick={() => ctl.current?.stop()} aria-label="Stop the microphone"
-              className={`${big} bg-redx text-ink-950`}>
-              <Square size={16} aria-hidden /> Stop
-            </button>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <label className="sr-only" htmlFor="voice-line-text">The line, as heard. Correct it before adding.</label>
-          <textarea id="voice-line-text" rows={3} disabled={off} value={view.text} maxLength={4000}
-            onChange={(e) => ctl.current?.edit(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void add(); } }}
-            placeholder={off ? disabledHint : 'Speak, type, or dictate (Wispr Flow / keyboard mic) here, then check the words'}
-            className="h-full w-full rounded-xl border border-ink-600 bg-ink-900 p-3 text-base text-fog-100 placeholder:text-fog-600" />
-          {view.interim && <p className="mt-1 text-sm italic text-fog-500" aria-live="polite">{view.interim}…</p>}
-        </div>
+      <div>
+        <label className="sr-only" htmlFor="voice-line-text">The line, as heard. Correct it before adding.</label>
+        <textarea id="voice-line-text" rows={3} disabled={off} value={view.text} maxLength={4000}
+          onChange={(e) => ctl.current?.edit(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void add(); } }}
+          placeholder={off ? disabledHint : 'Speak, type, or dictate (Wispr Flow / keyboard mic) here, then check the words'}
+          className="k-trans block w-full resize-y rounded-k-sm border border-white/10 bg-black/25 px-3.5 py-3 text-base leading-relaxed text-fog-100 placeholder:text-fog-600 hover:border-white/15 focus:border-glow/60 focus:outline-none focus:ring-2 focus:ring-glow/20 disabled:opacity-50" />
+        {view.interim && <p className="mt-1.5 text-sm italic text-fog-500" aria-live="polite">{view.interim}…</p>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="button" disabled={off || busy || !tidy(view.text)} onClick={() => void add()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-okx px-5 text-sm font-medium text-ink-950 hover:brightness-110 disabled:opacity-40">
+          className="k-trans inline-flex min-h-[44px] items-center gap-2 rounded-k-sm bg-fog-100 px-4 text-sm font-medium text-ink-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-35">
           <Plus size={16} aria-hidden /> {busy ? 'Adding…' : `Add as ${ROLE_TEXT[role]}`}
         </button>
-        {view.text && <Badge tone={view.viaMic ? 'blue' : 'slate'} title={view.viaMic ? "Words from the browser's speech recognition, checked by you" : 'Typed or dictated into the box'}>{view.viaMic ? 'Heard by browser speech' : 'Typed / dictated'}</Badge>}
-        {phase === 'listening' && (
-          <span className="rounded-full bg-redx/15 px-3 py-1 text-sm font-medium text-redx" role="status" data-testid="mic-indicator">
-            ● Microphone on <span className="tabular-nums">{formatElapsed(ctl.current?.elapsedMs() ?? 0)}</span>
+        {view.text && (
+          <span className="text-xs text-fog-500" title={view.viaMic ? "Words from the browser's speech recognition, checked by you" : 'Typed or dictated into the box'}>
+            {view.viaMic ? 'Heard by browser speech' : 'Typed / dictated'}
           </span>
         )}
-        {phase === 'requesting' && <span className="text-sm text-fog-300" role="status">Waiting for microphone permission…</span>}
-        {phase === 'paused' && <span className="text-sm text-amberx" role="status">Paused. Microphone off.</span>}
+        {!stage && indicator}
+        {phaseText}
       </div>
 
       {supported === false && <p className="text-xs text-amberx">This browser has no built-in speech recognition (use Chrome or Edge). Typing and OS dictation such as Wispr Flow still work in the box.</p>}
       {phase === 'denied' && <p className="text-sm text-amberx" data-testid="mic-denied">The microphone is blocked for this site. You can allow it from the lock icon in the address bar, or just type the line in the box. Typing works the same.</p>}
       {err && phase !== 'denied' && <p role="alert" className="text-sm text-redx">{err}</p>}
-      <p className="text-xs text-fog-600">Browser speech recognition: your browser&apos;s speech service turns speech into text (Chrome and Edge use their online service). Kaira receives only the text you add, never audio, and never speaks. The orb&apos;s movement uses only the loudness, measured on this device while the microphone is on.</p>
+      <p className="text-2xs leading-relaxed text-fog-600">Browser speech recognition: your browser&apos;s speech service turns speech into text (Chrome and Edge use their online service). Kaira receives only the text you add, never audio, and never speaks. The orb&apos;s movement uses only the loudness, measured on this device while the microphone is on.</p>
+    </div>
+  );
+
+  if (!stage) {
+    return (
+      <section aria-label="Add a line by voice" className="space-y-3" data-testid="voice-line">
+        {controls}
+        {entry}
+      </section>
+    );
+  }
+  return (
+    <section aria-label="Add a line by voice" className={STAGE_GRID} data-testid="voice-line">
+      <VoiceStage orb={stage.orb} status={stage.status}>
+        {indicator}
+        {controls}
+      </VoiceStage>
+      {entry}
     </section>
+  );
+}
+
+/** Two columns on wide screens (the orb stage, then the work area); on phones the orb sits beside its status and controls. */
+export const STAGE_GRID = 'grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8';
+
+/** The orb with its status line and the controls that belong to it. Compact on phones: orb left, words and buttons right. */
+export function VoiceStage({ orb, status, children }: { orb: React.ReactNode; status: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-4 lg:flex-col lg:justify-center lg:gap-3 lg:border-r lg:border-white/[0.07] lg:pr-8">
+      <div className="w-[104px] shrink-0 sm:w-[136px] lg:w-[184px]">{orb}</div>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5 lg:flex-none lg:items-center lg:text-center">
+        {status}
+        {children}
+      </div>
+    </div>
   );
 }

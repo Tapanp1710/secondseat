@@ -45,13 +45,13 @@ export function DemoRecording({ biz, cid, onUploaded, onBusy, onError }: {
   });
 
   return (
-    <Card>
-      <h2 className="text-sm text-fog-300">Demo recording (synthesized voices)</h2>
-      <p className="mt-1 text-xs text-amberx">Synthesized voices, not a live conversation. Transcribed by the server&apos;s speech recognition.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+    <Card className="!p-4 sm:!p-5">
+      <h2 className="text-sm font-medium text-fog-300">Demo recording (synthesized voices)</h2>
+      <p className="mt-1 text-xs text-amberx/90">Synthesized voices, not a live conversation. Transcribed by the server&apos;s speech recognition.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button disabled={!!working} onClick={() => void enrol()}>{working === 'enrol' ? 'Enrolling…' : 'Enrol shopkeeper from demo recording'}</Button>
-        <Button variant="primary" disabled={!cid || !!working} onClick={() => void play('counter_clear.wav', false)}>{working === 'counter_clear.wav' ? 'Transcribing…' : 'Play clear negotiation'}</Button>
-        <Button variant="primary" disabled={!cid || !!working} onClick={() => void play('counter_ambiguous.wav', true)}>{working === 'counter_ambiguous.wav' ? 'Transcribing…' : 'Play ambiguous negotiation'}</Button>
+        <Button disabled={!cid || !!working} onClick={() => void play('counter_clear.wav', false)}>{working === 'counter_clear.wav' ? 'Transcribing…' : 'Play clear negotiation'}</Button>
+        <Button disabled={!cid || !!working} onClick={() => void play('counter_ambiguous.wav', true)}>{working === 'counter_ambiguous.wav' ? 'Transcribing…' : 'Play ambiguous negotiation'}</Button>
       </div>
       {!cid && <p className="mt-2 text-xs text-fog-500">Start a counter conversation to play a recording.</p>}
       {msg && <p role="status" className="mt-2 text-xs text-fog-300">{msg}</p>}

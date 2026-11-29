@@ -52,14 +52,14 @@ export function SpeakerEnrol({ biz, owner }: { biz: string; owner: boolean }) {
   }
 
   return (
-    <Card>
+    <Card className="!p-4 sm:!p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm text-fog-300">Shopkeeper voice</h2>
+        <h2 className="text-sm font-medium text-fog-300">Shopkeeper voice</h2>
         {profile && <Badge tone={profile.enrolled ? 'green' : 'slate'}>{profile.enrolled ? `Enrolled (${profile.samples} sample${profile.samples === 1 ? '' : 's'})` : 'Not enrolled'}</Badge>}
       </div>
       {loadErr && <p className="mt-2 text-sm text-redx" role="alert">{loadErr}</p>}
       {profile?.updated_at && <p className="mt-1 text-xs text-fog-500">Updated {formatDateTime(profile.updated_at)} · method: {profile.method}</p>}
-      <p className="mt-2 text-xs text-fog-500">
+      <p className="mt-2 text-xs leading-relaxed text-fog-500">
         This is a demo-grade similarity check used to guess who is speaking. It is not authentication and must not be used to grant access. Only derived voice features are stored, never the audio.
       </p>
       {!owner ? <p className="mt-3 text-sm text-fog-500">Only the owner can enrol the shopkeeper voice.</p> : (
