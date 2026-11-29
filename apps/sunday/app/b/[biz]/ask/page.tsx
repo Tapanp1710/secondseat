@@ -18,6 +18,7 @@ export default function Ask() {
   const [res, setRes] = useState<AskResult | null>(null);
   const [asked, setAsked] = useState('');
   const [err, setErr] = useState('');
+  const [listening, setListening] = useState(false);
   const reqSeq = useRef(0);
   const [brief, setBrief] = useState<{ q: string; r: AskResult }[] | null>(null);
   const [briefBusy, setBriefBusy] = useState(false);
@@ -47,14 +48,14 @@ export default function Ask() {
   const pre = sp.get('q');
   useEffect(() => { if (pre) { setQ(pre); void ask(pre); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pre]);
-  const orb = requestOrbState({ inFlight: pending, error: !!err });
+  const orb = requestOrbState({ inFlight: pending, error: !!err, listening });
 
   return (
     <div>
       <PageTitle title="Ask Kaira" sub="Speak or type in Telugu, Hindi or English. Answers come from your own records, with the evidence." />
       <div className="mb-4 flex items-center gap-4">
         <Orb state={orb} size={72} className="hidden shrink-0 sm:block" />
-        <MicButton disabled={pending} onText={setQ} onFinal={(t) => void ask(t)} />
+        <MicButton disabled={pending} onListening={setListening} onText={setQ} onFinal={(t) => void ask(t)} />
         <form className="flex min-w-0 flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); void ask(q); }} role="search">
           <input aria-label="Your question" className={inputCls} placeholder="Ask about sales, stock, decisions…" value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} />
           <Button type="submit" variant="primary" disabled={pending || !q.trim()}><Send size={14} aria-hidden /> Ask</Button>

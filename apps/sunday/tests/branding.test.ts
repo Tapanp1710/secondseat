@@ -43,8 +43,10 @@ describe('Kaira brand', () => {
     const ask = readFileSync(join(ROOT, 'app', 'b', '[biz]', 'ask', 'page.tsx'), 'utf-8');
     expect(ask).toMatch(/title="Ask Kaira"/);
     expect(readFileSync(join(ROOT, 'app', 'b', '[biz]', 'dashboard', 'page.tsx'), 'utf-8')).toMatch(/aria-label="Ask Kaira a question"/);
-    const orb = readFileSync(join(ROOT, 'components', 'Orb.tsx'), 'utf-8');
-    for (const label of ['Kaira is idle', 'Kaira is listening', 'Kaira is working', 'Kaira needs your confirmation', 'Kaira has an error']) {
+    // The orb's accessible names live in the shared orb contract (lib/orbState.ts, ORB_LABEL) since the round-10 orb.
+    const orb = readFileSync(join(ROOT, 'lib', 'orbState.ts'), 'utf-8');
+    for (const label of ['Kaira is idle', 'Kaira is listening', 'Kaira is working', 'Kaira needs your approval', 'Kaira has an error',
+      'Kaira is waiting for microphone permission', 'Kaira is paused, microphone off', 'Kaira is reviewing the conversation']) {
       expect(orb).toContain(`'${label}'`);
     }
   });

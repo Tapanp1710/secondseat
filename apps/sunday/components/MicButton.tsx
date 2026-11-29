@@ -6,7 +6,7 @@ import { joinResults, recognitionCtor, SPEECH_LANGS, speechErrorText, type Recog
 /** Speak a question: browser speech recognition fills the question box (text only; Kaira never speaks back).
  * The question is asked automatically only when the recogniser delivered a FINAL result and no error occurred;
  * a half-heard phrase (stopped early, network error) stays in the box for the person to check and send. */
-export function MicButton({ onText, onFinal, disabled }: { onText: (t: string) => void; onFinal?: (t: string) => void; disabled?: boolean }) {
+export function MicButton({ onText, onFinal, disabled, onListening }: { onText: (t: string) => void; onFinal?: (t: string) => void; disabled?: boolean; onListening?: (on: boolean) => void }) {
   const [lang, setLang] = useState('hi-IN');
   const [on, setOn] = useState(false);
   const [err, setErr] = useState('');
@@ -14,7 +14,12 @@ export function MicButton({ onText, onFinal, disabled }: { onText: (t: string) =
   const rec = useRef<RecognitionLike | null>(null);
   const finalText = useRef('');
   const failed = useRef(false);
+  const listenCb = useRef(onListening);
+  listenCb.current = onListening;
   useEffect(() => { setOk(!!recognitionCtor()); return () => rec.current?.abort(); }, []);
+  // the page's orb shows listening only while this microphone is really on (reported off again on unmount)
+  useEffect(() => { listenCb.current?.(on); }, [on]);
+  useEffect(() => () => listenCb.current?.(false), []);
 
   function start() {
     const C = recognitionCtor();

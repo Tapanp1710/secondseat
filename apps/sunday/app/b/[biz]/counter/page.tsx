@@ -9,7 +9,7 @@ import { SpeakerEnrol } from '@/components/SpeakerEnrol';
 import { TranscriptList, TxnCards } from '@/components/Conversation';
 import { DecisionCard } from '@/components/DecisionCard';
 import { FlowSteps } from '@/components/FlowSteps';
-import { VoiceLine } from '@/components/VoiceLine';
+import { VoiceLine, type VoiceState } from '@/components/VoiceLine';
 import { useLiveCapture } from '@/components/useLiveCapture';
 import { RedactConversation, RemovedNotice } from '@/components/RedactConversation';
 import { canRedact, isRedacted } from '@/lib/privacy';
@@ -18,7 +18,8 @@ import { api, errorText, newKey, type ConversationDetail, type Decision, type Li
 import { flowState } from '@/lib/flow';
 import { formatPaiseShort, formatQty } from '@/lib/format';
 import { parseScript } from '@/lib/format';
-import { counterOrbState } from '@/lib/orbState';
+import { micErrorText } from '@/lib/audio';
+import { counterOrbState, ORB_STATUS_TEXT } from '@/lib/orbState';
 import { providerLabel, providerReady } from '@/lib/transcript';
 
 // A written sample (Hindi + Telugu words, romanised): the customer corrects the potato quantity ("3 kaadu, 4 kilo" = not 3,
@@ -36,13 +37,10 @@ const REPLAY_GAP_MS = 700;
 
 type Impact = { name: string; unit: Unit; before: number | null; after: number; orderId: number | null; revenueToday: number; ordersToday: number };
 
-const ORB_TEXT = {
-  idle: 'Idle. Not listening.',
-  listening: 'Listening to the counter',
-  processing: 'Working on what it heard',
-  confirmation: 'Waiting for your confirmation',
-  error: 'Something went wrong',
-} as const;
+const UNDERSTANDING_MS = 1500;
+const APPROVED_MS = 2000;
+// The live-capture error text for a refused microphone (lib/audio.ts micErrorText): shown as permission_denied, not error.
+const CAPTURE_DENIED_TEXT = micErrorText({ name: 'NotAllowedError' });
 
 export default function Counter() {
   const { id, isOwner } = useBiz();
@@ -67,6 +65,37 @@ export default function Counter() {
   const stockBefore = useRef<Map<number, number>>(new Map());
   const refreshing = useRef(false);
   const refreshAgain = useRef(false);
+  // Browser speech microphone of the "Speak a line" box (reported by VoiceLine on every phase change).
+  const [voice, setVoice] = useState<VoiceState>({ phase: 'idle', levelSource: null });
+  const [lineBusy, setLineBusy] = useState(false);
+  // understanding: the server just returned MORE negotiations or proposed sales than before (a real result), for 1.5 s
+  const [understanding, setUnderstanding] = useState(false);
+  const counts = useRef<{ id: string; n: number } | null>(null);
+  const understandTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // outcome: 'approved' for 2 s after the server confirmed a decision, then 'applied' once stock/revenue were read back
+  const [outcome, setOutcome] = useState<'approved' | 'applied' | null>(null);
+  const outcomeSeq = useRef(0);
+  const outcomeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readBackOk = useRef(false);
+  const approvedShown = useRef(false);
+  useEffect(() => () => {
+    if (understandTimer.current) clearTimeout(understandTimer.current);
+    if (outcomeTimer.current) clearTimeout(outcomeTimer.current);
+  }, []);
+  const resetOutcome = useCallback(() => {
+    outcomeSeq.current++;
+    if (outcomeTimer.current) { clearTimeout(outcomeTimer.current); outcomeTimer.current = null; }
+    setOutcome(null);
+  }, []);
+  const noteResults = useCallback((d: ConversationDetail) => {
+    const n = d.transactions.length + d.decisions.length;
+    const prev = counts.current;
+    counts.current = { id: d.id, n };
+    if (!prev || prev.id !== d.id || n <= prev.n) return;
+    setUnderstanding(true);
+    if (understandTimer.current) clearTimeout(understandTimer.current);
+    understandTimer.current = setTimeout(() => { understandTimer.current = null; setUnderstanding(false); }, UNDERSTANDING_MS);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -86,12 +115,12 @@ export default function Counter() {
         refreshAgain.current = false;
         const target = convId ?? conv?.id;
         const [d, p] = await Promise.all([target ? api.conversation(id, target) : Promise.resolve(null), api.decisions(id, 'pending')]);
-        if (d) setConv(d);
+        if (d) { setConv(d); noteResults(d); }
         setPending(p.items.length);
       } while (refreshAgain.current);
     } catch (e) { setErr(errorText(e)); }
     finally { refreshing.current = false; refreshAgain.current = false; }
-  }, [id, conv?.id]);
+  }, [id, conv?.id, noteResults]);
 
   // Stock of each product with an open decision, read from the database before anyone confirms it.
   useEffect(() => {
@@ -104,6 +133,19 @@ export default function Counter() {
   }, [conv?.decisions, id]);
 
   async function decisionChanged(d?: Decision) {
+    const mine = d && d.status === 'confirmed' ? ++outcomeSeq.current : 0;
+    if (mine) {
+      // the server answered the confirm with success: approved now, applied only after the database read-back below
+      readBackOk.current = false; approvedShown.current = false;
+      setOutcome('approved');
+      if (outcomeTimer.current) clearTimeout(outcomeTimer.current);
+      outcomeTimer.current = setTimeout(() => {
+        outcomeTimer.current = null;
+        if (mine !== outcomeSeq.current) return;
+        approvedShown.current = true;
+        setOutcome(readBackOk.current ? 'applied' : null);
+      }, APPROVED_MS);
+    }
     await refresh();
     if (!d || d.status !== 'confirmed') return;
     try {
@@ -112,6 +154,7 @@ export default function Counter() {
       setImpact({ name: p.name, unit: p.unit, before: b !== undefined && !Number.isNaN(b) ? b : null, after: p.stock_milli,
         orderId: d.applied_order_id, revenueToday: s.revenue_today_paise, ordersToday: s.orders_today });
       stockBefore.current.set(d.proposal.product_id, p.stock_milli);
+      if (mine === outcomeSeq.current) { readBackOk.current = true; if (approvedShown.current) setOutcome('applied'); }
     } catch (e) { setErr(errorText(e)); }
   }
 
@@ -123,7 +166,7 @@ export default function Counter() {
         const list = await api.conversations(id, 'counter');
         // the active conversation, else the most recent one (newest first), so its outcome stays visible after a reload
         const shown = list.items.find((c) => c.status === 'active') ?? list.items[0];
-        if (shown && live) setConv(await api.conversation(id, shown.id));
+        if (shown && live) { const d = await api.conversation(id, shown.id); setConv(d); counts.current = { id: d.id, n: d.transactions.length + d.decisions.length }; }
         const p = await api.decisions(id, 'pending');
         if (live) setPending(p.items.length);
       } catch (e) { if (live) setErr(errorText(e)); }
@@ -153,7 +196,7 @@ export default function Counter() {
     try {
       const c = await api.createConversation(id, 'counter', 'Counter');
       setConv({ ...c, utterances: [], transactions: [], decisions: [] });
-      setConsent(false); setImpact(null);
+      setConsent(false); setImpact(null); resetOutcome(); counts.current = { id: c.id, n: 0 };
     } catch (e) { setErr(errorText(e)); }
     finally { setBusy(false); }
   }
@@ -180,6 +223,7 @@ export default function Counter() {
         if (n > 0) await new Promise((r) => setTimeout(r, REPLAY_GAP_MS));
         await api.utterance(id, cid, { text: l.text, speaker_role: l.role, client_key: `${cid}-${newKey()}`, origin: 'demo_script' });
         n++;
+        resetOutcome();
         await refresh();
       }
       setScriptMsg(`Sent ${n} typed line${n === 1 ? '' : 's'}.`);
@@ -197,23 +241,38 @@ export default function Counter() {
     finally { setAskBusy(false); }
   }
 
-  const hasError = !!err || !!capture.error;
+  // One orb state, from real facts only (lib/orbState.ts). The browser speech line only counts while a conversation is open.
+  const voicePhase = cid ? voice.phase : 'idle';
+  const captureDenied = capture.error === CAPTURE_DENIED_TEXT;
   const orb = counterOrbState({
-    error: hasError,
-    capturing: capture.capturing,
-    processing: capture.state === 'starting' || capture.state === 'stopping' || capture.backlog > 0 || scripting || busy || uploading,
+    error: !!err || (!!capture.error && !captureDenied),
+    permissionDenied: voicePhase === 'denied' || captureDenied,
+    // server live capture: 'starting' covers both the permission prompt and opening the server stream, which the
+    // session does not distinguish, so it stays "processing" (the browser speech line reports requesting separately)
+    processing: capture.state === 'starting' || capture.state === 'stopping' || capture.backlog > 0 || scripting || busy || uploading || lineBusy,
+    requestingPermission: voicePhase === 'requesting',
+    capturing: capture.capturing || voicePhase === 'listening',
+    paused: voicePhase === 'paused',
+    understanding,
+    outcome,
     pendingDecisions: pending,
     serverPendingJobs: capture.serverPending,
   });
-  const orbText = ORB_TEXT[orb];
+  // Live loudness for the orb, read in the orb's own animation frame (no page re-render per frame): the browser speech
+  // meter while that microphone is listening, else the server live-capture level (no second microphone is opened).
+  const captureLevel = useRef(0);
+  captureLevel.current = capture.capturing ? capture.level : 0;
+  const readCaptureLevel = useCallback(() => captureLevel.current, []);
+  const levelSource = voicePhase === 'listening' && voice.levelSource ? voice.levelSource : capture.capturing ? readCaptureLevel : undefined;
 
   return (
     <div className="space-y-6">
       <PageTitle title="Counter" sub="Speak the deal. Kaira proposes the sale with evidence. You approve it. Then stock and revenue change." />
 
-      <Card className="flex flex-col items-center gap-3 py-5 text-center">
-        <Orb state={orb} level={capture.capturing ? capture.level : 0} size={120} />
-        <p className="text-sm text-fog-300" role="status">{orbText}</p>
+      <Card className="flex flex-col items-center gap-2 py-4 text-center">
+        <div className="w-[160px] max-w-full sm:w-[200px]">
+          <Orb state={orb} levelSource={levelSource} size={200} showStatus statusText={ORB_STATUS_TEXT[orb]} />
+        </div>
         {capture.reconnecting && <p className="text-xs text-amberx">Connection lost, retrying. Audio is held briefly and re-sent.</p>}
         {pending > 0 && <Link href={`/b/${id}/decisions`} className="text-sm text-amberx underline-offset-4 hover:underline">{pending} decision{pending === 1 ? '' : 's'} waiting for you</Link>}
         {pending > 0 && !capture.capturing && (
@@ -255,7 +314,7 @@ export default function Counter() {
       {cid && (
         <Card>
           <h2 className="mb-3 text-sm text-fog-300">Speak a line</h2>
-          <VoiceLine biz={id} cid={cid} onSent={() => void refresh()} disabledHint="Start a counter conversation first" />
+          <VoiceLine biz={id} cid={cid} onSent={() => { resetOutcome(); void refresh(); }} onVoiceState={setVoice} onBusy={setLineBusy} disabledHint="Start a counter conversation first" />
         </Card>
       )}
 
