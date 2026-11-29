@@ -2,12 +2,93 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
-html, body { background: #0b0d12; color: #e9ecf3; }
-body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px; border-radius: 6px; }
+/* Kaira design system (docs/hackathon/ui-review/DESIGN_SYSTEM.md).
+   Surface levels, from back to front:
+     0  app background   ambient light on deep ink (fixed, never animated)
+     1  .k-nav          navigation glass (sidebar / mobile bar)
+     2  .k-panel        primary workspace panels (the default Card)
+     2b .k-inset        flat sub-areas INSIDE a panel (no blur: glass is never stacked on glass)
+     3  .k-float        floating controls (voice stage, sticky actions)
+     4  .k-pop          popovers and menus
+   Opaque fallbacks apply where backdrop-filter is unsupported. */
+
+:root {
+  color-scheme: dark;
+  --k-bg: #070a10;
+  --k-hair: rgba(255, 255, 255, 0.07);
+  --k-hair-strong: rgba(255, 255, 255, 0.12);
+  --k-panel: rgba(17, 22, 32, 0.62);
+  --k-float: rgba(20, 26, 38, 0.72);
+  --k-pop: rgba(15, 19, 28, 0.92);
+  --k-nav: rgba(10, 13, 20, 0.66);
+  --k-blur: 14px;
+  --k-dur: 180ms;
+  --k-ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+html, body { background: var(--k-bg); color: #edf0f6; }
+body {
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* ambient light: a cool key light from the top-left and a faint warm fill bottom-right; fixed, so it costs nothing */
+  background-image:
+    radial-gradient(1100px 620px at 12% -8%, rgba(96, 132, 214, 0.16), transparent 62%),
+    radial-gradient(900px 560px at 108% 112%, rgba(214, 160, 82, 0.07), transparent 60%),
+    linear-gradient(180deg, #080b12 0%, #06080d 100%);
+  background-attachment: fixed;
+}
+::selection { background: rgba(130, 167, 255, 0.32); }
+:focus-visible { outline: 2px solid #82a7ff; outline-offset: 2px; border-radius: 8px; }
+
+@layer components {
+  .k-nav {
+    background: var(--k-nav);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .k-panel {
+    background: var(--k-panel);
+    border: 1px solid var(--k-hair);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.045), 0 1px 2px rgba(0,0,0,0.35), 0 14px 36px -18px rgba(0,0,0,0.55);
+    -webkit-backdrop-filter: blur(var(--k-blur)) saturate(130%);
+    backdrop-filter: blur(var(--k-blur)) saturate(130%);
+  }
+  .k-float {
+    background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0) 42%), var(--k-float);
+    border: 1px solid var(--k-hair-strong);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 2px 6px rgba(0,0,0,0.35), 0 24px 48px -20px rgba(0,0,0,0.6);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+  }
+  .k-pop {
+    background: var(--k-pop);
+    border: 1px solid var(--k-hair-strong);
+    border-radius: 14px;
+    box-shadow: 0 18px 50px -12px rgba(0,0,0,0.7);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
+  }
+  .k-inset { background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.05); border-radius: 10px; }
+  .k-rows > * + * { border-top: 1px solid var(--k-hair); }
+  .k-label { font-size: 0.6875rem; line-height: 1rem; letter-spacing: 0.06em; text-transform: uppercase; color: #7c8498; font-weight: 500; }
+  .k-num { font-variant-numeric: tabular-nums; }
+  .k-trans { transition: background-color var(--k-dur) var(--k-ease), border-color var(--k-dur) var(--k-ease), color var(--k-dur) var(--k-ease), box-shadow var(--k-dur) var(--k-ease), transform var(--k-dur) var(--k-ease), opacity var(--k-dur) var(--k-ease); }
+  .k-enter { animation: k-enter 260ms var(--k-ease) both; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .k-nav { background: #0b0f16; }
+  .k-panel { background: #10151f; }
+  .k-float { background: #141a26; }
+  .k-pop { background: #111620; }
+}
+
+@keyframes k-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-soft { 0%,100% { opacity: .45 } 50% { opacity: .9 } }
+.skeleton { background: rgba(255,255,255,0.05); border-radius: 10px; animation: pulse-soft 1.6s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-@keyframes pulse-soft { 0%,100% { opacity: .5 } 50% { opacity: 1 } }
-.skeleton { background: #161a23; border-radius: 8px; animation: pulse-soft 1.6s ease-in-out infinite; }
