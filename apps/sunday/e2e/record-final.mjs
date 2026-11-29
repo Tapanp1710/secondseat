@@ -139,7 +139,7 @@ if (MODE === 'main') {
     await p.getByText('Negotiations: what Kaira understood').scrollIntoViewIfNeeded(); await wait(3000);
     await p.getByRole('button', { name: 'End conversation' }).click(); await wait(2500);
   });
-  await ch('W08', 'Decisions: clarify, defer, reject, history', 36, async () => {
+  await ch('W08', 'Decisions: clarify, defer, reject, history', 30, async () => {
     await nav('Decisions'); await p.waitForURL(/decisions/); await wait(2500);
     const art = p.getByRole('article').first();
     await art.scrollIntoViewIfNeeded(); await wait(2500);
@@ -147,7 +147,7 @@ if (MODE === 'main') {
     if (await clar.count()) { await clar.click(); await wait(800); const t = art.getByRole('textbox').first(); await t.fill('Did the customer agree on 2 kg of onions?'); await wait(600); await art.getByRole('button', { name: 'Send' }).click(); await wait(2000); }
     await smoothScroll(600); await wait(2500);
   });
-  await ch('W09', 'Inventory, stock history, restock', 34, async () => {
+  await ch('W09', 'Inventory, stock history, restock', 30, async () => {
     await nav('Inventory'); await p.waitForURL(/inventory/); await wait(2500);
     const row = p.getByText('Potatoes', { exact: true }).first(); await row.scrollIntoViewIfNeeded(); await row.click().catch(() => {}); await wait(3000);
     await smoothScroll(700); await wait(2500); await smoothScroll(-700);
@@ -156,10 +156,10 @@ if (MODE === 'main') {
     await nav('Orders'); await p.waitForURL(/orders/); await wait(2000);
     await p.getByRole('listitem').filter({ hasText: '₹152' }).first().getByRole('button').first().click().catch(() => {}); await wait(4000);
   });
-  await ch('W11', 'Operations: reorder and owner-approved actions', 34, async () => {
+  await ch('W11', 'Operations: reorder and owner-approved actions', 28, async () => {
     await nav('Operations'); await p.waitForURL(/operations/); await wait(2500); await smoothScroll(600); await wait(3000); await smoothScroll(600); await wait(2500);
   });
-  await ch('W12', 'Ask Kaira: grounded answers', 60, async () => {
+  await ch('W12', 'Ask Kaira: grounded answers', 45, async () => {
     await nav('Ask'); await p.waitForURL(/ask/); await wait(1500);
     for (const q of ['How much did I sell today?', 'aloo ka stock kitna hai?', 'ఏ సరుకులు తక్కువగా ఉన్నాయి?', 'What should I reorder?', 'How did sales change this week?']) await ask(q);
   });
@@ -173,8 +173,12 @@ if (MODE === 'main') {
     const bell = p.getByRole('button', { name: /notification/i }).first(); if (await bell.count()) { await bell.click(); await wait(3500); await p.keyboard.press('Escape'); }
   });
   await ch('W17', 'WovenWhale: meetings', 30, async () => {
-    await p.goto(BASE + '/select'); await wait(1500);
-    await p.getByText('WovenWhale').first().click().catch(() => {}); await p.waitForURL(/\/b\/wovenwhale/).catch(() => {});
+    // the kirana owner is not a member of WovenWhale: sign in as the demo founder (owner of both synthetic businesses)
+    await p.getByRole('button', { name: /Sign out/ }).first().click().catch(() => {}); await wait(1200);
+    await p.goto(BASE + '/login'); await wait(800);
+    await p.getByLabel('Email').fill('founder@demo.sunday.app'); await p.getByLabel('Password').fill(PASSWORD);
+    await p.getByRole('button', { name: 'Continue' }).click(); await p.waitForURL(/\/select$/, { timeout: 15000 }); await wait(1200);
+    await p.getByText('WovenWhale').first().click(); await p.waitForURL(/\/b\/wovenwhale/, { timeout: 15000 });
     await p.goto(BASE + '/b/wovenwhale/meetings'); await wait(3000); await smoothScroll(600); await wait(3000);
   });
   await ch('W18', 'Closing', 12, async () => { await p.goto(BASE + '/b/kirana/dashboard'); await wait(4000); await p.goto(BASE + '/'); await wait(3000); });
