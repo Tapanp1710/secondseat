@@ -1,0 +1,133 @@
+{
+  "mode": "walkthrough",
+  "video": "E:\\kaira-video-raw\\walk\\page@f47e125afbdff337c697ac65b79146e6.webm",
+  "total_ms": 472308,
+  "scenes": [
+    {
+      "id": "W01",
+      "title": "Landing and sign-in",
+      "start_ms": 787,
+      "target_s": 22,
+      "end_ms": 22794
+    },
+    {
+      "id": "W02",
+      "title": "Dashboard",
+      "start_ms": 22794,
+      "target_s": 26,
+      "end_ms": 48797
+    },
+    {
+      "id": "W03",
+      "title": "Counter: consent and voice controls",
+      "start_ms": 48797,
+      "target_s": 30,
+      "end_ms": 78805
+    },
+    {
+      "id": "W04",
+      "title": "Correction, counteroffer, agreement",
+      "start_ms": 78805,
+      "target_s": 30,
+      "end_ms": 108809
+    },
+    {
+      "id": "W05",
+      "title": "Proposed sale with evidence",
+      "start_ms": 108809,
+      "target_s": 26,
+      "end_ms": 134813
+    },
+    {
+      "id": "W06",
+      "title": "Owner approval, stock and revenue",
+      "start_ms": 134813,
+      "target_s": 26,
+      "end_ms": 160824
+    },
+    {
+      "id": "W07",
+      "title": "Sample replay (a written sample, not live)",
+      "start_ms": 160824,
+      "target_s": 30,
+      "end_ms": 190826
+    },
+    {
+      "id": "W08",
+      "title": "Decisions: clarify, defer, reject, history",
+      "start_ms": 190826,
+      "target_s": 30,
+      "end_ms": 220830
+    },
+    {
+      "id": "W09",
+      "title": "Inventory, stock history, restock",
+      "start_ms": 220830,
+      "target_s": 30,
+      "end_ms": 250843
+    },
+    {
+      "id": "W10",
+      "title": "Orders and traceability",
+      "start_ms": 250843,
+      "target_s": 24,
+      "end_ms": 274854
+    },
+    {
+      "id": "W11",
+      "title": "Operations: reorder and owner-approved actions",
+      "start_ms": 274854,
+      "target_s": 28,
+      "end_ms": 302859
+    },
+    {
+      "id": "W12",
+      "title": "Ask Kaira: grounded answers",
+      "start_ms": 302859,
+      "target_s": 45,
+      "end_ms": 347861
+    },
+    {
+      "id": "W13",
+      "title": "Ask Kaira only reads: change refused; briefing",
+      "start_ms": 347861,
+      "target_s": 26,
+      "end_ms": 373878
+    },
+    {
+      "id": "W14",
+      "title": "Memory",
+      "start_ms": 373878,
+      "target_s": 22,
+      "end_ms": 395894
+    },
+    {
+      "id": "W15",
+      "title": "Store (storefront orders)",
+      "start_ms": 395894,
+      "target_s": 20,
+      "end_ms": 415897
+    },
+    {
+      "id": "W16",
+      "title": "Notifications",
+      "start_ms": 415897,
+      "target_s": 14,
+      "end_ms": 429904
+    },
+    {
+      "id": "W17",
+      "title": "WovenWhale: meetings",
+      "start_ms": 429905,
+      "target_s": 30,
+      "end_ms": 459910
+    },
+    {
+      "id": "W18",
+      "title": "Closing",
+      "start_ms": 459910,
+      "target_s": 12,
+      "end_ms": 471925
+    }
+  ]
+}

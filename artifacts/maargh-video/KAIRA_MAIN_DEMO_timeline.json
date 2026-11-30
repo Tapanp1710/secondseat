@@ -1,70 +1,70 @@
 {
   "mode": "main",
-  "video": "E:\\kaira-video-raw\\main\\page@c7082db2e6b81b1365886288f8343278.webm",
-  "total_ms": 166365,
+  "video": "E:\\kaira-video-raw\\main-orb\\page@02453c318b0c53a56ac313d54e73d6cb.webm",
+  "total_ms": 173789,
   "scenes": [
     {
       "id": "S1",
       "title": "The problem",
-      "start_ms": 932,
-      "target_s": 16,
-      "end_ms": 16942
+      "start_ms": 1200,
+      "target_s": 18,
+      "end_ms": 21721
     },
     {
       "id": "S2",
       "title": "Voice-first counter",
-      "start_ms": 16942,
+      "start_ms": 21721,
       "target_s": 18,
-      "end_ms": 34946
+      "end_ms": 39725
     },
     {
       "id": "S3",
       "title": "Negotiation intelligence",
-      "start_ms": 34946,
+      "start_ms": 39725,
       "target_s": 22,
-      "end_ms": 56960
+      "end_ms": 61739
     },
     {
       "id": "S4",
       "title": "Sale and inventory",
-      "start_ms": 56960,
+      "start_ms": 61739,
       "target_s": 22,
-      "end_ms": 78975
+      "end_ms": 83751
     },
     {
       "id": "S5",
       "title": "Traceable records",
-      "start_ms": 78975,
+      "start_ms": 83751,
       "target_s": 18,
-      "end_ms": 96987
+      "end_ms": 101754
     },
     {
       "id": "S6",
       "title": "Operations and alerts",
-      "start_ms": 96987,
+      "start_ms": 101754,
       "target_s": 14,
-      "end_ms": 111000
+      "end_ms": 115761
     },
     {
       "id": "S7",
       "title": "Ask Kaira",
-      "start_ms": 111000,
+      "start_ms": 115761,
       "target_s": 25,
-      "end_ms": 136016
+      "end_ms": 140767
     },
     {
       "id": "S8",
       "title": "Trust and control",
-      "start_ms": 136016,
+      "start_ms": 140767,
       "target_s": 18,
-      "end_ms": 154019
+      "end_ms": 158772
     },
     {
       "id": "S9",
       "title": "Closing",
-      "start_ms": 154019,
-      "target_s": 12,
-      "end_ms": 166022
+      "start_ms": 158772,
+      "target_s": 14,
+      "end_ms": 172786
     }
   ]
 }

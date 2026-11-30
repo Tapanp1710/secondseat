@@ -56,8 +56,12 @@ async function signIn() {
   await p.waitForURL(/\/select$/);
   await wait(900);
   await p.getByText('Sharma Kirana Store').first().click();
-  await p.waitForURL(/\/b\/kirana/);
+  await p.waitForURL(/\/b\/kirana\/kaira/); // the business home is Kaira's own page: the large orb
 }
+/** Leave the orb page through the navigation, so the large orb visibly shrinks into its dock. */
+async function shrinkTo(label, re) { await nav(label); await p.waitForURL(re); }
+/** Open the orb page from the dock, so the small orb visibly grows back. */
+async function growOrb() { await p.getByTestId('orb-dock').click(); await p.waitForURL(/\/kaira$/); }
 async function counterHaggle({ lines = LINES, pause = 0 } = {}) {
   await p.getByRole('checkbox').first().check(); await wait(500);
   await p.getByRole('button', { name: 'Start counter conversation' }).click();
@@ -77,10 +81,10 @@ async function confirmPotatoes() {
 await p.goto(BASE + '/'); await wait(600);
 
 if (MODE === 'main') {
-  await scene('S1', 'The problem', 16, async () => {
+  await scene('S1', 'The problem', 18, async () => {
     await wait(4500);
-    await signIn();
-    await p.goto(BASE + '/b/kirana/dashboard'); await wait(1200); await smoothScroll(500); await wait(800); await smoothScroll(-500);
+    await signIn(); await wait(2600);
+    await shrinkTo('Dashboard', /dashboard/); await wait(1600); await smoothScroll(500); await wait(800); await smoothScroll(-500);
   });
   await scene('S2', 'Voice-first counter', 18, async () => {
     await nav('Counter'); await p.waitForURL(/counter/); await wait(1500);
@@ -117,14 +121,15 @@ if (MODE === 'main') {
     await ask('set the aloo price to 30');
     await nav('Decisions'); await p.waitForURL(/decisions/); await wait(1500); await smoothScroll(400);
   });
-  await scene('S9', 'Closing', 12, async () => {
-    await nav('Dashboard'); await p.waitForURL(/dashboard/); await wait(4000);
+  await scene('S9', 'Closing', 14, async () => {
+    await nav('Dashboard'); await p.waitForURL(/dashboard/); await wait(2500);
+    await growOrb(); await wait(4500);
     await p.goto(BASE + '/'); await wait(3000);
   });
 } else {
   const ch = (id, title, s, body) => scene(id, title, s, body);
-  await ch('W01', 'Landing and sign-in', 22, async () => { await wait(5000); await signIn(); });
-  await ch('W02', 'Dashboard', 26, async () => { await p.goto(BASE + '/b/kirana/dashboard'); await wait(2500); await smoothScroll(700); await wait(2500); await smoothScroll(700); await wait(2000); await smoothScroll(-1400); });
+  await ch('W01', 'Landing and sign-in', 22, async () => { await wait(5000); await signIn(); await wait(4000); });
+  await ch('W02', 'Dashboard', 26, async () => { await shrinkTo('Dashboard', /dashboard/); await wait(2500); await smoothScroll(700); await wait(2500); await smoothScroll(700); await wait(2000); await smoothScroll(-1400); });
   await ch('W03', 'Counter: consent and voice controls', 30, async () => { await nav('Counter'); await p.waitForURL(/counter/); await wait(2500); await counterHaggle({ lines: LINES.slice(0, 2), pause: 2500 }); });
   await ch('W04', 'Correction, counteroffer, agreement', 30, async () => { for (const l of LINES.slice(2)) await addLine(l); await p.getByText('Negotiations: what Kaira understood').scrollIntoViewIfNeeded(); await wait(5000); });
   await ch('W05', 'Proposed sale with evidence', 26, async () => { await p.getByRole('button', { name: 'End conversation' }).click(); await wait(2500); await p.getByTestId('counter-decision').filter({ hasText: 'Potatoes' }).first().scrollIntoViewIfNeeded(); await wait(4000); });
@@ -181,7 +186,7 @@ if (MODE === 'main') {
     await p.getByText('WovenWhale').first().click(); await p.waitForURL(/\/b\/wovenwhale/, { timeout: 15000 });
     await p.goto(BASE + '/b/wovenwhale/meetings'); await wait(3000); await smoothScroll(600); await wait(3000);
   });
-  await ch('W18', 'Closing', 12, async () => { await p.goto(BASE + '/b/kirana/dashboard'); await wait(4000); await p.goto(BASE + '/'); await wait(3000); });
+  await ch('W18', 'Closing', 14, async () => { await p.goto(BASE + '/b/kirana/dashboard'); await wait(2500); await growOrb(); await wait(4500); await p.goto(BASE + '/'); await wait(3000); });
 }
 
 const video = p.video();

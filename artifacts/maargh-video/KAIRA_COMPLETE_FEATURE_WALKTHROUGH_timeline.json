@@ -1,133 +1,133 @@
 {
   "mode": "walkthrough",
-  "video": "E:\\kaira-video-raw\\walk\\page@f47e125afbdff337c697ac65b79146e6.webm",
-  "total_ms": 472308,
+  "video": "E:\\kaira-video-raw\\walk-orb\\page@a404202ac7e5a7b5b7a41d0b38f10afe.webm",
+  "total_ms": 475145,
   "scenes": [
     {
       "id": "W01",
       "title": "Landing and sign-in",
-      "start_ms": 787,
+      "start_ms": 1167,
       "target_s": 22,
-      "end_ms": 22794
+      "end_ms": 23185
     },
     {
       "id": "W02",
       "title": "Dashboard",
-      "start_ms": 22794,
+      "start_ms": 23185,
       "target_s": 26,
-      "end_ms": 48797
+      "end_ms": 49201
     },
     {
       "id": "W03",
       "title": "Counter: consent and voice controls",
-      "start_ms": 48797,
+      "start_ms": 49201,
       "target_s": 30,
-      "end_ms": 78805
+      "end_ms": 79211
     },
     {
       "id": "W04",
       "title": "Correction, counteroffer, agreement",
-      "start_ms": 78805,
+      "start_ms": 79211,
       "target_s": 30,
-      "end_ms": 108809
+      "end_ms": 109214
     },
     {
       "id": "W05",
       "title": "Proposed sale with evidence",
-      "start_ms": 108809,
+      "start_ms": 109214,
       "target_s": 26,
-      "end_ms": 134813
+      "end_ms": 135222
     },
     {
       "id": "W06",
       "title": "Owner approval, stock and revenue",
-      "start_ms": 134813,
+      "start_ms": 135222,
       "target_s": 26,
-      "end_ms": 160824
+      "end_ms": 161229
     },
     {
       "id": "W07",
       "title": "Sample replay (a written sample, not live)",
-      "start_ms": 160824,
+      "start_ms": 161229,
       "target_s": 30,
-      "end_ms": 190826
+      "end_ms": 191245
     },
     {
       "id": "W08",
       "title": "Decisions: clarify, defer, reject, history",
-      "start_ms": 190826,
+      "start_ms": 191245,
       "target_s": 30,
-      "end_ms": 220830
+      "end_ms": 221254
     },
     {
       "id": "W09",
       "title": "Inventory, stock history, restock",
-      "start_ms": 220830,
+      "start_ms": 221254,
       "target_s": 30,
-      "end_ms": 250843
+      "end_ms": 251264
     },
     {
       "id": "W10",
       "title": "Orders and traceability",
-      "start_ms": 250843,
+      "start_ms": 251264,
       "target_s": 24,
-      "end_ms": 274854
+      "end_ms": 275271
     },
     {
       "id": "W11",
       "title": "Operations: reorder and owner-approved actions",
-      "start_ms": 274854,
+      "start_ms": 275271,
       "target_s": 28,
-      "end_ms": 302859
+      "end_ms": 303282
     },
     {
       "id": "W12",
       "title": "Ask Kaira: grounded answers",
-      "start_ms": 302859,
+      "start_ms": 303282,
       "target_s": 45,
-      "end_ms": 347861
+      "end_ms": 348286
     },
     {
       "id": "W13",
       "title": "Ask Kaira only reads: change refused; briefing",
-      "start_ms": 347861,
+      "start_ms": 348287,
       "target_s": 26,
-      "end_ms": 373878
+      "end_ms": 374303
     },
     {
       "id": "W14",
       "title": "Memory",
-      "start_ms": 373878,
+      "start_ms": 374303,
       "target_s": 22,
-      "end_ms": 395894
+      "end_ms": 396306
     },
     {
       "id": "W15",
       "title": "Store (storefront orders)",
-      "start_ms": 395894,
+      "start_ms": 396306,
       "target_s": 20,
-      "end_ms": 415897
+      "end_ms": 416312
     },
     {
       "id": "W16",
       "title": "Notifications",
-      "start_ms": 415897,
+      "start_ms": 416312,
       "target_s": 14,
-      "end_ms": 429904
+      "end_ms": 430329
     },
     {
       "id": "W17",
       "title": "WovenWhale: meetings",
-      "start_ms": 429905,
+      "start_ms": 430329,
       "target_s": 30,
-      "end_ms": 459910
+      "end_ms": 460336
     },
     {
       "id": "W18",
       "title": "Closing",
-      "start_ms": 459910,
-      "target_s": 12,
-      "end_ms": 471925
+      "start_ms": 460336,
+      "target_s": 14,
+      "end_ms": 474344
     }
   ]
 }

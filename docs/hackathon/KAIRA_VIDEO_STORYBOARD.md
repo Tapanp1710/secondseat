@@ -16,15 +16,15 @@ times: `artifacts/maargh-video/*_timeline.json`. Shots: KAIRA_SHOT_LIST.md.
 
 | Scene | Slot | Shows (real) |
 |---|---|---|
-| S1 The problem | 0:00–0:16 | Landing page with the orb; demo sign-in; dashboard |
-| S2 Voice-first counter | 0:16–0:34 | Counter, orb idle → reviewing; consent; Start; Telugu; two lines in the speech box; honesty label |
-| S3 Negotiation intelligence | 0:34–0:56 | Correction 3 → 4 kg, counteroffer 40 → 38, agreement; Negotiations panel; End conversation; proposed sale with evidence |
-| S4 Sale and inventory | 0:56–1:18 | Confirm → Yes; Business updated 55.5 → 51.5 kg, revenue; Inventory row and −4 kg movement |
-| S5 Traceable records | 1:18–1:36 | Orders: ₹152 counter order, confirmed from a decision; Decisions history |
-| S6 Operations and alerts | 1:36–1:50 | Operations: reorder suggestions and owner-approved actions |
-| S7 Ask Kaira | 1:50–2:15 | "How much did I sell today?", "aloo ka stock kitna hai?", the Telugu low-stock question, with computed evidence |
-| S8 Trust and control | 2:15–2:33 | "set the aloo price to 30" refused (Ask only reads); Decisions: confirmed once, applied as an order |
-| S9 Closing | 2:33–2:45 | Dashboard, then the landing page |
+| S1 The problem | 0:00–0:22 | Landing page; demo sign-in; Kaira's own page with the large orb; Dashboard in the navigation: the orb shrinks into its dock |
+| S2 Voice-first counter | 0:22–0:40 | Counter, orb idle → reviewing; consent; Start; Telugu; two lines in the speech box; honesty label |
+| S3 Negotiation intelligence | 0:40–1:02 | Correction 3 → 4 kg, counteroffer 40 → 38, agreement; Negotiations panel; End conversation; proposed sale with evidence |
+| S4 Sale and inventory | 1:02–1:24 | Confirm → Yes; Business updated 55.5 → 51.5 kg, revenue; Inventory row and −4 kg movement |
+| S5 Traceable records | 1:24–1:42 | Orders: ₹152 counter order, confirmed from a decision; Decisions history |
+| S6 Operations and alerts | 1:42–1:56 | Operations: reorder suggestions and owner-approved actions |
+| S7 Ask Kaira | 1:56–2:21 | "How much did I sell today?", "aloo ka stock kitna hai?", the Telugu low-stock question, with computed evidence |
+| S8 Trust and control | 2:21–2:39 | "set the aloo price to 30" refused (Ask only reads); Decisions: confirmed once, applied as an order |
+| S9 Closing | 2:39–2:54 | Dashboard; the docked orb is clicked and grows back into Kaira's page; then the landing page |
 
 ## Feature-to-video mapping
 
