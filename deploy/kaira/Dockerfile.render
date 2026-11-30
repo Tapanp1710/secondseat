@@ -36,7 +36,6 @@ COPY database/migrations database/migrations
 COPY scripts/migrate.py scripts/set_role_passwords.py scripts/scram_verifier.py scripts/seed_sunday.py \
      scripts/provision_demo_visitors.py scripts/retire_demo_visitors.py scripts/
 COPY deploy/kaira/setup.sh deploy/kaira/public.sh deploy/kaira/render_boot.py deploy/kaira/
-COPY database/local/00_supabase_shim.sql database/local/00_supabase_shim.sql
 COPY --from=web /web/package.json /app/web/package.json
 COPY --from=web /web/node_modules /app/web/node_modules
 COPY --from=web /web/.next /app/web/.next

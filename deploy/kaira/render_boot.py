@@ -20,6 +20,14 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import psycopg
 
 APP = Path("/app")
+# database/local/00_supabase_shim.sql (that folder is excluded from the Docker build context)
+SHIM = """
+create schema if not exists extensions;
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+end $$;
+"""
 
 
 def run(*args: str, env: dict | None = None) -> None:
@@ -38,7 +46,7 @@ def main() -> None:
 
     print("boot: shim", flush=True)
     with psycopg.connect(owner, autocommit=True) as conn:
-        conn.execute((APP / "database/local/00_supabase_shim.sql").read_text(encoding="utf-8"))
+        conn.execute(SHIM)
     print("boot: migrations", flush=True)
     run("scripts/migrate.py")
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".env") as f:
