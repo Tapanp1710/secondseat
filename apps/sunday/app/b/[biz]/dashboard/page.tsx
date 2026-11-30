@@ -162,7 +162,7 @@ export default function Dashboard() {
               )}
             </Section>
             <div className="border-t border-white/[0.07] pt-6">
-              <Section title="Top products" meta="last 7 days">
+              <Section title="Best sellers" meta="last 7 days">
                 {d.top_products.length === 0 ? <p className="text-sm text-fog-500">No sales yet.</p> : (
                   <ul className="k-rows">
                     {d.top_products.map((p, i) => {

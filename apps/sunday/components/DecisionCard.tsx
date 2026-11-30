@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { api, errorText, newKey, type Decision, type DecisionTerms } from '@/lib/api';
 import { describeSale, formatDateTime, formatMs, formatPaiseShort, formatQty, lineTotalPaise, parseQtyInput, parseRupeesInput } from '@/lib/format';
 import { editError, positivePaise } from '@/lib/decisionForm';
@@ -34,8 +34,10 @@ function Terms({ t, label, boxed = false }: { t: DecisionTerms; label: string; b
 }
 
 // `inline`: shown inside another page (the counter) as a <section>, so the Decisions page stays the one place with decision <article>s.
-export function DecisionCard({ d, biz, onChanged, review = false, inline = false }: { d: Decision; biz: string; onChanged: (d?: Decision) => void; review?: boolean; inline?: boolean }) {
+// `compact`: a one-line history row (title, applied order, date, status) that expands to the full record; for decided decisions only.
+export function DecisionCard({ d, biz, onChanged, review = false, inline = false, compact = false }: { d: Decision; biz: string; onChanged: (d?: Decision) => void; review?: boolean; inline?: boolean; compact?: boolean }) {
   const Root = inline ? 'section' : 'article';
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('none');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -82,6 +84,104 @@ export function DecisionCard({ d, biz, onChanged, review = false, inline = false
   const cancel = () => { setSnap(null); setMode('none'); };
   const conf = d.confidence !== null ? Math.round(d.confidence * 100) : null;
 
+  const uncertaintyEl = d.uncertainty.length > 0 && (
+    <ul className="mt-2 space-y-0.5 pl-3.5 text-xs text-amberx/90" aria-label="Why Kaira is unsure">
+      {d.uncertainty.map((u, i) => <li key={i} className="list-disc">{u}</li>)}
+    </ul>
+  );
+  const priceEl = d.price_history?.length > 0 && (
+    <section className="k-inset mt-3 px-3.5 py-3" aria-label="Price changes" data-testid="price-history">
+      <p className="k-label mb-1.5">Price changes</p>
+      <ol className="space-y-1.5 text-sm">
+        {d.price_history.map((c, i) => {
+          const said = byUtterance.get((c.action === 'revision_accepted' ? c.accepted_utterance_id : c.utterance_id) ?? -1);
+          return (
+            <li key={i}>
+              <span className="text-fog-100">{priceChangeText(c, p.unit)}</span>
+              <span className="text-xs text-fog-500"> · {formatDateTime(c.at)}</span>
+              {said && <span className="block text-xs text-fog-500">Heard: &ldquo;{said.text}&rdquo;</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+  const clarEl = d.clarifications?.length > 0 && (
+    <section className="mt-3 rounded-k-sm border border-amberx/25 bg-amberx/[0.05] px-3.5 py-3" aria-label="Open questions about this sale">
+      <p className="mb-1.5 text-2xs font-medium uppercase tracking-[0.06em] text-amberx">Heard after the sale was recorded</p>
+      <ul className="space-y-1.5 text-sm">
+        {d.clarifications.map((c, i) => (
+          <li key={i}>{c.text ? <>&ldquo;{c.text}&rdquo; </> : null}<span className="text-xs text-fog-500">{formatDateTime(c.at)}</span>
+            <span className="block text-xs text-fog-300">{c.note ?? 'The price was revised after the sale was recorded; nothing was changed.'}</span></li>
+        ))}
+      </ul>
+    </section>
+  );
+  const evidenceEl = d.evidence.length > 0 && (
+    <div className="k-inset mt-3 px-3.5 py-3">
+      <p className="k-label mb-2">Evidence</p>
+      <ul className="space-y-1.5 border-l-2 border-white/10 pl-3 text-sm">
+        {d.evidence.map((e, i) => (
+          <li key={i} className="leading-snug">
+            <span className="mr-1.5 text-xs text-fog-500">{formatMs(e.start_ms) ? `${formatMs(e.start_ms)} · ` : ''}{e.speaker_role === 'unknown' ? 'unknown speaker (voice not confidently matched)' : e.speaker_role}</span>
+            <span className="text-fog-200">{e.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const staleEl = d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale{d.stale_reason ? `: ${d.stale_reason}` : ': stock or price changed since Kaira proposed this'}, so it was not recorded. Stock and revenue are unchanged.</p>;
+  const noteEl = d.note && d.status !== 'stale' && <p className="mt-2 text-sm text-fog-300">Note: {d.note}</p>;
+
+  if (compact) {
+    // History row: everything a glance needs on one line; the full record (evidence, reasons, price changes, audit trail) on demand.
+    const decidedAt = d.decided_at ?? d.created_at;
+    const detailId = `decision-${d.id}-detail`;
+    return (
+      <article className="px-3 py-2.5 sm:px-4" aria-label={describeSale(p)} data-agreement={d.agreement}>
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="min-w-0 flex-1 basis-60 text-sm font-medium leading-snug text-fog-100">
+            <button type="button" className="k-trans flex w-full items-start gap-1.5 rounded py-0.5 text-left hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-glow/40"
+              aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((o) => !o)}>
+              <ChevronRight size={14} aria-hidden className={`mt-[3px] shrink-0 text-fog-500 transition-transform ${open ? 'rotate-90' : ''}`} />
+              <span className="min-w-0 break-words">{describeSale(p)}</span>
+            </button>
+          </h3>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-5 text-xs text-fog-500 sm:pl-0">
+            {d.status === 'confirmed' && d.applied_order_id ? <span className="k-num text-okx/90">Applied as order {d.applied_order_id}</span> : null}
+            <time className="k-num" dateTime={decidedAt}>{formatDateTime(decidedAt)}</time>
+            <Badge tone={STATUS_TONE[d.status] ?? 'slate'}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
+          </div>
+        </header>
+        {open && (
+          <div id={detailId} className="pb-1.5 pl-5">
+            <p className="mt-1 text-xs text-fog-500">
+              Version {d.version} · proposed {formatDateTime(d.created_at)}
+              {conf !== null && <> · Kaira {conf}% sure</>}
+              {d.decided_by && <> · decided by {d.decided_by}</>}
+            </p>
+            {uncertaintyEl}
+            {priceEl}
+            {clarEl}
+            {evidenceEl}
+            {staleEl}
+            {noteEl}
+            {d.history.length > 0 && (
+              <div className="mt-3">
+                <p className="k-label mb-1.5">History</p>
+                <ul className="space-y-1 border-l border-white/10 pl-3 text-xs text-fog-300">
+                  {d.history.map((h, i) => (
+                    <li key={i}>{historyText(h)}{h.actor ? ` · ${h.actor}` : ''}{h.at ? ` · ${formatDateTime(h.at)}` : ''}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  }
+
   return (
     <Root className={`k-panel p-4 sm:p-5 ${d.status === 'confirmed' ? 'border-okx/25' : ''}`} aria-label={describeSale(p)} data-agreement={d.agreement} data-testid={inline ? 'counter-decision' : undefined}>
       <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
@@ -102,55 +202,10 @@ export function DecisionCard({ d, biz, onChanged, review = false, inline = false
       {review && <Terms t={p} label="Exactly what will be recorded" boxed />}
       {d.status === 'deferred' && <p className="mt-3 text-sm text-fog-300">Kept for later, inventory unchanged. Nothing is recorded until you confirm.</p>}
       {active && d.question && <p className="mt-3 border-l-2 border-amberx/50 pl-3 text-[0.9375rem] leading-snug text-fog-100">{d.question}</p>}
-      {d.uncertainty.length > 0 && (
-        <ul className="mt-2 space-y-0.5 pl-3.5 text-xs text-amberx/90" aria-label="Why Kaira is unsure">
-          {d.uncertainty.map((u, i) => <li key={i} className="list-disc">{u}</li>)}
-        </ul>
-      )}
-
-      {d.price_history?.length > 0 && (
-        <section className="k-inset mt-3 px-3.5 py-3" aria-label="Price changes" data-testid="price-history">
-          <p className="k-label mb-1.5">Price changes</p>
-          <ol className="space-y-1.5 text-sm">
-            {d.price_history.map((c, i) => {
-              const said = byUtterance.get((c.action === 'revision_accepted' ? c.accepted_utterance_id : c.utterance_id) ?? -1);
-              return (
-                <li key={i}>
-                  <span className="text-fog-100">{priceChangeText(c, p.unit)}</span>
-                  <span className="text-xs text-fog-500"> · {formatDateTime(c.at)}</span>
-                  {said && <span className="block text-xs text-fog-500">Heard: &ldquo;{said.text}&rdquo;</span>}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      )}
-
-      {d.clarifications?.length > 0 && (
-        <section className="mt-3 rounded-k-sm border border-amberx/25 bg-amberx/[0.05] px-3.5 py-3" aria-label="Open questions about this sale">
-          <p className="mb-1.5 text-2xs font-medium uppercase tracking-[0.06em] text-amberx">Heard after the sale was recorded</p>
-          <ul className="space-y-1.5 text-sm">
-            {d.clarifications.map((c, i) => (
-              <li key={i}>{c.text ? <>&ldquo;{c.text}&rdquo; </> : null}<span className="text-xs text-fog-500">{formatDateTime(c.at)}</span>
-                <span className="block text-xs text-fog-300">{c.note ?? 'The price was revised after the sale was recorded; nothing was changed.'}</span></li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {d.evidence.length > 0 && (
-        <div className="k-inset mt-3 px-3.5 py-3">
-          <p className="k-label mb-2">Evidence</p>
-          <ul className="space-y-1.5 border-l-2 border-white/10 pl-3 text-sm">
-            {d.evidence.map((e, i) => (
-              <li key={i} className="leading-snug">
-                <span className="mr-1.5 text-xs text-fog-500">{formatMs(e.start_ms) ? `${formatMs(e.start_ms)} · ` : ''}{e.speaker_role === 'unknown' ? 'unknown speaker (voice not confidently matched)' : e.speaker_role}</span>
-                <span className="text-fog-200">{e.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {uncertaintyEl}
+      {priceEl}
+      {clarEl}
+      {evidenceEl}
 
       {d.status === 'confirmed' && (
         <p className="mt-3 flex items-center gap-2 rounded-k-sm border border-okx/25 bg-okx/[0.07] px-3 py-2 text-sm text-okx">
@@ -158,8 +213,8 @@ export function DecisionCard({ d, biz, onChanged, review = false, inline = false
           <span>Applied{d.applied_order_id ? ` as order ${d.applied_order_id}` : ''}{d.decided_by ? ` by ${d.decided_by}` : ''}.</span>
         </p>
       )}
-      {d.status === 'stale' && <p className="mt-3 text-sm text-redx">Stale{d.stale_reason ? `: ${d.stale_reason}` : ': stock or price changed since Kaira proposed this'}, so it was not recorded. Stock and revenue are unchanged.</p>}
-      {d.note && d.status !== 'stale' && <p className="mt-2 text-sm text-fog-300">Note: {d.note}</p>}
+      {staleEl}
+      {noteEl}
 
       {active && mode === 'none' && (
         <div className="mt-4 flex flex-wrap items-center gap-2">

@@ -8,6 +8,7 @@ import {
   signedRupees, stampText,
 } from '@/lib/display';
 import { normalizeAnalytics, rowFacts, rowLabel, type Evidence, type NormSection } from '@/lib/sunday';
+import { groupBottlenecks, groupPriceAnomalies, groupUnavailable } from '@/lib/analyticsGroups';
 
 // ---------- shared presentational pieces (also used by the dashboard and Ask) ----------
 
@@ -139,18 +140,54 @@ const unitShort = (u: unknown) => (u === 'piece' ? 'pc' : str(u));
 type Note = { title: string; rule?: string; evidence?: Evidence[] };
 const BN_KINDS: [string, string][] = [['ageing', 'Ageing'], ['expired', 'Expired'], ['deferred_repeatedly', 'Deferred repeatedly'], ['needs_clarification', 'Needs clarification'], ['stale_last_30_days', 'Marked stale (30 days)']];
 
+const TABS = [
+  ['overview', 'Overview'], ['sales', 'Sales'], ['products', 'Products'], ['demand', 'Demand'],
+  ['prices', 'Negotiations & prices'], ['stock', 'Stock & requests'], ['bottlenecks', 'Bottlenecks'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+const rangeText = (r: { min: number; max: number } | null, f: (v: number) => string | null) =>
+  !r ? '—' : r.min === r.max ? (f(r.min) ?? '—') : `${f(r.min) ?? '—'} to ${f(r.max) ?? '—'}`;
+const times = (c: number) => (c > 1 ? <span className="k-num ml-1.5 text-xs font-normal text-fog-500">× {c}</span> : null);
+
+function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  const move = (e: React.KeyboardEvent, i: number) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = TABS[(i + d + TABS.length) % TABS.length][0];
+    setTab(next);
+    document.getElementById(`an-tab-${next}`)?.focus();
+  };
+  return (
+    // scrolls inside the card on phones rather than widening the page
+    <div role="tablist" aria-label="Analytics sections" className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-white/[0.07] px-1 [scrollbar-width:none]">
+      {TABS.map(([k, label], i) => (
+        <button key={k} id={`an-tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls="an-panel" tabIndex={tab === k ? 0 : -1}
+          onClick={() => setTab(k)} onKeyDown={(e) => move(e, i)}
+          className={`k-trans -mb-px shrink-0 whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-1 text-xs ${tab === k ? 'border-glow font-medium text-fog-100' : 'border-transparent text-fog-500 hover:text-fog-200'}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function KairaAnalytics({ raw, days }: { raw: Row; days: number }) {
+  const [tab, setTab] = useState<Tab>('overview');
   const [allProducts, setAllProducts] = useState(false);
-  const sm = obj(raw.summary), st = obj(raw.sales_trend), pp = obj(raw.product_performance), so = obj(raw.stock_outs);
+  const st = obj(raw.sales_trend), pp = obj(raw.product_performance), so = obj(raw.stock_outs);
   const pr = obj(raw.pricing), dp = obj(raw.demand_patterns), np = obj(raw.negotiation_patterns), bn = obj(raw.bottlenecks);
   const hc = obj(raw.historical_comparison), ur = obj(so.unavailable_requests);
   const tw = obj(st.this_week), lw = obj(st.last_week), cur = obj(hc.current), prev = obj(hc.previous);
-  const headline = Array.isArray(sm.headline) ? sm.headline.filter((x): x is string => typeof x === 'string') : typeof sm.headline === 'string' ? [sm.headline] : [];
-  const daily = arr(st.daily), drivers = arr(st.drivers), best = arr(pp.best_sellers), slow = arr(pp.slow_moving), items = arr(pp.items);
+  const daily = arr(st.daily), drivers = arr(st.drivers), items = arr(pp.items);
   const outNow = arr(so.currently_out_of_stock), outLedger = arr(so.ledger_stock_outs), reqBy = arr(ur.by_product), reqUnknown = arr(ur.unidentified);
-  const reorder = arr(raw.reorder), anomalies = arr(pr.anomalies), discounting = arr(pr.repeated_discounting);
+  const anomalies = arr(pr.anomalies), discounting = arr(pr.repeated_discounting);
   const weekday = arr(dp.by_weekday), byHour = arr(dp.by_hour), negByProduct = arr(np.by_product), outcomes = obj(np.outcomes);
   const bnRows = BN_KINDS.flatMap(([k, label]) => arr(bn[k]).map((r) => ({ r, label })));
+  const priceGroups = groupPriceAnomalies(anomalies), stuck = groupBottlenecks(bnRows);
+  const requests = groupUnavailable(reqBy, reqUnknown, ur.total_requests);
+  const requestTotal = typeof ur.total_requests === 'number' ? ur.total_requests : requests.reduce((a, g) => a + g.count, 0);
 
   // the API lists only hours that had completed orders; hours between the first and last of them had none
   const hourNums = byHour.map((h) => n(h.hour));
@@ -160,11 +197,9 @@ function KairaAnalytics({ raw, days }: { raw: Row; days: number }) {
   const notes: Note[] = [
     { title: 'Sales trend', rule: str(st.rule), evidence: drivers.length ? rowsEv(drivers) : toEv(st.evidence).slice(0, 6) },
     { title: 'Compared with the previous period', rule: str(hc.rule) },
-    { title: 'Best sellers', rule: str(best[0]?.rule), evidence: rowsEv(best) },
-    { title: 'Product performance', rule: str(pp.rule), evidence: rowsEv([...slow, ...items]) },
+    { title: 'Product performance', rule: str(pp.rule), evidence: rowsEv(items) },
     { title: 'Stock-outs', rule: str(so.rule), evidence: rowsEv([...outNow, ...outLedger]) },
     { title: 'Requested but not available', rule: str(reqBy[0]?.rule || reqUnknown[0]?.rule), evidence: rowsEv([...reqBy, ...reqUnknown]) },
-    { title: 'Reorder', rule: str(reorder[0]?.rule), evidence: rowsEv(reorder) },
     { title: 'Pricing anomalies', rule: str(pr.rule), evidence: rowsEv(anomalies) },
     { title: 'Repeated discounting', rule: str(discounting[0]?.rule), evidence: rowsEv(discounting) },
     { title: 'Demand patterns', rule: str(dp.rule) },
@@ -172,245 +207,213 @@ function KairaAnalytics({ raw, days }: { raw: Row; days: number }) {
     { title: 'Bottlenecks', rule: str(bn.rule), evidence: rowsEv(bnRows.map((b) => b.r)) },
   ].filter((x) => x.rule || x.evidence?.length);
 
+  const attention: [string, Tab][] = [
+    ...(anomalies.length ? [[`${plural(anomalies.length, 'sale')} priced away from list${priceGroups.length === 1 ? ` (${priceGroups[0].name})` : ''}`, 'prices'] as [string, Tab]] : []),
+    ...(discounting.length ? [[`${plural(discounting.length, 'product')} discounted repeatedly`, 'prices'] as [string, Tab]] : []),
+    ...(outNow.length ? [[`${plural(outNow.length, 'product')} out of stock`, 'stock'] as [string, Tab]] : []),
+    ...(requestTotal ? [[`${plural(requestTotal, 'request')} for items you did not have`, 'stock'] as [string, Tab]] : []),
+    ...(stuck.length ? [[`${plural(bnRows.length, 'stuck decision')}`, 'bottlenecks'] as [string, Tab]] : []),
+  ];
+
   const shown = allProducts ? items : items.slice(0, 8);
   const ord = (k: string) => n(outcomes[k]);
   const dense = daily.length > 8;
+  const stack = 'divide-y divide-white/[0.07] [&>*]:py-6 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0';
 
   return (
-    <div className="divide-y divide-white/[0.07] [&>*]:py-7 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
-      <Block title="Summary">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
-          <Figure label="Revenue" value={rupees(sm.revenue_paise)} />
-          <Figure label="Orders" value={num(sm.orders)} />
-          <Figure label="Open decisions" value={num(sm.open_decisions)} tone={n(sm.open_decisions) > 0 ? 'amber' : undefined} />
-          <Figure label="To reorder" value={num(sm.reorder_count)} />
-          <Figure label="Low stock" value={num(sm.low_stock_count)} hint="products" />
-        </dl>
-        {headline.length > 0 && (
-          <ul className="mt-5 space-y-1.5 text-sm text-fog-200">
-            {headline.map((h, i) => <li key={i} className="flex gap-2.5"><span aria-hidden className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-fog-500" /><span className="min-w-0">{h}</span></li>)}
-          </ul>
-        )}
-      </Block>
-
-      <Block title="Sales trend" meta="This week = the last 7 days, including today">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-          <Figure label="This week" value={rupees(tw.revenue_paise)} hint={typeof tw.orders === 'number' ? plural(tw.orders, 'order') : undefined} />
-          <Figure label="Last week" value={rupees(lw.revenue_paise)} hint={typeof lw.orders === 'number' ? plural(lw.orders, 'order') : undefined} />
-          <Figure label="Change vs last week" value={signedPct(st.change_pct) ?? '—'} hint={signedRupees(st.change_paise) ?? undefined} />
-          <Figure label="Days with sales" value={typeof st.days_with_sales_this_week === 'number' ? `${st.days_with_sales_this_week} of 7` : '—'} hint="this week" />
-        </dl>
-        {daily.length > 0 && (
-          <div className="mt-7">
-            <p className="mb-4 text-xs text-fog-500">Revenue by day, {dayParts(str(daily[0].day)).date} to {dayParts(str(daily[daily.length - 1].day)).date}</p>
-            <BarChart caption="Revenue by day" bars={daily.map((d) => {
-              const p = dayParts(str(d.day));
-              return { key: str(d.day), label: dense ? p.date.split(' ')[0] : p.date, sub: dense ? p.weekday.slice(0, 2) : p.weekday, value: n(d.revenue_paise), valueText: compactRupees(n(d.revenue_paise)), srText: `${p.full}: ${rupees(d.revenue_paise)} from ${plural(n(d.orders), 'order')}` };
-            })} />
-          </div>
-        )}
-        {drivers.length > 0 && (
-          <div className="mt-7">
-            <p className="mb-2 text-xs text-fog-500">Largest product changes, this week vs last week</p>
-            <DataTable caption="Largest product changes, this week vs last week" cols={[{ header: 'Product' }, { header: 'Last week', right: true }, { header: 'This week', right: true }, { header: 'Change', right: true }]}
-              rows={drivers.map((d, i) => ({ key: str(d.product_id) || i, cells: [str(d.name), rupees(d.last_week_paise), rupees(d.this_week_paise), signedRupees(d.change_paise) ?? '—'] }))} />
-          </div>
-        )}
-      </Block>
-
-      {Object.keys(cur).length > 0 && (
-        <Block title="Compared with the previous period" meta={`Last ${days} days vs the ${days} days before`}>
-          <DataTable caption="This period compared with the previous period" cols={[{ header: 'Measure' }, { header: `Last ${days} days`, right: true }, { header: `Previous ${days} days`, right: true }, { header: 'Change', right: true }]}
-            rows={[
-              { key: 'rev', cells: ['Revenue', rupees(cur.revenue_paise), rupees(prev.revenue_paise), changeCell(hc.revenue_change_pct)] },
-              { key: 'ord', cells: ['Orders', num(cur.orders), num(prev.orders), changeCell(hc.orders_change_pct)] },
-              { key: 'avg', cells: ['Average order', rupees(cur.avg_order_paise), rupees(prev.avg_order_paise), <Dim key="x">—</Dim>] },
-              { key: 'units', cells: ['Units sold (all units)', qty(cur.units_milli, ''), qty(prev.units_milli, ''), <Dim key="x">—</Dim>] },
-            ]} />
-        </Block>
-      )}
-
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Block title="Best sellers" meta="by revenue">
-          {best.length === 0 ? <Quiet>No sales in this window.</Quiet> : (
-            <DataTable caption="Best sellers" cols={[{ header: 'Product' }, { header: 'Sold', right: true }, { header: 'Orders', right: true }, { header: 'Revenue', right: true }]}
-              rows={best.map((p, i) => ({ key: str(p.product_id) || i, cells: [
-                <span key="n"><span className="k-num mr-2.5 text-fog-600">{i + 1}</span>{str(p.name)}</span>,
-                qty(p.sold_milli, p.unit), num(p.orders), rupees(p.revenue_paise),
-              ] }))} />
-          )}
-        </Block>
-        <Block title="Slow movers" meta="in stock, few or no sales">
-          {slow.length === 0 ? <Quiet>No slow movers in this window.</Quiet> : (
-            <ul className="k-rows text-sm">
-              {slow.map((p, i) => (
-                <li key={str(p.product_id) || i} className="flex items-baseline justify-between gap-3 py-2.5">
-                  <span className="min-w-0 text-fog-100">{str(p.name)}</span>
-                  <span className="k-num shrink-0 text-fog-300">{qty(p.stock_milli, p.unit)} in stock{typeof p.sold_milli === 'number' ? ` · ${qty(p.sold_milli, p.unit)} sold` : ''}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Block>
-      </div>
-
-      {items.length > 0 && (
-        <Block title="Product performance" meta={`${plural(items.length, 'product')} · ${rupees(pp.total_revenue_paise)} in total`}>
-          <DataTable caption="Product performance" cols={[{ header: 'Product' }, { header: 'Sold', right: true }, { header: 'Revenue', right: true }, { header: 'Share', right: true }, { header: 'vs previous', right: true }, { header: 'Stock', right: true }, { header: 'Cover', right: true }, { header: 'Last sale', right: true }]}
-            rows={shown.map((p, i) => ({ key: str(p.product_id) || i, cells: [
-              <span key="n" className="block min-w-0">
-                <span className="block">{str(p.name)}</span>
-                <span className="block text-xs font-normal text-fog-500">{[str(p.category), typeof p.price_paise === 'number' ? `${rupees(p.price_paise)}/${unitShort(p.unit)}` : '', typeof p.orders === 'number' ? plural(p.orders, 'order') : ''].filter(Boolean).join(' · ')}</span>
-              </span>,
-              qty(p.sold_milli, p.unit), rupees(p.revenue_paise), pct(p.share_pct) ?? '—', changeCell(p.change_pct, 'new'),
-              qty(p.stock_milli, p.unit), daysText(p.days_of_cover) ?? '—', p.last_sale ? stampText(p.last_sale) : <Dim key="x">none</Dim>,
-            ] }))}
-            footer={items.length > 8 && (
-              <button type="button" onClick={() => setAllProducts((v) => !v)} aria-expanded={allProducts}
-                className="k-trans -ml-2 mt-3 rounded-k-sm px-2 py-1 text-xs text-glow-soft hover:bg-white/[0.05]">
-                {allProducts ? 'Show the top 8' : `Show all ${items.length} products`}
-              </button>
-            )} />
-        </Block>
-      )}
-
-      {(weekday.length > 0 || hours.length > 0) && (
-        <Block title="Demand patterns" meta={[dp.peak_weekday ? `Busiest day: ${str(dp.peak_weekday)}` : '', typeof dp.peak_hour === 'number' ? `busiest hour: ${hourText(dp.peak_hour)}` : ''].filter(Boolean).join(' · ')}>
+    <div>
+      <Tabs tab={tab} setTab={setTab} />
+      <div id="an-panel" role="tabpanel" aria-labelledby={`an-tab-${tab}`} className={stack}>
+        {tab === 'overview' && <>
           <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
-            {weekday.length > 0 && (
-              <div className="min-w-0">
-                <p className="mb-4 text-xs text-fog-500">Revenue by weekday, with the number of orders below each day</p>
-                <BarChart caption="Revenue by weekday" height="h-36" bars={weekday.map((w) => ({
-                  key: str(w.weekday), label: str(w.label || w.weekday), sub: num(w.orders), value: n(w.revenue_paise), valueText: compactRupees(n(w.revenue_paise)),
-                  srText: `${str(w.weekday)}: ${rupees(w.revenue_paise)} from ${plural(n(w.orders), 'order')}`,
-                }))} />
-              </div>
-            )}
-            {hours.length > 0 && (
-              <div className="min-w-0">
-                <p className="mb-4 text-xs text-fog-500">Orders by hour of day</p>
-                <BarChart caption="Orders by hour of day" height="h-36" axis={(v) => String(Math.round(v))} bars={hours.map((h) => {
-                  const r = byHour.find((x) => n(x.hour) === h);
-                  const o = r ? n(r.orders) : 0;
-                  return { key: String(h), label: h % 3 === 0 ? String(h).padStart(2, '0') : '', value: o, valueText: String(o), srText: `${hourText(h)}: ${plural(o, 'order')}${r ? `, ${rupees(r.revenue_paise)}` : ''}` };
-                })} />
-              </div>
-            )}
+            <Block title="Sales trend" meta="this week vs last week">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+                <Figure label="This week" value={rupees(tw.revenue_paise)} hint={typeof tw.orders === 'number' ? plural(tw.orders, 'order') : undefined} />
+                <Figure label="Last week" value={rupees(lw.revenue_paise)} hint={typeof lw.orders === 'number' ? plural(lw.orders, 'order') : undefined} />
+                <Figure label="Change" value={signedPct(st.change_pct) ?? '—'} hint={signedRupees(st.change_paise) ?? undefined} />
+                <Figure label="Days with sales" value={typeof st.days_with_sales_this_week === 'number' ? `${st.days_with_sales_this_week} of 7` : '—'} />
+              </dl>
+            </Block>
+            <Block title="Negotiation patterns" meta={typeof np.total === 'number' ? plural(np.total, 'negotiation') : undefined}>
+              <dl className="grid grid-cols-3 gap-x-6 gap-y-4">
+                <Figure label="Agreed" value={pct(np.agreed_pct) ?? '—'} hint={`${ord('agreed')} of ${num(np.total)}`} />
+                <Figure label="Walked away" value={pct(np.walked_away_pct) ?? '—'} hint={`${ord('walked_away')} of ${num(np.total)}`} />
+                <Figure label="Still open" value={num(outcomes.open)} />
+              </dl>
+            </Block>
           </div>
-        </Block>
-      )}
-
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
-        <Block title="Negotiation patterns" meta={typeof np.total === 'number' ? plural(np.total, 'negotiation') : undefined}>
-          <dl className="grid grid-cols-3 gap-x-6 gap-y-4">
-            <Figure label="Agreed" value={pct(np.agreed_pct) ?? '—'} hint={`${ord('agreed')} of ${num(np.total)}`} />
-            <Figure label="Walked away" value={pct(np.walked_away_pct) ?? '—'} hint={`${ord('walked_away')} of ${num(np.total)}`} />
-            <Figure label="Still open" value={num(outcomes.open)} />
-          </dl>
-          {Object.keys(outcomes).length > 0 && (
-            <p className="mt-3 text-xs leading-relaxed text-fog-500">
-              All outcomes: {Object.entries(outcomes).map(([k, v]) => `${k.replace(/_/g, ' ')} ${num(v)}`).join(', ')}.
-              {np.customers_identified === false ? ' Customers are not identified, so there is no per-customer view.' : ''}
-            </p>
+          {attention.length > 0 && (
+            <Block title="Worth a look">
+              <ul className="flex flex-wrap gap-2">
+                {attention.map(([label, t]) => (
+                  <li key={label}>
+                    <button type="button" onClick={() => setTab(t)} className="k-inset k-trans px-3 py-1.5 text-left text-xs text-fog-200 hover:border-glow/40 hover:text-fog-100">{label}</button>
+                  </li>
+                ))}
+              </ul>
+            </Block>
           )}
-          {negByProduct.length > 0 && (
-            <div className="mt-4">
+        </>}
+
+        {tab === 'sales' && <>
+          {Object.keys(cur).length > 0 && (
+            <Block title="Compared with the previous period" meta={`last ${days} days vs the ${days} before`}>
+              <DataTable caption="This period compared with the previous period" cols={[{ header: 'Measure' }, { header: `Last ${days} days`, right: true }, { header: `Previous ${days} days`, right: true }, { header: 'Change', right: true }]}
+                rows={[
+                  { key: 'rev', cells: ['Revenue', rupees(cur.revenue_paise), rupees(prev.revenue_paise), changeCell(hc.revenue_change_pct)] },
+                  { key: 'ord', cells: ['Orders', num(cur.orders), num(prev.orders), changeCell(hc.orders_change_pct)] },
+                  { key: 'avg', cells: ['Average order', rupees(cur.avg_order_paise), rupees(prev.avg_order_paise), <Dim key="x">—</Dim>] },
+                  { key: 'units', cells: ['Units sold (all units)', qty(cur.units_milli, ''), qty(prev.units_milli, ''), <Dim key="x">—</Dim>] },
+                ]} />
+            </Block>
+          )}
+          {daily.length > 0 && (
+            <Block title="Revenue by day" meta={`${dayParts(str(daily[0].day)).date} to ${dayParts(str(daily[daily.length - 1].day)).date}`}>
+              <BarChart caption="Revenue by day" bars={daily.map((d) => {
+                const p = dayParts(str(d.day));
+                return { key: str(d.day), label: dense ? p.date.split(' ')[0] : p.date, sub: dense ? p.weekday.slice(0, 2) : p.weekday, value: n(d.revenue_paise), valueText: compactRupees(n(d.revenue_paise)), srText: `${p.full}: ${rupees(d.revenue_paise)} from ${plural(n(d.orders), 'order')}` };
+              })} />
+            </Block>
+          )}
+          {drivers.length > 0 && (
+            <Block title="Largest product changes" meta="this week vs last week">
+              <DataTable caption="Largest product changes, this week vs last week" cols={[{ header: 'Product' }, { header: 'Last week', right: true }, { header: 'This week', right: true }, { header: 'Change', right: true }]}
+                rows={drivers.map((d, i) => ({ key: str(d.product_id) || i, cells: [str(d.name), rupees(d.last_week_paise), rupees(d.this_week_paise), signedRupees(d.change_paise) ?? '—'] }))} />
+            </Block>
+          )}
+          {Object.keys(cur).length === 0 && daily.length === 0 && drivers.length === 0 && <Quiet>No sales in this window.</Quiet>}
+        </>}
+
+        {tab === 'products' && (items.length === 0 ? <Quiet>No product sales in this window.</Quiet> : (
+          <Block title="Product performance" meta={`${plural(items.length, 'product')} · ${rupees(pp.total_revenue_paise)}`}>
+            <DataTable caption="Product performance" cols={[{ header: 'Product' }, { header: 'Sold', right: true }, { header: 'Revenue', right: true }, { header: 'Share', right: true }, { header: 'vs previous', right: true }, { header: 'Stock', right: true }, { header: 'Cover', right: true }, { header: 'Last sale', right: true }]}
+              rows={shown.map((p, i) => ({ key: str(p.product_id) || i, cells: [
+                <span key="n" className="block min-w-0">
+                  <span className="block">{str(p.name)}</span>
+                  <span className="block text-xs font-normal text-fog-500">{[str(p.category), typeof p.price_paise === 'number' ? `${rupees(p.price_paise)}/${unitShort(p.unit)}` : ''].filter(Boolean).join(' · ')}</span>
+                </span>,
+                qty(p.sold_milli, p.unit), rupees(p.revenue_paise), pct(p.share_pct) ?? '—', changeCell(p.change_pct, 'new'),
+                qty(p.stock_milli, p.unit), daysText(p.days_of_cover) ?? '—', p.last_sale ? stampText(p.last_sale) : <Dim key="x">none</Dim>,
+              ] }))}
+              footer={items.length > 8 && (
+                <button type="button" onClick={() => setAllProducts((v) => !v)} aria-expanded={allProducts}
+                  className="k-trans -ml-2 mt-3 rounded-k-sm px-2 py-1 text-xs text-glow-soft hover:bg-white/[0.05]">
+                  {allProducts ? 'Show the top 8' : `Show all ${items.length} products`}
+                </button>
+              )} />
+          </Block>
+        ))}
+
+        {tab === 'demand' && (weekday.length === 0 && hours.length === 0 ? <Quiet>No completed orders in this window.</Quiet> : (
+          <Block title="Demand patterns" meta={[dp.peak_weekday ? `busiest day ${str(dp.peak_weekday)}` : '', typeof dp.peak_hour === 'number' ? `busiest hour ${hourText(dp.peak_hour)}` : ''].filter(Boolean).join(' · ')}>
+            <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
+              {weekday.length > 0 && (
+                <div className="min-w-0">
+                  <p className="mb-4 text-xs text-fog-500">Revenue by weekday (orders below)</p>
+                  <BarChart caption="Revenue by weekday" height="h-36" bars={weekday.map((w) => ({
+                    key: str(w.weekday), label: str(w.label || w.weekday), sub: num(w.orders), value: n(w.revenue_paise), valueText: compactRupees(n(w.revenue_paise)),
+                    srText: `${str(w.weekday)}: ${rupees(w.revenue_paise)} from ${plural(n(w.orders), 'order')}`,
+                  }))} />
+                </div>
+              )}
+              {hours.length > 0 && (
+                <div className="min-w-0">
+                  <p className="mb-4 text-xs text-fog-500">Orders by hour</p>
+                  <BarChart caption="Orders by hour of day" height="h-36" axis={(v) => String(Math.round(v))} bars={hours.map((h) => {
+                    const r = byHour.find((x) => n(x.hour) === h);
+                    const o = r ? n(r.orders) : 0;
+                    return { key: String(h), label: h % 3 === 0 ? String(h).padStart(2, '0') : '', value: o, valueText: String(o), srText: `${hourText(h)}: ${plural(o, 'order')}${r ? `, ${rupees(r.revenue_paise)}` : ''}` };
+                  })} />
+                </div>
+              )}
+            </div>
+          </Block>
+        ))}
+
+        {tab === 'prices' && <>
+          <Block title="Negotiations by product" meta={Object.keys(outcomes).length ? Object.entries(outcomes).map(([k, v]) => `${k.replace(/_/g, ' ')} ${num(v)}`).join(' · ') : undefined}>
+            {negByProduct.length === 0 ? <Quiet>No negotiations in this window.</Quiet> : (
               <DataTable caption="Negotiations by product" cols={[{ header: 'Product' }, { header: 'Talks', right: true }, { header: 'Agreed', right: true }, { header: 'Walked', right: true }, { header: 'Avg discount', right: true }]}
                 rows={negByProduct.map((p, i) => ({ key: str(p.product_id) || i, cells: [str(p.name), num(p.negotiations), num(p.agreed), num(p.walked_away), pct(p.avg_discount_pct) ?? <Dim key="x">none agreed</Dim>] }))} />
-            </div>
-          )}
-        </Block>
-        <div className="space-y-8">
-          <Block title="Pricing anomalies" meta={typeof pr.threshold_pct === 'number' ? `${pr.threshold_pct}% or more from the list price` : undefined}>
-            {anomalies.length === 0 ? <Quiet>No price was outside the threshold.</Quiet> : (
-              <DataTable caption="Pricing anomalies" cols={[{ header: 'Product' }, { header: 'Price', right: true }, { header: 'List', right: true }, { header: 'Difference', right: true }]}
-                rows={anomalies.slice(0, 8).map((a, i) => ({ key: i, cells: [
-                  <span key="n" className="block">{str(a.name)}<span className="block text-xs font-normal text-fog-500">{[sentenceCase(str(a.kind).replace(/_/g, ' ')), str(a.status), stampText(a.at)].filter((x) => x && x !== '—').join(' · ')}</span></span>,
-                  rupees(a.unit_price_paise), rupees(a.list_price_paise), signedPct(a.deviation_pct) ?? '—',
-                ] }))}
-                footer={anomalies.length > 8 && <p className="mt-2 text-xs text-fog-500">Showing the latest 8 of {anomalies.length}.</p>} />
             )}
           </Block>
-          <Block title="Repeated discounting">
-            {discounting.length === 0 ? <Quiet>No product was sold below list price repeatedly.</Quiet> : (
+          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Block title="Pricing anomalies" meta={typeof pr.threshold_pct === 'number' ? `${pr.threshold_pct}%+ from list price` : undefined}>
+              {priceGroups.length === 0 ? <Quiet>No price was outside the threshold.</Quiet> : (
+                <DataTable caption="Pricing anomalies by product" cols={[{ header: 'Product' }, { header: 'Price', right: true }, { header: 'List', right: true }, { header: 'Difference', right: true }]}
+                  rows={priceGroups.map((g) => ({ key: g.key, cells: [
+                    <span key="n" className="block">{g.name}{times(g.count)}<span className="block text-xs font-normal text-fog-500">{[g.kinds.map((k) => k.replace(/_/g, ' ')).join(', '), g.latestAt ? `latest ${stampText(g.latestAt)}` : ''].filter(Boolean).map((x, i) => (i ? x : sentenceCase(x))).join(' · ')}</span></span>,
+                    rangeText(g.price, (v) => rupees(v)), g.list === null ? '—' : rupees(g.list), rangeText(g.deviation, signedPct),
+                  ] }))} />
+              )}
+            </Block>
+            <Block title="Repeated discounting">
+              {discounting.length === 0 ? <Quiet>None.</Quiet> : (
+                <ul className="k-rows text-sm">
+                  {discounting.map((d, i) => (
+                    <li key={str(d.product_id) || i} className="flex items-baseline justify-between gap-3 py-2.5">
+                      <span className="text-fog-100">{str(d.name)}</span><span className="k-num text-fog-300">below list {plural(n(d.times), 'time')}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Block>
+          </div>
+        </>}
+
+        {tab === 'stock' && (
+          <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
+            <Block title="Stock-outs">
+              {outNow.length + outLedger.length === 0 ? <Quiet>Nothing ran out in this window.</Quiet> : (
+                <ul className="k-rows text-sm">
+                  {outNow.map((p, i) => <li key={`now-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-100">{str(p.name)}</span><span className="text-redx">Out of stock now</span></li>)}
+                  {outLedger.map((p, i) => <li key={`l-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-100">{str(p.name)}</span><span className="k-num text-fog-300">ran out {stampText(p.at)}</span></li>)}
+                </ul>
+              )}
+            </Block>
+            <Block title="Requested but not available" meta={requestTotal ? plural(requestTotal, 'request') : undefined}>
+              {requests.length === 0 ? <Quiet>None.</Quiet> : (
+                <ul className="k-rows text-sm">
+                  {requests.map((g) => (
+                    <li key={g.key} className="flex items-baseline justify-between gap-3 py-2.5">
+                      <span className={g.identified ? 'text-fog-100' : 'text-fog-300'}>{g.name}{times(g.count)}</span>
+                      <span className="k-num shrink-0 text-xs text-fog-500">{g.latestAt ? `latest ${stampText(g.latestAt)}` : plural(g.count, 'request')}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Block>
+          </div>
+        )}
+
+        {tab === 'bottlenecks' && (
+          <Block title="Bottlenecks" meta={typeof bn.open_decisions === 'number' ? plural(bn.open_decisions, 'open decision') : undefined}>
+            {stuck.length === 0 ? <Quiet>No decision is stuck.</Quiet> : (
               <ul className="k-rows text-sm">
-                {discounting.map((d, i) => (
-                  <li key={str(d.product_id) || i} className="flex items-baseline justify-between gap-3 py-2.5">
-                    <span className="text-fog-100">{str(d.name)}</span><span className="k-num text-fog-300">below list price {plural(n(d.times), 'time')}</span>
+                {stuck.map((g) => (
+                  <li key={g.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
+                    <span className="min-w-0 text-fog-100" title={g.decisionIds.length ? `Decisions ${g.decisionIds.join(', ')}` : undefined}>{g.name}{times(g.count)}</span>
+                    <span className="k-num text-xs text-fog-300">
+                      {[g.label, g.reason ? sentenceCase(g.reason) : '', g.oldestHours !== null ? `oldest ${g.oldestHours} h` : '',
+                        g.maxDeferrals ? plural(g.maxDeferrals, 'deferral') : '', g.totalPaise !== null ? rupees(g.totalPaise) : '', g.latestAt ? `latest ${stampText(g.latestAt)}` : ''].filter(Boolean).join(' · ')}
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
           </Block>
-        </div>
-      </div>
-
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
-        <div className="space-y-8">
-          <Block title="Stock-outs">
-            {outNow.length + outLedger.length === 0 ? <Quiet>Nothing ran out in this window.</Quiet> : (
-              <ul className="k-rows text-sm">
-                {outNow.map((p, i) => <li key={`now-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-100">{str(p.name)}</span><span className="text-redx">Out of stock now</span></li>)}
-                {outLedger.map((p, i) => <li key={`l-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-100">{str(p.name)}</span><span className="k-num text-fog-300">ran out {stampText(p.at)}</span></li>)}
-              </ul>
-            )}
-          </Block>
-          <Block title="Requested but not available" meta={typeof ur.total_requests === 'number' ? plural(ur.total_requests, 'request') : undefined}>
-            {reqBy.length + reqUnknown.length === 0 ? <Quiet>No customer asked for something you did not have.</Quiet> : (
-              <ul className="k-rows text-sm">
-                {reqBy.map((p, i) => <li key={`p-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-100">{str(p.name)}</span><span className="k-num text-fog-300">{plural(n(p.requests), 'request')}</span></li>)}
-                {reqUnknown.map((u, i) => <li key={`u-${i}`} className="flex justify-between gap-3 py-2.5"><span className="text-fog-300">Product not identified</span><span className="k-num text-fog-300">{stampText(u.at)}</span></li>)}
-              </ul>
-            )}
-          </Block>
-        </div>
-        <Block title="Reorder">
-          {reorder.length === 0 ? <Quiet>Nothing needs reordering.</Quiet> : (
-            <ul className="k-rows text-sm">
-              {reorder.map((r, i) => (
-                <li key={str(r.product_id) || i} className="py-2.5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-fog-100">{str(r.name)}</span>
-                    <span className="k-num text-amberx">order {qty(r.suggested_qty_milli, r.unit)}</span>
-                  </div>
-                  <p className="k-num mt-0.5 text-xs text-fog-500">
-                    {qty(r.stock_milli, r.unit)} in stock · low-stock level {qty(r.low_stock_milli, r.unit)} · sells {qty(r.daily_rate_milli, r.unit)}/day{daysText(r.days_of_cover) ? ` · ${daysText(r.days_of_cover)} left` : ''}
-                  </p>
-                  {isObj(r.reorder) && typeof r.reorder.explanation === 'string' && (
-                    <details className="mt-1 text-xs text-fog-500"><summary className="cursor-pointer text-fog-300 hover:text-fog-100">How this is calculated</summary><p className="mt-1.5 leading-relaxed">{r.reorder.explanation}</p></details>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Block>
-      </div>
-
-      <Block title="Bottlenecks" meta={typeof bn.open_decisions === 'number' ? plural(bn.open_decisions, 'open decision') : undefined}>
-        {bnRows.length === 0 ? <Quiet>No decision is stuck.</Quiet> : (
-          <ul className="k-rows text-sm">
-            {bnRows.map(({ r, label }, i) => (
-              <li key={`${label}-${str(r.decision_id)}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
-                <span className="min-w-0 text-fog-100">{str(r.name)} <span className="text-xs text-fog-500">decision {str(r.decision_id)}</span></span>
-                <span className="k-num text-xs text-fog-300">
-                  {[label, typeof r.age_hours === 'number' ? `${r.age_hours} h old` : '', typeof r.deferrals === 'number' && r.deferrals > 0 ? plural(r.deferrals, 'deferral') : '',
-                    typeof r.total_paise === 'number' ? rupees(r.total_paise) : '', r.reason ? `reason: ${str(r.reason)}` : '', r.at ? stampText(r.at) : ''].filter(Boolean).join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ul>
         )}
-      </Block>
 
-      {notes.length > 0 && <HowCalculated notes={notes} />}
+        {notes.length > 0 && <HowCalculated notes={notes} />}
+      </div>
     </div>
   );
 }
 
 function HowCalculated({ notes }: { notes: Note[] }) {
   return (
-    <details className="text-sm">
-      <summary className="k-trans cursor-pointer select-none text-fog-300 hover:text-fog-100">How this is calculated, and the records behind it</summary>
+    <details className="text-xs">
+      <summary className="k-trans cursor-pointer select-none text-fog-300 hover:text-fog-100">How this is calculated</summary>
       <dl className="mt-4 grid gap-x-10 gap-y-5 lg:grid-cols-2">
         {notes.map((x) => (
           <div key={x.title} className="min-w-0">
@@ -459,7 +462,7 @@ export function AnalyticsPanel({ biz }: { biz: string }) {
   return (
     <Card className="sm:p-6">
       <section aria-labelledby="an-h">
-        <div className="mb-7 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="an-h" className="text-base font-semibold text-fog-100">Analytics</h2>
             <p className="mt-0.5 text-xs text-fog-500">

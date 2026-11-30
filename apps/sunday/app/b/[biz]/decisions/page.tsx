@@ -84,10 +84,12 @@ export default function Decisions() {
               {history.length > HISTORY_STEP && <span className="text-xs text-fog-500">Latest <span className="k-num">{Math.min(histShown, history.length)}</span> of <span className="k-num">{history.length}</span></span>}
             </SectionHead>
             {history.length === 0 ? <p className="k-inset px-4 py-6 text-center text-sm text-fog-500">Approved, rejected and stale decisions will be listed here.</p> : (
-              <div className="space-y-4">{history.slice(0, histShown).map((x) => <DecisionCard key={x.id} d={x} biz={id} onChanged={changed} />)}</div>
-            )}
-            {history.length > histShown && (
-              <div className="mt-4 flex justify-center"><Button variant="ghost" className="text-xs" onClick={() => setHistShown((n) => n + HISTORY_STEP)}>Show more</Button></div>
+              <div className="k-panel k-rows overflow-hidden">
+                {history.slice(0, histShown).map((x) => <DecisionCard key={x.id} d={x} biz={id} onChanged={changed} compact />)}
+                {history.length > histShown && (
+                  <div className="flex justify-center py-1.5"><Button variant="ghost" className="!min-h-[32px] text-xs" onClick={() => setHistShown((n) => n + HISTORY_STEP)}>Show more</Button></div>
+                )}
+              </div>
             )}
           </section>
         </>

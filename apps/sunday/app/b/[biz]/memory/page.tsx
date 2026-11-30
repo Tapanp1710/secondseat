@@ -109,6 +109,7 @@ function BusinessMemory({ side }: { side: React.ReactNode }) {
   }
   const synth = dataLabelText(label);
   const small = '!min-h-[30px] !px-2.5 !py-1 text-xs';
+  const textBtn = 'k-trans rounded px-1 py-1 text-xs font-medium text-fog-300 hover:text-fog-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-glow/40 disabled:opacity-50';
 
   return (
     <>
@@ -137,28 +138,31 @@ function BusinessMemory({ side }: { side: React.ReactNode }) {
         {items && items.length === 0 && !error && <div className="p-4 sm:p-5"><Empty title="No business memories yet" hint="Add a note, or extract from recent activity." /></div>}
         <ul className="k-rows">
           {items?.slice(0, shown).map((m) => (
-            <li key={m.id} className={`group px-4 py-3.5 sm:px-5 ${m.status === 'outdated' ? 'opacity-60' : ''}`}>
+            <li key={m.id} className={`px-4 py-3 sm:px-5 ${m.status === 'outdated' ? 'opacity-60' : ''}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-baseline gap-x-2 text-xs">
                     <span className="font-medium text-fog-200">{m.subject}</span>
                     <span className="text-fog-500">{words(m.kind)}</span>
                   </p>
-                  <p className="mt-1 break-words text-sm leading-relaxed text-fog-100">{m.content}</p>
-                  <p className="mt-1 text-xs text-fog-500">{provenance(m)}</p>
+                  <p className="mt-0.5 break-words text-sm leading-relaxed text-fog-100">{m.content}</p>
                 </div>
                 <span className="shrink-0 pt-0.5"><MemoryBadge status={m.status} /></span>
               </div>
-              {isOwner && m.status !== 'outdated' && (
-                <div className="-ml-2.5 mt-1.5 flex flex-wrap items-center gap-1">
-                  {m.status !== 'verified' && <Button variant="ghost" className={small} disabled={!!busy} onClick={() => void run(`v${m.id}`, async () => { await apiV2.verifyMemory(id, m.id); })}>Verify</Button>}
-                  {outdating === m.id ? (
-                    <span className="ml-2.5 flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Confirm mark outdated">
-                      <span className="text-fog-300">No longer true? Kaira will stop using it.</span>
-                      <Button variant="danger" className={small} disabled={!!busy} onClick={() => void run(`o${m.id}`, async () => { await apiV2.outdateMemory(id, m.id); setOutdating(null); })}>{busy === `o${m.id}` ? 'Saving…' : 'Yes, mark outdated'}</Button>
-                      <Button variant="ghost" className={small} disabled={!!busy} onClick={() => setOutdating(null)}>Keep</Button>
-                    </span>
-                  ) : <Button variant="ghost" className={`${small} hover:!text-redx`} disabled={!!busy} onClick={() => setOutdating(m.id)}>Mark outdated</Button>}
+              <div className="mt-0.5 flex items-center gap-3 text-2xs text-fog-500">
+                <p className="min-w-0 flex-1 truncate" title={provenance(m)}>{provenance(m)}</p>
+                {isOwner && m.status !== 'outdated' && outdating !== m.id && (
+                  <span className="-my-1 flex shrink-0 items-center gap-1.5">
+                    {m.status !== 'verified' && <button type="button" className={textBtn} disabled={!!busy} onClick={() => void run(`v${m.id}`, async () => { await apiV2.verifyMemory(id, m.id); })}>Verify</button>}
+                    <button type="button" className={`${textBtn} hover:text-redx`} disabled={!!busy} onClick={() => setOutdating(m.id)}>Mark outdated</button>
+                  </span>
+                )}
+              </div>
+              {isOwner && m.status !== 'outdated' && outdating === m.id && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Confirm mark outdated">
+                  <span className="text-fog-300">No longer true? Kaira will stop using it.</span>
+                  <Button variant="danger" className={small} disabled={!!busy} onClick={() => void run(`o${m.id}`, async () => { await apiV2.outdateMemory(id, m.id); setOutdating(null); })}>{busy === `o${m.id}` ? 'Saving…' : 'Yes, mark outdated'}</Button>
+                  <Button variant="ghost" className={small} disabled={!!busy} onClick={() => setOutdating(null)}>Keep</Button>
                 </div>
               )}
             </li>
