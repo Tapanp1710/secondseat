@@ -1,133 +1,134 @@
 {
   "mode": "walkthrough",
-  "video": "E:\\kaira-video-raw\\walk-orb\\page@a404202ac7e5a7b5b7a41d0b38f10afe.webm",
-  "total_ms": 475145,
+  "slow": 2,
+  "frames": 12550,
+  "total_s": 374.97,
   "scenes": [
     {
       "id": "W01",
-      "title": "Landing and sign-in",
-      "start_ms": 1167,
-      "target_s": 22,
-      "end_ms": 23185
+      "title": "Sign in and Kaira’s own page",
+      "start_s": 0,
+      "target_s": 18,
+      "end_s": 18.008
     },
     {
       "id": "W02",
       "title": "Dashboard",
-      "start_ms": 23185,
-      "target_s": 26,
-      "end_ms": 49201
+      "start_s": 18.008,
+      "target_s": 22,
+      "end_s": 40.013
     },
     {
       "id": "W03",
-      "title": "Counter: consent and voice controls",
-      "start_ms": 49201,
-      "target_s": 30,
-      "end_ms": 79211
+      "title": "Counter: consent, language, speech box",
+      "start_s": 40.013,
+      "target_s": 22,
+      "end_s": 62.014
     },
     {
       "id": "W04",
       "title": "Correction, counteroffer, agreement",
-      "start_ms": 79211,
-      "target_s": 30,
-      "end_ms": 109214
+      "start_s": 62.015,
+      "target_s": 22,
+      "end_s": 84.017
     },
     {
       "id": "W05",
       "title": "Proposed sale with evidence",
-      "start_ms": 109214,
-      "target_s": 26,
-      "end_ms": 135222
+      "start_s": 84.017,
+      "target_s": 16,
+      "end_s": 100.025
     },
     {
       "id": "W06",
-      "title": "Owner approval, stock and revenue",
-      "start_ms": 135222,
-      "target_s": 26,
-      "end_ms": 161229
+      "title": "Owner approval: stock and revenue change",
+      "start_s": 100.025,
+      "target_s": 18,
+      "end_s": 118.025
     },
     {
       "id": "W07",
       "title": "Sample replay (a written sample, not live)",
-      "start_ms": 161229,
-      "target_s": 30,
-      "end_ms": 191245
+      "start_s": 118.025,
+      "target_s": 26,
+      "end_s": 144.03
     },
     {
       "id": "W08",
-      "title": "Decisions: clarify, defer, reject, history",
-      "start_ms": 191245,
-      "target_s": 30,
-      "end_ms": 221254
+      "title": "Decisions: clarify, and the history",
+      "start_s": 144.03,
+      "target_s": 24,
+      "end_s": 168.033
     },
     {
       "id": "W09",
-      "title": "Inventory, stock history, restock",
-      "start_ms": 221254,
-      "target_s": 30,
-      "end_ms": 251264
+      "title": "Inventory: stock and every movement",
+      "start_s": 168.034,
+      "target_s": 18,
+      "end_s": 186.039
     },
     {
       "id": "W10",
-      "title": "Orders and traceability",
-      "start_ms": 251264,
-      "target_s": 24,
-      "end_ms": 275271
+      "title": "Orders: traced to the decision",
+      "start_s": 186.041,
+      "target_s": 15,
+      "end_s": 201.048
     },
     {
       "id": "W11",
-      "title": "Operations: reorder and owner-approved actions",
-      "start_ms": 275271,
-      "target_s": 28,
-      "end_ms": 303282
+      "title": "Operations: prepare, approve, verify",
+      "start_s": 201.048,
+      "target_s": 24,
+      "end_s": 225.049
     },
     {
       "id": "W12",
-      "title": "Ask Kaira: grounded answers",
-      "start_ms": 303282,
-      "target_s": 45,
-      "end_ms": 348286
+      "title": "Ask Kaira: grounded answers in three languages",
+      "start_s": 225.049,
+      "target_s": 40,
+      "end_s": 265.056
     },
     {
       "id": "W13",
-      "title": "Ask Kaira only reads: change refused; briefing",
-      "start_ms": 348287,
-      "target_s": 26,
-      "end_ms": 374303
+      "title": "Ask only reads: a change is refused",
+      "start_s": 265.058,
+      "target_s": 12,
+      "end_s": 277.059
     },
     {
       "id": "W14",
-      "title": "Memory",
-      "start_ms": 374303,
-      "target_s": 22,
-      "end_ms": 396306
+      "title": "Memory with sources",
+      "start_s": 277.059,
+      "target_s": 14,
+      "end_s": 291.064
     },
     {
       "id": "W15",
-      "title": "Store (storefront orders)",
-      "start_ms": 396306,
-      "target_s": 20,
-      "end_ms": 416312
+      "title": "Store: storefront orders",
+      "start_s": 291.064,
+      "target_s": 12,
+      "end_s": 303.068
     },
     {
       "id": "W16",
       "title": "Notifications",
-      "start_ms": 416312,
-      "target_s": 14,
-      "end_ms": 430329
+      "start_s": 303.068,
+      "target_s": 9,
+      "end_s": 312.069
     },
     {
       "id": "W17",
-      "title": "WovenWhale: meetings",
-      "start_ms": 430329,
-      "target_s": 30,
-      "end_ms": 460336
+      "title": "WovenWhale: a meeting becomes decisions and actions",
+      "start_s": 312.07,
+      "target_s": 50,
+      "end_s": 362.074
     },
     {
       "id": "W18",
-      "title": "Closing",
-      "start_ms": 460336,
-      "target_s": 14,
-      "end_ms": 474344
+      "title": "Kaira",
+      "start_s": 362.075,
+      "target_s": 12,
+      "end_s": 374.079
     }
   ]
 }

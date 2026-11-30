@@ -21,7 +21,8 @@ def ts(ms: float) -> str:
 
 cues, n = [], 1
 for s, text in zip(scenes, texts):
-    start, end = s["start_ms"] + 300, s.get("end_ms", s["start_ms"] + s["target_s"] * 1000) - 300
+    start = s["start_s"] * 1000 + 600
+    end = s.get("end_s", s["start_s"] + s["target_s"]) * 1000 - 300
     parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+", text) if p.strip()]
     total = sum(len(p) for p in parts)
     t = start

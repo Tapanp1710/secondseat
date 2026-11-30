@@ -1,70 +1,85 @@
 {
   "mode": "main",
-  "video": "E:\\kaira-video-raw\\main-orb\\page@02453c318b0c53a56ac313d54e73d6cb.webm",
-  "total_ms": 173789,
+  "slow": 2,
+  "frames": 4701,
+  "total_s": 206.9,
   "scenes": [
     {
-      "id": "S1",
-      "title": "The problem",
-      "start_ms": 1200,
+      "id": "M1",
+      "title": "Kaira, your AI business companion",
+      "start_s": 0,
+      "target_s": 17,
+      "end_s": 17.002
+    },
+    {
+      "id": "M2",
+      "title": "Your shop at a glance",
+      "start_s": 17.002,
+      "target_s": 19,
+      "end_s": 36.003
+    },
+    {
+      "id": "M3",
+      "title": "Speak the deal at the counter",
+      "start_s": 36.003,
+      "target_s": 20,
+      "end_s": 56.016
+    },
+    {
+      "id": "M4",
+      "title": "Kaira follows the negotiation",
+      "start_s": 56.016,
+      "target_s": 24,
+      "end_s": 80.017
+    },
+    {
+      "id": "M5",
+      "title": "You approve. The books update.",
+      "start_s": 80.017,
       "target_s": 18,
-      "end_ms": 21721
+      "end_s": 98.021
     },
     {
-      "id": "S2",
-      "title": "Voice-first counter",
-      "start_ms": 21721,
+      "id": "M6",
+      "title": "Stock and orders, traced",
+      "start_s": 98.021,
+      "target_s": 20,
+      "end_s": 118.024
+    },
+    {
+      "id": "M7",
+      "title": "Every decision keeps its evidence",
+      "start_s": 118.024,
+      "target_s": 15,
+      "end_s": 133.027
+    },
+    {
+      "id": "M8",
+      "title": "Operations: prepared, approved, verified",
+      "start_s": 133.027,
       "target_s": 18,
-      "end_ms": 39725
+      "end_s": 151.035
     },
     {
-      "id": "S3",
-      "title": "Negotiation intelligence",
-      "start_ms": 39725,
-      "target_s": 22,
-      "end_ms": 61739
+      "id": "M9",
+      "title": "Ask Kaira, answered from your records",
+      "start_s": 151.035,
+      "target_s": 30,
+      "end_s": 181.038
     },
     {
-      "id": "S4",
-      "title": "Sale and inventory",
-      "start_ms": 61739,
-      "target_s": 22,
-      "end_ms": 83751
+      "id": "M10",
+      "title": "Kaira remembers, with sources",
+      "start_s": 181.038,
+      "target_s": 12,
+      "end_s": 193.039
     },
     {
-      "id": "S5",
-      "title": "Traceable records",
-      "start_ms": 83751,
-      "target_s": 18,
-      "end_ms": 101754
-    },
-    {
-      "id": "S6",
-      "title": "Operations and alerts",
-      "start_ms": 101754,
-      "target_s": 14,
-      "end_ms": 115761
-    },
-    {
-      "id": "S7",
-      "title": "Ask Kaira",
-      "start_ms": 115761,
-      "target_s": 25,
-      "end_ms": 140767
-    },
-    {
-      "id": "S8",
-      "title": "Trust and control",
-      "start_ms": 140767,
-      "target_s": 18,
-      "end_ms": 158772
-    },
-    {
-      "id": "S9",
-      "title": "Closing",
-      "start_ms": 158772,
-      "target_s": 14,
-      "end_ms": 172786
+      "id": "M11",
+      "title": "Kaira",
+      "start_s": 193.039,
+      "target_s": 13,
+      "end_s": 206.04
     }
   ]
 }
