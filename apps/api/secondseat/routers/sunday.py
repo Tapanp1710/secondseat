@@ -5,13 +5,14 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import Connection
 
 from ..auth import current_user, limiter
 from ..db import get_conn, get_engine
 from ..errors import ApiError
+from ..sunday import agent as A
 from ..sunday import analytics as AN
 from ..sunday import conversations as C
 from ..sunday import core
@@ -175,18 +176,47 @@ class UttIn(BaseModel):
     speaker_label: str | None = Field(None, max_length=120)
     speaker_confidence: float = Field(1.0, ge=0, le=1)
     origin: Literal["typed", "demo_script"] = "typed"
+    # KAIRA voice agent (always-listening counter): guess the speaker when it is "unknown", then record confidently agreed
+    # sales on their own and return what KAIRA should say (sunday/agent.py). Off by default: the counter page is unchanged.
+    agent: bool = False
 
 
 @router.post("/b/{biz}/conversations/{cid}/utterances")
 def add_utt(biz: str, cid: str, body: UttIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     limiter.check(f"sunday-utt:{user['id']}", 240)
-    return C.add_utterance(conn, _m(conn, user, biz), cid, body.text, body.speaker_role, body.client_key, origin=body.origin,
-                           speaker_confidence=body.speaker_confidence, speaker_label=body.speaker_label)
+    m = _m(conn, user, biz)
+    role, conf = body.speaker_role, body.speaker_confidence
+    if body.agent and role == "unknown":
+        prev = [r["speaker_role"] for r in core.rows(conn, """select speaker_role from sd.utterances where business_id = :b
+                                                              and conversation_id = cast(:c as uuid) order by id""", b=m.business_id, c=cid)]
+        role, conf = A.guess_role(body.text, prev), 0.7
+    out = C.add_utterance(conn, m, cid, body.text, role, body.client_key, origin=body.origin,
+                          speaker_confidence=conf, speaker_label=body.speaker_label)
+    if body.agent and not out.get("duplicate"):
+        out["agent"] = A.auto_apply(conn, m, cid, out.get("unresolved"))
+    return out
 
 
 @router.post("/b/{biz}/conversations/{cid}/end")
-def end_conv(biz: str, cid: str, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
-    return C.end(conn, _m(conn, user, biz), cid)
+def end_conv(biz: str, cid: str, agent: bool = False, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    m = _m(conn, user, biz)
+    out = C.end(conn, m, cid)
+    if agent:
+        out = {**out, "agent": A.auto_apply(conn, m, cid)}
+    return out
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1500)
+    lang: Literal["en-IN", "hi-IN", "te-IN"] = "en-IN"
+
+
+@router.post("/b/{biz}/speak")
+def speak(biz: str, body: SpeakIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    """KAIRA's spoken reply as WAV (Sarvam text-to-speech, key on the server only); 503 when not configured."""
+    _m(conn, user, biz)
+    limiter.check(f"sunday-speak:{user['id']}", 120)
+    return Response(content=A.speak(body.text, body.lang), media_type="audio/wav")
 
 
 class RedactIn(BaseModel):

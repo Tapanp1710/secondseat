@@ -45,7 +45,10 @@ class Settings(BaseSettings):
     # Sarvam speech-to-text (optional, LIVE_STT_PROVIDER=sarvam). The key is read on the server only and never sent to the
     # browser. Model and URL are configurable: confirm the exact Saaras model id and endpoint for your account.
     sarvam_api_key: str | None = Field(None, alias="SARVAM_API_KEY")
-    sarvam_stt_model: str = Field("saaras:v4", alias="SARVAM_STT_MODEL")  # saaras:v4 (default) or saaras:v3
+    sarvam_stt_model: str = Field("saaras:v4", alias="SARVAM_STT_MODEL")
+    # KAIRA voice agent: spoken replies (Sarvam text-to-speech). Without SARVAM_API_KEY the browser speaks instead.
+    sarvam_tts_model: str = Field("bulbul:v3", alias="SARVAM_TTS_MODEL")
+    sarvam_tts_speaker: str = Field("kavya", alias="SARVAM_TTS_SPEAKER")
     sarvam_stt_url: str = Field("https://api.sarvam.ai/speech-to-text", alias="SARVAM_STT_URL")
     sarvam_language: str = Field("unknown", alias="SARVAM_LANGUAGE")  # e.g. hi-IN, en-IN, or unknown for detection
     sarvam_mode: str = Field("", alias="SARVAM_MODE")  # transcribe|translate|verbatim|translit|codemix; saaras:v3 only; empty = omit
