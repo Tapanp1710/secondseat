@@ -7,7 +7,9 @@ import { useRequireAuth } from '@/components/AuthProvider';
 import { BizContext, NAV } from '@/components/BizContext';
 import { NotificationBell } from '@/components/NotificationBell';
 import { Orb } from '@/components/Orb';
-import { KairaMark } from '@/components/KairaMark';
+import { OrbDock } from '@/components/OrbDock';
+import { rememberOrb } from '@/lib/orbTransit';
+import { useShopOrbState } from '@/lib/useShopOrbState';
 import { ErrorBox, SkeletonList, useAsync } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
@@ -16,6 +18,7 @@ export default function BizLayout({ children, params }: { children: React.ReactN
   const { user, loading, signOut } = useRequireAuth();
   const pathname = usePathname();
   const list = useAsync(() => api.businesses(), [user?.id]);
+  const shopOrb = useShopOrbState(biz);
   // one notification bell, mounted where it is visible (it polls; never mount a hidden second copy)
   const [desktop, setDesktop] = useState(false);
   useEffect(() => {
@@ -42,21 +45,33 @@ export default function BizLayout({ children, params }: { children: React.ReactN
     );
   }
   const nav = NAV[business.kind] ?? NAV.kirana;
+  // the dock shows the live orb everywhere except where a large orb is already on screen (its own page, the counter, Ask)
+  const dockLive = !/\/(kaira|counter|ask)(\/|$)/.test(pathname);
+  // the orb travels: on any link click, record where it is so the destination can animate from there
+  const onNavigate = (e: React.MouseEvent) => {
+    const a = (e.target as Element).closest('a');
+    if (!a) return;
+    const hero = document.querySelector('[data-orb-hero]');
+    if (hero) rememberOrb(hero, 'dock');
+    else if (a.getAttribute('href')?.endsWith('/kaira')) rememberOrb(document.querySelector('[data-orb-dock-box]'), 'page');
+  };
   const demo = business.demo_data !== false;
 
   return (
-    <BizContext.Provider value={{ id: biz, business, isOwner: business.role === 'owner' }}>
-      <div className="min-h-screen md:flex">
+    <BizContext.Provider value={{ id: biz, business, isOwner: business.role === 'owner', shopOrb }}>
+      <div className="min-h-screen md:flex" onClickCapture={onNavigate}>
         <aside className="k-nav sticky top-0 z-30 border-b border-white/[0.06] md:h-screen md:w-[248px] md:shrink-0 md:border-b-0 md:border-r">
           <div className="flex h-full flex-col">
             {/* brand + business */}
             <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3 md:block md:px-5 md:pb-5 md:pt-6">
               <div className="flex min-w-0 items-center gap-3 md:block">
-                <Link href="/select" className="flex items-center gap-2.5 text-[13px] font-semibold tracking-[0.28em] text-fog-200 hover:text-fog-100" title="Choose a business">
-                  <KairaMark />KAIRA</Link>
+                <OrbDock biz={biz} state={shopOrb.state} live={dockLive} />
                 <div className="min-w-0 md:mt-6">
-                  <p className="hidden text-2xs font-medium uppercase tracking-[0.08em] text-fog-600 md:block">Business</p>
-                  <p className="truncate text-sm font-medium text-fog-100 md:mt-1 md:text-[15px]">{business.name}</p>
+                  <p className="hidden items-center justify-between text-2xs font-medium uppercase tracking-[0.08em] text-fog-600 md:flex">
+                    Business
+                    <Link href="/select" aria-label="Switch business" className="normal-case tracking-normal text-fog-500 hover:text-glow">Switch</Link>
+                  </p>
+                  <Link href="/select" title="Switch business" className="block truncate text-sm font-medium text-fog-100 hover:text-glow-soft md:mt-1 md:text-[15px]">{business.name}</Link>
                   {demo && <p className="hidden text-xs text-amberx/90 md:mt-0.5 md:block">Synthetic demo data</p>}
                 </div>
               </div>

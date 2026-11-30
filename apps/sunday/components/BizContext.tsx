@@ -1,8 +1,10 @@
 'use client';
 import { createContext, useContext } from 'react';
 import type { Business } from '@/lib/api';
+import type { OrbState } from '@/lib/orbState';
 
-export type BizCtx = { id: string; business: Business; isOwner: boolean };
+/** shopOrb: the orb's state outside the voice workspace, polled once by the business layout (lib/useShopOrbState.ts). */
+export type BizCtx = { id: string; business: Business; isOwner: boolean; shopOrb: { state: OrbState; pending: number } };
 export const BizContext = createContext<BizCtx | null>(null);
 export function useBiz(): BizCtx {
   const c = useContext(BizContext);
@@ -12,6 +14,7 @@ export function useBiz(): BizCtx {
 
 export const NAV: Record<'kirana' | 'fashion', { slug: string; label: string }[]> = {
   kirana: [
+    { slug: 'kaira', label: 'Kaira' },
     { slug: 'dashboard', label: 'Dashboard' },
     { slug: 'ask', label: 'Ask' },
     { slug: 'store', label: 'Store' },
@@ -23,6 +26,7 @@ export const NAV: Record<'kirana' | 'fashion', { slug: string; label: string }[]
     { slug: 'memory', label: 'Memory' },
   ],
   fashion: [
+    { slug: 'kaira', label: 'Kaira' },
     { slug: 'dashboard', label: 'Dashboard' },
     { slug: 'ask', label: 'Ask' },
     { slug: 'meetings', label: 'Meetings' },

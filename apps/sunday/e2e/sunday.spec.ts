@@ -103,7 +103,7 @@ test('2a. founder sees both businesses and opens Kirana', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Kirana/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /WovenWhale/i })).toBeVisible();
   await page.getByRole('link', { name: /Kirana/i }).click();
-  await expect(page).toHaveURL(/\/b\/kirana\/dashboard/);
+  await expect(page).toHaveURL(/\/b\/kirana\/kaira/); // the business home is Kaira's own page (the orb)
   await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeVisible();
 });
 

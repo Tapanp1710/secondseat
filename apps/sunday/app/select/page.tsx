@@ -26,7 +26,7 @@ export default function SelectPage() {
         <ul className="k-rows">
           {biz.data?.items.map((b) => (
             <li key={b.id}>
-              <Link href={`/b/${b.id}/dashboard`} className="k-trans group flex items-center justify-between gap-4 px-5 py-4 hover:bg-white/[0.04]">
+              <Link href={`/b/${b.id}/kaira`} className="k-trans group flex items-center justify-between gap-4 px-5 py-4 hover:bg-white/[0.04]">
                 <span className="min-w-0">
                   <span className="block text-base font-medium text-fog-100">{b.name}</span>
                   <span className="mt-0.5 block truncate text-sm text-fog-500">{b.tagline}</span>

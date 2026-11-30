@@ -49,24 +49,25 @@ test('public pages: browser title, metadata and home say Kaira', async ({ page }
 });
 
 for (const [who, biz, name, pages] of [
-  [RAVI, 'kirana', /Kirana/, ['dashboard', 'ask', 'store', 'inventory', 'orders', 'counter', 'decisions', 'operations', 'memory']],
-  [ANANYA, 'wovenwhale', /WovenWhale/, ['dashboard', 'ask', 'meetings', 'decisions', 'operations', 'memory', 'inventory', 'orders']],
+  [RAVI, 'kirana', /Kirana/, ['kaira', 'dashboard', 'ask', 'store', 'inventory', 'orders', 'counter', 'decisions', 'operations', 'memory']],
+  [ANANYA, 'wovenwhale', /WovenWhale/, ['kaira', 'dashboard', 'ask', 'meetings', 'decisions', 'operations', 'memory', 'inventory', 'orders']],
 ] as const) {
   test(`${biz}: every page shows Kaira in title, navigation and assistant, and never "Sunday" as the product`, async ({ page }) => {
     test.setTimeout(120_000);
     await login(page, who);
     await expect(page).toHaveTitle(BRAND_LINE);
     await page.getByRole('link', { name }).first().click();
-    await expect(page).toHaveURL(new RegExp(`/b/${biz}/dashboard$`));
+    await expect(page).toHaveURL(new RegExp(`/b/${biz}/kaira$`)); // the business home is Kaira's own page (the orb)
+    await page.goto(`/b/${biz}/dashboard`); // the Ask box checked below lives on the dashboard
     const aside = page.locator('aside');
-    await expect(aside.getByRole('link', { name: 'KAIRA' })).toBeVisible();
+    await expect(aside.getByRole('link', { name: 'KAIRA', exact: true })).toBeVisible();
     await expect(aside.getByText(name).first()).toBeVisible();  // the business keeps its own name
     await expect(page.getByLabel('Ask Kaira a question')).toBeVisible();
     await expect(page.getByPlaceholder('Ask Kaira about your business…')).toBeVisible();
     for (const slug of pages) {
       await page.goto(`/b/${biz}/${slug}`);
       await page.waitForLoadState('networkidle');
-      await expect(page.locator('aside').getByRole('link', { name: 'KAIRA' })).toBeVisible();
+      await expect(page.locator('aside').getByRole('link', { name: 'KAIRA', exact: true })).toBeVisible();
       await expect(page).toHaveTitle(BRAND_LINE);
       const w = await visibleWords(page);
       expect(w.chrome, `${biz}/${slug} title, navigation and labels`).not.toMatch(/Sunday/i);

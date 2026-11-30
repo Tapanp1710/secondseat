@@ -209,7 +209,7 @@ test('switching business never shows the previous business data', async ({ page 
   await page.getByRole('link', { name: /Kirana/i }).click();
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Inventory' }).click();
   await expect(page.getByText('Potatoes').first()).toBeVisible();
-  await page.getByRole('link', { name: 'KAIRA' }).click();
+  await page.getByRole('link', { name: 'Switch business' }).click(); // the KAIRA wordmark now opens the orb page
   await page.getByRole('link', { name: /WovenWhale/i }).click();
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Inventory' }).click();
   await expect(page).toHaveURL(/wovenwhale\/inventory/);

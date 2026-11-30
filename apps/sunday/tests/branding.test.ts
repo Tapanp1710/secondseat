@@ -39,7 +39,8 @@ describe('Kaira brand', () => {
 
   it('home, navigation and the assistant say Kaira', () => {
     expect(readFileSync(join(ROOT, 'app', 'page.tsx'), 'utf-8')).toMatch(/>Kaira<\/h1>/);
-    expect(readFileSync(join(ROOT, 'app', 'b', '[biz]', 'layout.tsx'), 'utf-8')).toMatch(/>KAIRA<\/Link>/);
+    // the wordmark lives in the orb dock of the navigation since the dedicated orb page
+    expect(readFileSync(join(ROOT, 'components', 'OrbDock.tsx'), 'utf-8')).toMatch(/>KAIRA<\/Link>/);
     const ask = readFileSync(join(ROOT, 'app', 'b', '[biz]', 'ask', 'page.tsx'), 'utf-8');
     expect(ask).toMatch(/title="Ask Kaira"/);
     expect(readFileSync(join(ROOT, 'app', 'b', '[biz]', 'dashboard', 'page.tsx'), 'utf-8')).toMatch(/aria-label="Ask Kaira a question"/);

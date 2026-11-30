@@ -269,7 +269,7 @@ export default function Counter() {
   const readCaptureLevel = useCallback(() => captureLevel.current, []);
   const levelSource = voicePhase === 'listening' && voice.levelSource ? voice.levelSource : capture.capturing ? readCaptureLevel : undefined;
 
-  const orbEl = <Orb state={orb} levelSource={levelSource} size={200} />;
+  const orbEl = <Orb state={orb} levelSource={levelSource} size={240} />;
   const statusEl = (
     <div className="flex min-w-0 flex-col items-start gap-1 lg:items-center">
       <p role="status" data-testid="orb-status" className={`text-[0.9375rem] font-medium leading-snug tracking-[-0.005em] ${STATUS_TINT[orb] ?? 'text-fog-200'}`}>{ORB_STATUS_TEXT[orb]}</p>
