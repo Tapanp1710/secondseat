@@ -1,0 +1,87 @@
+1
+00:00:00,600 --> 00:00:06,727
+Running a small business means juggling customers, suppliers, stock and daily decisions.
+
+2
+00:00:06,807 --> 00:00:13,922
+KAIRA brings that everyday work into one calm workspace, and its orb shows what KAIRA is really doing.
+
+3
+00:00:14,902 --> 00:00:23,920
+The dashboard shows the shop at a glance: today's revenue, what is running low, and what sells.
+
+4
+00:00:24,000 --> 00:00:32,923
+Deeper analysis waits in tabs, like how negotiations end and where prices drift from the list.
+
+5
+00:00:33,903 --> 00:00:41,669
+At the counter, the owner taps Speak or dictates, in Telugu, Hindi or English.
+
+6
+00:00:41,749 --> 00:00:47,101
+Each line lands in an editable box before it is added.
+
+7
+00:00:47,181 --> 00:00:52,936
+In this recording, the lines are typed into that same box.
+
+8
+00:00:53,916 --> 00:01:03,785
+Here the customer corrects three kilos to four and bargains forty down to thirty-eight.
+
+9
+00:01:03,865 --> 00:01:16,937
+KAIRA follows the negotiation, proposes the sale with the exact words behind every number, and changes nothing yet.
+
+10
+00:01:17,917 --> 00:01:26,272
+Only when the owner approves does KAIRA record it: four kilos at thirty-eight rupees, one hundred fifty-two.
+
+11
+00:01:26,352 --> 00:01:29,241
+Stock and revenue update exactly once.
+
+12
+00:01:30,221 --> 00:01:33,130
+Every change is traceable.
+
+13
+00:01:33,210 --> 00:01:44,744
+Inventory shows the four-kilo counter sale, and the order links back to the decision that created it.
+
+14
+00:01:45,724 --> 00:01:53,247
+Each decision keeps its evidence and its history: what was proposed, who approved it, and when.
+
+15
+00:01:54,227 --> 00:01:56,484
+Operations work the same way.
+
+16
+00:01:56,564 --> 00:02:05,755
+KAIRA prepares a daily report or a purchase-order draft, and nothing runs until the owner approves the exact terms.
+
+17
+00:02:06,735 --> 00:02:15,165
+With Ask KAIRA, owners ask in their own language: today's sales, which items are running low.
+
+18
+00:02:15,245 --> 00:02:19,649
+Answers are computed from the shop's own records.
+
+19
+00:02:19,729 --> 00:02:24,041
+Ask only reads, so it refuses to change a price.
+
+20
+00:02:24,121 --> 00:02:29,258
+Changes happen only through decisions the owner confirms.
+
+21
+00:02:30,238 --> 00:02:38,259
+KAIRA remembers what happened, and every memory shows where it came from.
+
+22
+00:02:39,239 --> 00:02:51,260
+KAIRA: one intelligent companion for the everyday work of a local business.

@@ -1,0 +1,126 @@
+{
+  "mode": "main-cut",
+  "source": "main capture, KAIRA_MAIN_DEMO_timeline.json",
+  "cuts_source_s": [
+    [
+      13.5,
+      16.0
+    ],
+    [
+      92.5,
+      98.0
+    ],
+    [
+      113.5,
+      117.8
+    ],
+    [
+      126.5,
+      132.8
+    ],
+    [
+      145.5,
+      150.8
+    ],
+    [
+      174.5,
+      180.8
+    ],
+    [
+      190.0,
+      192.8
+    ]
+  ],
+  "dissolve_s": 0.2,
+  "total_s": 172.5,
+  "scenes": [
+    {
+      "id": "M1",
+      "title": "Kaira, your AI business companion",
+      "start_s": 0.0,
+      "target_s": 17,
+      "end_s": 14.302,
+      "source_start_s": 0
+    },
+    {
+      "id": "M2",
+      "title": "Your shop at a glance",
+      "start_s": 14.302,
+      "target_s": 19,
+      "end_s": 33.303,
+      "source_start_s": 17.002
+    },
+    {
+      "id": "M3",
+      "title": "Speak the deal at the counter",
+      "start_s": 33.303,
+      "target_s": 20,
+      "end_s": 53.316,
+      "source_start_s": 36.003
+    },
+    {
+      "id": "M4",
+      "title": "Kaira follows the negotiation",
+      "start_s": 53.316,
+      "target_s": 24,
+      "end_s": 77.317,
+      "source_start_s": 56.016
+    },
+    {
+      "id": "M5",
+      "title": "You approve. The books update.",
+      "start_s": 77.317,
+      "target_s": 18,
+      "end_s": 89.621,
+      "source_start_s": 80.017
+    },
+    {
+      "id": "M6",
+      "title": "Stock and orders, traced",
+      "start_s": 89.621,
+      "target_s": 20,
+      "end_s": 105.124,
+      "source_start_s": 98.021
+    },
+    {
+      "id": "M7",
+      "title": "Every decision keeps its evidence",
+      "start_s": 105.124,
+      "target_s": 15,
+      "end_s": 113.627,
+      "source_start_s": 118.024
+    },
+    {
+      "id": "M8",
+      "title": "Operations: prepared, approved, verified",
+      "start_s": 113.627,
+      "target_s": 18,
+      "end_s": 126.135,
+      "source_start_s": 133.027
+    },
+    {
+      "id": "M9",
+      "title": "Ask Kaira, answered from your records",
+      "start_s": 126.135,
+      "target_s": 30,
+      "end_s": 149.638,
+      "source_start_s": 151.035
+    },
+    {
+      "id": "M10",
+      "title": "Kaira remembers, with sources",
+      "start_s": 149.638,
+      "target_s": 12,
+      "end_s": 158.639,
+      "source_start_s": 181.038
+    },
+    {
+      "id": "M11",
+      "title": "Kaira",
+      "start_s": 158.639,
+      "target_s": 13,
+      "end_s": 171.64,
+      "source_start_s": 193.039
+    }
+  ]
+}

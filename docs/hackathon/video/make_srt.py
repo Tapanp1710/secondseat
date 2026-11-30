@@ -1,5 +1,7 @@
-"""Build the main video's SRT from docs/hackathon/KAIRA_VOICEOVER_SCRIPT.md and the recording's timeline.json.
-Each narration slot is split into sentences and spread over its scene in proportion to their length.
+"""Build the main video's SRT from docs/hackathon/KAIRA_VOICEOVER_SCRIPT.md and the video's timeline.json.
+The narration is read from the first table whose header has a "Narration" column: its rows start with `| <number> |`,
+one per scene, in scene order. Each slot is split into sentences and spread over its scene (from 0.6 s after the scene
+starts to 0.3 s before it ends) in proportion to their length.
 Usage: python make_srt.py <timeline.json> <out.srt>"""
 import json
 import re
@@ -8,9 +10,19 @@ from pathlib import Path
 
 tl = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 script = (Path(__file__).resolve().parents[1] / "KAIRA_VOICEOVER_SCRIPT.md").read_text(encoding="utf-8")
-rows = [r for r in script.splitlines() if re.match(r"^\| \d+ \|", r)]
-texts = [r.split("|")[4].strip().strip('"') for r in rows]
+col, texts = None, []
+for line in script.splitlines():
+    cells = [c.strip() for c in line.split("|")]
+    if col is None:
+        if line.startswith("|") and "Narration" in cells:
+            col = cells.index("Narration")
+        continue
+    if re.match(r"^\| \d+ \|", line):
+        texts.append(cells[col].strip('"'))
+    elif texts and not line.startswith("|"):
+        break  # end of the narration table
 scenes = tl["scenes"]
+assert col is not None, "no table with a Narration column"
 assert len(texts) == len(scenes), (len(texts), len(scenes))
 
 
