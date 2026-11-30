@@ -36,6 +36,9 @@ export type Order = {
   customer_name: string | null; items: OrderLine[]; decision_id: number | null;
 };
 export type Movement = { id: number; product_id: number; name: string; unit?: Unit; delta_milli: number; reason: string; ref: string | null; actor: string | null; at: string };
+export type AgentApplied = { decision_id: number; order_id: number | null; product: string; qty_milli: number; unit: Unit; unit_price_paise: number; total_paise: number; stock_milli: number; say: string };
+export type AgentAsk = { decision_id?: number; version?: number; utterance_id?: number; say: string };
+export type AgentResult = { applied: AgentApplied[]; asks: AgentAsk[] };
 export type SpeakerRole = 'shopkeeper' | 'customer' | 'unknown' | 'participant';
 export type ConvState = 'IDLE' | 'CUSTOMER_SPEAKING' | 'SHOPKEEPER_DETECTED' | 'CONVERSATION_ACTIVE' | 'CONVERSATION_ENDED' | 'UNCERTAIN';
 export type Conversation = {
@@ -281,6 +284,14 @@ export const api = {
   utterance: (biz: string, cid: string, body: { text: string; speaker_role: SpeakerRole; client_key: string; speaker_confidence?: number; speaker_label?: string; origin?: 'typed' | 'demo_script' }) =>
     post<{ utterance: Utterance; transactions: Txn[]; decisions: Decision[]; conversation_state: ConvState }>(`${c(biz, cid)}/utterances`, body),
   endConversation: (biz: string, cid: string) => post<Conversation>(`${c(biz, cid)}/end`),
+  /** KAIRA voice agent: the speaker is guessed on the server; agreed sales are recorded on their own; `agent` says what to speak. */
+  agentUtterance: (biz: string, cid: string, body: { text: string; client_key: string }) =>
+    post<{ utterance: Utterance; duplicate: boolean; decisions: Decision[]; agent?: AgentResult }>(`${c(biz, cid)}/utterances`,
+      { ...body, speaker_role: 'unknown', agent: true }),
+  agentEnd: (biz: string, cid: string) => post<Conversation & { agent?: AgentResult }>(`${c(biz, cid)}/end?agent=true`),
+  /** KAIRA's spoken reply as WAV from the server (Sarvam AI); fails with 503 when the server has no voice configured. */
+  speak: async (biz: string, text: string, lang: 'en-IN' | 'hi-IN' | 'te-IN') =>
+    (await raw(`${b(biz)}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }) })).blob(),
   /** Owner only. Removes the conversation's words everywhere (cannot be undone); recorded sales are untouched. */
   redactConversation: (biz: string, cid: string, body: { reason: string; idempotency_key: string; confirm: true }) =>
     post<RedactResult>(`${c(biz, cid)}/redact`, body),

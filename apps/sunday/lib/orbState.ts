@@ -16,11 +16,11 @@
 //   error                  a real error; the message and a retry are shown next to the orb
 export type OrbState =
   | 'idle' | 'requesting_permission' | 'listening' | 'paused' | 'processing' | 'understanding'
-  | 'confirmation' | 'approved' | 'applied' | 'permission_denied' | 'error';
+  | 'confirmation' | 'approved' | 'applied' | 'permission_denied' | 'error' | 'speaking';
 
 export const ORB_STATES: readonly OrbState[] = [
   'idle', 'requesting_permission', 'listening', 'paused', 'processing', 'understanding',
-  'confirmation', 'approved', 'applied', 'permission_denied', 'error',
+  'confirmation', 'approved', 'applied', 'permission_denied', 'error', 'speaking',
 ];
 
 /** Short status line shown under the orb (role=status). Text and orb always come from the same state. */
@@ -36,6 +36,7 @@ export const ORB_STATUS_TEXT: Record<OrbState, string> = {
   applied: 'Sale applied. Stock and revenue updated.',
   permission_denied: 'Microphone blocked. Allow it in the browser, or type the line.',
   error: 'Something went wrong. See the message below.',
+  speaking: 'Kaira is speaking',
 };
 
 /** Accessible name of the orb graphic (the status line is the primary text channel). */
@@ -51,6 +52,7 @@ export const ORB_LABEL: Record<OrbState, string> = {
   applied: 'Sale applied',
   permission_denied: 'Microphone blocked',
   error: 'Kaira has an error',
+  speaking: 'Kaira is speaking',
 };
 
 export type CounterOrbInput = {

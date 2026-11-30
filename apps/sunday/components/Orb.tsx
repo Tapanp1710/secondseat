@@ -278,6 +278,21 @@ export function Orb({
           }
           break;
         }
+        case 'voice': {
+          // speaking: three arcs on each side, pulsing outward like sound waves
+          for (let k = 0; k < 3; k++) {
+            const ph = frozen ? 0.25 + k * 0.25 : (t * 1.4 + k / 3) % 1;
+            const rad = r * (1.18 + 0.45 * ph);
+            ctx.strokeStyle = rgba(pal.rim, 0.7 * (1 - ph));
+            ctx.lineWidth = lw * 2;
+            for (const side of [0, Math.PI]) {
+              ctx.beginPath();
+              ctx.arc(c, c, rad, side - 0.55, side + 0.55);
+              ctx.stroke();
+            }
+          }
+          break;
+        }
         case 'ripple': {
           for (let k = 0; k < 2; k++) {
             const ph = frozen ? 0.3 + k * 0.35 : (t / 1.6 + k * 0.5) % 1;

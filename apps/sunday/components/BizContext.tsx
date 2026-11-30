@@ -15,6 +15,7 @@ export function useBiz(): BizCtx {
 export const NAV: Record<'kirana' | 'fashion', { slug: string; label: string }[]> = {
   kirana: [
     { slug: 'kaira', label: 'Kaira' },
+    { slug: 'agent', label: 'Agent' },
     { slug: 'dashboard', label: 'Dashboard' },
     { slug: 'ask', label: 'Ask' },
     { slug: 'store', label: 'Store' },

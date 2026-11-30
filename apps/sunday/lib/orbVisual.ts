@@ -22,7 +22,8 @@ export type OrbRingStyle =
   | 'burst'        // approved: one burst ring, then a steady ring
   | 'calm'         // applied: thin double ring
   | 'broken'       // permission_denied: ring with gaps
-  | 'warning';     // error: broken ring with a gentle flicker
+  | 'warning'      // error: broken ring with a gentle flicker
+  | 'voice';       // speaking (voice agent only): sound-wave arcs pulsing outward on both sides
 
 export type OrbGlyph = 'none' | 'mic' | 'pause' | 'check' | 'mic_slash' | 'warning';
 
@@ -53,6 +54,7 @@ const RED: OrbPalette = { core: [255, 214, 214], body: [239, 106, 106], rim: [25
 const RED_DEEP: OrbPalette = { core: [255, 200, 196], body: [214, 78, 86], rim: [239, 106, 106], shadow: [80, 14, 24] };
 
 const PARAMS: Record<OrbState, OrbStateParams> = {
+  speaking: { palette: TEAL, breathSpeed: 2.2, breathAmp: 0.03, spinSpeed: 0, flowSpeed: 0.6, glow: 0.52, ring: 'voice', glyph: 'none', motion: true, audioReactive: false, targetFps: 48 },
   idle: { palette: BLUE, breathSpeed: 0.9, breathAmp: 0.025, spinSpeed: 0, flowSpeed: 0.18, glow: 0.3, ring: 'concentric', glyph: 'none', motion: true, audioReactive: false, targetFps: 24 },
   requesting_permission: { palette: NEUTRAL, breathSpeed: 1.2, breathAmp: 0.012, spinSpeed: 0, flowSpeed: 0.2, glow: 0.32, ring: 'pulse', glyph: 'mic', motion: true, audioReactive: false, targetFps: 30 },
   listening: { palette: LISTEN, breathSpeed: 1.6, breathAmp: 0.02, spinSpeed: 0.4, flowSpeed: 0.45, glow: 0.48, ring: 'waveform', glyph: 'none', motion: true, audioReactive: true, targetFps: 60 },

@@ -19,9 +19,11 @@ describe('counterOrbState is derived only from real application state', () => {
   it('confirmation (attention) only when real decisions are waiting', () => {
     for (const i of allInputs()) if (counterOrbState(i) === 'confirmation') expect(i.pendingDecisions).toBeGreaterThan(0);
   });
-  it('never speaking: Sunday has no speaking state at all (it never talks at the counter)', () => {
-    for (const i of allInputs()) expect(ORB_STATES).toContain(counterOrbState(i));
-    expect(ORB_STATES as readonly string[]).not.toContain('speaking');
+  it('the counter page never shows speaking (only the voice agent page speaks)', () => {
+    for (const i of allInputs()) {
+      expect(ORB_STATES).toContain(counterOrbState(i));
+      expect(counterOrbState(i)).not.toBe('speaking');
+    }
   });
   it('error exactly when there is a real error, and an error is never hidden', () => {
     for (const i of allInputs()) expect(counterOrbState(i) === 'error').toBe(i.error);
