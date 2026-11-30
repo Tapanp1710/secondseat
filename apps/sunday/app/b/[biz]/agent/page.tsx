@@ -14,7 +14,7 @@ import { speak as voiceSpeak, stopSpeaking } from '@/lib/voice';
 import { parseWake, spokenAnswer } from '@/lib/wake';
 
 type Ev = { id: number; at: string; kind: 'heard' | 'sale' | 'ask' | 'answer' | 'kaira' | 'you' | 'error'; text: string; who?: string };
-const ROTATE_MS = 20000; // a quiet counter after a recorded sale starts a fresh conversation for the next customer
+const ROTATE_MS = 12000; // 12 s of quiet at the counter ends this customer's conversation: leftovers are asked about, the next line starts fresh
 
 export default function Agent() {
   const { id } = useBiz();
@@ -78,7 +78,6 @@ export default function Agent() {
     speakingRef.current = true; setSpeaking(true); stopRec();
     try {
       const src = await voiceSpeak(text, 'en-IN', serverVoice.current ? (t, l) => api.speak(id, t, l) : null);
-      if (src === 'browser') serverVoice.current = false;
       setVoiceSource(src);
     } finally {
       speakingRef.current = false; setSpeaking(false);
@@ -98,7 +97,6 @@ export default function Agent() {
       log('sale', `Recorded order ${s.order_id ?? ''}: ${s.product} ${s.qty_milli / 1000} ${s.unit} at ₹${s.unit_price_paise / 100}/${s.unit} = ₹${s.total_paise / 100}. Stock now ${s.stock_milli / 1000} ${s.unit}.`);
       await say(s.say);
     }
-    if (a.applied.length) scheduleRotate();
     const fresh = a.asks.filter((x) => { const k = `${x.decision_id ?? 'u' + x.utterance_id}:${x.version ?? ''}`; if (spoken.current.has(k)) return false; spoken.current.add(k); return true; });
     if (fresh[0]) { log('ask', fresh[0].say); await say(fresh[0].say); }
   }
@@ -133,7 +131,6 @@ export default function Agent() {
         await answer(q);
         return;
       }
-      if (rotateTimer.current) scheduleRotate();
       const c = await conversation();
       let out;
       try { out = await api.agentUtterance(id, c, { text, client_key: crypto.randomUUID() }); }
@@ -142,6 +139,7 @@ export default function Agent() {
         else throw e;
       }
       log('heard', out.utterance.text, out.utterance.speaker_role === 'customer' ? 'Customer' : 'Shopkeeper');
+      scheduleRotate();
       await react(out.agent);
     } catch (e) { const m = errorText(e, 'KAIRA could not process that line.'); setErr(m); log('error', m); }
     finally { setBusy(false); }
