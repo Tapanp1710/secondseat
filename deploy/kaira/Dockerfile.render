@@ -1,0 +1,49 @@
+# Kaira PUBLIC DEMO image for Render (same as Dockerfile.public + a boot step that prepares the database on start).
+# Original header:
+# Kaira PUBLIC DEMO image: web + API in ONE container, for a single hosted web service (e.g. Render, Docker runtime).
+# Build context: repository root.  docker build -f deploy/kaira/Dockerfile.public -t kaira-public .
+#
+# Why one container: the API listens on 127.0.0.1:8010 inside the container and is NOT reachable from the internet. Only the
+# Next.js web server is published ($PORT). Every API request therefore arrives through the trusted Next.js rewrite proxy,
+# which keeps the hosting edge's X-Forwarded-For, so TRUSTED_PROXY_HOPS=1 selects the address the edge saw and a client
+# cannot pick its own rate-limit bucket by calling the API directly (SECURITY_RELEASE_AUDIT.md §6.4, risk R2). No shared
+# secret exists, so none can leak into browser code.
+#
+# Public build: no demo login is compiled into the browser bundle (KAIRA_PUBLIC_DEMO=1, NEXT_PUBLIC_DEMO_* empty).
+
+# ── web build ──
+FROM node:20-slim AS web
+WORKDIR /web
+COPY apps/sunday/package.json apps/sunday/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/sunday/app app
+COPY apps/sunday/components components
+COPY apps/sunday/lib lib
+COPY apps/sunday/next.config.mjs apps/sunday/next-env.d.ts apps/sunday/postcss.config.mjs apps/sunday/tailwind.config.ts apps/sunday/tsconfig.json ./
+ENV API_ORIGIN=http://127.0.0.1:8010 NEXT_PUBLIC_DEMO_EMAIL= NEXT_PUBLIC_DEMO_PASSWORD= NEXT_TELEMETRY_DISABLED=1
+RUN npm run build && npm prune --omit=dev
+
+# ── runtime: Python API + Node web ──
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=node:20-slim /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY apps/api/requirements.txt apps/api/requirements.txt
+RUN pip install -r apps/api/requirements.txt
+COPY apps/api/secondseat apps/api/secondseat
+COPY database/migrations database/migrations
+COPY scripts/migrate.py scripts/set_role_passwords.py scripts/scram_verifier.py scripts/seed_sunday.py \
+     scripts/provision_demo_visitors.py scripts/retire_demo_visitors.py scripts/
+COPY deploy/kaira/setup.sh deploy/kaira/public.sh deploy/kaira/render_boot.py deploy/kaira/
+COPY database/local/00_supabase_shim.sql database/local/00_supabase_shim.sql
+COPY --from=web /web/package.json /app/web/package.json
+COPY --from=web /web/node_modules /app/web/node_modules
+COPY --from=web /web/.next /app/web/.next
+COPY --from=web /web/next.config.mjs /app/web/next.config.mjs
+RUN useradd --create-home --uid 10001 kaira && chmod +x deploy/kaira/*.sh
+USER kaira
+EXPOSE 3200
+HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=6 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3200)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["python", "/app/deploy/kaira/render_boot.py"]

@@ -1,0 +1,38 @@
+# Render Blueprint: Kaira PUBLIC SYNTHETIC DEMO, self-provisioning (one web service + its own free Postgres).
+# The container prepares the database on start (deploy/kaira/render_boot.py): shim, migrations, role passwords and the
+# visitor shops listed in KAIRA_VISITORS (set at approval, never committed). The API stays private inside the container.
+databases:
+  - name: kaira-demo-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    databaseName: kaira_demo_db
+    user: kaira_demo_db_user
+    ipAllowList: []
+services:
+  - type: web
+    name: kaira-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: kaira-demo-deploy
+    autoDeploy: false
+    dockerfilePath: ./deploy/kaira/Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - { key: APP_ENV, value: production }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: TRUSTED_PROXY_HOPS, value: "1" }
+      - { key: ALLOWED_HOSTS, value: "127.0.0.1" }
+      - { key: LLM_PROVIDER, value: none }
+      - { key: SUNDAY_LLM_PROVIDER, value: none }
+      - { key: LIVE_STT_PROVIDER, value: none }
+      - { key: SUNDAY_WORKER_MODE, value: inline }
+      - { key: DATABASE_POOL_SIZE, value: "4" }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: SS_API_PASSWORD, generateValue: true }
+      - { key: SS_SEEDER_PASSWORD, generateValue: true }
+      - key: MIGRATE_DATABASE_URL
+        fromDatabase: { name: kaira-demo-db, property: connectionString }
+      - { key: KAIRA_VISITORS, sync: false }
