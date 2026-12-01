@@ -37,6 +37,9 @@ def run(*args: str, env: dict | None = None) -> None:
 def with_user(url: str, user: str, password: str) -> str:
     u = urlsplit(url)
     host = u.hostname + (f":{u.port}" if u.port else "")
+    # Supabase's pooler names the tenant in the user ("ss_owner.<project-ref>"); keep that suffix for the other roles.
+    if u.username and "." in u.username:
+        user = f"{user}.{u.username.split('.', 1)[1]}"
     return urlunsplit((u.scheme, f"{quote(user)}:{quote(password, safe='')}@{host}", u.path, u.query, u.fragment))
 
 

@@ -34,5 +34,5 @@ services:
       - { key: SS_API_PASSWORD, generateValue: true }
       - { key: SS_SEEDER_PASSWORD, generateValue: true }
       - key: MIGRATE_DATABASE_URL
-        fromDatabase: { name: kaira-demo-db, property: connectionString }
+        sync: false   # Supabase "kaira" ss_owner via the session pooler (was the Render kaira-demo-db, which expires 2026-12-30)
       - { key: KAIRA_VISITORS, sync: false }
