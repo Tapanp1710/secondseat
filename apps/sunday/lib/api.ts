@@ -300,6 +300,9 @@ export const api = {
   insights: (biz: string, cid: string) => json<MeetingInsights>(`${c(biz, cid)}/insights`),
 
   liveProvider: () => json<ProviderInfo>('/api/sunday/live/provider'),
+  /** One spoken question (16 kHz mono PCM16) to text with the server's speech provider; 503 when not configured. */
+  transcribe: (biz: string, pcm: Int16Array, lang: 'hi-IN' | 'te-IN' | 'en-IN' | 'auto' = 'auto') =>
+    binary<{ text: string; language: string | null; skipped?: string }>(`${b(biz)}/transcribe${qs({ lang })}`, new Blob([pcm.buffer as ArrayBuffer])),
   liveStart: (biz: string, cid: string) =>
     post<{ stream_id: string; provider: ProviderInfo }>(`${c(biz, cid)}/live`, { consent: true }),
   liveChunk: (biz: string, cid: string, sid: string, seq: number, offsetMs: number, after: number, pcm: ArrayBuffer) =>

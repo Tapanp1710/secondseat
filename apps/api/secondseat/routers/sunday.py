@@ -211,6 +211,31 @@ class SpeakIn(BaseModel):
     lang: Literal["en-IN", "hi-IN", "te-IN"] = "en-IN"
 
 
+@router.post("/b/{biz}/transcribe")
+async def transcribe(biz: str, request: Request, lang: Literal["hi-IN", "te-IN", "en-IN", "auto"] = "auto",
+                     conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
+    """One spoken question (16 kHz mono PCM16, at most 30 s) to text with the server's speech provider (Sarvam on the
+    demo). Used by Ask KAIRA's hands-free conversation; nothing is stored. 503 when server listening is not configured."""
+    _m(conn, user, biz)
+    limiter.check(f"sunday-transcribe:{user['id']}", 120)
+    from starlette.concurrency import run_in_threadpool
+
+    from ..config import get_settings
+    from ..live.stt import TranscriptionError, audio_problem, get_provider
+    pcm = await _body(request, 30 * 16000 * 2)
+    prov = get_provider(get_settings())
+    if prov is None or not prov.ready()[0]:
+        raise ApiError(503, "stt_unavailable", "Server listening is not configured.")
+    why = audio_problem(pcm, max_seconds=30)
+    if why:
+        return {"text": "", "language": None, "skipped": why}
+    try:
+        tr = await run_in_threadpool(prov.transcribe, pcm, None if lang == "auto" else lang, True)
+    except TranscriptionError as e:
+        raise ApiError(502, "stt_failed", str(e)) from e
+    return {"text": (tr.text or "").strip(), "language": tr.language}
+
+
 @router.post("/b/{biz}/speak")
 def speak(biz: str, body: SpeakIn, conn: Connection = Depends(get_conn), user: dict = Depends(current_user)):
     """KAIRA's spoken reply as WAV (Sarvam text-to-speech, key on the server only); 503 when not configured."""

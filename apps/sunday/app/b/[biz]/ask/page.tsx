@@ -1,13 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Send, Sunrise } from 'lucide-react';
+import { Mic, MicOff, Send, Sunrise } from 'lucide-react';
 import { useBiz } from '@/components/BizContext';
 import { AskResultView } from '@/components/AskResultView';
 import { MicButton } from '@/components/MicButton';
 import { Orb } from '@/components/Orb';
 import { Button, Card, ErrorBox, PageTitle, inputCls } from '@/components/ui';
-import { apiV2, errorText, type AskResult } from '@/lib/api';
+import { api, apiV2, errorText, type AskResult } from '@/lib/api';
+import { conciseAnswer, UtteranceCollector } from '@/lib/askVoice';
+import { floatToPcm16, openMic, type MicHandle } from '@/lib/audio';
+import type { OrbState } from '@/lib/orbState';
+import { speak, stopSpeaking } from '@/lib/voice';
 import { requestOrbState } from '@/lib/orbState';
 import { BRIEFING_QUESTIONS, SUGGESTED } from '@/lib/sunday';
 
@@ -44,20 +48,74 @@ export default function Ask() {
     finally { setBriefBusy(false); }
   }
 
-  async function ask(text: string) {
+  async function ask(text: string): Promise<AskResult | null> {
     const question = text.trim();
-    if (!question || pending) return;
+    if (!question) return null;
     const mine = ++reqSeq.current;
     setPending(true); setErr(''); setRes(null); setBrief(null); setAsked(question);
-    try { const r = await apiV2.ask(id, question); if (mine === reqSeq.current) setRes(r); }
-    catch (e) { if (mine === reqSeq.current) setErr(errorText(e, 'Kaira could not answer that.')); }
+    try { const r = await apiV2.ask(id, question); if (mine === reqSeq.current) setRes(r); return r; }
+    catch (e) { if (mine === reqSeq.current) setErr(errorText(e, 'Kaira could not answer that.')); return null; }
     finally { if (mine === reqSeq.current) setPending(false); }
   }
+
+  // ───── Hands-free conversation: always listening after "Start conversation"; each question is answered aloud, briefly.
+  // The microphone audio goes to the server (Sarvam speech-to-text), so it works in any browser; while KAIRA speaks, what
+  // the microphone hears is dropped, so KAIRA never answers itself.
+  const [conv, setConv] = useState<'off' | 'starting' | 'listening' | 'thinking' | 'speaking'>('off');
+  const [said, setSaid] = useState('');
+  const phase = useRef<'off' | 'listening' | 'busy'>('off');
+  const mic = useRef<MicHandle | null>(null);
+  const collector = useRef(new UtteranceCollector());
+
+  async function reply(text: string) {
+    setSaid(text); setConv('speaking');
+    await speak(text, 'en-IN', (t, l) => api.speak(id, t, l));
+  }
+  async function onUtterance(pcm: Int16Array) {
+    phase.current = 'busy'; setConv('thinking');
+    try {
+      const { text } = await api.transcribe(id, pcm);
+      if (text) {
+        setQ(text);
+        const r = await ask(text);
+        await reply(r ? conciseAnswer(r.answer) : 'Sorry, I could not answer that.');
+      }
+    } catch (e) { setErr(errorText(e, 'Kaira could not hear that.')); }
+    finally {
+      collector.current.reset();
+      if (mic.current) { phase.current = 'listening'; setConv('listening'); }
+    }
+  }
+  async function startConversation() {
+    setErr(''); setConv('starting');
+    try {
+      const p = await api.liveProvider();
+      if (!p.ready) throw new Error('Server listening is not set up on this server.');
+      collector.current.reset();
+      mic.current = await openMic((block) => {
+        if (phase.current !== 'listening') return;
+        const u = collector.current.push(floatToPcm16(block));
+        if (u) void onUtterance(u);
+      }, { onEnded: () => stopConversation() });
+      phase.current = 'busy';
+      await reply("I'm listening. Ask me anything.");
+      collector.current.reset();
+      phase.current = 'listening'; setConv('listening');
+    } catch (e) { stopConversation(); setErr(errorText(e, 'Kaira could not start listening.')); }
+  }
+  function stopConversation() {
+    phase.current = 'off';
+    mic.current?.stop(); mic.current = null;
+    stopSpeaking(); setConv('off');
+  }
+  useEffect(() => () => { phase.current = 'off'; mic.current?.stop(); stopSpeaking(); }, []);
   const sp = useSearchParams();
   const pre = sp.get('q');
   useEffect(() => { if (pre) { setQ(pre); void ask(pre); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pre]);
-  const orb = requestOrbState({ inFlight: pending, error: !!err, listening });
+  const orb: OrbState = conv === 'speaking' ? 'speaking' : conv === 'listening' ? 'listening'
+    : requestOrbState({ inFlight: pending || conv === 'thinking' || conv === 'starting', error: !!err, listening });
+  const convText = { off: '', starting: 'Starting the microphone…', listening: 'Listening… ask your question', thinking: 'Working on it…', speaking: 'Kaira is speaking' }[conv];
   const onAsk = (question: string) => { setQ(question); void ask(question); };
 
   return (
@@ -73,13 +131,24 @@ export default function Ask() {
           </form>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 sm:pl-[72px]">
-          <MicButton disabled={pending} onListening={setListening} onText={setQ} onFinal={(t) => void ask(t)} />
+          <div className="flex flex-wrap items-center gap-2">
+            {conv === 'off'
+              ? <Button variant="primary" onClick={() => void startConversation()} className="min-h-[44px]" data-testid="start-conversation"><Mic size={15} aria-hidden /> Start conversation</Button>
+              : <Button variant="danger" onClick={stopConversation} className="min-h-[44px]" data-testid="stop-conversation"><MicOff size={15} aria-hidden /> End conversation</Button>}
+            {conv === 'off' && <MicButton disabled={pending} onListening={setListening} onText={setQ} onFinal={(t) => void ask(t)} />}
+          </div>
           {business.kind === 'kirana' && (
             <Button onClick={() => void briefing()} disabled={briefBusy || pending} data-testid="briefing" className="min-h-[44px]">
               <Sunrise size={15} aria-hidden className="text-fog-300" /> {briefBusy ? 'Preparing…' : "Today's briefing"}
             </Button>
           )}
         </div>
+        {conv !== 'off' && (
+          <div role="status" data-testid="conversation-status" className="mt-3 rounded-k-sm border border-glow/25 bg-glow/[0.06] px-3 py-2 text-sm sm:ml-[72px]">
+            <p className="text-fog-200">{convText}</p>
+            {said && <p className="mt-1 text-fog-100"><span className="text-fog-500">Kaira: </span>{said}</p>}
+          </div>
+        )}
         <div className="mt-4 border-t border-white/[0.07] pt-4">
           <p className="k-label mb-2">Try asking</p>
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" aria-label="Suggested questions">
