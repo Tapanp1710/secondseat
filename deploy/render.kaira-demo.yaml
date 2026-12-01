@@ -27,7 +27,8 @@ services:
       - { key: ALLOWED_HOSTS, value: "127.0.0.1" }
       - { key: LLM_PROVIDER, value: none }
       - { key: SUNDAY_LLM_PROVIDER, value: none }
-      - { key: LIVE_STT_PROVIDER, value: none }
+      - { key: LIVE_STT_PROVIDER, value: sarvam }       # server listening ("Start listening"), works in any browser
+      - { key: SARVAM_API_KEY, sync: false }            # set in the Render dashboard, never committed
       - { key: SUNDAY_WORKER_MODE, value: inline }
       - { key: DATABASE_POOL_SIZE, value: "4" }
       - { key: JWT_SECRET, generateValue: true }
